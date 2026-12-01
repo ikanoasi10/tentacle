@@ -377,13 +377,13 @@ export class TentacleViewer extends HTMLElement {
     const idx = this.cards.size % FAN.length;
     let cx = r.width * (0.5 + FAN[idx][0]);
     let cy = r.height * (0.52 + FAN[idx][1]);
-    // A post carried by a single relay appears out near that relay instead
-    // of in the shared center: centrality shows how widely it travelled.
+    // A single-relay post leans toward its relay from the center instead of
+    // being placed out by the node: direction without leaving the stage.
     if (item.relays.length === 1) {
       const n = this.nodeCenter(item.relays[0]);
       if (n) {
-        cx = n.x + (r.width / 2 - n.x) * 0.38;
-        cy = n.y + (r.height * 0.52 - n.y) * 0.38;
+        cx += (n.x - cx) * 0.4;
+        cy += (n.y - cy) * 0.4;
       }
     }
     const el = document.createElement("article");
