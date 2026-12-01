@@ -1,0 +1,529 @@
+import {
+  verifyEvent,
+  generateSecretKey,
+  getPublicKey,
+  finalizeEvent,
+  type Event,
+} from "nostr-tools/pure";
+import { decode, npubEncode } from "nostr-tools/nip19";
+
+export type NostrEvent = Event;
+
+export interface ShowItem {
+  event: NostrEvent;
+  relays: string[];
+}
+
+export type RelayStatus = "connecting" | "open" | "closed" | "error";
+
+const sinceNow = () => Math.floor(Date.now() / 1000);
+
+class RelayConnection {
+  ws: WebSocket | null = null;
+  status: RelayStatus = "closed";
+  private retry: number | undefined;
+  private closedByUs = false;
+
+  constructor(
+    readonly url: string,
+    private pool: RelayPool,
+  ) {}
+
+  connect() {
+    this.closedByUs = false;
+    this.setStatus("connecting");
+    try {
+      this.ws = new WebSocket(this.url);
+    } catch {
+      this.setStatus("error");
+      this.scheduleRetry();
+      return;
+    }
+    this.ws.onopen = () => {
+      this.setStatus("open");
+      this.send(["REQ", this.pool.subId, { kinds: [1], since: sinceNow() }]);
+      this.pool.flushProfileSubs(this);
+      this.pool.flushRelayList(this);
+    };
+    this.ws.onmessage = (msg) => this.onMessage(String(msg.data));
+    this.ws.onerror = () => this.setStatus("error");
+    this.ws.onclose = () => {
+      this.setStatus("closed");
+      if (!this.closedByUs) this.scheduleRetry();
+    };
+  }
+
+  close() {
+    this.closedByUs = true;
+    window.clearTimeout(this.retry);
+    try {
+      this.ws?.close();
+    } catch {}
+    this.ws = null;
+    this.setStatus("closed");
+  }
+
+  send(data: unknown[]) {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify(data));
+    }
+  }
+
+  private setStatus(s: RelayStatus) {
+    this.status = s;
+    this.pool.onStatus(this.url, s);
+  }
+
+  private scheduleRetry() {
+    window.clearTimeout(this.retry);
+    this.retry = window.setTimeout(() => this.connect(), 5000);
+  }
+
+  private onMessage(data: string) {
+    let parsed: unknown[];
+    try {
+      parsed = JSON.parse(data);
+    } catch {
+      return;
+    }
+    if (!Array.isArray(parsed)) return;
+    const [type, a, b] = parsed as [string, unknown, unknown];
+    if (type === "EVENT" && b && typeof b === "object") {
+      const ev = b as NostrEvent;
+      try {
+        if (!verifyEvent(ev)) return;
+      } catch {
+        return;
+      }
+      if (ev.kind === 1) this.pool.onEvent(ev, this.url);
+      else if (ev.kind === 0) this.pool.onProfile(ev);
+      else if (ev.kind === 10002) this.pool.onRelayList(ev);
+    } else if (type === "AUTH" && typeof a === "string") {
+      const authEvent = finalizeEvent(
+        {
+          kind: 22242,
+          created_at: Math.floor(Date.now() / 1000),
+          tags: [
+            ["relay", this.url],
+            ["challenge", a],
+          ],
+          content: "",
+        },
+        this.pool.secretKey,
+      );
+      this.send(["AUTH", authEvent]);
+    }
+  }
+}
+
+export class RelayPool {
+  readonly subId = "tentacle-main";
+  readonly secretKey = generateSecretKey();
+  readonly publicKey = getPublicKey(this.secretKey);
+  private relays = new Map<string, RelayConnection>();
+  private profileAuthors = new Set<string>();
+  private profileWanted = new Set<string>();
+
+  onEvent: (ev: NostrEvent, relay: string) => void = () => {};
+  onProfile: (ev: NostrEvent) => void = () => {};
+  onRelayList: (ev: NostrEvent) => void = () => {};
+  onStatus: (url: string, s: RelayStatus) => void = () => {};
+
+  setRelays(urls: string[]) {
+    for (const [url, conn] of this.relays) {
+      if (!urls.includes(url)) {
+        conn.close();
+        this.relays.delete(url);
+      }
+    }
+    for (const url of urls) {
+      if (!this.relays.has(url)) {
+        const conn = new RelayConnection(url, this);
+        this.relays.set(url, conn);
+        conn.connect();
+      }
+    }
+  }
+
+  statusOf(url: string): RelayStatus {
+    return this.relays.get(url)?.status ?? "closed";
+  }
+
+  wantProfiles(pubkeys: string[], force = false) {
+    let added = false;
+    for (const pk of pubkeys) {
+      if (force) this.profileAuthors.delete(pk);
+      if (!this.profileAuthors.has(pk) && !this.profileWanted.has(pk)) {
+        this.profileWanted.add(pk);
+        added = true;
+      }
+    }
+    if (added) {
+      for (const conn of this.relays.values()) this.flushProfileSubs(conn);
+    }
+  }
+
+  flushProfileSubs(conn: RelayConnection) {
+    if (conn.status !== "open" || this.profileWanted.size === 0) return;
+    const authors = [...this.profileWanted];
+    this.profileWanted.clear();
+    for (const a of authors) this.profileAuthors.add(a);
+    for (let i = 0; i < authors.length; i += 50) {
+      const chunk = authors.slice(i, i + 50);
+      conn.send([
+        "REQ",
+        `tentacle-prof-${i / 50}-${chunk[0].slice(0, 8)}`,
+        { kinds: [0], authors: chunk },
+      ]);
+    }
+  }
+
+  private relayListAuthor: string | null = null;
+
+  wantRelayList(pubkey: string) {
+    this.relayListAuthor = pubkey;
+    for (const conn of this.relays.values()) this.flushRelayList(conn);
+  }
+
+  flushRelayList(conn: RelayConnection) {
+    if (conn.status !== "open" || !this.relayListAuthor) return;
+    conn.send([
+      "REQ",
+      "tentacle-rlist",
+      { kinds: [10002], authors: [this.relayListAuthor], limit: 1 },
+    ]);
+  }
+}
+
+export function readableLength(
+  content: string,
+  tags: string[][],
+  nameOf: (pubkey: string) => string | null,
+): number {
+  let n = 0;
+  for (const seg of parseMentions(content, tags)) {
+    if (seg.type === "text") {
+      n += [...seg.text.replace(URL_RE, "")].length;
+    } else {
+      n += 1 + (nameOf(seg.pubkey) ?? shortNpub(seg.pubkey)).length;
+    }
+  }
+  return n;
+}
+
+export function holdMsForLength(len: number): number {
+  return Math.min(6000, Math.max(1500, 1200 + len * 40));
+}
+
+export function normalizeRelayUrl(raw: string): string | null {
+  let v = raw.trim();
+  if (!v) return null;
+  if (!v.includes("://")) v = `wss://${v}`;
+  let u: URL;
+  try {
+    u = new URL(v);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "wss:" && u.protocol !== "ws:") return null;
+  const path = u.pathname.replace(/\/+$/, "");
+  return `${u.protocol}//${u.host}${path}${u.search}`;
+}
+
+export type BodyPart = { type: "text"; text: string } | { type: "image"; url: string };
+
+const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif)(\?\S*)?$/i;
+const TRAILING_PUNCT = /[)\]」』、。]+$/;
+
+export function splitBodyText(text: string): BodyPart[] {
+  const parts: BodyPart[] = [];
+  let pos = 0;
+  for (const m of text.matchAll(URL_RE)) {
+    let url = m[0];
+    let tail = "";
+    const t = url.match(TRAILING_PUNCT);
+    if (t) {
+      tail = t[0];
+      url = url.slice(0, url.length - tail.length);
+    }
+    if (!IMAGE_RE.test(url)) continue;
+    if (m.index > pos) parts.push({ type: "text", text: text.slice(pos, m.index) });
+    parts.push({ type: "image", url });
+    pos = m.index + url.length;
+    if (tail) {
+      parts.push({ type: "text", text: tail });
+      pos += tail.length;
+    }
+  }
+  if (pos < text.length) parts.push({ type: "text", text: text.slice(pos) });
+  return parts.length ? parts : [{ type: "text", text }];
+}
+
+export function readRelaysOf(ev: NostrEvent): string[] {
+  const out: string[] = [];
+  for (const t of ev.tags) {
+    if (t[0] !== "r" || !t[1]) continue;
+    if (t[2] && t[2] !== "read") continue;
+    const url = t[1].trim();
+    if (!url.startsWith("wss://") && !url.startsWith("ws://")) continue;
+    if (!out.includes(url)) out.push(url);
+  }
+  return out;
+}
+
+// allow-comment
+/**
+ * There is deliberately no client-side content heuristic here: kind:1 has
+ * no spec flag for "encrypted" or "spam" — filtering in Nostr is the
+ * relay's policy and the user's lists, not the viewer's guess.
+ */
+export function contentWarning(ev: NostrEvent): string | null {
+  const tag = ev.tags.find((t) => t[0] === "content-warning");
+  if (!tag) return null;
+  return tag[1] ?? "";
+}
+
+export type Segment = { type: "text"; text: string } | { type: "mention"; pubkey: string };
+
+const URI_RE =
+  /(?:nostr:)?(npub1[023456789acdefghjklmnpqrstuvwxyz]{58}|nprofile1[023456789acdefghjklmnpqrstuvwxyz]{50,})/g;
+const TAG_RE = /#\[(\d+)\]/g;
+const URL_RE = /https?:\/\/[^\s]+/g;
+
+export function pubkeyFromBech32(bech: string): string | null {
+  try {
+    const d = decode(bech);
+    if (d.type === "npub") return d.data as string;
+    if (d.type === "nprofile") return (d.data as { pubkey: string }).pubkey;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function parseMentions(content: string, tags: string[][]): Segment[] {
+  const urlSpans = [...content.matchAll(URL_RE)].map(
+    (m) => [m.index, m.index + m[0].length] as const,
+  );
+  const inUrl = (s: number, e: number) => urlSpans.some(([a, b]) => s < b && a < e);
+  type Hit = { start: number; end: number; pubkey: string };
+  const hits: Hit[] = [];
+  for (const m of content.matchAll(URI_RE)) {
+    const pk = pubkeyFromBech32(m[1]);
+    if (pk && !inUrl(m.index, m.index + m[0].length))
+      hits.push({ start: m.index, end: m.index + m[0].length, pubkey: pk });
+  }
+  for (const m of content.matchAll(TAG_RE)) {
+    const t = tags[Number(m[1])];
+    if (t && t[0] === "p" && t[1] && !inUrl(m.index, m.index + m[0].length))
+      hits.push({ start: m.index, end: m.index + m[0].length, pubkey: t[1] });
+  }
+  hits.sort((a, b) => a.start - b.start);
+  const segs: Segment[] = [];
+  let pos = 0;
+  for (const h of hits) {
+    if (h.start < pos) continue;
+    if (h.start > pos) segs.push({ type: "text", text: content.slice(pos, h.start) });
+    segs.push({ type: "mention", pubkey: h.pubkey });
+    pos = h.end;
+  }
+  if (pos < content.length) segs.push({ type: "text", text: content.slice(pos) });
+  return segs.length ? segs : [{ type: "text", text: content }];
+}
+
+export class Aggregator {
+  private pending = new Map<string, { event: NostrEvent; relays: Set<string>; timer: number }>();
+  private queue: ShowItem[] = [];
+  private shown = new Set<string>();
+
+  onShow: (item: ShowItem) => void = () => {};
+  onExtraCopy: (eventId: string, relay: string) => void = () => {};
+  canShow: () => boolean = () => true;
+
+  constructor(private windowMs = 2000) {}
+
+  push(ev: NostrEvent, relay: string) {
+    if (this.shown.has(ev.id)) {
+      this.onExtraCopy(ev.id, relay);
+      return;
+    }
+    const cur = this.pending.get(ev.id);
+    if (cur) {
+      cur.relays.add(relay);
+      return;
+    }
+    const entry = {
+      event: ev,
+      relays: new Set<string>([relay]),
+      timer: window.setTimeout(() => this.release(ev.id), this.windowMs),
+    };
+    this.pending.set(ev.id, entry);
+  }
+
+  private release(id: string) {
+    const entry = this.pending.get(id);
+    if (!entry) return;
+    this.pending.delete(id);
+    this.shown.add(id);
+    if (this.shown.size > 500) {
+      const it = this.shown.values();
+      for (let i = 0; i < 200; i++) this.shown.delete(it.next().value as string);
+    }
+    this.queue.push({ event: entry.event, relays: [...entry.relays] });
+    if (this.queue.length > 30) this.queue.splice(0, this.queue.length - 30);
+    this.drain();
+  }
+
+  drain() {
+    while (this.queue.length > 0 && this.canShow()) {
+      const item = this.queue.shift() as ShowItem;
+      this.onShow(item);
+    }
+  }
+}
+
+export interface Profile {
+  name?: string;
+  picture?: string;
+}
+
+export interface StoredProfile extends Profile {
+  pubkey: string;
+  createdAt: number;
+  eventId: string;
+  fetchedAt: number;
+}
+
+export function isNewerProfile(
+  ev: { created_at: number; id: string },
+  cur: { createdAt: number; eventId: string } | undefined,
+): boolean {
+  if (!cur) return true;
+  if (ev.created_at !== cur.createdAt) return ev.created_at > cur.createdAt;
+  return ev.id < cur.eventId;
+}
+
+export class ProfileStore {
+  private mem = new Map<string, StoredProfile>();
+  private missMem = new Map<string, number>();
+  private db: Promise<IDBDatabase> | null = null;
+  onUpdate: (pubkey: string, p: Profile) => void = () => {};
+
+  get(pubkey: string): StoredProfile | undefined {
+    return this.mem.get(pubkey);
+  }
+
+  async load(pubkey: string): Promise<StoredProfile | undefined> {
+    const hit = this.mem.get(pubkey);
+    if (hit) return hit;
+    const db = await this.open();
+    if (!db) return undefined;
+    return new Promise((resolve) => {
+      const req = db.transaction("profiles").objectStore("profiles").get(pubkey);
+      req.onsuccess = () => {
+        const raw = req.result as Partial<StoredProfile> | undefined;
+        if (!raw) return resolve(undefined);
+        const v: StoredProfile = {
+          pubkey,
+          name: raw.name,
+          picture: raw.picture,
+          createdAt: raw.createdAt ?? 0,
+          eventId: raw.eventId ?? "",
+          fetchedAt: raw.fetchedAt ?? 0,
+        };
+        this.mem.set(pubkey, v);
+        resolve(v);
+      };
+      req.onerror = () => resolve(undefined);
+    });
+  }
+
+  put(ev: NostrEvent) {
+    let parsed: { name?: string; display_name?: string; picture?: string };
+    try {
+      parsed = JSON.parse(ev.content);
+    } catch {
+      return;
+    }
+    if (!isNewerProfile(ev, this.mem.get(ev.pubkey))) return;
+    const rec: StoredProfile = {
+      pubkey: ev.pubkey,
+      name: parsed.display_name || parsed.name,
+      picture: parsed.picture,
+      createdAt: ev.created_at,
+      eventId: ev.id,
+      fetchedAt: Date.now(),
+    };
+    this.mem.set(ev.pubkey, rec);
+    this.missMem.delete(ev.pubkey);
+    this.onUpdate(ev.pubkey, rec);
+    void this.open().then((db) => {
+      if (!db) return;
+      db.transaction("profiles", "readwrite").objectStore("profiles").put(rec);
+      try {
+        db.transaction("misses", "readwrite").objectStore("misses").delete(ev.pubkey);
+      } catch {}
+    });
+  }
+
+  async missAt(pubkey: string): Promise<number | undefined> {
+    const m = this.missMem.get(pubkey);
+    if (m) return m;
+    const db = await this.open();
+    if (!db) return undefined;
+    return new Promise((resolve) => {
+      try {
+        const req = db.transaction("misses").objectStore("misses").get(pubkey);
+        req.onsuccess = () => {
+          const v = (req.result as { at: number } | undefined)?.at;
+          if (v) this.missMem.set(pubkey, v);
+          resolve(v);
+        };
+        req.onerror = () => resolve(undefined);
+      } catch {
+        resolve(undefined);
+      }
+    });
+  }
+
+  async putMiss(pubkey: string) {
+    const at = Date.now();
+    this.missMem.set(pubkey, at);
+    const db = await this.open();
+    if (!db) return;
+    try {
+      db.transaction("misses", "readwrite").objectStore("misses").put({ pubkey, at });
+    } catch {}
+  }
+
+  private open(): Promise<IDBDatabase | null> {
+    if (!this.db) {
+      this.db = new Promise((resolve) => {
+        try {
+          const req = indexedDB.open("tentacle", 2);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains("profiles"))
+              db.createObjectStore("profiles", { keyPath: "pubkey" });
+            if (!db.objectStoreNames.contains("misses"))
+              db.createObjectStore("misses", { keyPath: "pubkey" });
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null as unknown as IDBDatabase);
+        } catch {
+          resolve(null as unknown as IDBDatabase);
+        }
+      });
+    }
+    return this.db;
+  }
+}
+
+export function shortNpub(pubkey: string): string {
+  try {
+    const n = npubEncode(pubkey);
+    return `${n.slice(0, 12)}…${n.slice(-4)}`;
+  } catch {
+    return `${pubkey.slice(0, 8)}…`;
+  }
+}
