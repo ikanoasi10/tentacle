@@ -176,6 +176,7 @@ export class RelayPool {
   }
 }
 
+// allow-comment
 /**
  * There is deliberately no client-side content heuristic here: kind:1 has
  * no spec flag for "encrypted" or "spam" — filtering in Nostr is the

@@ -1,0 +1,113 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const MARKER = "// allow-comment";
+
+function blankStrings(src: string): string {
+  const chars = src.split("");
+  type Mode = "code" | "single" | "double" | "template";
+  let mode: Mode = "code";
+  let braceDepth = 0;
+  const templateDepths: number[] = [];
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    const next = chars[i + 1] ?? "";
+    if (mode === "code") {
+      if (ch === "'") mode = "single";
+      else if (ch === '"') mode = "double";
+      else if (ch === "`") mode = "template";
+      else if (ch === "{") braceDepth++;
+      else if (ch === "}") {
+        if (templateDepths.length && braceDepth === templateDepths[templateDepths.length - 1]) {
+          templateDepths.pop();
+          chars[i] = " ";
+          mode = "template";
+        } else braceDepth--;
+      }
+      continue;
+    }
+    if (mode === "single" || mode === "double") {
+      const quote = mode === "single" ? "'" : '"';
+      if (ch === "\\") {
+        chars[i] = " ";
+        if (i + 1 < chars.length) chars[i + 1] = " ";
+        i++;
+        continue;
+      }
+      if (ch === quote) mode = "code";
+      else chars[i] = " ";
+      continue;
+    }
+    if (ch === "\\") {
+      chars[i] = " ";
+      if (i + 1 < chars.length) chars[i + 1] = " ";
+      i++;
+      continue;
+    }
+    if (ch === "`") {
+      mode = "code";
+      continue;
+    }
+    if (ch === "$" && next === "{") {
+      templateDepths.push(braceDepth + 1);
+      braceDepth++;
+      chars[i] = " ";
+      chars[i + 1] = " ";
+      i++;
+      mode = "code";
+      continue;
+    }
+    chars[i] = " ";
+  }
+  return chars.join("");
+}
+
+export function unapprovedComments(src: string): string[] {
+  const lines = blankStrings(src).split("\n");
+  const bad: string[] = [];
+  let inBlock = false;
+  let inLineRun = false;
+  lines.forEach((line, idx) => {
+    const trimmed = line.trim();
+    if (inBlock) {
+      if (line.includes("*/")) inBlock = false;
+      return;
+    }
+    if (trimmed === MARKER) {
+      inLineRun = false;
+      return;
+    }
+    const startsLine = trimmed.startsWith("//");
+    const startsBlock = trimmed.startsWith("/*");
+    if (startsLine && inLineRun) return;
+    if (startsLine || startsBlock) {
+      const prev = (lines[idx - 1] ?? "").trim();
+      if (prev !== MARKER) bad.push(`${idx + 1}: ${trimmed.slice(0, 60)}`);
+      inLineRun = startsLine;
+      if (startsBlock && !line.includes("*/")) inBlock = true;
+      return;
+    }
+    inLineRun = false;
+    if (/\/\/|\/\*/.test(line)) bad.push(`${idx + 1}: ${trimmed.slice(0, 60)}`);
+  });
+  return bad;
+}
+
+describe("comment policy", () => {
+  it("flags a comment with no marker", () => {
+    expect(unapprovedComments("// stray\nconst x = 1;\n")).toHaveLength(1);
+  });
+  it("accepts a comment directly under a marker", () => {
+    expect(unapprovedComments("// allow-comment\n// kept\nconst x = 1;\n")).toEqual([]);
+  });
+  it("ignores comment-like text inside strings", () => {
+    expect(unapprovedComments('const u = "wss://relay.example.com";\n')).toEqual([]);
+  });
+  for (const f of ["viewer.ts", "core.ts", "main.ts"]) {
+    it(`${f} has no comment without an allow-comment marker`, () => {
+      const src = readFileSync(fileURLToPath(new URL(`./${f}`, import.meta.url)), "utf8");
+      expect(unapprovedComments(src)).toEqual([]);
+    });
+  }
+});

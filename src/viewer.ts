@@ -42,6 +42,7 @@ function loadSettings(): Settings {
         return { relays: p.relays, positions: p.positions ?? {} };
     }
   } catch {}
+  // allow-comment
   // No relays are baked in: relays are the user's free choice (Nostr is
   // decentralized), so a first run starts empty until they add some.
   return { relays: [], positions: {} };
@@ -684,6 +685,7 @@ export class TentacleViewer extends HTMLElement {
   }
 }
 
+// allow-comment
 // Guarded define: an embed page (or a dev HMR reload) may load this module
 // twice; redefining a custom element throws and breaks the whole module.
 if (!customElements.get("tentacle-viewer")) {
