@@ -769,6 +769,7 @@ export class TentacleViewer extends HTMLElement {
       i++;
     }
     card.el.classList.add("gone");
+    this.aggregator.drain();
     await Promise.all(flights);
     if (!this.cards.has(card.id)) return;
     this.fadeEdgesFor(card);
