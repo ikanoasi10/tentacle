@@ -250,7 +250,7 @@ export class TentacleViewer extends HTMLElement {
             </ui-popover-trigger>
             <ui-popover-content class="bar" side="bottom" align="end" side-offset="8" container=".portal-anchor">
               <div class="chips"></div>
-              <div class="import">
+              <div class="import" hidden>
                 <div class="row">
                   <ui-button class="loginwrap"><button class="loginbtn">リレーリストから追加</button></ui-button>
                 </div>
@@ -291,6 +291,11 @@ export class TentacleViewer extends HTMLElement {
   private importNote(text: string) {
     const note = this.root.querySelector(".import .note") as HTMLElement | null;
     if (note) note.textContent = text;
+  }
+
+  enableLogin() {
+    const el = this.root.querySelector(".import") as HTMLElement | null;
+    if (el) el.hidden = false;
   }
 
   setPubkey(value: string): boolean {
@@ -339,7 +344,6 @@ export class TentacleViewer extends HTMLElement {
         return;
       }
       this.setLoginLoading(false);
-      this.importNote("ログイン機能はこのページでは有効化されていません");
     });
   }
 

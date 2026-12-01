@@ -9,6 +9,7 @@ interface TentacleViewerEl extends HTMLElement {
   setPubkey?: (v: string) => boolean;
   clearPubkey?: () => void;
   addRelays?: (urls: string[]) => void;
+  enableLogin?: () => void;
 }
 
 interface NostrLoginWindow {
@@ -25,6 +26,8 @@ w.tentacleNostrLogin = true;
 w.tentacleNostrLoginLaunch = () => {
   document.dispatchEvent(new CustomEvent("nlLaunch", { detail: "welcome-login" }));
 };
+const viewer = document.querySelector("tentacle-viewer") as TentacleViewerEl | null;
+viewer?.enableLogin?.();
 
 document.addEventListener("nlAuth", async (e) => {
   const detail = (e as CustomEvent).detail as { type?: string } | undefined;
