@@ -1,4 +1,5 @@
 import { defineConfig } from "vite-plus";
+import { cdnPaths } from "./cdn";
 
 export default defineConfig({
   server: {
@@ -10,6 +11,7 @@ export default defineConfig({
   build: {
     rollupOptions: {
       external: [/^nostr-tools\//, /^@ui-sdk\/web\//],
+      output: { paths: cdnPaths },
     },
   },
 });
