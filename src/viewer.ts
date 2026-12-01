@@ -207,6 +207,7 @@ export class TentacleViewer extends HTMLElement {
   private rlistSeen = { createdAt: -1, id: "" };
   private awaitingList = false;
   private importManual = false;
+  private loginManual = false;
 
   connectedCallback() {
     const attr = this.getAttribute("relays");
@@ -225,7 +226,6 @@ export class TentacleViewer extends HTMLElement {
     this.render();
     this.wire();
     this.pool.setRelays(this.settings.relays);
-    if (this.settings.pubkey) this.pool.wantRelayList(this.settings.pubkey);
     this.updateEmpty();
     this.startLoop();
     this.resizeObs = new ResizeObserver(() => {
@@ -333,10 +333,17 @@ export class TentacleViewer extends HTMLElement {
     for (const u of urls) this.addRelay(u);
   }
 
+  addRelaysFromLogin(urls: string[]) {
+    if (!this.loginManual) return;
+    this.loginManual = false;
+    for (const u of urls) this.addRelay(u, true);
+  }
+
   private applyPubkey(pk: string) {
     this.settings.pubkey = pk;
     this.save();
     this.awaitingList = true;
+    this.loginManual = this.importManual;
     this.pool.wantRelayList(pk);
     this.importNote(
       this.settings.relays.length
