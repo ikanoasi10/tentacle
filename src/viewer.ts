@@ -10,6 +10,7 @@ import {
   contentWarning,
   parseMentions,
   fetchProfilesViaOutbox,
+  fetchRelayListViaLookup,
   RelayListStore,
   readRelaysOf,
   pubkeyFromBech32,
@@ -17,6 +18,7 @@ import {
   holdMsForLength,
   normalizeRelayUrl,
   splitBodyText,
+  type NostrEvent,
   type ShowItem,
 } from "./core";
 
@@ -208,6 +210,7 @@ export class TentacleViewer extends HTMLElement {
   private awaitingList = false;
   private importManual = false;
   private loginManual = false;
+  private lookupTried = false;
 
   connectedCallback() {
     const attr = this.getAttribute("relays");
@@ -226,6 +229,9 @@ export class TentacleViewer extends HTMLElement {
     this.render();
     this.wire();
     this.pool.setRelays(this.settings.relays);
+    if (this.settings.pubkey && !this.settings.relays.length) {
+      void this.bootstrapFromLookup(this.settings.pubkey);
+    }
     this.updateEmpty();
     this.startLoop();
     this.resizeObs = new ResizeObserver(() => {
@@ -339,16 +345,51 @@ export class TentacleViewer extends HTMLElement {
     for (const u of urls) this.addRelay(u, true);
   }
 
+  private applyRelayList(ev: NostrEvent) {
+    this.relayLists.put(ev);
+    if (!this.settings.pubkey || ev.pubkey !== this.settings.pubkey) return;
+    if (
+      ev.created_at < this.rlistSeen.createdAt ||
+      (ev.created_at === this.rlistSeen.createdAt && ev.id >= this.rlistSeen.id)
+    )
+      return;
+    this.rlistSeen = { createdAt: ev.created_at, id: ev.id };
+    const before = this.settings.relays.length;
+    const manual = this.importManual;
+    this.importManual = false;
+    for (const url of readRelaysOf(ev)) this.addRelay(url, manual);
+    const added = this.settings.relays.length - before;
+    if (this.awaitingList) {
+      this.awaitingList = false;
+      this.importNote(
+        added ? `リレーリストから ${added} 件を追加しました` : "新しいリレーは見つかりませんでした",
+      );
+    }
+  }
+
+  private async bootstrapFromLookup(pk: string) {
+    if (this.lookupTried) return;
+    this.lookupTried = true;
+    const ev = await fetchRelayListViaLookup(pk);
+    if (ev) {
+      this.applyRelayList(ev);
+    } else if (this.awaitingList) {
+      this.awaitingList = false;
+      this.importNote("リレーリストが見つかりませんでした。＋ からリレーを追加してください");
+    }
+  }
+
   private applyPubkey(pk: string) {
     this.settings.pubkey = pk;
     this.save();
     this.awaitingList = true;
     this.loginManual = this.importManual;
     this.pool.wantRelayList(pk);
+    if (!this.settings.relays.length) void this.bootstrapFromLookup(pk);
     this.importNote(
       this.settings.relays.length
         ? "公開鍵を設定しました。リレーリストを取得しています…"
-        : "公開鍵を設定しました。取得先のリレーを先に追加してください",
+        : "公開鍵を設定しました。検索リレーからリレーリストを探しています…",
     );
   }
 
@@ -491,29 +532,7 @@ export class TentacleViewer extends HTMLElement {
         if (!this.profiles.get(pk)) void this.profiles.putMiss(pk);
       }
     };
-    this.pool.onRelayList = (ev) => {
-      this.relayLists.put(ev);
-      if (!this.settings.pubkey || ev.pubkey !== this.settings.pubkey) return;
-      if (
-        ev.created_at < this.rlistSeen.createdAt ||
-        (ev.created_at === this.rlistSeen.createdAt && ev.id >= this.rlistSeen.id)
-      )
-        return;
-      this.rlistSeen = { createdAt: ev.created_at, id: ev.id };
-      const before = this.settings.relays.length;
-      const manual = this.importManual;
-      this.importManual = false;
-      for (const url of readRelaysOf(ev)) this.addRelay(url, manual);
-      const added = this.settings.relays.length - before;
-      if (this.awaitingList) {
-        this.awaitingList = false;
-        this.importNote(
-          added
-            ? `リレーリストから ${added} 件を追加しました`
-            : "新しいリレーは見つかりませんでした",
-        );
-      }
-    };
+    this.pool.onRelayList = (ev) => this.applyRelayList(ev);
     this.profiles.onUpdate = (pubkey, p) => {
       for (const card of this.cards.values()) {
         if (card.pubkey === pubkey) this.fillAuthor(card, p.name, p.picture);

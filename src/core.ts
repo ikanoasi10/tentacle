@@ -309,6 +309,34 @@ export function splitBodyText(text: string): BodyPart[] {
   return parts.length ? parts : [{ type: "text", text }];
 }
 
+// allow-comment
+// Lookup relays are only ever asked for a relay list; they don't become read relays.
+export const LOOKUP_RELAYS = [
+  "wss://purplepag.es",
+  "wss://user.kindpag.es",
+  "wss://indexer.coracle.social",
+];
+
+export async function fetchRelayListViaLookup(
+  pubkey: string,
+  relays: string[] = LOOKUP_RELAYS,
+): Promise<NostrEvent | null> {
+  const all: NostrEvent[] = [];
+  await runLimited(relays, 3, async (url) => {
+    all.push(...(await oneShotQuery(url, { kinds: [10002], authors: [pubkey] }, 6000)));
+  });
+  let best: NostrEvent | null = null;
+  for (const ev of all) {
+    if (
+      !best ||
+      ev.created_at > best.created_at ||
+      (ev.created_at === best.created_at && ev.id < best.id)
+    )
+      best = ev;
+  }
+  return best;
+}
+
 export function readRelaysOf(ev: NostrEvent): string[] {
   const out: string[] = [];
   for (const t of ev.tags) {
