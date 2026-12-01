@@ -19,6 +19,26 @@ export type RelayStatus = "connecting" | "open" | "closed" | "error";
 const sinceNow = () => Math.floor(Date.now() / 1000);
 const PROFILE_CHUNK = 250;
 const PROFILE_AUTHOR_CAP = 1000;
+const RECONNECT_MS = 5000;
+const PROFILE_DEBOUNCE_MS = 300;
+const HOLD_BASE_MS = 1200;
+const HOLD_PER_CHAR_MS = 40;
+const HOLD_MIN_MS = 1500;
+const HOLD_MAX_MS = 6000;
+const LOOKUP_CONCURRENCY = 3;
+const OUTBOX_CONCURRENCY = 8;
+const RELAY_LIST_TIMEOUT_MS = 6000;
+const PROFILE_TIMEOUT_MS = 8000;
+const OUTBOX_TOP_RELAYS = 30;
+export const AGGREGATION_WINDOW_MS = 2000;
+const SHOWN_CAP = 500;
+const SHOWN_EVICT_BATCH = 200;
+const QUEUE_MAX = 30;
+const DB_NAME = "tentacle";
+const DB_VERSION = 3;
+const NPUB_PREFIX_LEN = 12;
+const NPUB_SUFFIX_LEN = 4;
+const HEX_PREFIX_LEN = 8;
 
 class RelayConnection {
   ws: WebSocket | null = null;
@@ -80,7 +100,7 @@ class RelayConnection {
 
   private scheduleRetry() {
     window.clearTimeout(this.retry);
-    this.retry = window.setTimeout(() => this.connect(), 5000);
+    this.retry = window.setTimeout(() => this.connect(), RECONNECT_MS);
   }
 
   private onMessage(data: string) {
@@ -183,7 +203,7 @@ export class RelayPool {
     window.clearTimeout(this.profileTimer);
     this.profileTimer = window.setTimeout(() => {
       for (const conn of this.relays.values()) this.sendProfileSubs(conn);
-    }, 300);
+    }, PROFILE_DEBOUNCE_MS);
   }
 
   sendProfileSubs(conn: RelayConnection) {
@@ -262,7 +282,7 @@ export function readableLength(
 }
 
 export function holdMsForLength(len: number): number {
-  return Math.min(6000, Math.max(1500, 1200 + len * 40));
+  return Math.min(HOLD_MAX_MS, Math.max(HOLD_MIN_MS, HOLD_BASE_MS + len * HOLD_PER_CHAR_MS));
 }
 
 export function normalizeRelayUrl(raw: string): string | null {
@@ -322,8 +342,10 @@ export async function fetchRelayListViaLookup(
   relays: string[] = LOOKUP_RELAYS,
 ): Promise<NostrEvent | null> {
   const all: NostrEvent[] = [];
-  await runLimited(relays, 3, async (url) => {
-    all.push(...(await oneShotQuery(url, { kinds: [10002], authors: [pubkey] }, 6000)));
+  await runLimited(relays, LOOKUP_CONCURRENCY, async (url) => {
+    all.push(
+      ...(await oneShotQuery(url, { kinds: [10002], authors: [pubkey] }, RELAY_LIST_TIMEOUT_MS)),
+    );
   });
   let best: NostrEvent | null = null;
   for (const ev of all) {
@@ -446,8 +468,12 @@ export async function fetchProfilesViaOutbox(
   }
   if (needFetch.length) {
     const latest = new Map<string, NostrEvent>();
-    await runLimited(bootstrapUrls, 8, async (url) => {
-      const evs = await oneShotQuery(url, { kinds: [10002], authors: needFetch }, 6000);
+    await runLimited(bootstrapUrls, OUTBOX_CONCURRENCY, async (url) => {
+      const evs = await oneShotQuery(
+        url,
+        { kinds: [10002], authors: needFetch },
+        RELAY_LIST_TIMEOUT_MS,
+      );
       for (const ev of evs) {
         if (ev.kind !== 10002) continue;
         const cur = latest.get(ev.pubkey);
@@ -477,11 +503,17 @@ export async function fetchProfilesViaOutbox(
       byRelay.set(url, arr);
     }
   }
-  const targets = [...byRelay.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 30);
+  const targets = [...byRelay.entries()]
+    .sort((a, b) => b[1].length - a[1].length)
+    .slice(0, OUTBOX_TOP_RELAYS);
   let profiles = 0;
-  await runLimited(targets, 8, async ([url, authors]) => {
-    for (let i = 0; i < authors.length; i += 250) {
-      const evs = await oneShotQuery(url, { kinds: [0], authors: authors.slice(i, i + 250) }, 8000);
+  await runLimited(targets, OUTBOX_CONCURRENCY, async ([url, authors]) => {
+    for (let i = 0; i < authors.length; i += PROFILE_CHUNK) {
+      const evs = await oneShotQuery(
+        url,
+        { kinds: [0], authors: authors.slice(i, i + PROFILE_CHUNK) },
+        PROFILE_TIMEOUT_MS,
+      );
       for (const ev of evs) {
         if (ev.kind !== 0) continue;
         profiles++;
@@ -555,7 +587,7 @@ export class RelayListStore {
     if (!this.db) {
       this.db = new Promise((resolve) => {
         try {
-          const req = indexedDB.open("tentacle", 3);
+          const req = indexedDB.open(DB_NAME, DB_VERSION);
           req.onupgradeneeded = () => {
             const db = req.result;
             if (!db.objectStoreNames.contains("profiles"))
@@ -640,7 +672,7 @@ export class Aggregator {
   onExtraCopy: (eventId: string, relay: string) => void = () => {};
   canShow: () => boolean = () => true;
 
-  constructor(private windowMs = 2000) {}
+  constructor(private windowMs = AGGREGATION_WINDOW_MS) {}
 
   push(ev: NostrEvent, relay: string) {
     if (this.shown.has(ev.id)) {
@@ -670,15 +702,15 @@ export class Aggregator {
     if (!entry) return;
     this.pending.delete(id);
     this.shown.add(id);
-    if (this.shown.size > 500) {
+    if (this.shown.size > SHOWN_CAP) {
       const it = this.shown.values();
-      for (let i = 0; i < 200; i++) this.shown.delete(it.next().value as string);
+      for (let i = 0; i < SHOWN_EVICT_BATCH; i++) this.shown.delete(it.next().value as string);
     }
     const item: ShowItem = { event: entry.event, relays: [...entry.relays] };
     this.queue.push(item);
     this.queued.set(id, item);
-    if (this.queue.length > 30) {
-      const dropped = this.queue.splice(0, this.queue.length - 30);
+    if (this.queue.length > QUEUE_MAX) {
+      const dropped = this.queue.splice(0, this.queue.length - QUEUE_MAX);
       for (const d of dropped) this.queued.delete(d.event.id);
     }
     this.drain();
@@ -841,7 +873,7 @@ export class ProfileStore {
     if (!this.db) {
       this.db = new Promise((resolve) => {
         try {
-          const req = indexedDB.open("tentacle", 3);
+          const req = indexedDB.open(DB_NAME, DB_VERSION);
           req.onupgradeneeded = () => {
             const db = req.result;
             if (!db.objectStoreNames.contains("profiles"))
@@ -865,8 +897,8 @@ export class ProfileStore {
 export function shortNpub(pubkey: string): string {
   try {
     const n = npubEncode(pubkey);
-    return `${n.slice(0, 12)}…${n.slice(-4)}`;
+    return `${n.slice(0, NPUB_PREFIX_LEN)}…${n.slice(-NPUB_SUFFIX_LEN)}`;
   } catch {
-    return `${pubkey.slice(0, 8)}…`;
+    return `${pubkey.slice(0, HEX_PREFIX_LEN)}…`;
   }
 }

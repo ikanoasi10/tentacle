@@ -6,6 +6,7 @@ import "@ui-sdk/web/segmented-control";
 import {
   RelayPool,
   Aggregator,
+  AGGREGATION_WINDOW_MS,
   ProfileStore,
   shortNpub,
   contentWarning,
@@ -29,6 +30,34 @@ const REVEAL_MS = 320;
 const LINES_MS = 680;
 const FADE_MS = 700;
 const MAX_CARDS = 6;
+const CARD_Z_BASE = 20;
+const STAGE_CENTER_X = 0.5;
+const STAGE_CENTER_Y = 0.52;
+const NODE_RING_RX = 0.38;
+const NODE_RING_RY = 0.34;
+const DRAG_MIN_X = 0.03;
+const DRAG_MAX_X = 0.97;
+const DRAG_MIN_Y = 0.08;
+const DRAG_MAX_Y = 0.95;
+const NODE_ANCHOR_Y = 30;
+const SHOW_RETRY_MAX = 8;
+const SHOW_RETRY_MS = 250;
+const CARD_MARGIN_PX = 8;
+const SINGLE_RELAY_LEAN = 0.4;
+const STAGE_IN_FALLBACK_MS = 150;
+const FLOW_INTERVAL_MS = 1500;
+const FLOW_STAGGER_MS = 120;
+const FLOW_PACKET_MS = 900;
+const EXIT_FADE_MS = 230;
+const EXIT_SHRINK_MS = 330;
+const EXIT_STAGGER_MS = 55;
+const EXIT_EDGES_MS = 200;
+const PACKET_MS = 520;
+const EDGE_DRAW_MS = 850;
+const ARC_LIFT_MAX = 130;
+const ARC_LIFT_RATIO = 0.22;
+const LOGIN_WAIT_MS = 12000;
+const SPINNER_WAIT_MAX_FRAMES = 120;
 
 function relayCountText(n: number): string {
   return `found on ${n} ${n === 1 ? "relay" : "relays"}`;
@@ -232,12 +261,12 @@ export class TentacleViewer extends HTMLElement {
   private root = this.attachShadow({ mode: "open" });
   private settings = loadSettings();
   private pool = new RelayPool();
-  private aggregator = new Aggregator(2000);
+  private aggregator = new Aggregator(AGGREGATION_WINDOW_MS);
   private profiles = new ProfileStore();
   private relayLists = new RelayListStore();
   private nodes = new Map<string, HTMLElement>();
   private cards = new Map<string, CardState>();
-  private cardZ = 20;
+  private cardZ = CARD_Z_BASE;
   private stage!: HTMLElement;
   private svg!: SVGSVGElement;
   private rafLoop = 0;
@@ -566,7 +595,7 @@ export class TentacleViewer extends HTMLElement {
         if (!this.profileFetching) return;
         const b = this.root.querySelector(".profwrap button") as HTMLElement | null;
         if (!b) return;
-        if (b.getClientRects().length > 0 || ++tries > 120) {
+        if (b.getClientRects().length > 0 || ++tries > SPINNER_WAIT_MAX_FRAMES) {
           b.classList.add("loading");
           return;
         }
@@ -670,7 +699,7 @@ export class TentacleViewer extends HTMLElement {
       obs.disconnect();
       document.removeEventListener("nlAuth", onAuth);
       this.setLoginLoading(false);
-    }, 12000);
+    }, LOGIN_WAIT_MS);
   }
 
   private renderChips() {
@@ -768,7 +797,10 @@ export class TentacleViewer extends HTMLElement {
 
   private defaultPos(i: number, n: number): { x: number; y: number } {
     const angle = (i / Math.max(n, 1)) * Math.PI * 2 - Math.PI / 2;
-    return { x: 0.5 + Math.cos(angle) * 0.38, y: 0.52 + Math.sin(angle) * 0.34 };
+    return {
+      x: STAGE_CENTER_X + Math.cos(angle) * NODE_RING_RX,
+      y: STAGE_CENTER_Y + Math.sin(angle) * NODE_RING_RY,
+    };
   }
 
   private mountNode(url: string) {
@@ -801,8 +833,8 @@ export class TentacleViewer extends HTMLElement {
     e.preventDefault();
     const move = (ev: PointerEvent) => {
       const r = this.stage.getBoundingClientRect();
-      const fx = Math.min(0.97, Math.max(0.03, (ev.clientX - r.left) / r.width));
-      const fy = Math.min(0.95, Math.max(0.08, (ev.clientY - r.top) / r.height));
+      const fx = Math.min(DRAG_MAX_X, Math.max(DRAG_MIN_X, (ev.clientX - r.left) / r.width));
+      const fy = Math.min(DRAG_MAX_Y, Math.max(DRAG_MIN_Y, (ev.clientY - r.top) / r.height));
       this.settings.positions[url] = { x: fx, y: fy };
       this.nodeFrac.set(url, { x: fx, y: fy });
       this.placeNode(url);
@@ -851,25 +883,25 @@ export class TentacleViewer extends HTMLElement {
     const sr = this.stage.getBoundingClientRect();
     const nr = el.getBoundingClientRect();
     if (nr.width === 0) return null;
-    return { x: nr.left - sr.left + nr.width / 2, y: nr.top - sr.top + 30 };
+    return { x: nr.left - sr.left + nr.width / 2, y: nr.top - sr.top + NODE_ANCHOR_Y };
   }
 
   private showCard(item: ShowItem, retry = 0) {
     const layer = this.root.querySelector(".cards") as HTMLElement;
     const r = this.stage.getBoundingClientRect();
-    if ((r.width === 0 || r.height === 0) && retry < 8) {
-      window.setTimeout(() => this.showCard(item, retry + 1), 250);
+    if ((r.width === 0 || r.height === 0) && retry < SHOW_RETRY_MAX) {
+      window.setTimeout(() => this.showCard(item, retry + 1), SHOW_RETRY_MS);
       return;
     }
     if (r.width === 0 || r.height === 0) return;
     const idx = this.cards.size % FAN.length;
-    let cx = r.width * (0.5 + FAN[idx][0]);
-    let cy = r.height * (0.52 + FAN[idx][1]);
+    let cx = r.width * (STAGE_CENTER_X + FAN[idx][0]);
+    let cy = r.height * (STAGE_CENTER_Y + FAN[idx][1]);
     if (item.relays.length === 1) {
       const n = this.nodeCenter(item.relays[0]);
       if (n) {
-        cx += (n.x - cx) * 0.4;
-        cy += (n.y - cy) * 0.4;
+        cx += (n.x - cx) * SINGLE_RELAY_LEAN;
+        cy += (n.y - cy) * SINGLE_RELAY_LEAN;
       }
     }
     const el = document.createElement("article");
@@ -924,8 +956,8 @@ export class TentacleViewer extends HTMLElement {
     layer.appendChild(el);
     const hw = el.offsetWidth / 2;
     const hh = el.offsetHeight / 2;
-    cx = Math.min(r.width - hw - 8, Math.max(hw + 8, cx));
-    cy = Math.min(r.height - hh - 8, Math.max(hh + 8, cy));
+    cx = Math.min(r.width - hw - CARD_MARGIN_PX, Math.max(hw + CARD_MARGIN_PX, cx));
+    cy = Math.min(r.height - hh - CARD_MARGIN_PX, Math.max(hh + CARD_MARGIN_PX, cy));
     el.style.left = `${cx}px`;
     el.style.top = `${cy}px`;
     const cr = el.getBoundingClientRect();
@@ -980,7 +1012,7 @@ export class TentacleViewer extends HTMLElement {
       }, LINES_MS);
     };
     requestAnimationFrame(stageIn);
-    window.setTimeout(stageIn, 150);
+    window.setTimeout(stageIn, STAGE_IN_FALLBACK_MS);
     el.addEventListener("mouseenter", () => {
       card.hovering = true;
       card.remaining = Math.max(0, card.deadline - performance.now());
@@ -1020,8 +1052,10 @@ export class TentacleViewer extends HTMLElement {
         if (now >= card.nextFlowAt) {
           const due = [...card.relays].filter((u) => (card.flowReady.get(u) ?? Infinity) <= now);
           if (due.length) {
-            card.nextFlowAt = now + 1500;
-            due.forEach((u, i) => void this.flyPacket(card, u, i * 120, false, 900));
+            card.nextFlowAt = now + FLOW_INTERVAL_MS;
+            due.forEach(
+              (u, i) => void this.flyPacket(card, u, i * FLOW_STAGGER_MS, false, FLOW_PACKET_MS),
+            );
           }
         }
       }
@@ -1038,15 +1072,15 @@ export class TentacleViewer extends HTMLElement {
     card.phase = "out";
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     card.el.classList.add("leaving");
-    await sleep(230);
+    await sleep(EXIT_FADE_MS);
     if (!this.cards.has(card.id)) return;
     card.el.classList.add("shrink");
-    await sleep(330);
+    await sleep(EXIT_SHRINK_MS);
     if (!this.cards.has(card.id)) return;
     const flights: Promise<void>[] = [];
     let i = 0;
     for (const url of card.relays) {
-      flights.push(this.flyPacket(card, url, i * 55));
+      flights.push(this.flyPacket(card, url, i * EXIT_STAGGER_MS));
       i++;
     }
     card.el.classList.add("gone");
@@ -1054,7 +1088,7 @@ export class TentacleViewer extends HTMLElement {
     await Promise.all(flights);
     if (!this.cards.has(card.id)) return;
     this.fadeEdgesFor(card);
-    await sleep(200);
+    await sleep(EXIT_EDGES_MS);
     this.removeCard(card);
   }
 
@@ -1063,7 +1097,7 @@ export class TentacleViewer extends HTMLElement {
     url: string,
     delay: number,
     consume = true,
-    dur = 520,
+    dur = PACKET_MS,
   ): Promise<void> {
     return new Promise((resolve) => {
       const path = this.svg.querySelector(
@@ -1132,7 +1166,7 @@ export class TentacleViewer extends HTMLElement {
     const mx = (x1 + x2) / 2;
     const my = (y1 + y2) / 2;
     const dist = Math.hypot(x2 - x1, y2 - y1);
-    const lift = Math.min(130, dist * 0.22);
+    const lift = Math.min(ARC_LIFT_MAX, dist * ARC_LIFT_RATIO);
     return `M ${x1} ${y1} Q ${mx} ${my - lift}, ${x2} ${y2}`;
   }
 
@@ -1154,7 +1188,7 @@ export class TentacleViewer extends HTMLElement {
       path.dataset.card = card.id;
       path.dataset.relay = url;
       this.svg.appendChild(path);
-      card.flowReady.set(url, performance.now() + (animate ? 850 : 0));
+      card.flowReady.set(url, performance.now() + (animate ? EDGE_DRAW_MS : 0));
       if (animate) {
         path.setAttribute("pathLength", "1");
         path.style.strokeDasharray = "1";
@@ -1167,7 +1201,7 @@ export class TentacleViewer extends HTMLElement {
           path.style.strokeDashoffset = "";
           path.style.transition = "";
           path.removeAttribute("pathLength");
-        }, 850);
+        }, EDGE_DRAW_MS);
       }
     }
   }
