@@ -14,8 +14,6 @@ import {
   type ShowItem,
 } from "./core";
 
-const DEFAULT_RELAYS: string[] = [];
-
 const HOLD_MS = 6000;
 const PROFILE_TTL_MS = 24 * 3600 * 1000;
 const MISS_TTL_MS = 6 * 3600 * 1000;
@@ -49,7 +47,9 @@ function loadSettings(): Settings {
   } catch {
     /* fall through */
   }
-  return { relays: [...DEFAULT_RELAYS], positions: {} };
+  // No relays are baked in: relays are the user's free choice (Nostr is
+  // decentralized), so a first run starts empty until they add some.
+  return { relays: [], positions: {} };
 }
 
 const css = `
@@ -130,6 +130,8 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
 .node[data-status="closed"] .label, .node[data-status="error"] .label { opacity:.5; }
 .empty .brand { font-size:19px; font-weight:200; letter-spacing:.3em; margin-right:-.3em; opacity:.3;
   color:#3d5a85; }
+.empty .hint { font-size:12.5px; letter-spacing:.06em; color:#5b7296; }
+.empty .hint[hidden] { display:none; }
 `;
 
 const dbIcon = `<svg viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v13c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-13"/><path d="M4.5 12c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3"/></svg>`;
@@ -171,6 +173,7 @@ export class TentacleViewer extends HTMLElement {
     this.render();
     this.wire();
     this.pool.setRelays(this.settings.relays);
+    this.updateEmpty();
     this.startLoop();
     // Node positions are fractions of the stage: re-place them whenever the
     // stage size changes (rotation, mobile browser chrome, window resize),
@@ -198,7 +201,7 @@ export class TentacleViewer extends HTMLElement {
   private render() {
     this.root.innerHTML = `<style>${css}</style>
       <div class="stage">
-        <div class="empty"><div class="brand">Tentacle</div></div>
+        <div class="empty"><div class="brand">Tentacle</div><div class="hint">右上の ＋ からリレーを追加してください</div></div>
         <svg class="edges"></svg>
         <div class="nodes"></div>
         <div class="cards"></div>
@@ -378,6 +381,7 @@ export class TentacleViewer extends HTMLElement {
     this.renderChips();
     this.mountNode(url);
     this.pool.setRelays(this.settings.relays);
+    this.updateEmpty();
   }
 
   private removeRelay(url: string) {
@@ -389,6 +393,7 @@ export class TentacleViewer extends HTMLElement {
     this.nodes.delete(url);
     this.nodeFrac.delete(url);
     this.pool.setRelays(this.settings.relays);
+    this.updateEmpty();
   }
 
   private nodeCenter(url: string): { x: number; y: number } | null {
@@ -632,6 +637,8 @@ export class TentacleViewer extends HTMLElement {
     const el = this.root.querySelector(".empty") as HTMLElement | null;
     if (!el) return;
     el.classList.toggle("hidden", this.cards.size > 0);
+    const hint = el.querySelector(".hint") as HTMLElement | null;
+    if (hint) hint.hidden = this.settings.relays.length > 0;
   }
 
   /** Upward-convex parabolic arc from the card to a relay node. */
