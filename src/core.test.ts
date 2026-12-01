@@ -107,3 +107,43 @@ describe("parseMentions", () => {
     expect(parseMentions("plain post", [])).toEqual([{ type: "text", text: "plain post" }]);
   });
 });
+
+import { readRelaysOf } from "./core";
+
+describe("readRelaysOf (NIP-65)", () => {
+  const ev10002 = (tags: string[][]): NostrEvent => ({ ...ev(tags), kind: 10002 });
+
+  it("collects unmarked and read-marked r tags", () => {
+    expect(
+      readRelaysOf(
+        ev10002([
+          ["r", "wss://a.example.com"],
+          ["r", "wss://b.example.com", "read"],
+        ]),
+      ),
+    ).toEqual(["wss://a.example.com", "wss://b.example.com"]);
+  });
+
+  it("skips write-only relays and non-relay tags", () => {
+    expect(
+      readRelaysOf(
+        ev10002([
+          ["r", "wss://w.example.com", "write"],
+          ["p", "11".repeat(32)],
+        ]),
+      ),
+    ).toEqual([]);
+  });
+
+  it("dedupes and rejects non-websocket urls", () => {
+    expect(
+      readRelaysOf(
+        ev10002([
+          ["r", "wss://a.example.com"],
+          ["r", "wss://a.example.com", "read"],
+          ["r", "https://a.example.com"],
+        ]),
+      ),
+    ).toEqual(["wss://a.example.com"]);
+  });
+});

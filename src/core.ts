@@ -43,6 +43,7 @@ class RelayConnection {
       this.setStatus("open");
       this.send(["REQ", this.pool.subId, { kinds: [1], since: sinceNow() }]);
       this.pool.flushProfileSubs(this);
+      this.pool.flushRelayList(this);
     };
     this.ws.onmessage = (msg) => this.onMessage(String(msg.data));
     this.ws.onerror = () => this.setStatus("error");
@@ -96,6 +97,7 @@ class RelayConnection {
       }
       if (ev.kind === 1) this.pool.onEvent(ev, this.url);
       else if (ev.kind === 0) this.pool.onProfile(ev);
+      else if (ev.kind === 10002) this.pool.onRelayList(ev);
     } else if (type === "AUTH" && typeof a === "string") {
       const authEvent = finalizeEvent(
         {
@@ -124,6 +126,7 @@ export class RelayPool {
 
   onEvent: (ev: NostrEvent, relay: string) => void = () => {};
   onProfile: (ev: NostrEvent) => void = () => {};
+  onRelayList: (ev: NostrEvent) => void = () => {};
   onStatus: (url: string, s: RelayStatus) => void = () => {};
 
   setRelays(urls: string[]) {
@@ -174,6 +177,34 @@ export class RelayPool {
       ]);
     }
   }
+
+  private relayListAuthor: string | null = null;
+
+  wantRelayList(pubkey: string) {
+    this.relayListAuthor = pubkey;
+    for (const conn of this.relays.values()) this.flushRelayList(conn);
+  }
+
+  flushRelayList(conn: RelayConnection) {
+    if (conn.status !== "open" || !this.relayListAuthor) return;
+    conn.send([
+      "REQ",
+      "tentacle-rlist",
+      { kinds: [10002], authors: [this.relayListAuthor], limit: 1 },
+    ]);
+  }
+}
+
+export function readRelaysOf(ev: NostrEvent): string[] {
+  const out: string[] = [];
+  for (const t of ev.tags) {
+    if (t[0] !== "r" || !t[1]) continue;
+    if (t[2] && t[2] !== "read") continue;
+    const url = t[1].trim();
+    if (!url.startsWith("wss://") && !url.startsWith("ws://")) continue;
+    if (!out.includes(url)) out.push(url);
+  }
+  return out;
 }
 
 // allow-comment
@@ -194,7 +225,7 @@ const URI_RE =
   /(?:nostr:)?(npub1[023456789acdefghjklmnpqrstuvwxyz]{58}|nprofile1[023456789acdefghjklmnpqrstuvwxyz]{50,})/g;
 const TAG_RE = /#\[(\d+)\]/g;
 
-function pubkeyOf(bech: string): string | null {
+export function pubkeyFromBech32(bech: string): string | null {
   try {
     const d = decode(bech);
     if (d.type === "npub") return d.data as string;
@@ -209,7 +240,7 @@ export function parseMentions(content: string, tags: string[][]): Segment[] {
   type Hit = { start: number; end: number; pubkey: string };
   const hits: Hit[] = [];
   for (const m of content.matchAll(URI_RE)) {
-    const pk = pubkeyOf(m[1]);
+    const pk = pubkeyFromBech32(m[1]);
     if (pk) hits.push({ start: m.index, end: m.index + m[0].length, pubkey: pk });
   }
   for (const m of content.matchAll(TAG_RE)) {

@@ -9,6 +9,8 @@ import {
   shortNpub,
   contentWarning,
   parseMentions,
+  readRelaysOf,
+  pubkeyFromBech32,
   type ShowItem,
 } from "./core";
 
@@ -32,6 +34,13 @@ const FAN: Array<[number, number]> = [
 interface Settings {
   relays: string[];
   positions: Record<string, { x: number; y: number }>;
+  removed: string[];
+  pubkey?: string;
+}
+
+interface Nip07 {
+  getPublicKey(): Promise<string>;
+  getRelays?: () => Promise<Record<string, { read: boolean; write: boolean }>>;
 }
 
 function loadSettings(): Settings {
@@ -39,14 +48,19 @@ function loadSettings(): Settings {
     const raw = localStorage.getItem("tentacle-settings");
     if (raw) {
       const p = JSON.parse(raw) as Settings;
-      if (Array.isArray(p.relays) && p.relays.length)
-        return { relays: p.relays, positions: p.positions ?? {} };
+      if (Array.isArray(p.relays))
+        return {
+          relays: p.relays,
+          positions: p.positions ?? {},
+          removed: p.removed ?? [],
+          pubkey: p.pubkey,
+        };
     }
   } catch {}
   // allow-comment
   // No relays are baked in: relays are the user's free choice (Nostr is
   // decentralized), so a first run starts empty until they add some.
-  return { relays: [], positions: {} };
+  return { relays: [], positions: {}, removed: [] };
 }
 
 const css = `
@@ -67,6 +81,12 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
   box-shadow:0 10px 30px #000a; pointer-events:auto; }
 .bar[data-open] { display:flex; }
 .chips { display:contents; }
+.import { flex-basis:100%; border-top:1px solid #26314a; padding-top:8px;
+  display:flex; flex-direction:column; gap:6px; }
+.import .row { display:flex; gap:6px; align-items:center; }
+.import .note { font-size:11.5px; color:#6f87ad; min-height:14px; }
+.loginbtn { background:#22345a; color:#dbe7fa; border:1px solid #33507f; border-radius:8px;
+  padding:5px 10px; font-size:12.5px; cursor:pointer; }
 .chip { display:inline-flex; gap:6px; align-items:center; background:#131a29cc; color:#dbe7fa;
   border:1px solid #26314a; border-radius:999px; padding:4px 10px; font-size:12px; }
 .chip .dot { width:8px; height:8px; border-radius:50%; background:#666; }
@@ -161,6 +181,8 @@ export class TentacleViewer extends HTMLElement {
   private rafLoop = 0;
   private nodeFrac = new Map<string, { x: number; y: number }>();
   private resizeObs: ResizeObserver | null = null;
+  private rlistSeen = { createdAt: -1, id: "" };
+  private awaitingList = false;
 
   connectedCallback() {
     const attr = this.getAttribute("relays");
@@ -170,9 +192,15 @@ export class TentacleViewer extends HTMLElement {
         .map((s) => s.trim())
         .filter(Boolean);
     }
+    const pkAttr = this.getAttribute("pubkey")?.trim();
+    if (pkAttr) {
+      const pk = /^[0-9a-f]{64}$/.test(pkAttr) ? pkAttr : pubkeyFromBech32(pkAttr);
+      if (pk) this.settings.pubkey = pk;
+    }
     this.render();
     this.wire();
     this.pool.setRelays(this.settings.relays);
+    if (this.settings.pubkey) this.pool.wantRelayList(this.settings.pubkey);
     this.updateEmpty();
     this.startLoop();
     this.resizeObs = new ResizeObserver(() => {
@@ -208,6 +236,16 @@ export class TentacleViewer extends HTMLElement {
             </ui-popover-trigger>
             <ui-popover-content class="bar" side="bottom" align="end" side-offset="8" container=".portal-anchor">
               <div class="chips"></div>
+              <div class="import">
+                <div class="row">
+                  <ui-button class="loginwrap"><button class="loginbtn">Nostrでログイン</button></ui-button>
+                </div>
+                <div class="row addbox">
+                  <ui-input><input class="npubin" placeholder="npub1… / nprofile1…" /></ui-input>
+                  <ui-button class="impwrap"><button>リレーを取り込む</button></ui-button>
+                </div>
+                <div class="note"></div>
+              </div>
             </ui-popover-content>
           </ui-popover>
         </div>
@@ -220,7 +258,70 @@ export class TentacleViewer extends HTMLElement {
       btn.textContent = (e as CustomEvent).detail.value ? "×" : "＋";
     });
     this.renderChips();
+    this.wireImport();
     for (const url of this.settings.relays) this.mountNode(url);
+  }
+
+  private importNote(text: string) {
+    const note = this.root.querySelector(".import .note") as HTMLElement | null;
+    if (note) note.textContent = text;
+  }
+
+  private setPubkey(pk: string) {
+    this.settings.pubkey = pk;
+    this.save();
+    this.awaitingList = true;
+    this.pool.wantRelayList(pk);
+    this.importNote(
+      this.settings.relays.length
+        ? "公開鍵を設定しました。リレーリストを取得しています…"
+        : "公開鍵を設定しました。取得先のリレーを先に追加してください",
+    );
+  }
+
+  private wireImport() {
+    const login = this.root.querySelector(".loginwrap") as HTMLElement;
+    login.addEventListener("action", async () => {
+      const nostr = (window as unknown as { nostr?: Nip07 }).nostr;
+      if (!nostr?.getPublicKey) {
+        this.importNote("NIP-07 拡張機能が見つかりません。npub を入力してください");
+        return;
+      }
+      try {
+        const pk = await nostr.getPublicKey();
+        this.setPubkey(pk);
+        if (nostr.getRelays) {
+          const map = await nostr.getRelays().catch(() => null);
+          if (map) {
+            let added = 0;
+            for (const [url, rw] of Object.entries(map)) {
+              if (rw.read === false) continue;
+              const before = this.settings.relays.length;
+              this.addRelay(url);
+              if (this.settings.relays.length > before) added++;
+            }
+            if (added) {
+              this.awaitingList = false;
+              this.importNote(`拡張機能からリレーを ${added} 件追加しました`);
+            }
+          }
+        }
+      } catch {
+        this.importNote("ログインがキャンセルされました");
+      }
+    });
+    const imp = this.root.querySelector(".impwrap") as HTMLElement;
+    const input = this.root.querySelector(".npubin") as HTMLInputElement;
+    imp.addEventListener("action", () => {
+      const v = input.value.trim();
+      const pk = /^[0-9a-f]{64}$/.test(v) ? v : pubkeyFromBech32(v);
+      if (!pk) {
+        this.importNote("npub / nprofile として読めませんでした");
+        return;
+      }
+      input.value = "";
+      this.setPubkey(pk);
+    });
   }
 
   private renderChips() {
@@ -250,7 +351,8 @@ export class TentacleViewer extends HTMLElement {
     const input = add.querySelector("input") as HTMLInputElement;
     (add.querySelector("ui-button") as HTMLElement).addEventListener("action", () => {
       const v = input.value.trim();
-      if (v) this.addRelay(v.startsWith("wss://") || v.startsWith("ws://") ? v : `wss://${v}`);
+      if (v)
+        this.addRelay(v.startsWith("wss://") || v.startsWith("ws://") ? v : `wss://${v}`, true);
       input.value = "";
     });
     box.appendChild(add);
@@ -266,6 +368,26 @@ export class TentacleViewer extends HTMLElement {
       if (node) node.dataset.status = s;
     };
     this.pool.onProfile = (ev) => this.profiles.put(ev);
+    this.pool.onRelayList = (ev) => {
+      if (!this.settings.pubkey || ev.pubkey !== this.settings.pubkey) return;
+      if (
+        ev.created_at < this.rlistSeen.createdAt ||
+        (ev.created_at === this.rlistSeen.createdAt && ev.id >= this.rlistSeen.id)
+      )
+        return;
+      this.rlistSeen = { createdAt: ev.created_at, id: ev.id };
+      const before = this.settings.relays.length;
+      for (const url of readRelaysOf(ev)) this.addRelay(url);
+      const added = this.settings.relays.length - before;
+      if (this.awaitingList) {
+        this.awaitingList = false;
+        this.importNote(
+          added
+            ? `リレーリストから ${added} 件を追加しました`
+            : "新しいリレーは見つかりませんでした",
+        );
+      }
+    };
     this.profiles.onUpdate = (pubkey, p) => {
       for (const card of this.cards.values()) {
         if (card.pubkey === pubkey) this.fillAuthor(card, p.name, p.picture);
@@ -365,8 +487,13 @@ export class TentacleViewer extends HTMLElement {
     window.addEventListener("pointerup", up);
   }
 
-  private addRelay(url: string) {
+  private addRelay(url: string, manual = false) {
     if (this.settings.relays.includes(url)) return;
+    const ri = this.settings.removed.indexOf(url);
+    if (ri >= 0) {
+      if (!manual) return;
+      this.settings.removed.splice(ri, 1);
+    }
     this.settings.relays.push(url);
     this.save();
     this.renderChips();
@@ -377,6 +504,7 @@ export class TentacleViewer extends HTMLElement {
 
   private removeRelay(url: string) {
     this.settings.relays = this.settings.relays.filter((u) => u !== url);
+    if (!this.settings.removed.includes(url)) this.settings.removed.push(url);
     delete this.settings.positions[url];
     this.save();
     this.renderChips();
