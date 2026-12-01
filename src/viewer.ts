@@ -252,7 +252,7 @@ export class TentacleViewer extends HTMLElement {
               <div class="chips"></div>
               <div class="import">
                 <div class="row">
-                  <ui-button class="loginwrap"><button class="loginbtn">Nostrでログイン</button></ui-button>
+                  <ui-button class="loginwrap"><button class="loginbtn">リレーリストから追加</button></ui-button>
                 </div>
                 <div class="note"></div>
               </div>
