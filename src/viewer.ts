@@ -417,7 +417,7 @@ export class TentacleViewer extends HTMLElement {
     el.innerHTML = `
       <div class="inner">
       <header>
-        <ui-avatar class="avatar"><ui-avatar-fallback>🦑</ui-avatar-fallback></ui-avatar>
+        <ui-avatar class="avatar"><ui-avatar-fallback><svg viewBox="0 0 24 24" width="20" height="20" fill="#7d94b8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7v1H4z"/></svg></ui-avatar-fallback></ui-avatar>
         <span style="min-width:0">
           <div class="name"></div>
           <div class="npub"></div>
