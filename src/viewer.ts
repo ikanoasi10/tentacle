@@ -57,8 +57,8 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
 .chip { display:inline-flex; gap:6px; align-items:center; background:#131a29cc;
   border:1px solid #26314a; border-radius:999px; padding:4px 10px; font-size:12px; }
 .chip .dot { width:8px; height:8px; border-radius:50%; background:#666; }
-.chip .dot.open { background:#3fb950; } .chip .dot.connecting { background:#d29922; }
-.chip .dot.error, .chip .dot.closed { background:#f85149; }
+.chip .dot.open { background:#57a7ff; } .chip .dot.connecting { background:#7d8aa0; }
+.chip .dot.error, .chip .dot.closed { background:#41506a; }
 .chip button { background:none; border:none; color:#8b98ad; cursor:pointer; font-size:13px; padding:0; }
 .addbox { display:inline-flex; gap:6px; align-items:center; }
 .addbox input { background:#0d1320; border:1px solid #26314a; color:#e6edf3;
@@ -68,13 +68,14 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
 .node { position:absolute; width:104px; margin-left:-52px; margin-top:-34px; z-index:10;
   text-align:center; cursor:grab; user-select:none; touch-action:none; }
 .node:active { cursor:grabbing; }
-.node .db { width:56px; height:56px; margin:0 auto; border-radius:14px;
+.node .db { position:relative; width:56px; height:56px; margin:0 auto; border-radius:14px;
   background:#12203a; border:1.5px solid #2f5da8; display:flex; align-items:center; justify-content:center;
   box-shadow:0 4px 18px #0009; }
 .node .db svg { width:34px; height:34px; stroke:#7db4ff; fill:none; stroke-width:1.2; }
 .node .label { margin-top:5px; font-size:11px; color:#a9c6f5; word-break:break-all;
   text-shadow:0 1px 4px #000; line-height:1.25; }
-.chip [data-st] { color:#7d8aa0; font-size:11px; }
+.chip.down { opacity:.55; }
+  border-radius:50%; background:#666; border:2px solid #07090f; }
 .card { position:absolute; width:min(430px, 42vw); z-index:20;
   background:#0e1626f2; border:1px solid #33507f; border-radius:14px;
   padding:12px 14px; box-shadow:0 10px 34px #000a; opacity:0;
@@ -104,6 +105,12 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
 .empty { position:absolute; inset:0; display:flex; flex-direction:column; gap:12px;
   align-items:center; justify-content:center; z-index:1; transition:opacity .6s ease; }
 .empty.hidden { opacity:0; }
+@keyframes statuspulse { 50% { opacity:.35; } }
+.node[data-status="closed"] .db, .node[data-status="error"] .db { opacity:.45; filter:saturate(.35); }
+.node[data-status="closed"] .db::after, .node[data-status="error"] .db::after { content:"";
+  position:absolute; left:-7px; right:-7px; top:50%; height:2px; margin-top:-1px;
+  background:#62738c; transform:rotate(-38deg); border-radius:2px; }
+.node[data-status="closed"] .label, .node[data-status="error"] .label { opacity:.5; }
 .empty .brand { font-size:19px; font-weight:200; letter-spacing:.3em; margin-right:-.3em; opacity:.3;
   color:#3d5a85; }
 `;
@@ -197,13 +204,16 @@ export class TentacleViewer extends HTMLElement {
     for (const url of this.settings.relays) {
       const chip = document.createElement("span");
       chip.className = "chip";
-      chip.innerHTML = `<span class="dot" data-dot></span><span></span><span data-st>connecting</span><button title="remove">×</button>`;
+      chip.innerHTML = `<span class="dot" data-dot></span><span></span><button title="remove">×</button>`;
       (chip.querySelector("span:nth-child(2)") as HTMLElement).textContent = url.replace(
         "wss://",
         "",
       );
       (chip.querySelector("button") as HTMLButtonElement).onclick = () => this.removeRelay(url);
       chip.dataset.url = url;
+      const s = this.pool.statusOf(url);
+      chip.classList.toggle("down", s === "closed" || s === "error");
+      (chip.querySelector("[data-dot]") as HTMLElement).className = `dot ${s}`;
       bar.appendChild(chip);
     }
     const add = document.createElement("span");
@@ -223,8 +233,9 @@ export class TentacleViewer extends HTMLElement {
       const chip = this.root.querySelector(`.chip[data-url="${CSS.escape(url)}"]`);
       const dot = chip?.querySelector("[data-dot]") as HTMLElement | null;
       if (dot) dot.className = `dot ${s}`;
-      const cst = chip?.querySelector("[data-st]") as HTMLElement | null;
-      if (cst) cst.textContent = s;
+      if (chip) chip.classList.toggle("down", s === "closed" || s === "error");
+      const node = this.nodes.get(url);
+      if (node) node.dataset.status = s;
     };
     this.pool.onProfile = (ev) => this.profiles.put(ev);
     this.profiles.onUpdate = (pubkey, p) => {
@@ -265,6 +276,7 @@ export class TentacleViewer extends HTMLElement {
     const layer = this.root.querySelector(".nodes") as HTMLElement;
     const el = document.createElement("div");
     el.className = "node";
+    el.dataset.status = "connecting";
     el.innerHTML = `<div class="db">${dbIcon}</div><div class="label"></div>`;
     (el.querySelector(".label") as HTMLElement).textContent = url;
     layer.appendChild(el);
@@ -333,8 +345,19 @@ export class TentacleViewer extends HTMLElement {
     const layer = this.root.querySelector(".cards") as HTMLElement;
     const r = this.stage.getBoundingClientRect();
     const idx = this.cards.size % FAN.length;
-    const cx = r.width * (0.5 + FAN[idx][0]);
-    const cy = r.height * (0.52 + FAN[idx][1]);
+    let cx = r.width * (0.5 + FAN[idx][0]);
+    let cy = r.height * (0.52 + FAN[idx][1]);
+    // A post carried by a single relay appears out near that relay instead
+    // of in the shared center: centrality shows how widely it travelled.
+    if (item.relays.length === 1) {
+      const n = this.nodeCenter(item.relays[0]);
+      if (n) {
+        cx = n.x + (r.width / 2 - n.x) * 0.38;
+        cy = n.y + (r.height * 0.52 - n.y) * 0.38;
+        cx = Math.min(r.width * 0.85, Math.max(r.width * 0.15, cx));
+        cy = Math.min(r.height * 0.83, Math.max(r.height * 0.17, cy));
+      }
+    }
     const el = document.createElement("article");
     el.className = "card";
     el.style.left = `${cx}px`;
