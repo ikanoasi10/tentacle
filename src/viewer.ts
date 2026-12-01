@@ -420,7 +420,7 @@ export class TentacleViewer extends HTMLElement {
     };
     this.pool.onProfile = (ev) => this.profiles.put(ev);
     this.pool.onProfileSettled = () => {
-      for (const pk of [...this.awaitingProfiles]) {
+      for (const pk of this.awaitingProfiles) {
         this.awaitingProfiles.delete(pk);
         if (!this.profiles.get(pk)) void this.profiles.putMiss(pk);
       }
