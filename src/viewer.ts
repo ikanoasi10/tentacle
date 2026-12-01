@@ -46,6 +46,7 @@ interface Settings {
   positions: Record<string, { x: number; y: number }>;
   removed: string[];
   pubkey?: string;
+  theme?: string;
 }
 
 function loadSettings(): Settings {
@@ -65,6 +66,7 @@ function loadSettings(): Settings {
             ),
           ],
           pubkey: p.pubkey,
+          theme: p.theme === "light" ? "light" : undefined,
         };
     }
   } catch {}
@@ -85,6 +87,17 @@ const css = `
   --t-node-bg:#12203a; --t-node-border:#2f5da8; --t-node-icon:#7db4ff;
   --t-cw:#c9a35f; --t-slash:#62738c; --t-brand:#3d5a85; --t-hint:#5b7296;
   --t-shadow:#000a; --t-shadow-sm:#0009; --t-label-shadow:#000; }
+:host([theme="light"]) { --t-bg:radial-gradient(1200px 700px at 50% 42%, #e9eff2 0%, #dae3e6 60%);
+  --t-text:#14171a; --t-panel-bg:#f2f7f9f5; --t-border:#b9cbd4; --t-border-strong:#8fa9b8;
+  --t-toolbtn-bg:#ffffffb3; --t-chip-bg:#ffffffd9; --t-chip-text:#14171a; --t-card-bg:#ffffff;
+  --t-btn-bg:#1d9bf0; --t-btn-text:#ffffff; --t-btn2-bg:#ffffff; --t-btn2-border:#b9cbd4;
+  --t-accent:#1d9bf0; --t-accent-glow:#1d9bf033; --t-accent-fade:#1d9bf055; --t-accent-clear:#1d9bf000;
+  --t-accent-text:#2f6b8a; --t-muted:#536471; --t-faint:#728a99; --t-chip-btn:#728a99;
+  --t-dot-off:#a8bec9; --t-dot-dead:#b7c9d2; --t-input-bg:#ffffff;
+  --t-node-bg:#ffffff; --t-node-border:#1d9bf0; --t-node-icon:#1d9bf0;
+  --t-cw:#a86e14; --t-slash:#7e97a3; --t-brand:#7e97a3; --t-hint:#68808d;
+  --t-shadow:#33505f26; --t-shadow-sm:#33505f1f; --t-label-shadow:#ffffffcc; }
+.themebox ui-button[data-active] .loginbtn { border-color:var(--t-accent); box-shadow:inset 0 0 0 1px var(--t-accent); }
 :host { display:block; position:relative; overflow:hidden; background:
   var(--t-bg);
   color:var(--t-text); font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
@@ -236,8 +249,10 @@ export class TentacleViewer extends HTMLElement {
       const pk = /^[0-9a-f]{64}$/.test(pkAttr) ? pkAttr : pubkeyFromBech32(pkAttr);
       if (pk) this.settings.pubkey = pk;
     }
+    if (!this.getAttribute("theme") && this.settings.theme) this.applyTheme(this.settings.theme);
     this.render();
     this.wire();
+    this.wireTheme();
     this.pool.setRelays(this.settings.relays);
     if (this.settings.pubkey && !this.settings.relays.length) {
       void this.bootstrapFromLookup(this.settings.pubkey);
@@ -254,6 +269,56 @@ export class TentacleViewer extends HTMLElement {
     cancelAnimationFrame(this.rafLoop);
     this.resizeObs?.disconnect();
     this.pool.setRelays([]);
+  }
+
+  private applyTheme(name: string | undefined) {
+    if (name === "light") this.setAttribute("theme", "light");
+    else this.removeAttribute("theme");
+  }
+
+  private setTheme(name: string) {
+    this.settings.theme = name === "light" ? "light" : undefined;
+    this.save();
+    this.applyTheme(name);
+    this.refreshThemeButtons();
+  }
+
+  private refreshThemeButtons() {
+    const cur = this.getAttribute("theme") === "light" ? "light" : "dark";
+    for (const [cls, name] of [
+      [".themedark", "dark"],
+      [".themelight", "light"],
+    ] as const) {
+      const el = this.root.querySelector(cls) as HTMLElement | null;
+      if (!el) continue;
+      if (name === cur) el.setAttribute("data-active", "");
+      else el.removeAttribute("data-active");
+    }
+  }
+
+  private wireTheme() {
+    const bar = this.root.querySelector(".bar");
+    if (!bar) return;
+    const box = document.createElement("div");
+    box.className = "profbox themebox";
+    const row = document.createElement("div");
+    row.className = "row";
+    for (const [cls, label, name] of [
+      ["themedark", "ダーク", "dark"],
+      ["themelight", "ライト", "light"],
+    ] as const) {
+      const wrap = document.createElement("ui-button");
+      wrap.className = cls;
+      const btn = document.createElement("button");
+      btn.className = "loginbtn";
+      btn.textContent = label;
+      wrap.appendChild(btn);
+      wrap.addEventListener("action", () => this.setTheme(name));
+      row.appendChild(wrap);
+    }
+    box.appendChild(row);
+    bar.appendChild(box);
+    this.refreshThemeButtons();
   }
 
   private save() {
