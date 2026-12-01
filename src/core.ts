@@ -236,7 +236,6 @@ export class Aggregator {
     if (!entry) return;
     this.pending.delete(id);
     this.shown.add(id);
-    // Keep the shown-set bounded.
     if (this.shown.size > 500) {
       const it = this.shown.values();
       for (let i = 0; i < 200; i++) this.shown.delete(it.next().value as string);

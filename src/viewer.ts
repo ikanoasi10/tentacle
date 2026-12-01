@@ -669,7 +669,6 @@ export class TentacleViewer extends HTMLElement {
       path.dataset.relay = url;
       this.svg.appendChild(path);
       if (animate) {
-        // Grow the line outward from the card toward the relay.
         path.setAttribute("pathLength", "1");
         path.style.strokeDasharray = "1";
         path.style.strokeDashoffset = "1";
