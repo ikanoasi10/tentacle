@@ -45,8 +45,15 @@ const css = `
 .stage { position:absolute; inset:0; }
 svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
-.bar { position:absolute; top:10px; left:12px; right:12px; display:flex; gap:8px;
-  align-items:center; flex-wrap:wrap; z-index:30; }
+.toolbar { position:absolute; top:10px; right:12px; display:flex; gap:8px; z-index:40; }
+.toolbtn { width:34px; height:34px; border-radius:50%; background:#131a29b3;
+  border:1px solid #26314a; color:#a9c6f5; font-size:16px; cursor:pointer; opacity:.55;
+  display:flex; align-items:center; justify-content:center; padding:0; }
+.toolbtn:hover { opacity:1; }
+.bar { position:absolute; top:52px; right:12px; max-width:min(92vw, 560px); display:none;
+  gap:8px; align-items:center; flex-wrap:wrap; z-index:39; background:#0b111eee;
+  border:1px solid #26314a; border-radius:12px; padding:10px; box-shadow:0 10px 30px #000a; }
+.bar.open { display:flex; }
 .chip { display:inline-flex; gap:6px; align-items:center; background:#131a29cc;
   border:1px solid #26314a; border-radius:999px; padding:4px 10px; font-size:12px; }
 .chip .dot { width:8px; height:8px; border-radius:50%; background:#666; }
@@ -56,9 +63,8 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
 .addbox { display:inline-flex; gap:6px; align-items:center; }
 .addbox input { background:#0d1320; border:1px solid #26314a; color:#e6edf3;
   border-radius:8px; padding:5px 8px; font-size:12px; width:210px; }
-.addbox button, .fsbtn { background:#1b2740; border:1px solid #2f3d5e; color:#e6edf3;
+.addbox button { background:#1b2740; border:1px solid #2f3d5e; color:#e6edf3;
   border-radius:8px; padding:5px 10px; font-size:12px; cursor:pointer; }
-.fsbtn { margin-left:auto; }
 .node { position:absolute; width:104px; margin-left:-52px; margin-top:-34px; z-index:10;
   text-align:center; cursor:grab; user-select:none; touch-action:none; }
 .node:active { cursor:grabbing; }
@@ -124,6 +130,7 @@ export class TentacleViewer extends HTMLElement {
   private stage!: HTMLElement;
   private svg!: SVGSVGElement;
   private rafLoop = 0;
+  private panelOpen = false;
 
   connectedCallback() {
     const attr = this.getAttribute("relays");
@@ -159,6 +166,7 @@ export class TentacleViewer extends HTMLElement {
         <svg class="edges"></svg>
         <div class="nodes"></div>
         <div class="cards"></div>
+        <div class="toolbar"></div>
         <div class="bar"></div>
       </div>`;
     this.stage = this.root.querySelector(".stage") as HTMLElement;
@@ -168,8 +176,21 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private renderBar() {
+    const toolbar = this.root.querySelector(".toolbar") as HTMLElement;
+    toolbar.innerHTML = "";
+    const toggle = document.createElement("button");
+    toggle.className = "toolbtn";
+    toggle.textContent = this.panelOpen ? "×" : "＋";
+    toggle.title = "リレー設定";
+    toggle.onclick = () => {
+      this.panelOpen = !this.panelOpen;
+      this.renderBar();
+    };
+    toolbar.appendChild(toggle);
+
     const bar = this.root.querySelector(".bar") as HTMLElement;
     bar.innerHTML = "";
+    bar.classList.toggle("open", this.panelOpen);
     for (const url of this.settings.relays) {
       const chip = document.createElement("span");
       chip.className = "chip";
@@ -192,14 +213,6 @@ export class TentacleViewer extends HTMLElement {
       input.value = "";
     };
     bar.appendChild(add);
-    const fs = document.createElement("button");
-    fs.className = "fsbtn";
-    fs.textContent = "⛶ フルスクリーン";
-    fs.onclick = () => {
-      if (document.fullscreenElement) void document.exitFullscreen();
-      else void this.requestFullscreen();
-    };
-    bar.appendChild(fs);
   }
 
   private wire() {
