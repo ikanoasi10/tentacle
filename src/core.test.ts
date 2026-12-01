@@ -213,3 +213,32 @@ describe("normalizeRelayUrl", () => {
     expect(normalizeRelayUrl("")).toBeNull();
   });
 });
+
+import { splitBodyText } from "./core";
+
+describe("splitBodyText", () => {
+  it("extracts an image url", () => {
+    expect(splitBodyText("look https://x.example.com/a.jpg now")).toEqual([
+      { type: "text", text: "look " },
+      { type: "image", url: "https://x.example.com/a.jpg" },
+      { type: "text", text: " now" },
+    ]);
+  });
+
+  it("accepts a query string and leaves page urls as text", () => {
+    expect(splitBodyText("https://x.example.com/a.png?w=100")).toEqual([
+      { type: "image", url: "https://x.example.com/a.png?w=100" },
+    ]);
+    expect(splitBodyText("see https://example.com/page")).toEqual([
+      { type: "text", text: "see https://example.com/page" },
+    ]);
+  });
+
+  it("peels trailing punctuation off the image url", () => {
+    expect(splitBodyText("見て https://x.example.com/a.jpg。")).toEqual([
+      { type: "text", text: "見て " },
+      { type: "image", url: "https://x.example.com/a.jpg" },
+      { type: "text", text: "。" },
+    ]);
+  });
+});

@@ -230,6 +230,35 @@ export function normalizeRelayUrl(raw: string): string | null {
   return `${u.protocol}//${u.host}${path}${u.search}`;
 }
 
+export type BodyPart = { type: "text"; text: string } | { type: "image"; url: string };
+
+const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif)(\?\S*)?$/i;
+const TRAILING_PUNCT = /[)\]」』、。]+$/;
+
+export function splitBodyText(text: string): BodyPart[] {
+  const parts: BodyPart[] = [];
+  let pos = 0;
+  for (const m of text.matchAll(URL_RE)) {
+    let url = m[0];
+    let tail = "";
+    const t = url.match(TRAILING_PUNCT);
+    if (t) {
+      tail = t[0];
+      url = url.slice(0, url.length - tail.length);
+    }
+    if (!IMAGE_RE.test(url)) continue;
+    if (m.index > pos) parts.push({ type: "text", text: text.slice(pos, m.index) });
+    parts.push({ type: "image", url });
+    pos = m.index + url.length;
+    if (tail) {
+      parts.push({ type: "text", text: tail });
+      pos += tail.length;
+    }
+  }
+  if (pos < text.length) parts.push({ type: "text", text: text.slice(pos) });
+  return parts.length ? parts : [{ type: "text", text }];
+}
+
 export function readRelaysOf(ev: NostrEvent): string[] {
   const out: string[] = [];
   for (const t of ev.tags) {

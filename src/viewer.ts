@@ -14,6 +14,7 @@ import {
   readableLength,
   holdMsForLength,
   normalizeRelayUrl,
+  splitBodyText,
   type ShowItem,
 } from "./core";
 
@@ -144,6 +145,10 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
   display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden; }
 .card .body.cw { color:#c9a35f; font-size:13.5px; letter-spacing:.02em; }
 .card .body .mention { color:#57a7ff; }
+.card .imgwrap { display:block; margin:5px 0; }
+.card .imgthumb { display:block; max-width:190px; max-height:115px; border-radius:8px; }
+.card .imgurl { display:block; font-size:11px; color:#6f87ad; white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis; }
 .card footer { margin-top:8px; font-size:11px; color:#6f87ad; display:flex; justify-content:space-between; }
 .empty { position:absolute; inset:0; display:flex; flex-direction:column; gap:12px;
   align-items:center; justify-content:center; z-index:1; transition:opacity .6s ease; }
@@ -269,6 +274,22 @@ export class TentacleViewer extends HTMLElement {
     this.renderChips();
     this.wireImport();
     for (const url of this.settings.relays) this.mountNode(url);
+  }
+
+  private imageBlock(url: string): HTMLElement {
+    const wrap = document.createElement("span");
+    wrap.className = "imgwrap";
+    const img = document.createElement("img");
+    img.className = "imgthumb";
+    img.src = url;
+    img.alt = "";
+    img.loading = "lazy";
+    img.onerror = () => img.remove();
+    const label = document.createElement("span");
+    label.className = "imgurl";
+    label.textContent = url;
+    wrap.append(img, label);
+    return wrap;
   }
 
   private importNote(text: string) {
@@ -594,7 +615,13 @@ export class TentacleViewer extends HTMLElement {
     } else {
       for (const seg of parseMentions(item.event.content, item.event.tags)) {
         if (seg.type === "text") {
-          bodyEl.appendChild(document.createTextNode(seg.text));
+          for (const part of splitBodyText(seg.text)) {
+            if (part.type === "text") {
+              bodyEl.appendChild(document.createTextNode(part.text));
+            } else {
+              bodyEl.appendChild(this.imageBlock(part.url));
+            }
+          }
         } else {
           const span = document.createElement("span");
           span.className = "mention";
