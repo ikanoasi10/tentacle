@@ -205,3 +205,36 @@ describe("fetchProfilesViaOutbox with cached lists", () => {
     expect(res.profiles).toBe(1);
   });
 });
+
+import { fetchRelayListViaLookup } from "./core";
+
+describe("fetchRelayListViaLookup", () => {
+  it("returns the newest kind:10002 across lookup relays, and null when none", async () => {
+    (globalThis as unknown as { window: unknown }).window = globalThis;
+    (globalThis as unknown as { WebSocket: unknown }).WebSocket = OneShotWS;
+    OneShotWS.instances = [];
+    const sk = generateSecretKey();
+    const pk = getPublicKey(sk);
+    const older = finalizeEvent(
+      { kind: 10002, created_at: 100, tags: [["r", "wss://old.example.com"]], content: "" },
+      sk,
+    );
+    const newer = finalizeEvent(
+      { kind: 10002, created_at: 200, tags: [["r", "wss://new.example.com"]], content: "" },
+      sk,
+    );
+    OneShotWS.responder = (url, filter) => {
+      if (!filter.kinds.includes(10002)) return [];
+      if (url === "wss://lookup-a.example.com") return [older];
+      if (url === "wss://lookup-b.example.com") return [newer];
+      return [];
+    };
+    const got = await fetchRelayListViaLookup(pk, [
+      "wss://lookup-a.example.com",
+      "wss://lookup-b.example.com",
+    ]);
+    expect(got?.id).toBe(newer.id);
+    OneShotWS.responder = () => [];
+    expect(await fetchRelayListViaLookup(pk, ["wss://lookup-a.example.com"])).toBeNull();
+  });
+});
