@@ -9,6 +9,8 @@ import {
   shortNpub,
   contentWarning,
   parseMentions,
+  fetchProfilesViaOutbox,
+  RelayListStore,
   readRelaysOf,
   pubkeyFromBech32,
   readableLength,
@@ -89,6 +91,9 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
 .import[hidden] { display:none; }
 .import .row { display:flex; gap:6px; align-items:center; }
 .import .note { font-size:11.5px; color:#6f87ad; min-height:14px; }
+.profbox { flex-basis:100%; border-top:1px solid #26314a; padding-top:8px;
+  display:flex; flex-direction:column; gap:6px; }
+.profbox .note { font-size:11.5px; color:#6f87ad; min-height:14px; }
 .loginbtn { background:#22345a; color:#dbe7fa; border:1px solid #33507f; border-radius:8px;
   padding:5px 10px; font-size:12.5px; cursor:pointer; }
 .loginbtn.loading { opacity:.75; pointer-events:none; }
@@ -187,6 +192,7 @@ export class TentacleViewer extends HTMLElement {
   private pool = new RelayPool();
   private aggregator = new Aggregator(2000);
   private profiles = new ProfileStore();
+  private relayLists = new RelayListStore();
   private nodes = new Map<string, HTMLElement>();
   private cards = new Map<string, CardState>();
   private stage!: HTMLElement;
@@ -256,6 +262,12 @@ export class TentacleViewer extends HTMLElement {
                 </div>
                 <div class="note"></div>
               </div>
+              <div class="profbox">
+                <div class="row">
+                  <ui-button class="profwrap"><button class="loginbtn">プロフィールを再取得</button></ui-button>
+                </div>
+                <div class="note profnote"></div>
+              </div>
             </ui-popover-content>
           </ui-popover>
         </div>
@@ -269,6 +281,7 @@ export class TentacleViewer extends HTMLElement {
     });
     this.renderChips();
     this.wireImport();
+    this.wireProfile();
     for (const url of this.settings.relays) this.mountNode(url);
   }
 
@@ -325,6 +338,46 @@ export class TentacleViewer extends HTMLElement {
         ? "公開鍵を設定しました。リレーリストを取得しています…"
         : "公開鍵を設定しました。取得先のリレーを先に追加してください",
     );
+  }
+
+  private wireProfile() {
+    const wrap = this.root.querySelector(".profwrap") as HTMLElement | null;
+    if (!wrap) return;
+    wrap.addEventListener("action", async () => {
+      const note = this.root.querySelector(".profnote") as HTMLElement | null;
+      const btn = wrap.querySelector("button") as HTMLElement | null;
+      const pubkeys = await this.profiles.allPubkeys();
+      if (!pubkeys.length) {
+        if (note) note.textContent = "キャッシュ済みのプロフィールはありません";
+        return;
+      }
+      await this.profiles.clearMisses(pubkeys);
+      if (btn) btn.classList.add("loading");
+      if (note) note.textContent = `${pubkeys.length} 人のリレーリストを取得中…`;
+      try {
+        const listMap = new Map<string, { relays: string[]; fresh: boolean }>();
+        for (const pk of pubkeys) {
+          const rec = this.relayLists.get(pk) ?? (await this.relayLists.load(pk));
+          if (rec)
+            listMap.set(pk, {
+              relays: rec.relays,
+              fresh: Date.now() - rec.fetchedAt <= PROFILE_TTL_MS,
+            });
+        }
+        const res = await fetchProfilesViaOutbox(
+          this.settings.relays,
+          pubkeys,
+          (ev) => this.profiles.put(ev),
+          listMap,
+          (ev) => this.relayLists.put(ev),
+        );
+        this.pool.wantProfiles(pubkeys, true);
+        if (note)
+          note.textContent = `再取得しました（リスト ${res.lists} 人・プロフィール ${res.profiles} 件）`;
+      } finally {
+        if (btn) btn.classList.remove("loading");
+      }
+    });
   }
 
   private wireImport() {
@@ -426,6 +479,7 @@ export class TentacleViewer extends HTMLElement {
       }
     };
     this.pool.onRelayList = (ev) => {
+      this.relayLists.put(ev);
       if (!this.settings.pubkey || ev.pubkey !== this.settings.pubkey) return;
       if (
         ev.created_at < this.rlistSeen.createdAt ||
