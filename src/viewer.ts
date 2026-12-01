@@ -395,8 +395,6 @@ export class TentacleViewer extends HTMLElement {
   private showCard(item: ShowItem, retry = 0) {
     const layer = this.root.querySelector(".cards") as HTMLElement;
     const r = this.stage.getBoundingClientRect();
-    // Stage not laid out yet (hidden tab, mid-restore): wait and retry
-    // instead of placing a card at 0,0 with lines to nowhere.
     if ((r.width === 0 || r.height === 0) && retry < 8) {
       window.setTimeout(() => this.showCard(item, retry + 1), 250);
       return;
@@ -405,8 +403,6 @@ export class TentacleViewer extends HTMLElement {
     const idx = this.cards.size % FAN.length;
     let cx = r.width * (0.5 + FAN[idx][0]);
     let cy = r.height * (0.52 + FAN[idx][1]);
-    // A single-relay post leans toward its relay from the center instead of
-    // being placed out by the node: direction without leaving the stage.
     if (item.relays.length === 1) {
       const n = this.nodeCenter(item.relays[0]);
       if (n) {
@@ -442,8 +438,6 @@ export class TentacleViewer extends HTMLElement {
       item.event.created_at * 1000,
     ).toLocaleTimeString("ja-JP");
     layer.appendChild(el);
-    // Clamp by the card's real size, not by stage percentages: on narrow
-    // portrait screens a percentage clamp still lets the card spill out.
     const hw = el.offsetWidth / 2;
     const hh = el.offsetHeight / 2;
     cx = Math.min(r.width - hw - 8, Math.max(hw + 8, cx));
