@@ -20,7 +20,6 @@ import {
 
 const PROFILE_TTL_MS = 24 * 3600 * 1000;
 const MISS_TTL_MS = 6 * 3600 * 1000;
-const MISS_CHECK_MS = 12000;
 const REVEAL_MS = 320;
 const LINES_MS = 680;
 const FADE_MS = 700;
@@ -420,6 +419,12 @@ export class TentacleViewer extends HTMLElement {
       if (node) node.dataset.status = s;
     };
     this.pool.onProfile = (ev) => this.profiles.put(ev);
+    this.pool.onProfileSettled = () => {
+      for (const pk of this.awaitingProfiles) {
+        this.awaitingProfiles.delete(pk);
+        if (!this.profiles.get(pk)) void this.profiles.putMiss(pk);
+      }
+    };
     this.pool.onRelayList = (ev) => {
       if (!this.settings.pubkey || ev.pubkey !== this.settings.pubkey) return;
       if (
@@ -463,7 +468,7 @@ export class TentacleViewer extends HTMLElement {
     };
   }
 
-  private missTimers = new Set<string>();
+  private awaitingProfiles = new Set<string>();
 
   private async ensureProfile(pubkey: string) {
     const stale = (fetchedAt: number) => Date.now() - fetchedAt > PROFILE_TTL_MS;
@@ -479,14 +484,8 @@ export class TentacleViewer extends HTMLElement {
     }
     const miss = await this.profiles.missAt(pubkey);
     if (miss && Date.now() - miss < MISS_TTL_MS) return;
+    this.awaitingProfiles.add(pubkey);
     this.pool.wantProfiles([pubkey]);
-    if (!this.missTimers.has(pubkey)) {
-      this.missTimers.add(pubkey);
-      window.setTimeout(() => {
-        this.missTimers.delete(pubkey);
-        if (!this.profiles.get(pubkey)) void this.profiles.putMiss(pubkey);
-      }, MISS_CHECK_MS);
-    }
   }
 
   private defaultPos(i: number, n: number): { x: number; y: number } {
