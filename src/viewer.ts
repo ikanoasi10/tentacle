@@ -472,6 +472,9 @@ export class TentacleViewer extends HTMLElement {
           const pt = path.getPointAtLength(t * len);
           packet.style.left = `${pt.x}px`;
           packet.style.top = `${pt.y}px`;
+          // The dot consumes the line: only the part ahead of it stays drawn.
+          path.setAttribute("pathLength", "1");
+          path.style.strokeDasharray = `0 ${t} ${1 - t}`;
         } catch {
           packet.remove();
           return resolve();
