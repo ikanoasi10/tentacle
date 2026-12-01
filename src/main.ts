@@ -9,6 +9,7 @@ interface TentacleViewerEl extends HTMLElement {
   setPubkey?: (v: string) => boolean;
   clearPubkey?: () => void;
   addRelays?: (urls: string[]) => void;
+  addRelaysFromLogin?: (urls: string[]) => void;
   enableLogin?: () => void;
 }
 
@@ -44,7 +45,7 @@ document.addEventListener("nlAuth", async (e) => {
         const urls = Object.entries(map)
           .filter(([, rw]) => rw.read !== false)
           .map(([u]) => u);
-        if (urls.length) viewer.addRelays?.(urls);
+        if (urls.length) viewer.addRelaysFromLogin?.(urls);
       }
     } catch {}
   } else if (detail?.type === "logout") {
