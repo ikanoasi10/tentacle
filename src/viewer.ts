@@ -267,7 +267,24 @@ export class TentacleViewer extends HTMLElement {
     if (note) note.textContent = text;
   }
 
-  private setPubkey(pk: string) {
+  setPubkey(value: string): boolean {
+    const v = value.trim();
+    const pk = /^[0-9a-f]{64}$/.test(v) ? v : pubkeyFromBech32(v);
+    if (!pk) return false;
+    this.applyPubkey(pk);
+    return true;
+  }
+
+  clearPubkey() {
+    delete this.settings.pubkey;
+    this.save();
+  }
+
+  addRelays(urls: string[]) {
+    for (const u of urls) this.addRelay(u);
+  }
+
+  private applyPubkey(pk: string) {
     this.settings.pubkey = pk;
     this.save();
     this.awaitingList = true;
@@ -282,6 +299,10 @@ export class TentacleViewer extends HTMLElement {
   private wireImport() {
     const login = this.root.querySelector(".loginwrap") as HTMLElement;
     login.addEventListener("action", async () => {
+      if ((window as unknown as { tentacleNostrLogin?: boolean }).tentacleNostrLogin) {
+        document.dispatchEvent(new CustomEvent("nlLaunch", { detail: "login" }));
+        return;
+      }
       const nostr = (window as unknown as { nostr?: Nip07 }).nostr;
       if (!nostr?.getPublicKey) {
         this.importNote("NIP-07 拡張機能が見つかりません。npub を入力してください");
@@ -289,7 +310,7 @@ export class TentacleViewer extends HTMLElement {
       }
       try {
         const pk = await nostr.getPublicKey();
-        this.setPubkey(pk);
+        this.applyPubkey(pk);
         if (nostr.getRelays) {
           const map = await nostr.getRelays().catch(() => null);
           if (map) {
@@ -320,7 +341,7 @@ export class TentacleViewer extends HTMLElement {
         return;
       }
       input.value = "";
-      this.setPubkey(pk);
+      this.applyPubkey(pk);
     });
   }
 

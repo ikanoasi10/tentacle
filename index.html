@@ -17,6 +17,50 @@
         height: 100dvh;
       }
     </style>
+    <script>
+      var rawFetch = window.fetch.bind(window);
+      var wellKnownCache = new Map();
+      function fetchWellKnown(url) {
+        var p = wellKnownCache.get(url);
+        if (!p) {
+          var ctl = new AbortController();
+          var timer = setTimeout(function () {
+            ctl.abort();
+          }, 2500);
+          p = rawFetch(url, { signal: ctl.signal })
+            .then(function (r) {
+              if (!r.ok) throw new Error(String(r.status));
+              return r.text();
+            })
+            .finally(function () {
+              clearTimeout(timer);
+            });
+          wellKnownCache.set(url, p);
+        }
+        return p.then(function (body) {
+          return new Response(body, { headers: { "Content-Type": "application/json" } });
+        });
+      }
+      window.fetch = function (input, init) {
+        if (
+          typeof input === "string" &&
+          input.indexOf("/.well-known/nostr.json") >= 0 &&
+          !(init && init.signal)
+        ) {
+          return fetchWellKnown(input);
+        }
+        return rawFetch(input, init);
+      };
+      ["nsec.app", "highlighter.com"].forEach(function (domain) {
+        fetchWellKnown("https://" + domain + "/.well-known/nostr.json").catch(function () {});
+      });
+    </script>
+    <script
+      src="https://cdn.jsdelivr.net/npm/nostr-login@1.7.12/dist/unpkg.js"
+      data-dark-mode="true"
+      data-theme="ocean"
+      data-no-banner="true"
+    ></script>
     <script type="importmap">
       {
         "imports": {
