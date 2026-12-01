@@ -268,7 +268,7 @@ export class TentacleViewer extends HTMLElement {
               </div>
               <div class="profbox">
                 <div class="row">
-                  <ui-button class="profwrap"><button class="loginbtn">プロフィールを再取得</button></ui-button>
+                  <ui-button class="profwrap"><button class="loginbtn">みんなのプロフィールを取り直す</button></ui-button>
                 </div>
                 <div class="note profnote"></div>
               </div>
