@@ -17,6 +17,8 @@ export interface ShowItem {
 export type RelayStatus = "connecting" | "open" | "closed" | "error";
 
 const sinceNow = () => Math.floor(Date.now() / 1000);
+const PROFILE_CHUNK = 250;
+const PROFILE_AUTHOR_CAP = 1000;
 
 class RelayConnection {
   ws: WebSocket | null = null;
@@ -42,13 +44,14 @@ class RelayConnection {
     this.ws.onopen = () => {
       this.setStatus("open");
       this.send(["REQ", this.pool.subId, { kinds: [1], since: sinceNow() }]);
-      this.pool.flushProfileSubs(this);
+      this.pool.sendProfileSubs(this);
       this.pool.flushRelayList(this);
     };
     this.ws.onmessage = (msg) => this.onMessage(String(msg.data));
     this.ws.onerror = () => this.setStatus("error");
     this.ws.onclose = () => {
       this.setStatus("closed");
+      this.pool.connClosed(this);
       if (!this.closedByUs) this.scheduleRetry();
     };
   }
@@ -61,6 +64,7 @@ class RelayConnection {
     } catch {}
     this.ws = null;
     this.setStatus("closed");
+    this.pool.connClosed(this);
   }
 
   send(data: unknown[]) {
@@ -98,6 +102,10 @@ class RelayConnection {
       if (ev.kind === 1) this.pool.onEvent(ev, this.url);
       else if (ev.kind === 0) this.pool.onProfile(ev);
       else if (ev.kind === 10002) this.pool.onRelayList(ev);
+    } else if (type === "EOSE" && typeof a === "string") {
+      this.pool.onEose(this, a);
+    } else if (type === "CLOSED" && typeof a === "string") {
+      this.pool.onClosedSub(this, a);
     } else if (type === "AUTH" && typeof a === "string") {
       const authEvent = finalizeEvent(
         {
@@ -121,11 +129,14 @@ export class RelayPool {
   readonly secretKey = generateSecretKey();
   readonly publicKey = getPublicKey(this.secretKey);
   private relays = new Map<string, RelayConnection>();
-  private profileAuthors = new Set<string>();
-  private profileWanted = new Set<string>();
+  private profileAuthors: string[] = [];
+  private profileAuthorSet = new Set<string>();
+  private profileSubs = new Map<RelayConnection, { issued: Set<string>; eosed: Set<string> }>();
+  private profileTimer: number | undefined;
 
   onEvent: (ev: NostrEvent, relay: string) => void = () => {};
   onProfile: (ev: NostrEvent) => void = () => {};
+  onProfileSettled: () => void = () => {};
   onRelayList: (ev: NostrEvent) => void = () => {};
   onStatus: (url: string, s: RelayStatus) => void = () => {};
 
@@ -150,32 +161,71 @@ export class RelayPool {
   }
 
   wantProfiles(pubkeys: string[], force = false) {
-    let added = false;
+    let changed = false;
     for (const pk of pubkeys) {
-      if (force) this.profileAuthors.delete(pk);
-      if (!this.profileAuthors.has(pk) && !this.profileWanted.has(pk)) {
-        this.profileWanted.add(pk);
-        added = true;
+      if (force && this.profileAuthorSet.delete(pk)) {
+        this.profileAuthors.splice(this.profileAuthors.indexOf(pk), 1);
+      }
+      if (!this.profileAuthorSet.has(pk)) {
+        this.profileAuthorSet.add(pk);
+        this.profileAuthors.push(pk);
+        changed = true;
       }
     }
-    if (added) {
-      for (const conn of this.relays.values()) this.flushProfileSubs(conn);
+    while (this.profileAuthors.length > PROFILE_AUTHOR_CAP) {
+      const old = this.profileAuthors.shift() as string;
+      this.profileAuthorSet.delete(old);
     }
+    if (changed) this.scheduleProfileSubs();
   }
 
-  flushProfileSubs(conn: RelayConnection) {
-    if (conn.status !== "open" || this.profileWanted.size === 0) return;
-    const authors = [...this.profileWanted];
-    this.profileWanted.clear();
-    for (const a of authors) this.profileAuthors.add(a);
-    for (let i = 0; i < authors.length; i += 50) {
-      const chunk = authors.slice(i, i + 50);
-      conn.send([
-        "REQ",
-        `tentacle-prof-${i / 50}-${chunk[0].slice(0, 8)}`,
-        { kinds: [0], authors: chunk },
-      ]);
+  private scheduleProfileSubs() {
+    window.clearTimeout(this.profileTimer);
+    this.profileTimer = window.setTimeout(() => {
+      for (const conn of this.relays.values()) this.sendProfileSubs(conn);
+    }, 300);
+  }
+
+  sendProfileSubs(conn: RelayConnection) {
+    if (conn.status !== "open") return;
+    const issued = new Set<string>();
+    for (let i = 0; i < this.profileAuthors.length; i += PROFILE_CHUNK) {
+      const chunk = this.profileAuthors.slice(i, i + PROFILE_CHUNK);
+      const subId = `tentacle-prof-${i / PROFILE_CHUNK}`;
+      issued.add(subId);
+      conn.send(["REQ", subId, { kinds: [0], authors: chunk }]);
     }
+    this.profileSubs.set(conn, { issued, eosed: new Set() });
+    this.checkProfileSettled();
+  }
+
+  onEose(conn: RelayConnection, subId: string) {
+    const st = this.profileSubs.get(conn);
+    if (!st || !st.issued.has(subId)) return;
+    st.eosed.add(subId);
+    this.checkProfileSettled();
+  }
+
+  onClosedSub(conn: RelayConnection, subId: string) {
+    this.onEose(conn, subId);
+  }
+
+  connClosed(conn: RelayConnection) {
+    this.profileSubs.delete(conn);
+    this.checkProfileSettled();
+  }
+
+  private checkProfileSettled() {
+    if (this.profileAuthors.length === 0) return;
+    let anyOpen = false;
+    for (const conn of this.relays.values()) {
+      if (conn.status !== "open") continue;
+      anyOpen = true;
+      const st = this.profileSubs.get(conn);
+      if (!st) return;
+      for (const id of st.issued) if (!st.eosed.has(id)) return;
+    }
+    if (anyOpen) this.onProfileSettled();
   }
 
   private relayListAuthor: string | null = null;
