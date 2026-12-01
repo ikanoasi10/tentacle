@@ -315,6 +315,7 @@ export class TentacleViewer extends HTMLElement {
   private wireTheme() {
     const bar = this.root.querySelector(".toolbar");
     if (!bar) return;
+    if (this.themeOverride) return;
     const pop = document.createElement("ui-popover");
     const trigger = document.createElement("ui-popover-trigger");
     const btn = document.createElement("button");
