@@ -1,0 +1,15 @@
+{
+  "name": "tentacle",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vp build",
+    "dev": "vp dev",
+    "preview": "vp preview"
+  },
+  "devDependencies": {
+    "nostr-tools": "^2.17.2",
+    "vite-plus": "1.5.1"
+  }
+}

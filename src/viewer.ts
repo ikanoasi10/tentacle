@@ -1,0 +1,467 @@
+// Tentacle viewer: a Web Component that renders relays as draggable nodes
+// and kind:1 posts as ephemeral cards connected to their source relays.
+
+import {
+  RelayPool,
+  Aggregator,
+  ProfileStore,
+  shortNpub,
+  type ShowItem,
+  type RelayStatus,
+} from "./core";
+
+const DEFAULT_RELAYS: string[] = [];
+
+const HOLD_MS = 3000;
+const FADE_MS = 700;
+const MAX_CARDS = 6;
+const FAN: Array<[number, number]> = [
+  [0, 0],
+  [-0.16, -0.14],
+  [0.17, -0.11],
+  [-0.15, 0.16],
+  [0.16, 0.17],
+  [0, -0.22],
+];
+
+interface Settings {
+  relays: string[];
+  positions: Record<string, { x: number; y: number }>;
+}
+
+function loadSettings(): Settings {
+  try {
+    const raw = localStorage.getItem("tentacle-settings");
+    if (raw) {
+      const p = JSON.parse(raw) as Settings;
+      if (Array.isArray(p.relays) && p.relays.length)
+        return { relays: p.relays, positions: p.positions ?? {} };
+    }
+  } catch {
+    /* fall through */
+  }
+  return { relays: [...DEFAULT_RELAYS], positions: {} };
+}
+
+const css = `
+:host { display:block; position:relative; overflow:hidden; background:
+  radial-gradient(1200px 700px at 50% 42%, #101827 0%, #07090f 60%);
+  color:#e6edf3; font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
+.stage { position:absolute; inset:0; }
+svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.6; opacity:.75;
+  stroke-dasharray:6 5; }
+svg.edges path.enter { animation: draw 0.7s ease-out; }
+@keyframes draw { from { opacity:0; } to { opacity:.75; } }
+.bar { position:absolute; top:10px; left:12px; right:12px; display:flex; gap:8px;
+  align-items:center; flex-wrap:wrap; z-index:30; }
+.chip { display:inline-flex; gap:6px; align-items:center; background:#131a29cc;
+  border:1px solid #26314a; border-radius:999px; padding:4px 10px; font-size:12px; }
+.chip .dot { width:8px; height:8px; border-radius:50%; background:#666; }
+.chip .dot.open { background:#3fb950; } .chip .dot.connecting { background:#d29922; }
+.chip .dot.error, .chip .dot.closed { background:#f85149; }
+.chip button { background:none; border:none; color:#8b98ad; cursor:pointer; font-size:13px; padding:0; }
+.addbox { display:inline-flex; gap:6px; align-items:center; }
+.addbox input { background:#0d1320; border:1px solid #26314a; color:#e6edf3;
+  border-radius:8px; padding:5px 8px; font-size:12px; width:210px; }
+.addbox button, .fsbtn { background:#1b2740; border:1px solid #2f3d5e; color:#e6edf3;
+  border-radius:8px; padding:5px 10px; font-size:12px; cursor:pointer; }
+.fsbtn { margin-left:auto; }
+.node { position:absolute; width:104px; margin-left:-52px; margin-top:-34px; z-index:10;
+  text-align:center; cursor:grab; user-select:none; touch-action:none; }
+.node:active { cursor:grabbing; }
+.node .db { width:56px; height:56px; margin:0 auto; border-radius:14px;
+  background:#12203a; border:1.5px solid #2f5da8; display:flex; align-items:center; justify-content:center;
+  box-shadow:0 4px 18px #0009; }
+.node .db svg { width:34px; height:34px; stroke:#7db4ff; fill:none; stroke-width:1.6; }
+.node .label { margin-top:5px; font-size:11px; color:#a9c6f5; word-break:break-all;
+  text-shadow:0 1px 4px #000; line-height:1.25; }
+.node .st { font-size:10px; color:#7d8aa0; }
+.card { position:absolute; width:min(430px, 42vw); z-index:20;
+  background:#0e1626f2; border:1px solid #33507f; border-radius:14px;
+  padding:12px 14px; box-shadow:0 10px 34px #000a; opacity:0;
+  transform:translate(-50%,-50%) scale(.96); transition:opacity ${FADE_MS}ms ease, transform ${FADE_MS}ms ease; }
+.card.in { opacity:1; transform:translate(-50%,-50%) scale(1); }
+.card.out { opacity:0; transform:translate(-50%,-54%) scale(.97); }
+.card header { display:flex; gap:9px; align-items:center; margin-bottom:7px; }
+.card .avatar { width:34px; height:34px; border-radius:50%; background:#22345a;
+  object-fit:cover; flex:none; display:flex; align-items:center; justify-content:center; font-size:16px; }
+.card .name { font-weight:600; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.card .npub { font-size:11px; color:#7d8aa0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.card .body { font-size:14.5px; line-height:1.55; white-space:pre-wrap; word-break:break-word;
+  display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden; }
+.card footer { margin-top:8px; font-size:11px; color:#6f87ad; display:flex; justify-content:space-between; }
+.empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  color:#43536e; font-size:15px; letter-spacing:.08em; z-index:1; }
+`;
+
+const dbIcon = `<svg viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v13c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-13"/><path d="M4.5 12c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3"/></svg>`;
+
+interface CardState {
+  id: string;
+  el: HTMLElement;
+  relays: Set<string>;
+  pubkey: string;
+  phase: "in" | "hold" | "out";
+  deadline: number;
+  remaining: number;
+  hovering: boolean;
+  raf: number;
+}
+
+export class TentacleViewer extends HTMLElement {
+  private root = this.attachShadow({ mode: "open" });
+  private settings = loadSettings();
+  private pool = new RelayPool();
+  private aggregator = new Aggregator(2000);
+  private profiles = new ProfileStore();
+  private nodes = new Map<string, HTMLElement>();
+  private cards = new Map<string, CardState>();
+  private stage!: HTMLElement;
+  private svg!: SVGSVGElement;
+  private rafLoop = 0;
+
+  connectedCallback() {
+    const attr = this.getAttribute("relays");
+    if (attr) {
+      this.settings.relays = attr
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+    this.render();
+    this.wire();
+    this.pool.setRelays(this.settings.relays);
+    this.startLoop();
+  }
+
+  disconnectedCallback() {
+    cancelAnimationFrame(this.rafLoop);
+    this.pool.setRelays([]);
+  }
+
+  private save() {
+    try {
+      localStorage.setItem("tentacle-settings", JSON.stringify(this.settings));
+    } catch {
+      /* noop */
+    }
+  }
+
+  private render() {
+    this.root.innerHTML = `<style>${css}</style>
+      <div class="stage">
+        <div class="empty">— listening —</div>
+        <svg class="edges"></svg>
+        <div class="nodes"></div>
+        <div class="cards"></div>
+        <div class="bar"></div>
+      </div>`;
+    this.stage = this.root.querySelector(".stage") as HTMLElement;
+    this.svg = this.root.querySelector("svg.edges") as unknown as SVGSVGElement;
+    this.renderBar();
+    for (const url of this.settings.relays) this.mountNode(url);
+  }
+
+  private renderBar() {
+    const bar = this.root.querySelector(".bar") as HTMLElement;
+    bar.innerHTML = "";
+    for (const url of this.settings.relays) {
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      chip.innerHTML = `<span class="dot" data-dot></span><span></span><button title="remove">×</button>`;
+      (chip.querySelector("span:nth-child(2)") as HTMLElement).textContent = url.replace(
+        "wss://",
+        "",
+      );
+      (chip.querySelector("button") as HTMLButtonElement).onclick = () => this.removeRelay(url);
+      chip.dataset.url = url;
+      bar.appendChild(chip);
+    }
+    const add = document.createElement("span");
+    add.className = "addbox";
+    add.innerHTML = `<input placeholder="wss://relay.example.com" /><button>＋ リレー追加</button>`;
+    const input = add.querySelector("input") as HTMLInputElement;
+    (add.querySelector("button") as HTMLButtonElement).onclick = () => {
+      const v = input.value.trim();
+      if (v) this.addRelay(v.startsWith("wss://") || v.startsWith("ws://") ? v : `wss://${v}`);
+      input.value = "";
+    };
+    bar.appendChild(add);
+    const fs = document.createElement("button");
+    fs.className = "fsbtn";
+    fs.textContent = "⛶ フルスクリーン";
+    fs.onclick = () => {
+      if (document.fullscreenElement) void document.exitFullscreen();
+      else void this.requestFullscreen();
+    };
+    bar.appendChild(fs);
+  }
+
+  private wire() {
+    this.pool.onStatus = (url, s) => {
+      const chip = this.root.querySelector(`.chip[data-url="${CSS.escape(url)}"]`);
+      const dot = chip?.querySelector("[data-dot]") as HTMLElement | null;
+      if (dot) dot.className = `dot ${s}`;
+      const st = this.nodes.get(url)?.querySelector(".st") as HTMLElement | null;
+      if (st) st.textContent = s;
+    };
+    this.pool.onProfile = (ev) => this.profiles.put(ev);
+    this.profiles.onUpdate = (pubkey, p) => {
+      for (const card of this.cards.values()) {
+        if (card.pubkey === pubkey) this.fillAuthor(card, p.name, p.picture);
+      }
+    };
+    this.pool.onEvent = (ev, relay) => {
+      this.aggregator.push(ev, relay);
+      void this.ensureProfile(ev.pubkey);
+    };
+    this.aggregator.canShow = () => this.cards.size < MAX_CARDS;
+    this.aggregator.onShow = (item) => this.showCard(item);
+    this.aggregator.onExtraCopy = (id, relay) => {
+      const card = this.cards.get(id);
+      if (card && !card.relays.has(relay)) {
+        card.relays.add(relay);
+        this.drawEdgesFor(card, true);
+        const f = card.el.querySelector("footer span");
+        if (f) f.textContent = `relays × ${card.relays.size}`;
+      }
+    };
+  }
+
+  private async ensureProfile(pubkey: string) {
+    if (this.profiles.get(pubkey)) return;
+    const cached = await this.profiles.load(pubkey);
+    if (!cached) this.pool.wantProfiles([pubkey]);
+  }
+
+  private defaultPos(i: number, n: number): { x: number; y: number } {
+    const angle = (i / Math.max(n, 1)) * Math.PI * 2 - Math.PI / 2;
+    return { x: 0.5 + Math.cos(angle) * 0.38, y: 0.52 + Math.sin(angle) * 0.34 };
+  }
+
+  private mountNode(url: string) {
+    const layer = this.root.querySelector(".nodes") as HTMLElement;
+    const el = document.createElement("div");
+    el.className = "node";
+    el.innerHTML = `<div class="db">${dbIcon}</div><div class="label"></div><div class="st">connecting</div>`;
+    (el.querySelector(".label") as HTMLElement).textContent = url;
+    layer.appendChild(el);
+    this.nodes.set(url, el);
+    const pos =
+      this.settings.positions[url] ??
+      this.defaultPos([...this.nodes.keys()].indexOf(url), this.settings.relays.length);
+    this.placeNode(url, pos.x, pos.y);
+    el.addEventListener("pointerdown", (e) => this.dragNode(e, url, el));
+  }
+
+  private placeNode(url: string, fx: number, fy: number) {
+    const el = this.nodes.get(url);
+    if (!el) return;
+    const r = this.stage.getBoundingClientRect();
+    el.style.left = `${fx * r.width}px`;
+    el.style.top = `${fy * r.height}px`;
+  }
+
+  private dragNode(e: PointerEvent, url: string, el: HTMLElement) {
+    e.preventDefault();
+    const move = (ev: PointerEvent) => {
+      const r = this.stage.getBoundingClientRect();
+      const fx = Math.min(0.97, Math.max(0.03, (ev.clientX - r.left) / r.width));
+      const fy = Math.min(0.95, Math.max(0.08, (ev.clientY - r.top) / r.height));
+      this.settings.positions[url] = { x: fx, y: fy };
+      this.placeNode(url, fx, fy);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      this.save();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
+
+  private addRelay(url: string) {
+    if (this.settings.relays.includes(url)) return;
+    this.settings.relays.push(url);
+    this.save();
+    this.renderBar();
+    this.mountNode(url);
+    this.pool.setRelays(this.settings.relays);
+  }
+
+  private removeRelay(url: string) {
+    this.settings.relays = this.settings.relays.filter((u) => u !== url);
+    delete this.settings.positions[url];
+    this.save();
+    this.renderBar();
+    this.nodes.get(url)?.remove();
+    this.nodes.delete(url);
+    this.pool.setRelays(this.settings.relays);
+  }
+
+  private nodeCenter(url: string): { x: number; y: number } | null {
+    const el = this.nodes.get(url);
+    if (!el) return null;
+    const sr = this.stage.getBoundingClientRect();
+    const nr = el.getBoundingClientRect();
+    return { x: nr.left - sr.left + nr.width / 2, y: nr.top - sr.top + 30 };
+  }
+
+  private showCard(item: ShowItem) {
+    const layer = this.root.querySelector(".cards") as HTMLElement;
+    const r = this.stage.getBoundingClientRect();
+    const idx = this.cards.size % FAN.length;
+    const cx = r.width * (0.5 + FAN[idx][0]);
+    const cy = r.height * (0.52 + FAN[idx][1]);
+    const el = document.createElement("article");
+    el.className = "card";
+    el.style.left = `${cx}px`;
+    el.style.top = `${cy}px`;
+    el.innerHTML = `
+      <header>
+        <span class="avatar">🦑</span>
+        <span style="min-width:0">
+          <div class="name"></div>
+          <div class="npub"></div>
+        </span>
+      </header>
+      <div class="body"></div>
+      <footer><span>relays × ${item.relays.length}</span><span class="time"></span></footer>`;
+    (el.querySelector(".body") as HTMLElement).textContent = item.event.content;
+    (el.querySelector(".npub") as HTMLElement).textContent = shortNpub(item.event.pubkey);
+    (el.querySelector(".name") as HTMLElement).textContent = shortNpub(item.event.pubkey);
+    (el.querySelector(".time") as HTMLElement).textContent = new Date(
+      item.event.created_at * 1000,
+    ).toLocaleTimeString("ja-JP");
+    layer.appendChild(el);
+
+    const card: CardState = {
+      id: item.event.id,
+      el,
+      relays: new Set(item.relays),
+      pubkey: item.event.pubkey,
+      phase: "in",
+      deadline: performance.now() + HOLD_MS,
+      remaining: HOLD_MS,
+      hovering: false,
+      raf: 0,
+    };
+    this.cards.set(card.id, card);
+    const prof = this.profiles.get(item.event.pubkey);
+    if (prof) this.fillAuthor(card, prof.name, prof.picture);
+    else
+      void this.profiles.load(item.event.pubkey).then((p) => {
+        if (p) this.fillAuthor(card, p.name, p.picture);
+      });
+
+    requestAnimationFrame(() => {
+      el.classList.add("in");
+      this.drawEdgesFor(card, true);
+    });
+    el.addEventListener("mouseenter", () => {
+      card.hovering = true;
+      card.remaining = Math.max(0, card.deadline - performance.now());
+    });
+    el.addEventListener("mouseleave", () => {
+      card.hovering = false;
+      card.deadline = performance.now() + card.remaining;
+    });
+    this.tickCard(card);
+  }
+
+  private fillAuthor(card: CardState, name?: string, picture?: string) {
+    if (!this.cards.has(card.id)) return;
+    const nameEl = card.el.querySelector(".name") as HTMLElement;
+    if (name) nameEl.textContent = name;
+    if (picture) {
+      const av = card.el.querySelector(".avatar") as HTMLElement;
+      const img = document.createElement("img");
+      img.className = "avatar";
+      img.src = picture;
+      img.alt = "";
+      img.onerror = () => img.remove();
+      av.replaceWith(img);
+    }
+  }
+
+  private tickCard(card: CardState) {
+    const step = () => {
+      if (!this.cards.has(card.id)) return;
+      if (!card.hovering && performance.now() >= card.deadline) {
+        if (card.phase !== "out") {
+          card.phase = "out";
+          card.el.classList.add("out");
+          this.fadeEdgesFor(card);
+          window.setTimeout(() => this.removeCard(card), FADE_MS);
+        }
+        return;
+      }
+      card.raf = requestAnimationFrame(step);
+    };
+    card.raf = requestAnimationFrame(step);
+  }
+
+  private removeCard(card: CardState) {
+    cancelAnimationFrame(card.raf);
+    card.el.remove();
+    this.svg.querySelectorAll(`[data-card="${card.id}"]`).forEach((p) => p.remove());
+    this.cards.delete(card.id);
+    this.aggregator.drain();
+  }
+
+  private drawEdgesFor(card: CardState, animate: boolean) {
+    const sr = this.stage.getBoundingClientRect();
+    const cr = card.el.getBoundingClientRect();
+    const cx = cr.left - sr.left + cr.width / 2;
+    const cy = cr.top - sr.top + cr.height / 2;
+    for (const url of card.relays) {
+      const existing = this.svg.querySelector(
+        `[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`,
+      );
+      if (existing) continue;
+      const n = this.nodeCenter(url);
+      if (!n) continue;
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      const mx = (n.x + cx) / 2;
+      path.setAttribute("d", `M ${n.x} ${n.y} C ${mx} ${n.y}, ${mx} ${cy}, ${cx} ${cy}`);
+      path.dataset.card = card.id;
+      path.dataset.relay = url;
+      if (animate) path.setAttribute("class", "enter");
+      this.svg.appendChild(path);
+    }
+  }
+
+  private refreshEdges() {
+    for (const card of this.cards.values()) {
+      const sr = this.stage.getBoundingClientRect();
+      const cr = card.el.getBoundingClientRect();
+      const cx = cr.left - sr.left + cr.width / 2;
+      const cy = cr.top - sr.top + cr.height / 2;
+      this.svg.querySelectorAll(`[data-card="${card.id}"]`).forEach((p) => {
+        const url = (p as SVGPathElement).dataset.relay as string;
+        const n = this.nodeCenter(url);
+        if (!n) return;
+        const mx = (n.x + cx) / 2;
+        p.setAttribute("d", `M ${n.x} ${n.y} C ${mx} ${n.y}, ${mx} ${cy}, ${cx} ${cy}`);
+      });
+    }
+  }
+
+  private fadeEdgesFor(card: CardState) {
+    this.svg.querySelectorAll(`[data-card="${card.id}"]`).forEach((p) => {
+      (p as SVGPathElement).style.transition = `opacity ${FADE_MS}ms ease`;
+      (p as SVGPathElement).style.opacity = "0";
+    });
+  }
+
+  private startLoop() {
+    const loop = () => {
+      this.refreshEdges();
+      this.rafLoop = requestAnimationFrame(loop);
+    };
+    this.rafLoop = requestAnimationFrame(loop);
+  }
+}
+
+customElements.define("tentacle-viewer", TentacleViewer);

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tentacle — Nostr Viewer</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #07090f;
+      }
+      tentacle-viewer {
+        display: block;
+        height: 100vh;
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "nostr-tools/pure": "https://esm.sh/nostr-tools@2.26.1/pure",
+          "nostr-tools/nip19": "https://esm.sh/nostr-tools@2.26.1/nip19"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <tentacle-viewer></tentacle-viewer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

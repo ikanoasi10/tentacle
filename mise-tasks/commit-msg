@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Validate the commit message: subject must be non-empty and <= 72 chars.
+set -euo pipefail
+file="${1:-.git/COMMIT_EDITMSG}"
+subject="$(head -n1 "$file" || true)"
+if [ -z "${subject//[[:space:]]/}" ]; then
+  echo "commit-msg: subject is empty" >&2
+  exit 1
+fi
+len="$(printf %s "$subject" | wc -m | tr -d ' ')"
+if [ "$len" -gt 72 ]; then
+  echo "commit-msg: subject is ${len} chars (max 72)" >&2
+  exit 1
+fi
+echo "commit-msg: OK (${len} chars)"
