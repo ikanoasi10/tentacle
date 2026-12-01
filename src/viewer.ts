@@ -92,10 +92,10 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
   padding:12px 14px; box-shadow:0 10px 34px #000a; opacity:0;
   transform:translate(-50%,-50%) scale(.96); transition:opacity ${FADE_MS}ms ease, transform ${FADE_MS}ms ease; }
 .card.in { opacity:1; transform:translate(-50%,-50%) scale(1); }
-.card.leaving .inner { opacity:0; transition:opacity .35s ease; }
+.card.leaving .inner { opacity:0; transition:opacity .22s ease; }
 .card.shrink { transform:translate(-50%,-50%) scale(.07); opacity:.18;
-  transition:transform .5s cubic-bezier(.55,0,.2,1), opacity .5s ease; }
-.card.gone { opacity:0; transition:opacity .25s ease; }
+  transition:transform .32s cubic-bezier(.55,0,.2,1), opacity .32s ease; }
+.card.gone { opacity:0; transition:opacity .18s ease; }
 .packet { position:absolute; width:3.5px; height:3.5px; border-radius:50%; z-index:15;
   background:#57a7ff; box-shadow:0 0 4px #57a7ff44; opacity:.85;
   pointer-events:none; transform:translate(-50%,-50%); }
@@ -142,6 +142,8 @@ interface CardState {
   remaining: number;
   hovering: boolean;
   raf: number;
+  flowReady: Map<string, number>;
+  nextFlowAt: number;
 }
 
 export class TentacleViewer extends HTMLElement {
@@ -462,6 +464,8 @@ export class TentacleViewer extends HTMLElement {
       remaining: LINES_MS + HOLD_MS,
       hovering: false,
       raf: 0,
+      flowReady: new Map(),
+      nextFlowAt: 0,
     };
     this.cards.set(card.id, card);
     this.updateEmpty();
@@ -516,6 +520,16 @@ export class TentacleViewer extends HTMLElement {
   private tickCard(card: CardState) {
     const step = () => {
       if (!this.cards.has(card.id)) return;
+      if (card.phase !== "out") {
+        const now = performance.now();
+        if (now >= card.nextFlowAt) {
+          const due = [...card.relays].filter((u) => (card.flowReady.get(u) ?? Infinity) <= now);
+          if (due.length) {
+            card.nextFlowAt = now + 1500;
+            due.forEach((u, i) => void this.flyPacket(card, u, i * 120, false, 900));
+          }
+        }
+      }
       if (!card.hovering && performance.now() >= card.deadline) {
         if (card.phase !== "out") void this.exitCard(card);
         return;
@@ -529,26 +543,32 @@ export class TentacleViewer extends HTMLElement {
     card.phase = "out";
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     card.el.classList.add("leaving");
-    await sleep(360);
+    await sleep(230);
     if (!this.cards.has(card.id)) return;
     card.el.classList.add("shrink");
-    await sleep(520);
+    await sleep(330);
     if (!this.cards.has(card.id)) return;
     const flights: Promise<void>[] = [];
     let i = 0;
     for (const url of card.relays) {
-      flights.push(this.flyPacket(card, url, i * 90));
+      flights.push(this.flyPacket(card, url, i * 55));
       i++;
     }
     card.el.classList.add("gone");
     await Promise.all(flights);
     if (!this.cards.has(card.id)) return;
     this.fadeEdgesFor(card);
-    await sleep(320);
+    await sleep(200);
     this.removeCard(card);
   }
 
-  private flyPacket(card: CardState, url: string, delay: number): Promise<void> {
+  private flyPacket(
+    card: CardState,
+    url: string,
+    delay: number,
+    consume = true,
+    dur = 520,
+  ): Promise<void> {
     return new Promise((resolve) => {
       const path = this.svg.querySelector(
         `[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`,
@@ -558,7 +578,6 @@ export class TentacleViewer extends HTMLElement {
       packet.className = "packet";
       this.stage.appendChild(packet);
       const start = performance.now() + delay;
-      const dur = 750;
       const step = (now: number) => {
         if (!this.cards.has(card.id)) {
           packet.remove();
@@ -570,8 +589,10 @@ export class TentacleViewer extends HTMLElement {
           const pt = path.getPointAtLength(t * len);
           packet.style.left = `${pt.x}px`;
           packet.style.top = `${pt.y}px`;
-          path.setAttribute("pathLength", "1");
-          path.style.strokeDasharray = `0 ${t} ${1 - t}`;
+          if (consume) {
+            path.setAttribute("pathLength", "1");
+            path.style.strokeDasharray = `0 ${t} ${1 - t}`;
+          }
         } catch {
           packet.remove();
           return resolve();
@@ -579,11 +600,13 @@ export class TentacleViewer extends HTMLElement {
         if (t < 1) requestAnimationFrame(step);
         else {
           packet.remove();
-          const db = this.nodes.get(url)?.querySelector(".db");
-          if (db) {
-            db.classList.remove("pulse");
-            void (db as HTMLElement).offsetWidth;
-            db.classList.add("pulse");
+          if (consume) {
+            const db = this.nodes.get(url)?.querySelector(".db");
+            if (db) {
+              db.classList.remove("pulse");
+              void (db as HTMLElement).offsetWidth;
+              db.classList.add("pulse");
+            }
           }
           resolve();
         }
@@ -635,6 +658,7 @@ export class TentacleViewer extends HTMLElement {
       path.dataset.card = card.id;
       path.dataset.relay = url;
       this.svg.appendChild(path);
+      card.flowReady.set(url, performance.now() + (animate ? 850 : 0));
       if (animate) {
         path.setAttribute("pathLength", "1");
         path.style.strokeDasharray = "1";
