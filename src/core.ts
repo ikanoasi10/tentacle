@@ -321,12 +321,233 @@ export function readRelaysOf(ev: NostrEvent): string[] {
   return out;
 }
 
-// allow-comment
-/**
- * There is deliberately no client-side content heuristic here: kind:1 has
- * no spec flag for "encrypted" or "spam" — filtering in Nostr is the
- * relay's policy and the user's lists, not the viewer's guess.
- */
+export function writeRelaysOf(ev: NostrEvent): string[] {
+  const out: string[] = [];
+  for (const t of ev.tags) {
+    if (t[0] !== "r" || !t[1]) continue;
+    if (t[2] && t[2] !== "write") continue;
+    const url = t[1].trim();
+    if (!url.startsWith("wss://") && !url.startsWith("ws://")) continue;
+    if (!out.includes(url)) out.push(url);
+  }
+  return out;
+}
+
+function oneShotQuery(
+  url: string,
+  filter: Record<string, unknown>,
+  timeoutMs: number,
+): Promise<NostrEvent[]> {
+  return new Promise((resolve) => {
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(url);
+    } catch {
+      resolve([]);
+      return;
+    }
+    const events: NostrEvent[] = [];
+    let done = false;
+    let timer = 0;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      try {
+        ws.close();
+      } catch {}
+      resolve(events);
+    };
+    timer = window.setTimeout(finish, timeoutMs);
+    ws.onopen = () => ws.send(JSON.stringify(["REQ", "tentacle-oneshot", filter]));
+    ws.onmessage = (msg) => {
+      let parsed: unknown[];
+      try {
+        parsed = JSON.parse(String(msg.data));
+      } catch {
+        return;
+      }
+      if (!Array.isArray(parsed)) return;
+      if (parsed[0] === "EVENT" && parsed[2] && typeof parsed[2] === "object") {
+        const ev = parsed[2] as NostrEvent;
+        try {
+          if (verifyEvent(ev)) events.push(ev);
+        } catch {}
+      } else if (parsed[0] === "EOSE" || parsed[0] === "CLOSED") {
+        finish();
+      }
+    };
+    ws.onerror = () => finish();
+    ws.onclose = () => finish();
+  });
+}
+
+async function runLimited<T>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<void>,
+): Promise<void> {
+  let i = 0;
+  const workers = Array.from({ length: Math.min(limit, Math.max(items.length, 1)) }, async () => {
+    while (i < items.length) {
+      const item = items[i++];
+      await fn(item);
+    }
+  });
+  await Promise.all(workers);
+}
+
+export interface OutboxFetchResult {
+  lists: number;
+  profiles: number;
+}
+
+export async function fetchProfilesViaOutbox(
+  bootstrapUrls: string[],
+  pubkeys: string[],
+  onProfile: (ev: NostrEvent) => void,
+  cachedLists?: Map<string, { relays: string[]; fresh: boolean }>,
+  onList?: (ev: NostrEvent) => void,
+): Promise<OutboxFetchResult> {
+  const usable = new Map<string, string[]>();
+  const needFetch: string[] = [];
+  for (const pk of pubkeys) {
+    const c = cachedLists?.get(pk);
+    if (c?.fresh && c.relays.length) usable.set(pk, c.relays);
+    else needFetch.push(pk);
+  }
+  if (needFetch.length) {
+    const latest = new Map<string, NostrEvent>();
+    await runLimited(bootstrapUrls, 8, async (url) => {
+      const evs = await oneShotQuery(url, { kinds: [10002], authors: needFetch }, 6000);
+      for (const ev of evs) {
+        if (ev.kind !== 10002) continue;
+        const cur = latest.get(ev.pubkey);
+        if (!cur || isNewerProfile(ev, { createdAt: cur.created_at, eventId: cur.id }))
+          latest.set(ev.pubkey, ev);
+      }
+    });
+    for (const pk of needFetch) {
+      const list = latest.get(pk);
+      if (list) {
+        onList?.(list);
+        const relays = normalizedRelayUrls(writeRelaysOf(list));
+        if (relays.length) {
+          usable.set(pk, relays);
+          continue;
+        }
+      }
+      const stale = cachedLists?.get(pk);
+      if (stale?.relays.length) usable.set(pk, stale.relays);
+    }
+  }
+  const byRelay = new Map<string, string[]>();
+  for (const [pk, relays] of usable) {
+    for (const url of relays) {
+      const arr = byRelay.get(url) ?? [];
+      if (!arr.includes(pk)) arr.push(pk);
+      byRelay.set(url, arr);
+    }
+  }
+  const targets = [...byRelay.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 30);
+  let profiles = 0;
+  await runLimited(targets, 8, async ([url, authors]) => {
+    for (let i = 0; i < authors.length; i += 250) {
+      const evs = await oneShotQuery(url, { kinds: [0], authors: authors.slice(i, i + 250) }, 8000);
+      for (const ev of evs) {
+        if (ev.kind !== 0) continue;
+        profiles++;
+        onProfile(ev);
+      }
+    }
+  });
+  return { lists: usable.size, profiles };
+}
+
+function normalizedRelayUrls(urls: string[]): string[] {
+  return [...new Set(urls.map((u) => normalizeRelayUrl(u)).filter((u): u is string => !!u))];
+}
+
+export interface StoredRelayList {
+  pubkey: string;
+  relays: string[];
+  createdAt: number;
+  eventId: string;
+  fetchedAt: number;
+}
+
+export class RelayListStore {
+  private mem = new Map<string, StoredRelayList>();
+  private db: Promise<IDBDatabase> | null = null;
+
+  get(pubkey: string): StoredRelayList | undefined {
+    return this.mem.get(pubkey);
+  }
+
+  async load(pubkey: string): Promise<StoredRelayList | undefined> {
+    const hit = this.mem.get(pubkey);
+    if (hit) return hit;
+    const db = await this.open();
+    if (!db) return undefined;
+    return new Promise((resolve) => {
+      try {
+        const req = db.transaction("lists").objectStore("lists").get(pubkey);
+        req.onsuccess = () => {
+          const raw = req.result as StoredRelayList | undefined;
+          if (raw) this.mem.set(pubkey, raw);
+          resolve(raw);
+        };
+        req.onerror = () => resolve(undefined);
+      } catch {
+        resolve(undefined);
+      }
+    });
+  }
+
+  put(ev: NostrEvent) {
+    if (ev.kind !== 10002) return;
+    if (!isNewerProfile(ev, this.mem.get(ev.pubkey))) return;
+    const rec: StoredRelayList = {
+      pubkey: ev.pubkey,
+      relays: normalizedRelayUrls(writeRelaysOf(ev)),
+      createdAt: ev.created_at,
+      eventId: ev.id,
+      fetchedAt: Date.now(),
+    };
+    this.mem.set(ev.pubkey, rec);
+    void this.open().then((db) => {
+      if (!db) return;
+      try {
+        db.transaction("lists", "readwrite").objectStore("lists").put(rec);
+      } catch {}
+    });
+  }
+
+  private open(): Promise<IDBDatabase | null> {
+    if (!this.db) {
+      this.db = new Promise((resolve) => {
+        try {
+          const req = indexedDB.open("tentacle", 3);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains("profiles"))
+              db.createObjectStore("profiles", { keyPath: "pubkey" });
+            if (!db.objectStoreNames.contains("misses"))
+              db.createObjectStore("misses", { keyPath: "pubkey" });
+            if (!db.objectStoreNames.contains("lists"))
+              db.createObjectStore("lists", { keyPath: "pubkey" });
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null as unknown as IDBDatabase);
+        } catch {
+          resolve(null as unknown as IDBDatabase);
+        }
+      });
+    }
+    return this.db;
+  }
+}
+
 export function contentWarning(ev: NostrEvent): string | null {
   const tag = ev.tags.find((t) => t[0] === "content-warning");
   if (!tag) return null;
@@ -558,17 +779,49 @@ export class ProfileStore {
     } catch {}
   }
 
+  async allPubkeys(): Promise<string[]> {
+    const keys = new Set<string>([...this.mem.keys(), ...this.missMem.keys()]);
+    const db = await this.open();
+    if (db) {
+      for (const store of ["profiles", "misses"] as const) {
+        const ks = await new Promise<string[]>((resolve) => {
+          try {
+            const req = db.transaction(store).objectStore(store).getAllKeys();
+            req.onsuccess = () => resolve((req.result as IDBValidKey[]).map(String));
+            req.onerror = () => resolve([]);
+          } catch {
+            resolve([]);
+          }
+        });
+        for (const k of ks) keys.add(k);
+      }
+    }
+    return [...keys];
+  }
+
+  async clearMisses(pubkeys: string[]) {
+    for (const pk of pubkeys) this.missMem.delete(pk);
+    const db = await this.open();
+    if (!db) return;
+    try {
+      const store = db.transaction("misses", "readwrite").objectStore("misses");
+      for (const pk of pubkeys) store.delete(pk);
+    } catch {}
+  }
+
   private open(): Promise<IDBDatabase | null> {
     if (!this.db) {
       this.db = new Promise((resolve) => {
         try {
-          const req = indexedDB.open("tentacle", 2);
+          const req = indexedDB.open("tentacle", 3);
           req.onupgradeneeded = () => {
             const db = req.result;
             if (!db.objectStoreNames.contains("profiles"))
               db.createObjectStore("profiles", { keyPath: "pubkey" });
             if (!db.objectStoreNames.contains("misses"))
               db.createObjectStore("misses", { keyPath: "pubkey" });
+            if (!db.objectStoreNames.contains("lists"))
+              db.createObjectStore("lists", { keyPath: "pubkey" });
           };
           req.onsuccess = () => resolve(req.result);
           req.onerror = () => resolve(null as unknown as IDBDatabase);
