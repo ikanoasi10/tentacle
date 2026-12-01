@@ -206,6 +206,7 @@ export class TentacleViewer extends HTMLElement {
   private resizeObs: ResizeObserver | null = null;
   private rlistSeen = { createdAt: -1, id: "" };
   private awaitingList = false;
+  private importManual = false;
 
   connectedCallback() {
     const attr = this.getAttribute("relays");
@@ -387,6 +388,7 @@ export class TentacleViewer extends HTMLElement {
   private wireImport() {
     const login = this.root.querySelector(".loginwrap") as HTMLElement;
     login.addEventListener("action", () => {
+      this.importManual = true;
       const nl = window as unknown as {
         tentacleNostrLogin?: boolean;
         tentacleNostrLoginLaunch?: () => void;
@@ -492,7 +494,9 @@ export class TentacleViewer extends HTMLElement {
         return;
       this.rlistSeen = { createdAt: ev.created_at, id: ev.id };
       const before = this.settings.relays.length;
-      for (const url of readRelaysOf(ev)) this.addRelay(url);
+      const manual = this.importManual;
+      this.importManual = false;
+      for (const url of readRelaysOf(ev)) this.addRelay(url, manual);
       const added = this.settings.relays.length - before;
       if (this.awaitingList) {
         this.awaitingList = false;
