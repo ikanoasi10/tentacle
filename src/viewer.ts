@@ -442,7 +442,7 @@ export class TentacleViewer extends HTMLElement {
       const btn = this.root.querySelector(".toolbtn") as HTMLElement;
       const open = (e as CustomEvent).detail.value as boolean;
       btn.textContent = open ? "×" : "＋";
-      if (open) this.syncProfileState();
+      if (open) this.syncProfileState(true);
     });
     this.renderChips();
     this.wireImport();
@@ -550,17 +550,30 @@ export class TentacleViewer extends HTMLElement {
   private profileFetching = false;
   private profNote = "";
 
-  private syncProfileState() {
-    const btn = this.root.querySelector(".profwrap button") as HTMLElement | null;
-    if (btn) {
-      if (this.profileFetching && btn.classList.contains("loading")) {
-        btn.classList.remove("loading");
-        void btn.offsetWidth;
-      }
-      btn.classList.toggle("loading", this.profileFetching);
-    }
+  private syncProfileState(deferSpin = false) {
     const note = this.root.querySelector(".profnote") as HTMLElement | null;
     if (note && this.profNote) note.textContent = this.profNote;
+    const btn = this.root.querySelector(".profwrap button") as HTMLElement | null;
+    if (!btn) return;
+    if (!this.profileFetching) {
+      btn.classList.remove("loading");
+      return;
+    }
+    if (deferSpin) {
+      btn.classList.remove("loading");
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const b = this.root.querySelector(".profwrap button") as HTMLElement | null;
+          if (b && this.profileFetching) b.classList.add("loading");
+        }),
+      );
+      return;
+    }
+    if (btn.classList.contains("loading")) {
+      btn.classList.remove("loading");
+      void btn.offsetWidth;
+    }
+    btn.classList.add("loading");
   }
 
   private wireProfile() {
