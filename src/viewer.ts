@@ -362,7 +362,7 @@ export class TentacleViewer extends HTMLElement {
     if (this.awaitingList) {
       this.awaitingList = false;
       this.importNote(
-        added ? `リレーリストから ${added} 件を追加しました` : "新しいリレーは見つかりませんでした",
+        added ? "リレーリストから追加しました" : "新しいリレーは見つかりませんでした",
       );
     }
   }
