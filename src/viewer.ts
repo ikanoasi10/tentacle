@@ -439,7 +439,9 @@ export class TentacleViewer extends HTMLElement {
     const pop = this.root.querySelector("ui-popover") as HTMLElement;
     pop.addEventListener("openchange", (e) => {
       const btn = this.root.querySelector(".toolbtn") as HTMLElement;
-      btn.textContent = (e as CustomEvent).detail.value ? "×" : "＋";
+      const open = (e as CustomEvent).detail.value as boolean;
+      btn.textContent = open ? "×" : "＋";
+      if (open) this.syncProfileState();
     });
     this.renderChips();
     this.wireImport();
@@ -544,21 +546,38 @@ export class TentacleViewer extends HTMLElement {
     );
   }
 
+  private profileFetching = false;
+  private profNote = "";
+
+  private syncProfileState() {
+    const btn = this.root.querySelector(".profwrap button") as HTMLElement | null;
+    if (btn) {
+      if (this.profileFetching && btn.classList.contains("loading")) {
+        btn.classList.remove("loading");
+        void btn.offsetWidth;
+      }
+      btn.classList.toggle("loading", this.profileFetching);
+    }
+    const note = this.root.querySelector(".profnote") as HTMLElement | null;
+    if (note && this.profNote) note.textContent = this.profNote;
+  }
+
   private wireProfile() {
     const wrap = this.root.querySelector(".profwrap") as HTMLElement | null;
     if (!wrap) return;
     wrap.addEventListener("action", async () => {
-      const note = this.root.querySelector(".profnote") as HTMLElement | null;
-      const btn = wrap.querySelector("button") as HTMLElement | null;
+      if (this.profileFetching) return;
       const pubkeys = await this.profiles.allPubkeys();
       if (!pubkeys.length) {
-        if (note) note.textContent = "キャッシュ済みのプロフィールはありません";
+        this.profNote = "キャッシュ済みのプロフィールはありません";
+        this.syncProfileState();
         return;
       }
-      await this.profiles.clearMisses(pubkeys);
-      if (btn) btn.classList.add("loading");
-      if (note) note.textContent = `${pubkeys.length} 人のリレーリストを取得中…`;
+      this.profileFetching = true;
+      this.profNote = `${pubkeys.length} 人のリレーリストを取得中…`;
+      this.syncProfileState();
       try {
+        await this.profiles.clearMisses(pubkeys);
         const listMap = new Map<string, { relays: string[]; fresh: boolean }>();
         for (const pk of pubkeys) {
           const rec = this.relayLists.get(pk) ?? (await this.relayLists.load(pk));
@@ -576,10 +595,10 @@ export class TentacleViewer extends HTMLElement {
           (ev) => this.relayLists.put(ev),
         );
         this.pool.wantProfiles(pubkeys, true);
-        if (note)
-          note.textContent = `再取得しました（リスト ${res.lists} 人・プロフィール ${res.profiles} 件）`;
+        this.profNote = `再取得しました（リスト ${res.lists} 人・プロフィール ${res.profiles} 件）`;
       } finally {
-        if (btn) btn.classList.remove("loading");
+        this.profileFetching = false;
+        this.syncProfileState();
       }
     });
   }
