@@ -2,6 +2,7 @@ import "@ui-sdk/web/avatar";
 import "@ui-sdk/web/button";
 import "@ui-sdk/web/input";
 import "@ui-sdk/web/popover";
+import "@ui-sdk/web/segmented-control";
 import {
   RelayPool,
   Aggregator,
@@ -66,7 +67,7 @@ function loadSettings(): Settings {
             ),
           ],
           pubkey: p.pubkey,
-          theme: p.theme === "light" ? "light" : undefined,
+          theme: p.theme === "light" || p.theme === "dark" ? p.theme : undefined,
         };
     }
   } catch {}
@@ -87,7 +88,7 @@ const css = `
   --t-node-bg:#12203a; --t-node-border:#2f5da8; --t-node-icon:#7db4ff;
   --t-cw:#c9a35f; --t-slash:#62738c; --t-brand:#3d5a85; --t-hint:#5b7296;
   --t-shadow:#000a; --t-shadow-sm:#0009; --t-label-shadow:#000; }
-:host([theme="light"]) { --t-bg:radial-gradient(1200px 700px at 50% 42%, #e9eff2 0%, #dae3e6 60%);
+:host([data-theme="light"]) { --t-bg:radial-gradient(1200px 700px at 50% 42%, #e9eff2 0%, #dae3e6 60%);
   --t-text:#14171a; --t-panel-bg:#f2f7f9f5; --t-border:#b9cbd4; --t-border-strong:#8fa9b8;
   --t-toolbtn-bg:#ffffffb3; --t-chip-bg:#ffffffd9; --t-chip-text:#14171a; --t-card-bg:#ffffff;
   --t-btn-bg:#1d9bf0; --t-btn-text:#ffffff; --t-btn2-bg:#ffffff; --t-btn2-border:#b9cbd4;
@@ -97,7 +98,15 @@ const css = `
   --t-node-bg:#ffffff; --t-node-border:#1d9bf0; --t-node-icon:#1d9bf0;
   --t-cw:#a86e14; --t-slash:#7e97a3; --t-brand:#7e97a3; --t-hint:#68808d;
   --t-shadow:#33505f26; --t-shadow-sm:#33505f1f; --t-label-shadow:#ffffffcc; }
-.themebox ui-button[data-active] .loginbtn { border-color:var(--t-accent); box-shadow:inset 0 0 0 1px var(--t-accent); }
+.themepanel { display:none; background:var(--t-panel-bg); border:1px solid var(--t-border);
+  border-radius:12px; padding:8px; box-shadow:0 10px 30px var(--t-shadow); pointer-events:auto; }
+.themepanel[data-open] { display:block; }
+.themepanel ui-segmented-control { display:inline-flex; gap:2px; background:var(--t-input-bg);
+  border:1px solid var(--t-border); border-radius:999px; padding:2px; }
+.themepanel ui-segmented-control-item { padding:4px 12px; font-size:12.5px; color:var(--t-muted);
+  border-radius:999px; cursor:pointer; user-select:none; white-space:nowrap; }
+.themepanel ui-segmented-control-item[data-state="checked"],
+.themepanel ui-segmented-control-item[aria-checked="true"] { background:var(--t-accent); color:#fff; }
 :host { display:block; position:relative; overflow:hidden; background:
   var(--t-bg);
   color:var(--t-text); font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
@@ -249,7 +258,10 @@ export class TentacleViewer extends HTMLElement {
       const pk = /^[0-9a-f]{64}$/.test(pkAttr) ? pkAttr : pubkeyFromBech32(pkAttr);
       if (pk) this.settings.pubkey = pk;
     }
-    if (!this.getAttribute("theme") && this.settings.theme) this.applyTheme(this.settings.theme);
+    this.themeOverride = this.getAttribute("theme") ?? undefined;
+    this.mq = window.matchMedia("(prefers-color-scheme: light)");
+    this.mq.addEventListener("change", this.onMqChange);
+    this.resolveTheme();
     this.render();
     this.wire();
     this.wireTheme();
@@ -267,58 +279,96 @@ export class TentacleViewer extends HTMLElement {
 
   disconnectedCallback() {
     cancelAnimationFrame(this.rafLoop);
+    this.mq?.removeEventListener("change", this.onMqChange);
     this.resizeObs?.disconnect();
     this.pool.setRelays([]);
   }
 
-  private applyTheme(name: string | undefined) {
-    if (name === "light") this.setAttribute("theme", "light");
-    else this.removeAttribute("theme");
+  private themeOverride: string | undefined;
+  private themeSeg: HTMLElement | null = null;
+  private mq: MediaQueryList | null = null;
+  private onMqChange = () => this.resolveTheme();
+
+  private resolveTheme() {
+    const want = this.themeOverride ?? this.settings.theme;
+    const light =
+      want === "light" ||
+      (want !== "dark" && window.matchMedia("(prefers-color-scheme: light)").matches);
+    if (light) this.setAttribute("data-theme", "light");
+    else this.removeAttribute("data-theme");
+    this.refreshThemeControl();
   }
 
-  private setTheme(name: string) {
-    this.settings.theme = name === "light" ? "light" : undefined;
+  private setThemeSetting(v: string) {
+    this.settings.theme = v === "light" || v === "dark" ? v : undefined;
     this.save();
-    this.applyTheme(name);
-    this.refreshThemeButtons();
+    this.resolveTheme();
   }
 
-  private refreshThemeButtons() {
-    const cur = this.getAttribute("theme") === "light" ? "light" : "dark";
-    for (const [cls, name] of [
-      [".themedark", "dark"],
-      [".themelight", "light"],
-    ] as const) {
-      const el = this.root.querySelector(cls) as HTMLElement | null;
-      if (!el) continue;
-      if (name === cur) el.setAttribute("data-active", "");
-      else el.removeAttribute("data-active");
-    }
+  private refreshThemeControl() {
+    if (!this.themeSeg) return;
+    const seg = this.themeSeg as unknown as { value?: string };
+    const want = this.settings.theme ?? "default";
+    if (seg.value !== want) seg.value = want;
   }
 
   private wireTheme() {
-    const bar = this.root.querySelector(".bar");
+    const bar = this.root.querySelector(".toolbar");
     if (!bar) return;
-    const box = document.createElement("div");
-    box.className = "profbox themebox";
-    const row = document.createElement("div");
-    row.className = "row";
-    for (const [cls, label, name] of [
-      ["themedark", "ダーク", "dark"],
-      ["themelight", "ライト", "light"],
+    const pop = document.createElement("ui-popover");
+    const trigger = document.createElement("ui-popover-trigger");
+    const btn = document.createElement("button");
+    btn.className = "toolbtn themebtn";
+    btn.title = "テーマ";
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "17");
+    svg.setAttribute("height", "17");
+    const circle = document.createElementNS(ns, "circle");
+    circle.setAttribute("cx", "12");
+    circle.setAttribute("cy", "12");
+    circle.setAttribute("r", "8");
+    circle.setAttribute("fill", "none");
+    circle.setAttribute("stroke", "currentColor");
+    circle.setAttribute("stroke-width", "1.6");
+    const half = document.createElementNS(ns, "path");
+    half.setAttribute("d", "M12 4a8 8 0 0 1 0 16z");
+    half.setAttribute("fill", "currentColor");
+    svg.appendChild(circle);
+    svg.appendChild(half);
+    btn.appendChild(svg);
+    trigger.appendChild(btn);
+    const content = document.createElement("ui-popover-content");
+    content.className = "themepanel";
+    content.setAttribute("side", "bottom");
+    content.setAttribute("align", "end");
+    content.setAttribute("side-offset", "8");
+    content.setAttribute("container", ".portal-anchor");
+    const seg = document.createElement("ui-segmented-control");
+    for (const [value, label] of [
+      ["light", "ライト"],
+      ["dark", "ダーク"],
+      ["default", "デフォルト"],
     ] as const) {
-      const wrap = document.createElement("ui-button");
-      wrap.className = cls;
-      const btn = document.createElement("button");
-      btn.className = "loginbtn";
-      btn.textContent = label;
-      wrap.appendChild(btn);
-      wrap.addEventListener("action", () => this.setTheme(name));
-      row.appendChild(wrap);
+      const item = document.createElement("ui-segmented-control-item");
+      item.setAttribute("value", value);
+      item.textContent = label;
+      seg.appendChild(item);
     }
-    box.appendChild(row);
-    bar.appendChild(box);
-    this.refreshThemeButtons();
+    const sync = () => {
+      const v = (seg as unknown as { value?: string }).value;
+      if (v === "light" || v === "dark" || v === "default") this.setThemeSetting(v);
+    };
+    seg.addEventListener("change", sync);
+    seg.addEventListener("input", sync);
+    seg.addEventListener("click", () => queueMicrotask(sync));
+    content.appendChild(seg);
+    pop.appendChild(trigger);
+    pop.appendChild(content);
+    bar.appendChild(pop);
+    this.themeSeg = seg as unknown as HTMLElement;
+    queueMicrotask(() => this.refreshThemeControl());
   }
 
   private save() {
