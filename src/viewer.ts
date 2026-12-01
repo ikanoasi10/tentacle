@@ -74,7 +74,16 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
   padding:12px 14px; box-shadow:0 10px 34px #000a; opacity:0;
   transform:translate(-50%,-50%) scale(.96); transition:opacity ${FADE_MS}ms ease, transform ${FADE_MS}ms ease; }
 .card.in { opacity:1; transform:translate(-50%,-50%) scale(1); }
-.card.out { opacity:0; transform:translate(-50%,-54%) scale(.97); }
+.card.leaving .inner { opacity:0; transition:opacity .35s ease; }
+.card.shrink { transform:translate(-50%,-50%) scale(.07);
+  transition:transform .45s ease, opacity .45s ease; }
+.card.gone { opacity:0; transition:opacity .25s ease; }
+.packet { position:absolute; width:6px; height:6px; border-radius:50%; z-index:15;
+  background:#57a7ff; box-shadow:0 0 6px #57a7ff66;
+  pointer-events:none; transform:translate(-50%,-50%); }
+.node .db.pulse { animation:nodepulse .55s ease-out; }
+@keyframes nodepulse { 0% { box-shadow:0 0 0 0 #57a7ff77; }
+  100% { box-shadow:0 0 0 18px #57a7ff00; } }
 .card .inner { opacity:0; transform:translateY(5px);
   transition:opacity .45s ease, transform .45s ease; }
 .card.reveal .inner { opacity:1; transform:none; }
@@ -211,11 +220,12 @@ export class TentacleViewer extends HTMLElement {
       this.aggregator.push(ev, relay);
       void this.ensureProfile(ev.pubkey);
     };
-    this.aggregator.canShow = () => this.cards.size < MAX_CARDS;
+    this.aggregator.canShow = () =>
+      [...this.cards.values()].filter((c) => c.phase !== "out").length < MAX_CARDS;
     this.aggregator.onShow = (item) => this.showCard(item);
     this.aggregator.onExtraCopy = (id, relay) => {
       const card = this.cards.get(id);
-      if (card && !card.relays.has(relay)) {
+      if (card && card.phase !== "out" && !card.relays.has(relay)) {
         card.relays.add(relay);
         this.drawEdgesFor(card, true);
         const f = card.el.querySelector("footer span");
@@ -394,17 +404,79 @@ export class TentacleViewer extends HTMLElement {
     const step = () => {
       if (!this.cards.has(card.id)) return;
       if (!card.hovering && performance.now() >= card.deadline) {
-        if (card.phase !== "out") {
-          card.phase = "out";
-          card.el.classList.add("out");
-          this.fadeEdgesFor(card);
-          window.setTimeout(() => this.removeCard(card), FADE_MS);
-        }
+        if (card.phase !== "out") void this.exitCard(card);
         return;
       }
       card.raf = requestAnimationFrame(step);
     };
     card.raf = requestAnimationFrame(step);
+  }
+
+  /** Exit staging: content fades, the card shrinks, then mini copies of it
+   *  fly along the arcs to each relay and pulse the node on arrival. */
+  private async exitCard(card: CardState) {
+    card.phase = "out";
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    card.el.classList.add("leaving");
+    await sleep(360);
+    if (!this.cards.has(card.id)) return;
+    card.el.classList.add("shrink");
+    await sleep(460);
+    if (!this.cards.has(card.id)) return;
+    const flights: Promise<void>[] = [];
+    let i = 0;
+    for (const url of card.relays) {
+      flights.push(this.flyPacket(card, url, i * 90));
+      i++;
+    }
+    card.el.classList.add("gone");
+    await Promise.all(flights);
+    if (!this.cards.has(card.id)) return;
+    this.fadeEdgesFor(card);
+    await sleep(320);
+    this.removeCard(card);
+  }
+
+  private flyPacket(card: CardState, url: string, delay: number): Promise<void> {
+    return new Promise((resolve) => {
+      const path = this.svg.querySelector(
+        `[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`,
+      ) as SVGPathElement | null;
+      if (!path) return resolve();
+      const packet = document.createElement("div");
+      packet.className = "packet";
+      this.stage.appendChild(packet);
+      const start = performance.now() + delay;
+      const dur = 750;
+      const step = (now: number) => {
+        if (!this.cards.has(card.id)) {
+          packet.remove();
+          return resolve();
+        }
+        const t = Math.min(1, Math.max(0, (now - start) / dur));
+        try {
+          const len = path.getTotalLength();
+          const pt = path.getPointAtLength(t * len);
+          packet.style.left = `${pt.x}px`;
+          packet.style.top = `${pt.y}px`;
+        } catch {
+          packet.remove();
+          return resolve();
+        }
+        if (t < 1) requestAnimationFrame(step);
+        else {
+          packet.remove();
+          const db = this.nodes.get(url)?.querySelector(".db");
+          if (db) {
+            db.classList.remove("pulse");
+            void (db as HTMLElement).offsetWidth;
+            db.classList.add("pulse");
+          }
+          resolve();
+        }
+      };
+      requestAnimationFrame(step);
+    });
   }
 
   private removeCard(card: CardState) {
