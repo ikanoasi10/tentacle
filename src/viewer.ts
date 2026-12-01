@@ -561,12 +561,18 @@ export class TentacleViewer extends HTMLElement {
     }
     if (deferSpin) {
       btn.classList.remove("loading");
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          const b = this.root.querySelector(".profwrap button") as HTMLElement | null;
-          if (b && this.profileFetching) b.classList.add("loading");
-        }),
-      );
+      let tries = 0;
+      const apply = () => {
+        if (!this.profileFetching) return;
+        const b = this.root.querySelector(".profwrap button") as HTMLElement | null;
+        if (!b) return;
+        if (b.getClientRects().length > 0 || ++tries > 120) {
+          b.classList.add("loading");
+          return;
+        }
+        requestAnimationFrame(apply);
+      };
+      requestAnimationFrame(apply);
       return;
     }
     if (btn.classList.contains("loading")) {
