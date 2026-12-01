@@ -91,11 +91,11 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
   transform:translate(-50%,-50%) scale(.96); transition:opacity ${FADE_MS}ms ease, transform ${FADE_MS}ms ease; }
 .card.in { opacity:1; transform:translate(-50%,-50%) scale(1); }
 .card.leaving .inner { opacity:0; transition:opacity .35s ease; }
-.card.shrink { transform:translate(-50%,-50%) scale(.07);
-  transition:transform .45s ease, opacity .45s ease; }
+.card.shrink { transform:translate(-50%,-50%) scale(.07); opacity:.18;
+  transition:transform .5s cubic-bezier(.55,0,.2,1), opacity .5s ease; }
 .card.gone { opacity:0; transition:opacity .25s ease; }
-.packet { position:absolute; width:6px; height:6px; border-radius:50%; z-index:15;
-  background:#57a7ff; box-shadow:0 0 6px #57a7ff66;
+.packet { position:absolute; width:3.5px; height:3.5px; border-radius:50%; z-index:15;
+  background:#57a7ff; box-shadow:0 0 4px #57a7ff44; opacity:.85;
   pointer-events:none; transform:translate(-50%,-50%); }
 .node .db.pulse { animation:nodepulse .55s ease-out; }
 @keyframes nodepulse { 0% { box-shadow:0 0 0 0 #57a7ff77; }
@@ -543,7 +543,7 @@ export class TentacleViewer extends HTMLElement {
     await sleep(360);
     if (!this.cards.has(card.id)) return;
     card.el.classList.add("shrink");
-    await sleep(460);
+    await sleep(520);
     if (!this.cards.has(card.id)) return;
     const flights: Promise<void>[] = [];
     let i = 0;
