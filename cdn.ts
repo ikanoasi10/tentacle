@@ -8,6 +8,8 @@ function installedVersion(pkg: string): string {
 const nostrTools = installedVersion("nostr-tools");
 const uiSdkWeb = installedVersion("@ui-sdk/web");
 
+export const nostrLoginVersion = installedVersion("nostr-login");
+
 // Built files import the runtime dependencies by absolute CDN URL, so
 // they carry no third-party code and embedding needs no import map.
 // Versions come from the installed packages only; don't write them
