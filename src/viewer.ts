@@ -1,6 +1,10 @@
 // Tentacle viewer: a Web Component that renders relays as draggable nodes
 // and kind:1 posts as ephemeral cards connected to their source relays.
 
+import "@ui-sdk/web/avatar";
+import "@ui-sdk/web/button";
+import "@ui-sdk/web/input";
+import "@ui-sdk/web/popover";
 import {
   RelayPool,
   Aggregator,
@@ -60,11 +64,13 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
   border:1px solid #26314a; color:#a9c6f5; font-size:16px; cursor:pointer; opacity:.55;
   display:flex; align-items:center; justify-content:center; padding:0; }
 .toolbtn:hover { opacity:1; }
-.bar { position:absolute; top:52px; right:12px; max-width:min(92vw, 560px); display:none;
-  gap:8px; align-items:center; flex-wrap:wrap; z-index:39; background:#0b111eee;
-  border:1px solid #26314a; border-radius:12px; padding:10px; box-shadow:0 10px 30px #000a; }
-.bar.open { display:flex; }
-.chip { display:inline-flex; gap:6px; align-items:center; background:#131a29cc;
+.portal-anchor { position:absolute; inset:0; z-index:39; pointer-events:none; }
+.bar { max-width:min(92vw, 560px); display:none; gap:8px; align-items:center; flex-wrap:wrap;
+  color:#e6edf3; background:#0b111eee; border:1px solid #26314a; border-radius:12px; padding:10px;
+  box-shadow:0 10px 30px #000a; pointer-events:auto; }
+.bar[data-open] { display:flex; }
+.chips { display:contents; }
+.chip { display:inline-flex; gap:6px; align-items:center; background:#131a29cc; color:#dbe7fa;
   border:1px solid #26314a; border-radius:999px; padding:4px 10px; font-size:12px; }
 .chip .dot { width:8px; height:8px; border-radius:50%; background:#666; }
 .chip .dot.open { background:#57a7ff; } .chip .dot.connecting { background:#7d8aa0; }
@@ -105,7 +111,8 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
 .card.reveal .inner { opacity:1; transform:none; }
 .card header { display:flex; gap:9px; align-items:center; margin-bottom:7px; }
 .card .avatar { width:34px; height:34px; border-radius:50%; background:#22345a;
-  object-fit:cover; flex:none; display:flex; align-items:center; justify-content:center; font-size:16px; }
+  flex:none; display:flex; align-items:center; justify-content:center; font-size:16px; overflow:hidden; }
+.card .avatar img { width:100%; height:100%; object-fit:cover; }
 .card .name { font-weight:600; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .card .npub { font-size:11px; color:#7d8aa0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .card .body { font-size:14.5px; line-height:1.55; white-space:pre-wrap; word-break:break-word;
@@ -150,7 +157,6 @@ export class TentacleViewer extends HTMLElement {
   private stage!: HTMLElement;
   private svg!: SVGSVGElement;
   private rafLoop = 0;
-  private panelOpen = false;
   private nodeFrac = new Map<string, { x: number; y: number }>();
   private resizeObs: ResizeObserver | null = null;
 
@@ -196,56 +202,61 @@ export class TentacleViewer extends HTMLElement {
         <svg class="edges"></svg>
         <div class="nodes"></div>
         <div class="cards"></div>
-        <div class="toolbar"></div>
-        <div class="bar"></div>
+        <div class="portal-anchor"></div>
+        <div class="toolbar">
+          <ui-popover>
+            <ui-popover-trigger>
+              <button class="toolbtn" title="リレー設定">＋</button>
+            </ui-popover-trigger>
+            <ui-popover-content class="bar" side="bottom" align="end" side-offset="8" container=".portal-anchor">
+              <div class="chips"></div>
+            </ui-popover-content>
+          </ui-popover>
+        </div>
       </div>`;
     this.stage = this.root.querySelector(".stage") as HTMLElement;
     this.svg = this.root.querySelector("svg.edges") as unknown as SVGSVGElement;
-    this.renderBar();
+    const pop = this.root.querySelector("ui-popover") as HTMLElement;
+    pop.addEventListener("openchange", () => {
+      const btn = this.root.querySelector(".toolbtn") as HTMLElement;
+      const content = this.root.querySelector("ui-popover-content") as HTMLElement;
+      btn.textContent = content.hasAttribute("data-open") ? "×" : "＋";
+    });
+    this.renderChips();
     for (const url of this.settings.relays) this.mountNode(url);
   }
 
-  private renderBar() {
-    const toolbar = this.root.querySelector(".toolbar") as HTMLElement;
-    toolbar.innerHTML = "";
-    const toggle = document.createElement("button");
-    toggle.className = "toolbtn";
-    toggle.textContent = this.panelOpen ? "×" : "＋";
-    toggle.title = "リレー設定";
-    toggle.onclick = () => {
-      this.panelOpen = !this.panelOpen;
-      this.renderBar();
-    };
-    toolbar.appendChild(toggle);
-
-    const bar = this.root.querySelector(".bar") as HTMLElement;
-    bar.innerHTML = "";
-    bar.classList.toggle("open", this.panelOpen);
+  private renderChips() {
+    const box = this.root.querySelector(".chips") as HTMLElement;
+    if (!box) return;
+    box.innerHTML = "";
     for (const url of this.settings.relays) {
       const chip = document.createElement("span");
       chip.className = "chip";
-      chip.innerHTML = `<span class="dot" data-dot></span><span></span><button title="remove">×</button>`;
+      chip.innerHTML = `<span class="dot" data-dot></span><span></span><ui-button><button title="remove">×</button></ui-button>`;
       (chip.querySelector("span:nth-child(2)") as HTMLElement).textContent = url.replace(
         "wss://",
         "",
       );
-      (chip.querySelector("button") as HTMLButtonElement).onclick = () => this.removeRelay(url);
+      (chip.querySelector("ui-button") as HTMLElement).addEventListener("action", () =>
+        this.removeRelay(url),
+      );
       chip.dataset.url = url;
       const s = this.pool.statusOf(url);
       chip.classList.toggle("down", s === "closed" || s === "error");
       (chip.querySelector("[data-dot]") as HTMLElement).className = `dot ${s}`;
-      bar.appendChild(chip);
+      box.appendChild(chip);
     }
     const add = document.createElement("span");
     add.className = "addbox";
-    add.innerHTML = `<input placeholder="wss://relay.example.com" /><button>＋ リレー追加</button>`;
+    add.innerHTML = `<ui-input><input placeholder="wss://relay.example.com" /></ui-input><ui-button><button>＋ リレー追加</button></ui-button>`;
     const input = add.querySelector("input") as HTMLInputElement;
-    (add.querySelector("button") as HTMLButtonElement).onclick = () => {
+    (add.querySelector("ui-button") as HTMLElement).addEventListener("action", () => {
       const v = input.value.trim();
       if (v) this.addRelay(v.startsWith("wss://") || v.startsWith("ws://") ? v : `wss://${v}`);
       input.value = "";
-    };
-    bar.appendChild(add);
+    });
+    box.appendChild(add);
   }
 
   private wire() {
@@ -364,7 +375,7 @@ export class TentacleViewer extends HTMLElement {
     if (this.settings.relays.includes(url)) return;
     this.settings.relays.push(url);
     this.save();
-    this.renderBar();
+    this.renderChips();
     this.mountNode(url);
     this.pool.setRelays(this.settings.relays);
   }
@@ -373,7 +384,7 @@ export class TentacleViewer extends HTMLElement {
     this.settings.relays = this.settings.relays.filter((u) => u !== url);
     delete this.settings.positions[url];
     this.save();
-    this.renderBar();
+    this.renderChips();
     this.nodes.get(url)?.remove();
     this.nodes.delete(url);
     this.nodeFrac.delete(url);
@@ -416,7 +427,7 @@ export class TentacleViewer extends HTMLElement {
     el.innerHTML = `
       <div class="inner">
       <header>
-        <span class="avatar">🦑</span>
+        <ui-avatar class="avatar"><ui-avatar-fallback>🦑</ui-avatar-fallback></ui-avatar>
         <span style="min-width:0">
           <div class="name"></div>
           <div class="npub"></div>
@@ -512,13 +523,16 @@ export class TentacleViewer extends HTMLElement {
     const nameEl = card.el.querySelector(".name") as HTMLElement;
     if (name) nameEl.textContent = name;
     if (picture) {
-      const av = card.el.querySelector(".avatar") as HTMLElement;
-      const img = document.createElement("img");
-      img.className = "avatar";
+      // ui-avatar shows the fallback until the image loads and brings it
+      // back if the image fails — no manual error handling needed.
+      const av = card.el.querySelector("ui-avatar") as HTMLElement;
+      let img = av.querySelector("img");
+      if (!img) {
+        img = document.createElement("img");
+        img.alt = "";
+        av.prepend(img);
+      }
       img.src = picture;
-      img.alt = "";
-      img.onerror = () => img.remove();
-      av.replaceWith(img);
     }
   }
 
