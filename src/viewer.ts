@@ -211,10 +211,9 @@ export class TentacleViewer extends HTMLElement {
     this.stage = this.root.querySelector(".stage") as HTMLElement;
     this.svg = this.root.querySelector("svg.edges") as unknown as SVGSVGElement;
     const pop = this.root.querySelector("ui-popover") as HTMLElement;
-    pop.addEventListener("openchange", () => {
+    pop.addEventListener("openchange", (e) => {
       const btn = this.root.querySelector(".toolbtn") as HTMLElement;
-      const content = this.root.querySelector("ui-popover-content") as HTMLElement;
-      btn.textContent = content.hasAttribute("data-open") ? "×" : "＋";
+      btn.textContent = (e as CustomEvent).detail.value ? "×" : "＋";
     });
     this.renderChips();
     for (const url of this.settings.relays) this.mountNode(url);
