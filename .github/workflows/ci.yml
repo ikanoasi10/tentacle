@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      - uses: jdx/mise-action@v2
+      - uses: jdx/mise-action@v5
       - run: npm ci
       - run: mise run check
 
@@ -24,6 +24,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      - uses: jdx/mise-action@v2
+      - uses: jdx/mise-action@v5
       - run: npm ci
       - run: mise run test
