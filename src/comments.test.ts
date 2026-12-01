@@ -6,14 +6,35 @@ const MARKER = "// allow-comment";
 
 function blankStrings(src: string): string {
   const chars = src.split("");
-  type Mode = "code" | "single" | "double" | "template";
+  type Mode = "code" | "single" | "double" | "template" | "lineComment" | "blockComment";
   let mode: Mode = "code";
   let braceDepth = 0;
   const templateDepths: number[] = [];
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i];
     const next = chars[i + 1] ?? "";
+    if (mode === "lineComment") {
+      if (ch === "\n") mode = "code";
+      continue;
+    }
+    if (mode === "blockComment") {
+      if (ch === "*" && next === "/") {
+        i++;
+        mode = "code";
+      }
+      continue;
+    }
     if (mode === "code") {
+      if (ch === "/" && next === "/") {
+        mode = "lineComment";
+        i++;
+        continue;
+      }
+      if (ch === "/" && next === "*") {
+        mode = "blockComment";
+        i++;
+        continue;
+      }
       if (ch === "'") mode = "single";
       else if (ch === '"') mode = "double";
       else if (ch === "`") mode = "template";
@@ -103,6 +124,10 @@ describe("comment policy", () => {
   });
   it("ignores comment-like text inside strings", () => {
     expect(unapprovedComments('const u = "wss://relay.example.com";\n')).toEqual([]);
+  });
+  it("is not confused by apostrophes inside comments", () => {
+    const src = "// allow-comment\n// the user's choice\nconst x = 1;\n// stray\n";
+    expect(unapprovedComments(src)).toHaveLength(1);
   });
   for (const f of ["viewer.ts", "core.ts", "main.ts"]) {
     it(`${f} has no comment without an allow-comment marker`, () => {
