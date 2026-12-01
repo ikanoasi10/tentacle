@@ -16,6 +16,10 @@ interface NostrLoginWindow {
   tentacleNostrLoginLaunch?: () => void;
 }
 
+const nlStyle = document.createElement("style");
+nlStyle.textContent = "dialog:has(> nl-auth) { padding:0; border:0; background:transparent; }";
+document.head.appendChild(nlStyle);
+
 const w = window as unknown as NostrLoginWindow;
 w.tentacleNostrLogin = true;
 w.tentacleNostrLoginLaunch = () => {

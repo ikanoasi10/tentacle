@@ -150,7 +150,7 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
 .card .imgurl { display:block; font-size:11px; color:#6f87ad; white-space:nowrap;
   overflow:hidden; text-overflow:ellipsis; }
 .card footer { margin-top:8px; font-size:11px; color:#6f87ad; display:flex; justify-content:space-between; }
-.empty { position:absolute; inset:0; display:flex; flex-direction:column; gap:12px;
+.empty { position:absolute; inset:0; display:flex; flex-direction:column; gap:12px; pointer-events:none;
   align-items:center; justify-content:center; z-index:1; transition:opacity .6s ease; }
 .empty.hidden { opacity:0; }
 @keyframes statuspulse { 50% { opacity:.35; } }
