@@ -90,6 +90,9 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
 .import[hidden] { display:none; }
 .import .row { display:flex; gap:6px; align-items:center; }
 .import .note { font-size:11.5px; color:#6f87ad; min-height:14px; }
+.profbox { flex-basis:100%; border-top:1px solid #26314a; padding-top:8px;
+  display:flex; flex-direction:column; gap:6px; }
+.profbox .note { font-size:11.5px; color:#6f87ad; min-height:14px; }
 .loginbtn { background:#22345a; color:#dbe7fa; border:1px solid #33507f; border-radius:8px;
   padding:5px 10px; font-size:12.5px; cursor:pointer; }
 .loginbtn.loading { opacity:.75; pointer-events:none; }
@@ -257,6 +260,12 @@ export class TentacleViewer extends HTMLElement {
                 </div>
                 <div class="note"></div>
               </div>
+              <div class="profbox">
+                <div class="row">
+                  <ui-button class="profwrap"><button class="loginbtn">プロフィールを再取得</button></ui-button>
+                </div>
+                <div class="note profnote"></div>
+              </div>
             </ui-popover-content>
           </ui-popover>
         </div>
@@ -270,6 +279,7 @@ export class TentacleViewer extends HTMLElement {
     });
     this.renderChips();
     this.wireImport();
+    this.wireProfile();
     for (const url of this.settings.relays) this.mountNode(url);
   }
 
@@ -326,6 +336,22 @@ export class TentacleViewer extends HTMLElement {
         ? "公開鍵を設定しました。リレーリストを取得しています…"
         : "公開鍵を設定しました。取得先のリレーを先に追加してください",
     );
+  }
+
+  private wireProfile() {
+    const btn = this.root.querySelector(".profwrap") as HTMLElement | null;
+    if (!btn) return;
+    btn.addEventListener("action", async () => {
+      const note = this.root.querySelector(".profnote") as HTMLElement | null;
+      const pubkeys = await this.profiles.allPubkeys();
+      if (!pubkeys.length) {
+        if (note) note.textContent = "キャッシュ済みのプロフィールはありません";
+        return;
+      }
+      await this.profiles.clearMisses(pubkeys);
+      this.pool.wantProfiles(pubkeys, true);
+      if (note) note.textContent = `${pubkeys.length} 人のプロフィールを再リクエストしました`;
+    });
   }
 
   private wireImport() {

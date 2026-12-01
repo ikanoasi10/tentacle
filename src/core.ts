@@ -508,6 +508,36 @@ export class ProfileStore {
     } catch {}
   }
 
+  async allPubkeys(): Promise<string[]> {
+    const keys = new Set<string>([...this.mem.keys(), ...this.missMem.keys()]);
+    const db = await this.open();
+    if (db) {
+      for (const store of ["profiles", "misses"] as const) {
+        const ks = await new Promise<string[]>((resolve) => {
+          try {
+            const req = db.transaction(store).objectStore(store).getAllKeys();
+            req.onsuccess = () => resolve((req.result as IDBValidKey[]).map(String));
+            req.onerror = () => resolve([]);
+          } catch {
+            resolve([]);
+          }
+        });
+        for (const k of ks) keys.add(k);
+      }
+    }
+    return [...keys];
+  }
+
+  async clearMisses(pubkeys: string[]) {
+    for (const pk of pubkeys) this.missMem.delete(pk);
+    const db = await this.open();
+    if (!db) return;
+    try {
+      const store = db.transaction("misses", "readwrite").objectStore("misses");
+      for (const pk of pubkeys) store.delete(pk);
+    } catch {}
+  }
+
   private open(): Promise<IDBDatabase | null> {
     if (!this.db) {
       this.db = new Promise((resolve) => {
