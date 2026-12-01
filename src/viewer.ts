@@ -53,7 +53,7 @@ const css = `
   radial-gradient(1200px 700px at 50% 42%, #101827 0%, #07090f 60%);
   color:#e6edf3; font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
 .stage { position:absolute; inset:0; }
-svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:2; }
 svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
 .toolbar { position:absolute; top:10px; right:12px; display:flex; gap:8px; z-index:40; }
 .toolbtn { width:34px; height:34px; border-radius:50%; background:#131a29b3;
@@ -96,7 +96,7 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
 .card.shrink { transform:translate(-50%,-50%) scale(.07); opacity:.18;
   transition:transform .32s cubic-bezier(.55,0,.2,1), opacity .32s ease; }
 .card.gone { opacity:0; transition:opacity .18s ease; }
-.packet { position:absolute; width:3.5px; height:3.5px; border-radius:50%; z-index:15;
+.packet { position:absolute; width:3.5px; height:3.5px; border-radius:50%; z-index:5;
   background:#57a7ff; box-shadow:0 0 4px #57a7ff44; opacity:.85;
   pointer-events:none; transform:translate(-50%,-50%); }
 .node .db.pulse { animation:nodepulse .55s ease-out; }
