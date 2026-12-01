@@ -82,7 +82,6 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
 .node .label { margin-top:5px; font-size:11px; color:#a9c6f5; word-break:break-all;
   text-shadow:0 1px 4px #000; line-height:1.25; }
 .chip.down { opacity:.55; }
-  border-radius:50%; background:#666; border:2px solid #07090f; }
 .card { position:absolute; width:min(430px, 42vw); z-index:20;
   background:#0e1626f2; border:1px solid #33507f; border-radius:14px;
   padding:12px 14px; box-shadow:0 10px 34px #000a; opacity:0;
@@ -424,6 +423,15 @@ export class TentacleViewer extends HTMLElement {
     cy = Math.min(r.height - hh - 8, Math.max(hh + 8, cy));
     el.style.left = `${cx}px`;
     el.style.top = `${cy}px`;
+    // Measure-and-correct: whatever the coordinate mismatch (zoom, an
+    // unexpected containing block), the card must end up at (cx, cy).
+    const cr = el.getBoundingClientRect();
+    const dx = cx - (cr.left - r.left + cr.width / 2);
+    const dy = cy - (cr.top - r.top + cr.height / 2);
+    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+      el.style.left = `${cx + dx}px`;
+      el.style.top = `${cy + dy}px`;
+    }
 
     const card: CardState = {
       id: item.event.id,
@@ -663,4 +671,8 @@ export class TentacleViewer extends HTMLElement {
   }
 }
 
-customElements.define("tentacle-viewer", TentacleViewer);
+// Guarded define: an embed page (or a dev HMR reload) may load this module
+// twice; redefining a custom element throws and breaks the whole module.
+if (!customElements.get("tentacle-viewer")) {
+  customElements.define("tentacle-viewer", TentacleViewer);
+}
