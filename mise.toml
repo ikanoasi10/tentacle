@@ -1,0 +1,10 @@
+[tools]
+hk = "latest"
+
+[tasks.check]
+description = "Lint + format + typecheck via Vite+"
+run = "./node_modules/.bin/vp check --fix"
+
+[tasks.test]
+description = "Run tests via Vite+ (Vitest)"
+run = "./node_modules/.bin/vp test run --passWithNoTests"

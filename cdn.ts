@@ -1,0 +1,22 @@
+import { readFileSync } from "node:fs";
+
+function installedVersion(pkg: string): string {
+  const url = new URL(`./node_modules/${pkg}/package.json`, import.meta.url);
+  return JSON.parse(readFileSync(url, "utf8")).version as string;
+}
+
+const nostrTools = installedVersion("nostr-tools");
+const uiSdkWeb = installedVersion("@ui-sdk/web");
+
+// Built files import the runtime dependencies by absolute CDN URL, so
+// they carry no third-party code and embedding needs no import map.
+// Versions come from the installed packages only; don't write them
+// anywhere else.
+export const cdnPaths: Record<string, string> = {
+  "nostr-tools/pure": `https://esm.sh/nostr-tools@${nostrTools}/pure`,
+  "nostr-tools/nip19": `https://esm.sh/nostr-tools@${nostrTools}/nip19`,
+  "@ui-sdk/web/popover": `https://esm.sh/@ui-sdk/web@${uiSdkWeb}/popover`,
+  "@ui-sdk/web/avatar": `https://esm.sh/@ui-sdk/web@${uiSdkWeb}/avatar`,
+  "@ui-sdk/web/button": `https://esm.sh/@ui-sdk/web@${uiSdkWeb}/button`,
+  "@ui-sdk/web/input": `https://esm.sh/@ui-sdk/web@${uiSdkWeb}/input`,
+};

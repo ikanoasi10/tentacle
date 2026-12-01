@@ -1,0 +1,23 @@
+amends "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Config.pkl"
+
+local linters = new Mapping {
+    ["check"] {
+        check = "mise run check"
+        fix = "mise run check"
+    }
+    ["test"] {
+        check = "mise run test"
+    }
+}
+
+steps = linters
+
+hooks {
+    ["commit-msg"] {
+        steps {
+            ["commit-msg"] {
+                check = "mise run commit-msg"
+            }
+        }
+    }
+}
