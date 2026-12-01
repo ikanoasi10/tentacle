@@ -5,7 +5,7 @@ import { RelayPool, Aggregator, ProfileStore, shortNpub, type ShowItem } from ".
 
 const DEFAULT_RELAYS: string[] = [];
 
-const HOLD_MS = 3000;
+const HOLD_MS = 6000;
 const REVEAL_MS = 320;
 const LINES_MS = 680;
 const FADE_MS = 700;
@@ -44,8 +44,7 @@ const css = `
   color:#e6edf3; font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
 .stage { position:absolute; inset:0; }
 svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.6; opacity:.75;
-  stroke-dasharray:6 5; }
+svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
 .bar { position:absolute; top:10px; left:12px; right:12px; display:flex; gap:8px;
   align-items:center; flex-wrap:wrap; z-index:30; }
 .chip { display:inline-flex; gap:6px; align-items:center; background:#131a29cc;
@@ -66,7 +65,7 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.6; opacity:.75;
 .node .db { width:56px; height:56px; margin:0 auto; border-radius:14px;
   background:#12203a; border:1.5px solid #2f5da8; display:flex; align-items:center; justify-content:center;
   box-shadow:0 4px 18px #0009; }
-.node .db svg { width:34px; height:34px; stroke:#7db4ff; fill:none; stroke-width:1.6; }
+.node .db svg { width:34px; height:34px; stroke:#7db4ff; fill:none; stroke-width:1.2; }
 .node .label { margin-top:5px; font-size:11px; color:#a9c6f5; word-break:break-all;
   text-shadow:0 1px 4px #000; line-height:1.25; }
 .node .st { font-size:10px; color:#7d8aa0; }
