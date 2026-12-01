@@ -8,6 +8,7 @@ import {
   ProfileStore,
   shortNpub,
   contentWarning,
+  parseMentions,
   type ShowItem,
 } from "./core";
 
@@ -114,6 +115,7 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
 .card .body { font-size:14.5px; line-height:1.55; white-space:pre-wrap; word-break:break-word;
   display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden; }
 .card .body.cw { color:#c9a35f; font-size:13.5px; letter-spacing:.02em; }
+.card .body .mention { color:#57a7ff; }
 .card footer { margin-top:8px; font-size:11px; color:#6f87ad; display:flex; justify-content:space-between; }
 .empty { position:absolute; inset:0; display:flex; flex-direction:column; gap:12px;
   align-items:center; justify-content:center; z-index:1; transition:opacity .6s ease; }
@@ -432,7 +434,23 @@ export class TentacleViewer extends HTMLElement {
       bodyEl.textContent = cw ? `⚠ content-warning: ${cw}` : "⚠ content-warning";
       bodyEl.classList.add("cw");
     } else {
-      bodyEl.textContent = item.event.content;
+      for (const seg of parseMentions(item.event.content, item.event.tags)) {
+        if (seg.type === "text") {
+          bodyEl.appendChild(document.createTextNode(seg.text));
+        } else {
+          const span = document.createElement("span");
+          span.className = "mention";
+          const prof = this.profiles.get(seg.pubkey);
+          span.textContent = `@${prof?.name ?? shortNpub(seg.pubkey)}`;
+          bodyEl.appendChild(span);
+          if (!prof?.name) {
+            const pk = seg.pubkey;
+            void this.profiles.load(pk).then((p) => {
+              if (p?.name && this.cards.has(item.event.id)) span.textContent = `@${p.name}`;
+            });
+          }
+        }
+      }
     }
     (el.querySelector(".npub") as HTMLElement).textContent = shortNpub(item.event.pubkey);
     (el.querySelector(".name") as HTMLElement).textContent = shortNpub(item.event.pubkey);

@@ -57,3 +57,53 @@ describe("ProfileStore replaceable updates", () => {
     expect(store.get("pk")?.name).toBe("newer");
   });
 });
+
+import { npubEncode, nprofileEncode } from "nostr-tools/nip19";
+import { parseMentions } from "./core";
+
+const PK = "11".repeat(32);
+
+describe("parseMentions", () => {
+  it("turns a nostr:npub URI into a mention", () => {
+    const segs = parseMentions(`hi nostr:${npubEncode(PK)} !`, []);
+    expect(segs).toEqual([
+      { type: "text", text: "hi " },
+      { type: "mention", pubkey: PK },
+      { type: "text", text: " !" },
+    ]);
+  });
+
+  it("turns a bare npub into a mention", () => {
+    const segs = parseMentions(`cc ${npubEncode(PK)}`, []);
+    expect(segs[1]).toEqual({ type: "mention", pubkey: PK });
+  });
+
+  it("turns a nostr:nprofile URI into a mention of its pubkey", () => {
+    const segs = parseMentions(`yo nostr:${nprofileEncode({ pubkey: PK, relays: [] })}`, []);
+    expect(segs[1]).toEqual({ type: "mention", pubkey: PK });
+  });
+
+  it("resolves #[n] against the p tags", () => {
+    const segs = parseMentions("hey #[0] !", [["p", PK]]);
+    expect(segs).toEqual([
+      { type: "text", text: "hey " },
+      { type: "mention", pubkey: PK },
+      { type: "text", text: " !" },
+    ]);
+  });
+
+  it("leaves #[n] as text when the tag is not a p tag", () => {
+    expect(parseMentions("hey #[0]", [["t", "nostr"]])).toEqual([
+      { type: "text", text: "hey #[0]" },
+    ]);
+  });
+
+  it("leaves a bad-checksum npub as text", () => {
+    const bad = `${npubEncode(PK).slice(0, -1)}q`;
+    expect(parseMentions(bad, [])).toEqual([{ type: "text", text: bad }]);
+  });
+
+  it("returns one text segment when nothing is mentioned", () => {
+    expect(parseMentions("plain post", [])).toEqual([{ type: "text", text: "plain post" }]);
+  });
+});

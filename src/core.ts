@@ -5,7 +5,7 @@ import {
   finalizeEvent,
   type Event,
 } from "nostr-tools/pure";
-import { npubEncode } from "nostr-tools/nip19";
+import { decode, npubEncode } from "nostr-tools/nip19";
 
 export type NostrEvent = Event;
 
@@ -186,6 +186,48 @@ export function contentWarning(ev: NostrEvent): string | null {
   const tag = ev.tags.find((t) => t[0] === "content-warning");
   if (!tag) return null;
   return tag[1] ?? "";
+}
+
+export type Segment = { type: "text"; text: string } | { type: "mention"; pubkey: string };
+
+const URI_RE =
+  /(?:nostr:)?(npub1[023456789acdefghjklmnpqrstuvwxyz]{58}|nprofile1[023456789acdefghjklmnpqrstuvwxyz]{50,})/g;
+const TAG_RE = /#\[(\d+)\]/g;
+
+function pubkeyOf(bech: string): string | null {
+  try {
+    const d = decode(bech);
+    if (d.type === "npub") return d.data as string;
+    if (d.type === "nprofile") return (d.data as { pubkey: string }).pubkey;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function parseMentions(content: string, tags: string[][]): Segment[] {
+  type Hit = { start: number; end: number; pubkey: string };
+  const hits: Hit[] = [];
+  for (const m of content.matchAll(URI_RE)) {
+    const pk = pubkeyOf(m[1]);
+    if (pk) hits.push({ start: m.index, end: m.index + m[0].length, pubkey: pk });
+  }
+  for (const m of content.matchAll(TAG_RE)) {
+    const t = tags[Number(m[1])];
+    if (t && t[0] === "p" && t[1])
+      hits.push({ start: m.index, end: m.index + m[0].length, pubkey: t[1] });
+  }
+  hits.sort((a, b) => a.start - b.start);
+  const segs: Segment[] = [];
+  let pos = 0;
+  for (const h of hits) {
+    if (h.start < pos) continue;
+    if (h.start > pos) segs.push({ type: "text", text: content.slice(pos, h.start) });
+    segs.push({ type: "mention", pubkey: h.pubkey });
+    pos = h.end;
+  }
+  if (pos < content.length) segs.push({ type: "text", text: content.slice(pos) });
+  return segs.length ? segs : [{ type: "text", text: content }];
 }
 
 export class Aggregator {
