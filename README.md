@@ -8,6 +8,8 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 
 ## Embed
 
+このビューワーは Web Component（`<tentacle-viewer>` 要素）として、任意のページに埋め込めます。
+
 ```html
 <script type="module" src="https://ikanoasi10.github.io/tentacle/tentacle-viewer.js"></script>
 <tentacle-viewer
