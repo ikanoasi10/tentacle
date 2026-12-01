@@ -87,6 +87,7 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
 .chips { display:contents; }
 .import { flex-basis:100%; border-top:1px solid #26314a; padding-top:8px;
   display:flex; flex-direction:column; gap:6px; }
+.import[hidden] { display:none; }
 .import .row { display:flex; gap:6px; align-items:center; }
 .import .note { font-size:11.5px; color:#6f87ad; min-height:14px; }
 .loginbtn { background:#22345a; color:#dbe7fa; border:1px solid #33507f; border-radius:8px;
