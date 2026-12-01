@@ -11,10 +11,12 @@ import {
   parseMentions,
   readRelaysOf,
   pubkeyFromBech32,
+  readableLength,
+  holdMsForLength,
+  normalizeRelayUrl,
   type ShowItem,
 } from "./core";
 
-const HOLD_MS = 6000;
 const PROFILE_TTL_MS = 24 * 3600 * 1000;
 const MISS_TTL_MS = 6 * 3600 * 1000;
 const MISS_CHECK_MS = 12000;
@@ -50,9 +52,15 @@ function loadSettings(): Settings {
       const p = JSON.parse(raw) as Settings;
       if (Array.isArray(p.relays))
         return {
-          relays: p.relays,
+          relays: [
+            ...new Set(p.relays.map((r) => normalizeRelayUrl(r)).filter((u): u is string => !!u)),
+          ],
           positions: p.positions ?? {},
-          removed: p.removed ?? [],
+          removed: [
+            ...new Set(
+              (p.removed ?? []).map((r) => normalizeRelayUrl(r)).filter((u): u is string => !!u),
+            ),
+          ],
           pubkey: p.pubkey,
         };
     }
@@ -187,10 +195,11 @@ export class TentacleViewer extends HTMLElement {
   connectedCallback() {
     const attr = this.getAttribute("relays");
     if (attr) {
-      this.settings.relays = attr
+      const urls = attr
         .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
+        .map((s) => normalizeRelayUrl(s))
+        .filter((u): u is string => !!u);
+      this.settings.relays = [...new Set(urls)];
     }
     const pkAttr = this.getAttribute("pubkey")?.trim();
     if (pkAttr) {
@@ -372,8 +381,7 @@ export class TentacleViewer extends HTMLElement {
     const input = add.querySelector("input") as HTMLInputElement;
     (add.querySelector("ui-button") as HTMLElement).addEventListener("action", () => {
       const v = input.value.trim();
-      if (v)
-        this.addRelay(v.startsWith("wss://") || v.startsWith("ws://") ? v : `wss://${v}`, true);
+      if (v) this.addRelay(v, true);
       input.value = "";
     });
     box.appendChild(add);
@@ -508,8 +516,9 @@ export class TentacleViewer extends HTMLElement {
     window.addEventListener("pointerup", up);
   }
 
-  private addRelay(url: string, manual = false) {
-    if (this.settings.relays.includes(url)) return;
+  private addRelay(raw: string, manual = false) {
+    const url = normalizeRelayUrl(raw);
+    if (!url || this.settings.relays.includes(url)) return;
     const ri = this.settings.removed.indexOf(url);
     if (ri >= 0) {
       if (!manual) return;
@@ -621,14 +630,23 @@ export class TentacleViewer extends HTMLElement {
       el.style.top = `${cy + dy}px`;
     }
 
+    const readLen =
+      cw !== null
+        ? [...cw].length
+        : readableLength(
+            item.event.content,
+            item.event.tags,
+            (pk) => this.profiles.get(pk)?.name ?? null,
+          );
+    const holdMs = holdMsForLength(readLen);
     const card: CardState = {
       id: item.event.id,
       el,
       relays: new Set(item.relays),
       pubkey: item.event.pubkey,
       phase: "in",
-      deadline: performance.now() + LINES_MS + HOLD_MS,
-      remaining: LINES_MS + HOLD_MS,
+      deadline: performance.now() + LINES_MS + holdMs,
+      remaining: LINES_MS + holdMs,
       hovering: false,
       raf: 0,
       flowReady: new Map(),

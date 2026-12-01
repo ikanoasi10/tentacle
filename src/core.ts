@@ -195,6 +195,41 @@ export class RelayPool {
   }
 }
 
+export function readableLength(
+  content: string,
+  tags: string[][],
+  nameOf: (pubkey: string) => string | null,
+): number {
+  let n = 0;
+  for (const seg of parseMentions(content, tags)) {
+    if (seg.type === "text") {
+      n += [...seg.text.replace(URL_RE, "")].length;
+    } else {
+      n += 1 + (nameOf(seg.pubkey) ?? shortNpub(seg.pubkey)).length;
+    }
+  }
+  return n;
+}
+
+export function holdMsForLength(len: number): number {
+  return Math.min(6000, Math.max(1500, 1200 + len * 40));
+}
+
+export function normalizeRelayUrl(raw: string): string | null {
+  let v = raw.trim();
+  if (!v) return null;
+  if (!v.includes("://")) v = `wss://${v}`;
+  let u: URL;
+  try {
+    u = new URL(v);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "wss:" && u.protocol !== "ws:") return null;
+  const path = u.pathname.replace(/\/+$/, "");
+  return `${u.protocol}//${u.host}${path}${u.search}`;
+}
+
 export function readRelaysOf(ev: NostrEvent): string[] {
   const out: string[] = [];
   for (const t of ev.tags) {

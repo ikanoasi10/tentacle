@@ -159,3 +159,57 @@ describe("parseMentions inside URLs", () => {
     expect(segs[1]).toEqual({ type: "mention", pubkey: PK });
   });
 });
+
+import { holdMsForLength, readableLength, shortNpub } from "./core";
+
+describe("readableLength", () => {
+  it("counts plain text", () => {
+    expect(readableLength("hello world", [], () => null)).toBe(11);
+  });
+
+  it("does not count URLs", () => {
+    expect(readableLength("see https://example.com/some/path ok", [], () => null)).toBe(7);
+  });
+
+  it("counts a mention as its display label", () => {
+    const content = `hi nostr:${npubEncode(PK)}`;
+    expect(readableLength(content, [], () => "alice")).toBe(3 + "@alice".length);
+    expect(readableLength(content, [], () => null)).toBe(3 + 1 + shortNpub(PK).length);
+  });
+});
+
+describe("holdMsForLength", () => {
+  it("clamps between 1.5s and 6s", () => {
+    expect(holdMsForLength(0)).toBe(1500);
+    expect(holdMsForLength(10)).toBe(1600);
+    expect(holdMsForLength(100)).toBe(5200);
+    expect(holdMsForLength(1000)).toBe(6000);
+  });
+});
+
+import { normalizeRelayUrl } from "./core";
+
+describe("normalizeRelayUrl", () => {
+  it("adds wss:// and strips the trailing slash", () => {
+    expect(normalizeRelayUrl("relay.example.com")).toBe("wss://relay.example.com");
+    expect(normalizeRelayUrl("wss://relay.example.com/")).toBe("wss://relay.example.com");
+  });
+
+  it("lowercases scheme and host and drops default ports", () => {
+    expect(normalizeRelayUrl("WSS://RELAY.EXAMPLE.COM/")).toBe("wss://relay.example.com");
+    expect(normalizeRelayUrl("wss://relay.example.com:443/")).toBe("wss://relay.example.com");
+    expect(normalizeRelayUrl("ws://relay.example.com:80")).toBe("ws://relay.example.com");
+  });
+
+  it("keeps non-default ports and paths", () => {
+    expect(normalizeRelayUrl("wss://relay.example.com:8443/")).toBe("wss://relay.example.com:8443");
+    expect(normalizeRelayUrl("wss://relay.example.com/nostr/")).toBe(
+      "wss://relay.example.com/nostr",
+    );
+  });
+
+  it("rejects non-relay urls", () => {
+    expect(normalizeRelayUrl("https://example.com")).toBeNull();
+    expect(normalizeRelayUrl("")).toBeNull();
+  });
+});
