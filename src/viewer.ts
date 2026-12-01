@@ -33,6 +33,7 @@ import {
   DRAG_MIN_X,
   DRAG_MIN_Y,
   EDGE_DRAW_MS,
+  EDGE_SETTLE_MS,
   EXIT_EDGES_MS,
   EXIT_FADE_MS,
   EXIT_SHRINK_MS,
@@ -1189,20 +1190,20 @@ export class TentacleViewer extends HTMLElement {
       path.dataset.card = card.id;
       path.dataset.relay = url;
       this.svg.appendChild(path);
-      card.flowReady.set(url, performance.now() + (animate ? EDGE_DRAW_MS : 0));
+      card.flowReady.set(url, performance.now() + (animate ? EDGE_DRAW_MS + EDGE_SETTLE_MS : 0));
       if (animate) {
         path.setAttribute("pathLength", "1");
         path.style.strokeDasharray = "1";
         path.style.strokeDashoffset = "1";
         void path.getBBox();
-        path.style.transition = "stroke-dashoffset 0.8s ease-out";
+        path.style.transition = `stroke-dashoffset ${EDGE_DRAW_MS}ms ease-out`;
         path.style.strokeDashoffset = "0";
         window.setTimeout(() => {
           path.style.strokeDasharray = "";
           path.style.strokeDashoffset = "";
           path.style.transition = "";
           path.removeAttribute("pathLength");
-        }, EDGE_DRAW_MS);
+        }, EDGE_DRAW_MS + EDGE_SETTLE_MS);
       }
     }
   }
