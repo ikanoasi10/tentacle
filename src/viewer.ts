@@ -1,6 +1,3 @@
-// Tentacle viewer: a Web Component that renders relays as draggable nodes
-// and kind:1 posts as ephemeral cards connected to their source relays.
-
 import "@ui-sdk/web/avatar";
 import "@ui-sdk/web/button";
 import "@ui-sdk/web/input";
@@ -44,9 +41,7 @@ function loadSettings(): Settings {
       if (Array.isArray(p.relays) && p.relays.length)
         return { relays: p.relays, positions: p.positions ?? {} };
     }
-  } catch {
-    /* fall through */
-  }
+  } catch {}
   // No relays are baked in: relays are the user's free choice (Nostr is
   // decentralized), so a first run starts empty until they add some.
   return { relays: [], positions: {} };
@@ -175,9 +170,6 @@ export class TentacleViewer extends HTMLElement {
     this.pool.setRelays(this.settings.relays);
     this.updateEmpty();
     this.startLoop();
-    // Node positions are fractions of the stage: re-place them whenever the
-    // stage size changes (rotation, mobile browser chrome, window resize),
-    // otherwise nodes and cards drift apart.
     this.resizeObs = new ResizeObserver(() => {
       for (const url of this.nodes.keys()) this.placeNode(url);
     });
@@ -193,9 +185,7 @@ export class TentacleViewer extends HTMLElement {
   private save() {
     try {
       localStorage.setItem("tentacle-settings", JSON.stringify(this.settings));
-    } catch {
-      /* noop */
-    }
+    } catch {}
   }
 
   private render() {
@@ -298,8 +288,6 @@ export class TentacleViewer extends HTMLElement {
   private missTimers = new Set<string>();
 
   private async ensureProfile(pubkey: string) {
-    // Stale-while-revalidate (24h): a stale entry is shown as-is while a
-    // forced re-request refreshes it in the background.
     const stale = (fetchedAt: number) => Date.now() - fetchedAt > PROFILE_TTL_MS;
     const mem = this.profiles.get(pubkey);
     if (mem) {
@@ -311,7 +299,6 @@ export class TentacleViewer extends HTMLElement {
       if (stale(cached.fetchedAt)) this.pool.wantProfiles([pubkey], true);
       return;
     }
-    // Negative cache: a pubkey that answered nothing is left alone for 6h.
     const miss = await this.profiles.missAt(pubkey);
     if (miss && Date.now() - miss < MISS_TTL_MS) return;
     this.pool.wantProfiles([pubkey]);
@@ -444,8 +431,6 @@ export class TentacleViewer extends HTMLElement {
     const bodyEl = el.querySelector(".body") as HTMLElement;
     const cw = contentWarning(item.event);
     if (cw !== null) {
-      // NIP-36: never project the body of a content-warning post; the
-      // warning itself is shown in its place.
       bodyEl.textContent = cw ? `⚠ content-warning: ${cw}` : "⚠ content-warning";
       bodyEl.classList.add("cw");
     } else {
@@ -465,8 +450,6 @@ export class TentacleViewer extends HTMLElement {
     cy = Math.min(r.height - hh - 8, Math.max(hh + 8, cy));
     el.style.left = `${cx}px`;
     el.style.top = `${cy}px`;
-    // Measure-and-correct: whatever the coordinate mismatch (zoom, an
-    // unexpected containing block), the card must end up at (cx, cy).
     const cr = el.getBoundingClientRect();
     const dx = cx - (cr.left - r.left + cr.width / 2);
     const dy = cy - (cr.top - r.top + cr.height / 2);
@@ -495,9 +478,6 @@ export class TentacleViewer extends HTMLElement {
         if (p) this.fillAuthor(card, p.name, p.picture);
       });
 
-    // Staged reveal (a presentation lie): the post appears first, then its
-    // content, and only then do lines reach out to the relays — as if the
-    // post were being published to them.
     let staged = false;
     const stageIn = () => {
       if (staged || !this.cards.has(card.id)) return;
@@ -528,8 +508,6 @@ export class TentacleViewer extends HTMLElement {
     const nameEl = card.el.querySelector(".name") as HTMLElement;
     if (name) nameEl.textContent = name;
     if (picture) {
-      // ui-avatar shows the fallback until the image loads and brings it
-      // back if the image fails — no manual error handling needed.
       const av = card.el.querySelector("ui-avatar") as HTMLElement;
       let img = av.querySelector("img");
       if (!img) {
@@ -553,8 +531,6 @@ export class TentacleViewer extends HTMLElement {
     card.raf = requestAnimationFrame(step);
   }
 
-  /** Exit staging: content fades, the card shrinks, then mini copies of it
-   *  fly along the arcs to each relay and pulse the node on arrival. */
   private async exitCard(card: CardState) {
     card.phase = "out";
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -600,7 +576,6 @@ export class TentacleViewer extends HTMLElement {
           const pt = path.getPointAtLength(t * len);
           packet.style.left = `${pt.x}px`;
           packet.style.top = `${pt.y}px`;
-          // The dot consumes the line: only the part ahead of it stays drawn.
           path.setAttribute("pathLength", "1");
           path.style.strokeDasharray = `0 ${t} ${1 - t}`;
         } catch {
@@ -632,7 +607,6 @@ export class TentacleViewer extends HTMLElement {
     this.aggregator.drain();
   }
 
-  /** The idle brand mark shows only while no cards are on stage. */
   private updateEmpty() {
     const el = this.root.querySelector(".empty") as HTMLElement | null;
     if (!el) return;
@@ -641,7 +615,6 @@ export class TentacleViewer extends HTMLElement {
     if (hint) hint.hidden = this.settings.relays.length > 0;
   }
 
-  /** Upward-convex parabolic arc from the card to a relay node. */
   private arcPath(x1: number, y1: number, x2: number, y2: number): string {
     const mx = (x1 + x2) / 2;
     const my = (y1 + y2) / 2;

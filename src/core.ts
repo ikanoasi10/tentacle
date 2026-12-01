@@ -1,5 +1,3 @@
-// Tentacle core: relay connections, aggregation, profiles. No DOM here.
-
 import {
   verifyEvent,
   generateSecretKey,
@@ -59,9 +57,7 @@ class RelayConnection {
     window.clearTimeout(this.retry);
     try {
       this.ws?.close();
-    } catch {
-      /* noop */
-    }
+    } catch {}
     this.ws = null;
     this.setStatus("closed");
   }
@@ -101,7 +97,6 @@ class RelayConnection {
       if (ev.kind === 1) this.pool.onEvent(ev, this.url);
       else if (ev.kind === 0) this.pool.onProfile(ev);
     } else if (type === "AUTH" && typeof a === "string") {
-      // NIP-42: sign the challenge with the ephemeral key.
       const authEvent = finalizeEvent(
         {
           kind: 22242,
@@ -151,10 +146,6 @@ export class RelayPool {
     return this.relays.get(url)?.status ?? "closed";
   }
 
-  /** Ask all relays for kind:0 of the given authors (batched, deduped).
-   *  With force, authors already asked about are asked again (TTL
-   *  revalidation); the same subscription id is reused, so relays just
-   *  answer the REQ anew. */
   wantProfiles(pubkeys: string[], force = false) {
     let added = false;
     for (const pk of pubkeys) {
@@ -174,7 +165,6 @@ export class RelayPool {
     const authors = [...this.profileWanted];
     this.profileWanted.clear();
     for (const a of authors) this.profileAuthors.add(a);
-    // Chunk authors to keep each REQ small.
     for (let i = 0; i < authors.length; i += 50) {
       const chunk = authors.slice(i, i + 50);
       conn.send([
@@ -187,10 +177,6 @@ export class RelayPool {
 }
 
 /**
- * NIP-36: the `content-warning` tag marks sensitive content. Returns the
- * optional reason ("" when the tag carries none), or null when the tag is
- * absent. The spec expects clients to hide the content until the reader
- * approves it; a projection viewer shows the warning in place of the body.
  * There is deliberately no client-side content heuristic here: kind:1 has
  * no spec flag for "encrypted" or "spam" — filtering in Nostr is the
  * relay's policy and the user's lists, not the viewer's guess.
@@ -201,7 +187,6 @@ export function contentWarning(ev: NostrEvent): string | null {
   return tag[1] ?? "";
 }
 
-/** Aggregates duplicate deliveries of the same event across relays. */
 export class Aggregator {
   private pending = new Map<string, { event: NostrEvent; relays: Set<string>; timer: number }>();
   private queue: ShowItem[] = [];
@@ -258,21 +243,13 @@ export interface Profile {
   picture?: string;
 }
 
-/** A cached profile plus the metadata the refresh strategy needs. */
 export interface StoredProfile extends Profile {
   pubkey: string;
-  /** created_at of the kind:0 event this came from (NIP-01 replaceable). */
   createdAt: number;
   eventId: string;
-  /** Local time (ms) when this entry was last fetched or confirmed. */
   fetchedAt: number;
 }
 
-/**
- * NIP-01 replaceable-event rule for kind:0: a candidate replaces the
- * current entry only when it is strictly newer, or equally new with the
- * lexicographically lower event id.
- */
 export function isNewerProfile(
   ev: { created_at: number; id: string },
   cur: { createdAt: number; eventId: string } | undefined,
@@ -302,8 +279,6 @@ export class ProfileStore {
       req.onsuccess = () => {
         const raw = req.result as Partial<StoredProfile> | undefined;
         if (!raw) return resolve(undefined);
-        // Records written before schema v2 lack the freshness fields;
-        // treat them as ancient so they get revalidated once.
         const v: StoredProfile = {
           pubkey,
           name: raw.name,
@@ -343,13 +318,10 @@ export class ProfileStore {
       db.transaction("profiles", "readwrite").objectStore("profiles").put(rec);
       try {
         db.transaction("misses", "readwrite").objectStore("misses").delete(ev.pubkey);
-      } catch {
-        /* store may not exist on a v1 database */
-      }
+      } catch {}
     });
   }
 
-  /** When we last asked for this pubkey and found nothing (ms), if ever. */
   async missAt(pubkey: string): Promise<number | undefined> {
     const m = this.missMem.get(pubkey);
     if (m) return m;
@@ -377,9 +349,7 @@ export class ProfileStore {
     if (!db) return;
     try {
       db.transaction("misses", "readwrite").objectStore("misses").put({ pubkey, at });
-    } catch {
-      /* store may not exist on a v1 database */
-    }
+    } catch {}
   }
 
   private open(): Promise<IDBDatabase | null> {
