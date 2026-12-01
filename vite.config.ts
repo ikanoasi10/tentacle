@@ -9,7 +9,7 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
-      external: [/^nostr-tools\//],
+      external: [/^nostr-tools\//, /^@ui-sdk\/web\//],
     },
   },
 });
