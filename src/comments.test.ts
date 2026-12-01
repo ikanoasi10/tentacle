@@ -4,6 +4,13 @@ import { describe, expect, it } from "vitest";
 
 const MARKER = "// allow-comment";
 
+const POLICY =
+  "Comment policy: comments are banned by default (AI-slop guard). " +
+  "Keep one only when it states a present-tense why-don't principle — why an " +
+  "alternative is deliberately not taken. Never restate what the code says, " +
+  "never record project history. A kept comment needs a `// allow-comment` " +
+  "marker line directly above it. Offending comments:";
+
 function blankStrings(src: string): string {
   const chars = src.split("");
   type Mode = "code" | "single" | "double" | "template" | "lineComment" | "blockComment";
@@ -132,7 +139,8 @@ describe("comment policy", () => {
   for (const f of ["viewer.ts", "core.ts", "main.ts"]) {
     it(`${f} has no comment without an allow-comment marker`, () => {
       const src = readFileSync(fileURLToPath(new URL(`./${f}`, import.meta.url)), "utf8");
-      expect(unapprovedComments(src)).toEqual([]);
+      const bad = unapprovedComments(src);
+      expect(bad, `${POLICY} ${bad.join("; ")}`).toEqual([]);
     });
   }
 });
