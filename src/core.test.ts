@@ -147,3 +147,15 @@ describe("readRelaysOf (NIP-65)", () => {
     ).toEqual(["wss://a.example.com"]);
   });
 });
+
+describe("parseMentions inside URLs", () => {
+  it("does not convert an npub that is part of a URL", () => {
+    const url = `https://example.com/${npubEncode(PK)}`;
+    expect(parseMentions(`see ${url} ok`, [])).toEqual([{ type: "text", text: `see ${url} ok` }]);
+  });
+
+  it("still converts a mention next to a URL", () => {
+    const segs = parseMentions(`https://example.com/ and nostr:${npubEncode(PK)}`, []);
+    expect(segs[1]).toEqual({ type: "mention", pubkey: PK });
+  });
+});

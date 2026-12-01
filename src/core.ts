@@ -224,6 +224,7 @@ export type Segment = { type: "text"; text: string } | { type: "mention"; pubkey
 const URI_RE =
   /(?:nostr:)?(npub1[023456789acdefghjklmnpqrstuvwxyz]{58}|nprofile1[023456789acdefghjklmnpqrstuvwxyz]{50,})/g;
 const TAG_RE = /#\[(\d+)\]/g;
+const URL_RE = /https?:\/\/[^\s]+/g;
 
 export function pubkeyFromBech32(bech: string): string | null {
   try {
@@ -237,15 +238,20 @@ export function pubkeyFromBech32(bech: string): string | null {
 }
 
 export function parseMentions(content: string, tags: string[][]): Segment[] {
+  const urlSpans = [...content.matchAll(URL_RE)].map(
+    (m) => [m.index, m.index + m[0].length] as const,
+  );
+  const inUrl = (s: number, e: number) => urlSpans.some(([a, b]) => s < b && a < e);
   type Hit = { start: number; end: number; pubkey: string };
   const hits: Hit[] = [];
   for (const m of content.matchAll(URI_RE)) {
     const pk = pubkeyFromBech32(m[1]);
-    if (pk) hits.push({ start: m.index, end: m.index + m[0].length, pubkey: pk });
+    if (pk && !inUrl(m.index, m.index + m[0].length))
+      hits.push({ start: m.index, end: m.index + m[0].length, pubkey: pk });
   }
   for (const m of content.matchAll(TAG_RE)) {
     const t = tags[Number(m[1])];
-    if (t && t[0] === "p" && t[1])
+    if (t && t[0] === "p" && t[1] && !inUrl(m.index, m.index + m[0].length))
       hits.push({ start: m.index, end: m.index + m[0].length, pubkey: t[1] });
   }
   hits.sort((a, b) => a.start - b.start);
