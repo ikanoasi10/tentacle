@@ -1,7 +1,14 @@
 // Tentacle viewer: a Web Component that renders relays as draggable nodes
 // and kind:1 posts as ephemeral cards connected to their source relays.
 
-import { RelayPool, Aggregator, ProfileStore, shortNpub, type ShowItem } from "./core";
+import {
+  RelayPool,
+  Aggregator,
+  ProfileStore,
+  shortNpub,
+  contentWarning,
+  type ShowItem,
+} from "./core";
 
 const DEFAULT_RELAYS: string[] = [];
 
@@ -101,6 +108,7 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
 .card .npub { font-size:11px; color:#7d8aa0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .card .body { font-size:14.5px; line-height:1.55; white-space:pre-wrap; word-break:break-word;
   display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden; }
+.card .body.cw { color:#c9a35f; font-size:13.5px; letter-spacing:.02em; }
 .card footer { margin-top:8px; font-size:11px; color:#6f87ad; display:flex; justify-content:space-between; }
 .empty { position:absolute; inset:0; display:flex; flex-direction:column; gap:12px;
   align-items:center; justify-content:center; z-index:1; transition:opacity .6s ease; }
@@ -141,6 +149,8 @@ export class TentacleViewer extends HTMLElement {
   private svg!: SVGSVGElement;
   private rafLoop = 0;
   private panelOpen = false;
+  private nodeFrac = new Map<string, { x: number; y: number }>();
+  private resizeObs: ResizeObserver | null = null;
 
   connectedCallback() {
     const attr = this.getAttribute("relays");
@@ -154,10 +164,18 @@ export class TentacleViewer extends HTMLElement {
     this.wire();
     this.pool.setRelays(this.settings.relays);
     this.startLoop();
+    // Node positions are fractions of the stage: re-place them whenever the
+    // stage size changes (rotation, mobile browser chrome, window resize),
+    // otherwise nodes and cards drift apart.
+    this.resizeObs = new ResizeObserver(() => {
+      for (const url of this.nodes.keys()) this.placeNode(url);
+    });
+    this.resizeObs.observe(this.stage);
   }
 
   disconnectedCallback() {
     cancelAnimationFrame(this.rafLoop);
+    this.resizeObs?.disconnect();
     this.pool.setRelays([]);
   }
 
@@ -284,16 +302,18 @@ export class TentacleViewer extends HTMLElement {
     const pos =
       this.settings.positions[url] ??
       this.defaultPos([...this.nodes.keys()].indexOf(url), this.settings.relays.length);
-    this.placeNode(url, pos.x, pos.y);
+    this.nodeFrac.set(url, pos);
+    this.placeNode(url);
     el.addEventListener("pointerdown", (e) => this.dragNode(e, url));
   }
 
-  private placeNode(url: string, fx: number, fy: number) {
+  private placeNode(url: string) {
     const el = this.nodes.get(url);
-    if (!el) return;
+    const frac = this.nodeFrac.get(url);
+    if (!el || !frac) return;
     const r = this.stage.getBoundingClientRect();
-    el.style.left = `${fx * r.width}px`;
-    el.style.top = `${fy * r.height}px`;
+    el.style.left = `${frac.x * r.width}px`;
+    el.style.top = `${frac.y * r.height}px`;
   }
 
   private dragNode(e: PointerEvent, url: string) {
@@ -303,7 +323,8 @@ export class TentacleViewer extends HTMLElement {
       const fx = Math.min(0.97, Math.max(0.03, (ev.clientX - r.left) / r.width));
       const fy = Math.min(0.95, Math.max(0.08, (ev.clientY - r.top) / r.height));
       this.settings.positions[url] = { x: fx, y: fy };
-      this.placeNode(url, fx, fy);
+      this.nodeFrac.set(url, { x: fx, y: fy });
+      this.placeNode(url);
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
@@ -330,6 +351,7 @@ export class TentacleViewer extends HTMLElement {
     this.renderBar();
     this.nodes.get(url)?.remove();
     this.nodes.delete(url);
+    this.nodeFrac.delete(url);
     this.pool.setRelays(this.settings.relays);
   }
 
@@ -338,12 +360,20 @@ export class TentacleViewer extends HTMLElement {
     if (!el) return null;
     const sr = this.stage.getBoundingClientRect();
     const nr = el.getBoundingClientRect();
+    if (nr.width === 0) return null;
     return { x: nr.left - sr.left + nr.width / 2, y: nr.top - sr.top + 30 };
   }
 
-  private showCard(item: ShowItem) {
+  private showCard(item: ShowItem, retry = 0) {
     const layer = this.root.querySelector(".cards") as HTMLElement;
     const r = this.stage.getBoundingClientRect();
+    // Stage not laid out yet (hidden tab, mid-restore): wait and retry
+    // instead of placing a card at 0,0 with lines to nowhere.
+    if ((r.width === 0 || r.height === 0) && retry < 8) {
+      window.setTimeout(() => this.showCard(item, retry + 1), 250);
+      return;
+    }
+    if (r.width === 0 || r.height === 0) return;
     const idx = this.cards.size % FAN.length;
     let cx = r.width * (0.5 + FAN[idx][0]);
     let cy = r.height * (0.52 + FAN[idx][1]);
@@ -354,14 +384,10 @@ export class TentacleViewer extends HTMLElement {
       if (n) {
         cx = n.x + (r.width / 2 - n.x) * 0.38;
         cy = n.y + (r.height * 0.52 - n.y) * 0.38;
-        cx = Math.min(r.width * 0.85, Math.max(r.width * 0.15, cx));
-        cy = Math.min(r.height * 0.83, Math.max(r.height * 0.17, cy));
       }
     }
     const el = document.createElement("article");
     el.className = "card";
-    el.style.left = `${cx}px`;
-    el.style.top = `${cy}px`;
     el.innerHTML = `
       <div class="inner">
       <header>
@@ -374,13 +400,30 @@ export class TentacleViewer extends HTMLElement {
       <div class="body"></div>
       <footer><span>relays × ${item.relays.length}</span><span class="time"></span></footer>
       </div>`;
-    (el.querySelector(".body") as HTMLElement).textContent = item.event.content;
+    const bodyEl = el.querySelector(".body") as HTMLElement;
+    const cw = contentWarning(item.event);
+    if (cw !== null) {
+      // NIP-36: never project the body of a content-warning post; the
+      // warning itself is shown in its place.
+      bodyEl.textContent = cw ? `⚠ content-warning: ${cw}` : "⚠ content-warning";
+      bodyEl.classList.add("cw");
+    } else {
+      bodyEl.textContent = item.event.content;
+    }
     (el.querySelector(".npub") as HTMLElement).textContent = shortNpub(item.event.pubkey);
     (el.querySelector(".name") as HTMLElement).textContent = shortNpub(item.event.pubkey);
     (el.querySelector(".time") as HTMLElement).textContent = new Date(
       item.event.created_at * 1000,
     ).toLocaleTimeString("ja-JP");
     layer.appendChild(el);
+    // Clamp by the card's real size, not by stage percentages: on narrow
+    // portrait screens a percentage clamp still lets the card spill out.
+    const hw = el.offsetWidth / 2;
+    const hh = el.offsetHeight / 2;
+    cx = Math.min(r.width - hw - 8, Math.max(hw + 8, cx));
+    cy = Math.min(r.height - hh - 8, Math.max(hh + 8, cy));
+    el.style.left = `${cx}px`;
+    el.style.top = `${cy}px`;
 
     const card: CardState = {
       id: item.event.id,
@@ -405,7 +448,10 @@ export class TentacleViewer extends HTMLElement {
     // Staged reveal (a presentation lie): the post appears first, then its
     // content, and only then do lines reach out to the relays — as if the
     // post were being published to them.
-    requestAnimationFrame(() => {
+    let staged = false;
+    const stageIn = () => {
+      if (staged || !this.cards.has(card.id)) return;
+      staged = true;
       el.classList.add("in");
       window.setTimeout(() => {
         if (this.cards.has(card.id)) el.classList.add("reveal");
@@ -413,7 +459,9 @@ export class TentacleViewer extends HTMLElement {
       window.setTimeout(() => {
         if (this.cards.has(card.id)) this.drawEdgesFor(card, true);
       }, LINES_MS);
-    });
+    };
+    requestAnimationFrame(stageIn);
+    window.setTimeout(stageIn, 150);
     el.addEventListener("mouseenter", () => {
       card.hovering = true;
       card.remaining = Math.max(0, card.deadline - performance.now());
@@ -550,6 +598,7 @@ export class TentacleViewer extends HTMLElement {
   private drawEdgesFor(card: CardState, animate: boolean) {
     const sr = this.stage.getBoundingClientRect();
     const cr = card.el.getBoundingClientRect();
+    if (cr.width === 0) return;
     const cx = cr.left - sr.left + cr.width / 2;
     const cy = cr.top - sr.top + cr.height / 2;
     for (const url of card.relays) {
@@ -586,6 +635,7 @@ export class TentacleViewer extends HTMLElement {
     for (const card of this.cards.values()) {
       const sr = this.stage.getBoundingClientRect();
       const cr = card.el.getBoundingClientRect();
+      if (cr.width === 0) continue;
       const cx = cr.left - sr.left + cr.width / 2;
       const cy = cr.top - sr.top + cr.height / 2;
       this.svg.querySelectorAll(`[data-card="${card.id}"]`).forEach((p) => {

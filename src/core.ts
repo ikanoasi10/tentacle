@@ -182,6 +182,28 @@ export class RelayPool {
   }
 }
 
+/**
+ * Heuristic for kind:1 posts that are not human-readable text: encrypted
+ * payloads some clients publish as kind:1, base64/hex blobs, and symbol
+ * spam common on large relays. Conservative: normal prose in any language,
+ * emoji and short posts always pass.
+ */
+export function looksLikeGarbage(content: string): boolean {
+  const t = content.trim();
+  if (!t) return true;
+  if (!/\s/.test(t)) {
+    // One unbroken token: a long base64 or hex string is a blob, not a post.
+    if (t.length >= 120 && /^[A-Za-z0-9+/=_-]+$/.test(t)) return true;
+    if (t.length >= 96 && /^[0-9a-fA-F]+$/.test(t)) return true;
+  }
+  const chars = [...t];
+  if (chars.length >= 30) {
+    const readable = chars.filter((c) => /[\p{L}\p{N}]/u.test(c)).length;
+    if (readable / chars.length < 0.35) return true;
+  }
+  return false;
+}
+
 /** Aggregates duplicate deliveries of the same event across relays. */
 export class Aggregator {
   private pending = new Map<string, { event: NostrEvent; relays: Set<string>; timer: number }>();
@@ -195,6 +217,7 @@ export class Aggregator {
   constructor(private windowMs = 2000) {}
 
   push(ev: NostrEvent, relay: string) {
+    if (looksLikeGarbage(ev.content)) return;
     if (this.shown.has(ev.id)) {
       this.onExtraCopy(ev.id, relay);
       return;
