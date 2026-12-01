@@ -26,6 +26,10 @@ const REVEAL_MS = 320;
 const LINES_MS = 680;
 const FADE_MS = 700;
 const MAX_CARDS = 6;
+
+function relayCountText(n: number): string {
+  return `found on ${n} ${n === 1 ? "relay" : "relays"}`;
+}
 const FAN: Array<[number, number]> = [
   [0, 0],
   [-0.16, -0.14],
@@ -517,7 +521,7 @@ export class TentacleViewer extends HTMLElement {
         card.relays.add(relay);
         this.drawEdgesFor(card, true);
         const f = card.el.querySelector("footer span");
-        if (f) f.textContent = `relays × ${card.relays.size}`;
+        if (f) f.textContent = relayCountText(card.relays.size);
       }
     };
   }
@@ -660,7 +664,7 @@ export class TentacleViewer extends HTMLElement {
         </span>
       </header>
       <div class="body"></div>
-      <footer><span>relays × ${item.relays.length}</span><span class="time"></span></footer>
+      <footer><span>${relayCountText(item.relays.length)}</span><span class="time"></span></footer>
       </div>`;
     const bodyEl = el.querySelector(".body") as HTMLElement;
     const cw = contentWarning(item.event);
