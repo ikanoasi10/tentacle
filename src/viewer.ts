@@ -102,10 +102,13 @@ const css = `
   border-radius:12px; padding:8px; box-shadow:0 10px 30px var(--t-shadow); pointer-events:auto; }
 .themepanel[data-open] { display:block; }
 .themepanel ui-segmented-control { display:inline-flex; gap:2px; background:var(--t-input-bg);
-  border:1px solid var(--t-border); border-radius:999px; padding:2px; }
+  border:1px solid var(--t-border); border-radius:999px; padding:2px;
+  --ui-border:var(--t-border); --ui-muted:var(--t-input-bg); --ui-muted-foreground:var(--t-muted);
+  --ui-foreground:var(--t-text); --ui-background:var(--t-card-bg); --ui-input:var(--t-border);
+  --ui-radius:999px; --ui-font-size:12.5px; }
 .themepanel ui-segmented-control-item { padding:4px 12px; font-size:12.5px; color:var(--t-muted);
   border-radius:999px; cursor:pointer; user-select:none; white-space:nowrap; }
-.themepanel ui-segmented-control-item[data-state="checked"],
+.themepanel ui-segmented-control-item[data-checked],
 .themepanel ui-segmented-control-item[aria-checked="true"] { background:var(--t-accent); color:#fff; }
 :host { display:block; position:relative; overflow:hidden; background:
   var(--t-bg);
