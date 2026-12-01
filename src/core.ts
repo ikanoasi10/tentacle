@@ -334,6 +334,7 @@ export function parseMentions(content: string, tags: string[][]): Segment[] {
 export class Aggregator {
   private pending = new Map<string, { event: NostrEvent; relays: Set<string>; timer: number }>();
   private queue: ShowItem[] = [];
+  private queued = new Map<string, ShowItem>();
   private shown = new Set<string>();
 
   onShow: (item: ShowItem) => void = () => {};
@@ -344,6 +345,11 @@ export class Aggregator {
 
   push(ev: NostrEvent, relay: string) {
     if (this.shown.has(ev.id)) {
+      const waiting = this.queued.get(ev.id);
+      if (waiting) {
+        if (!waiting.relays.includes(relay)) waiting.relays.push(relay);
+        return;
+      }
       this.onExtraCopy(ev.id, relay);
       return;
     }
@@ -369,14 +375,20 @@ export class Aggregator {
       const it = this.shown.values();
       for (let i = 0; i < 200; i++) this.shown.delete(it.next().value as string);
     }
-    this.queue.push({ event: entry.event, relays: [...entry.relays] });
-    if (this.queue.length > 30) this.queue.splice(0, this.queue.length - 30);
+    const item: ShowItem = { event: entry.event, relays: [...entry.relays] };
+    this.queue.push(item);
+    this.queued.set(id, item);
+    if (this.queue.length > 30) {
+      const dropped = this.queue.splice(0, this.queue.length - 30);
+      for (const d of dropped) this.queued.delete(d.event.id);
+    }
     this.drain();
   }
 
   drain() {
     while (this.queue.length > 0 && this.canShow()) {
       const item = this.queue.shift() as ShowItem;
+      this.queued.delete(item.event.id);
       this.onShow(item);
     }
   }
