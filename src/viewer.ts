@@ -9,6 +9,7 @@ import {
   shortNpub,
   contentWarning,
   parseMentions,
+  fetchProfilesViaOutbox,
   readRelaysOf,
   pubkeyFromBech32,
   readableLength,
@@ -339,18 +340,29 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private wireProfile() {
-    const btn = this.root.querySelector(".profwrap") as HTMLElement | null;
-    if (!btn) return;
-    btn.addEventListener("action", async () => {
+    const wrap = this.root.querySelector(".profwrap") as HTMLElement | null;
+    if (!wrap) return;
+    wrap.addEventListener("action", async () => {
       const note = this.root.querySelector(".profnote") as HTMLElement | null;
+      const btn = wrap.querySelector("button") as HTMLElement | null;
       const pubkeys = await this.profiles.allPubkeys();
       if (!pubkeys.length) {
         if (note) note.textContent = "キャッシュ済みのプロフィールはありません";
         return;
       }
       await this.profiles.clearMisses(pubkeys);
-      this.pool.wantProfiles(pubkeys, true);
-      if (note) note.textContent = `${pubkeys.length} 人のプロフィールを再リクエストしました`;
+      if (btn) btn.classList.add("loading");
+      if (note) note.textContent = `${pubkeys.length} 人のリレーリストを取得中…`;
+      try {
+        const res = await fetchProfilesViaOutbox(this.settings.relays, pubkeys, (ev) =>
+          this.profiles.put(ev),
+        );
+        this.pool.wantProfiles(pubkeys, true);
+        if (note)
+          note.textContent = `再取得しました（リスト ${res.lists} 人・プロフィール ${res.profiles} 件）`;
+      } finally {
+        if (btn) btn.classList.remove("loading");
+      }
     });
   }
 

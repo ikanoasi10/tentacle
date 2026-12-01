@@ -271,6 +271,129 @@ export function readRelaysOf(ev: NostrEvent): string[] {
   return out;
 }
 
+export function writeRelaysOf(ev: NostrEvent): string[] {
+  const out: string[] = [];
+  for (const t of ev.tags) {
+    if (t[0] !== "r" || !t[1]) continue;
+    if (t[2] && t[2] !== "write") continue;
+    const url = t[1].trim();
+    if (!url.startsWith("wss://") && !url.startsWith("ws://")) continue;
+    if (!out.includes(url)) out.push(url);
+  }
+  return out;
+}
+
+function oneShotQuery(
+  url: string,
+  filter: Record<string, unknown>,
+  timeoutMs: number,
+): Promise<NostrEvent[]> {
+  return new Promise((resolve) => {
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(url);
+    } catch {
+      resolve([]);
+      return;
+    }
+    const events: NostrEvent[] = [];
+    let done = false;
+    let timer = 0;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      try {
+        ws.close();
+      } catch {}
+      resolve(events);
+    };
+    timer = window.setTimeout(finish, timeoutMs);
+    ws.onopen = () => ws.send(JSON.stringify(["REQ", "tentacle-oneshot", filter]));
+    ws.onmessage = (msg) => {
+      let parsed: unknown[];
+      try {
+        parsed = JSON.parse(String(msg.data));
+      } catch {
+        return;
+      }
+      if (!Array.isArray(parsed)) return;
+      if (parsed[0] === "EVENT" && parsed[2] && typeof parsed[2] === "object") {
+        const ev = parsed[2] as NostrEvent;
+        try {
+          if (verifyEvent(ev)) events.push(ev);
+        } catch {}
+      } else if (parsed[0] === "EOSE" || parsed[0] === "CLOSED") {
+        finish();
+      }
+    };
+    ws.onerror = () => finish();
+    ws.onclose = () => finish();
+  });
+}
+
+async function runLimited<T>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<void>,
+): Promise<void> {
+  let i = 0;
+  const workers = Array.from({ length: Math.min(limit, Math.max(items.length, 1)) }, async () => {
+    while (i < items.length) {
+      const item = items[i++];
+      await fn(item);
+    }
+  });
+  await Promise.all(workers);
+}
+
+export interface OutboxFetchResult {
+  lists: number;
+  profiles: number;
+}
+
+export async function fetchProfilesViaOutbox(
+  bootstrapUrls: string[],
+  pubkeys: string[],
+  onProfile: (ev: NostrEvent) => void,
+): Promise<OutboxFetchResult> {
+  const latest = new Map<string, NostrEvent>();
+  await runLimited(bootstrapUrls, 8, async (url) => {
+    const evs = await oneShotQuery(url, { kinds: [10002], authors: pubkeys }, 6000);
+    for (const ev of evs) {
+      if (ev.kind !== 10002) continue;
+      const cur = latest.get(ev.pubkey);
+      if (!cur || isNewerProfile(ev, { createdAt: cur.created_at, eventId: cur.id }))
+        latest.set(ev.pubkey, ev);
+    }
+  });
+  const byRelay = new Map<string, string[]>();
+  for (const pk of pubkeys) {
+    const list = latest.get(pk);
+    if (!list) continue;
+    for (const raw of writeRelaysOf(list)) {
+      const url = normalizeRelayUrl(raw);
+      if (!url) continue;
+      const arr = byRelay.get(url) ?? [];
+      if (!arr.includes(pk)) arr.push(pk);
+      byRelay.set(url, arr);
+    }
+  }
+  const targets = [...byRelay.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 30);
+  let profiles = 0;
+  await runLimited(targets, 8, async ([url, authors]) => {
+    for (let i = 0; i < authors.length; i += 250) {
+      const evs = await oneShotQuery(url, { kinds: [0], authors: authors.slice(i, i + 250) }, 8000);
+      for (const ev of evs) {
+        if (ev.kind !== 0) continue;
+        profiles++;
+        onProfile(ev);
+      }
+    }
+  });
+  return { lists: latest.size, profiles };
+}
+
 // allow-comment
 /**
  * There is deliberately no client-side content heuristic here: kind:1 has
