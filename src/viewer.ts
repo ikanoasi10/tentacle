@@ -237,6 +237,7 @@ export class TentacleViewer extends HTMLElement {
   private relayLists = new RelayListStore();
   private nodes = new Map<string, HTMLElement>();
   private cards = new Map<string, CardState>();
+  private cardZ = 20;
   private stage!: HTMLElement;
   private svg!: SVGSVGElement;
   private rafLoop = 0;
@@ -949,6 +950,10 @@ export class TentacleViewer extends HTMLElement {
     el.addEventListener("mouseleave", () => {
       card.hovering = false;
       card.deadline = performance.now() + card.remaining;
+    });
+    el.style.zIndex = String(++this.cardZ);
+    el.addEventListener("pointerdown", () => {
+      el.style.zIndex = String(++this.cardZ);
     });
     this.tickCard(card);
   }
