@@ -1,18 +1,13 @@
 // Tentacle viewer: a Web Component that renders relays as draggable nodes
 // and kind:1 posts as ephemeral cards connected to their source relays.
 
-import {
-  RelayPool,
-  Aggregator,
-  ProfileStore,
-  shortNpub,
-  type ShowItem,
-  type RelayStatus,
-} from "./core";
+import { RelayPool, Aggregator, ProfileStore, shortNpub, type ShowItem } from "./core";
 
 const DEFAULT_RELAYS: string[] = [];
 
 const HOLD_MS = 3000;
+const REVEAL_MS = 320;
+const LINES_MS = 680;
 const FADE_MS = 700;
 const MAX_CARDS = 6;
 const FAN: Array<[number, number]> = [
@@ -51,8 +46,6 @@ const css = `
 svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.6; opacity:.75;
   stroke-dasharray:6 5; }
-svg.edges path.enter { animation: draw 0.7s ease-out; }
-@keyframes draw { from { opacity:0; } to { opacity:.75; } }
 .bar { position:absolute; top:10px; left:12px; right:12px; display:flex; gap:8px;
   align-items:center; flex-wrap:wrap; z-index:30; }
 .chip { display:inline-flex; gap:6px; align-items:center; background:#131a29cc;
@@ -83,6 +76,9 @@ svg.edges path.enter { animation: draw 0.7s ease-out; }
   transform:translate(-50%,-50%) scale(.96); transition:opacity ${FADE_MS}ms ease, transform ${FADE_MS}ms ease; }
 .card.in { opacity:1; transform:translate(-50%,-50%) scale(1); }
 .card.out { opacity:0; transform:translate(-50%,-54%) scale(.97); }
+.card .inner { opacity:0; transform:translateY(5px);
+  transition:opacity .45s ease, transform .45s ease; }
+.card.reveal .inner { opacity:1; transform:none; }
 .card header { display:flex; gap:9px; align-items:center; margin-bottom:7px; }
 .card .avatar { width:34px; height:34px; border-radius:50%; background:#22345a;
   object-fit:cover; flex:none; display:flex; align-items:center; justify-content:center; font-size:16px; }
@@ -252,7 +248,7 @@ export class TentacleViewer extends HTMLElement {
       this.settings.positions[url] ??
       this.defaultPos([...this.nodes.keys()].indexOf(url), this.settings.relays.length);
     this.placeNode(url, pos.x, pos.y);
-    el.addEventListener("pointerdown", (e) => this.dragNode(e, url, el));
+    el.addEventListener("pointerdown", (e) => this.dragNode(e, url));
   }
 
   private placeNode(url: string, fx: number, fy: number) {
@@ -263,7 +259,7 @@ export class TentacleViewer extends HTMLElement {
     el.style.top = `${fy * r.height}px`;
   }
 
-  private dragNode(e: PointerEvent, url: string, el: HTMLElement) {
+  private dragNode(e: PointerEvent, url: string) {
     e.preventDefault();
     const move = (ev: PointerEvent) => {
       const r = this.stage.getBoundingClientRect();
@@ -319,6 +315,7 @@ export class TentacleViewer extends HTMLElement {
     el.style.left = `${cx}px`;
     el.style.top = `${cy}px`;
     el.innerHTML = `
+      <div class="inner">
       <header>
         <span class="avatar">🦑</span>
         <span style="min-width:0">
@@ -327,7 +324,8 @@ export class TentacleViewer extends HTMLElement {
         </span>
       </header>
       <div class="body"></div>
-      <footer><span>relays × ${item.relays.length}</span><span class="time"></span></footer>`;
+      <footer><span>relays × ${item.relays.length}</span><span class="time"></span></footer>
+      </div>`;
     (el.querySelector(".body") as HTMLElement).textContent = item.event.content;
     (el.querySelector(".npub") as HTMLElement).textContent = shortNpub(item.event.pubkey);
     (el.querySelector(".name") as HTMLElement).textContent = shortNpub(item.event.pubkey);
@@ -342,8 +340,8 @@ export class TentacleViewer extends HTMLElement {
       relays: new Set(item.relays),
       pubkey: item.event.pubkey,
       phase: "in",
-      deadline: performance.now() + HOLD_MS,
-      remaining: HOLD_MS,
+      deadline: performance.now() + LINES_MS + HOLD_MS,
+      remaining: LINES_MS + HOLD_MS,
       hovering: false,
       raf: 0,
     };
@@ -355,9 +353,17 @@ export class TentacleViewer extends HTMLElement {
         if (p) this.fillAuthor(card, p.name, p.picture);
       });
 
+    // Staged reveal (a presentation lie): the post appears first, then its
+    // content, and only then do lines reach out to the relays — as if the
+    // post were being published to them.
     requestAnimationFrame(() => {
       el.classList.add("in");
-      this.drawEdgesFor(card, true);
+      window.setTimeout(() => {
+        if (this.cards.has(card.id)) el.classList.add("reveal");
+      }, REVEAL_MS);
+      window.setTimeout(() => {
+        if (this.cards.has(card.id)) this.drawEdgesFor(card, true);
+      }, LINES_MS);
     });
     el.addEventListener("mouseenter", () => {
       card.hovering = true;
@@ -410,6 +416,15 @@ export class TentacleViewer extends HTMLElement {
     this.aggregator.drain();
   }
 
+  /** Upward-convex parabolic arc from the card to a relay node. */
+  private arcPath(x1: number, y1: number, x2: number, y2: number): string {
+    const mx = (x1 + x2) / 2;
+    const my = (y1 + y2) / 2;
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    const lift = Math.min(130, dist * 0.22);
+    return `M ${x1} ${y1} Q ${mx} ${my - lift}, ${x2} ${y2}`;
+  }
+
   private drawEdgesFor(card: CardState, animate: boolean) {
     const sr = this.stage.getBoundingClientRect();
     const cr = card.el.getBoundingClientRect();
@@ -423,12 +438,25 @@ export class TentacleViewer extends HTMLElement {
       const n = this.nodeCenter(url);
       if (!n) continue;
       const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      const mx = (n.x + cx) / 2;
-      path.setAttribute("d", `M ${n.x} ${n.y} C ${mx} ${n.y}, ${mx} ${cy}, ${cx} ${cy}`);
+      path.setAttribute("d", this.arcPath(cx, cy, n.x, n.y));
       path.dataset.card = card.id;
       path.dataset.relay = url;
-      if (animate) path.setAttribute("class", "enter");
       this.svg.appendChild(path);
+      if (animate) {
+        // Grow the line outward from the card toward the relay.
+        path.setAttribute("pathLength", "1");
+        path.style.strokeDasharray = "1";
+        path.style.strokeDashoffset = "1";
+        void path.getBBox();
+        path.style.transition = "stroke-dashoffset 0.8s ease-out";
+        path.style.strokeDashoffset = "0";
+        window.setTimeout(() => {
+          path.style.strokeDasharray = "";
+          path.style.strokeDashoffset = "";
+          path.style.transition = "";
+          path.removeAttribute("pathLength");
+        }, 850);
+      }
     }
   }
 
@@ -442,8 +470,7 @@ export class TentacleViewer extends HTMLElement {
         const url = (p as SVGPathElement).dataset.relay as string;
         const n = this.nodeCenter(url);
         if (!n) return;
-        const mx = (n.x + cx) / 2;
-        p.setAttribute("d", `M ${n.x} ${n.y} C ${mx} ${n.y}, ${mx} ${cy}, ${cx} ${cy}`);
+        p.setAttribute("d", this.arcPath(cx, cy, n.x, n.y));
       });
     }
   }
