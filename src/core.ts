@@ -151,10 +151,14 @@ export class RelayPool {
     return this.relays.get(url)?.status ?? "closed";
   }
 
-  /** Ask all relays for kind:0 of the given authors (batched, deduped). */
-  wantProfiles(pubkeys: string[]) {
+  /** Ask all relays for kind:0 of the given authors (batched, deduped).
+   *  With force, authors already asked about are asked again (TTL
+   *  revalidation); the same subscription id is reused, so relays just
+   *  answer the REQ anew. */
+  wantProfiles(pubkeys: string[], force = false) {
     let added = false;
     for (const pk of pubkeys) {
+      if (force) this.profileAuthors.delete(pk);
       if (!this.profileAuthors.has(pk) && !this.profileWanted.has(pk)) {
         this.profileWanted.add(pk);
         added = true;
@@ -255,16 +259,41 @@ export interface Profile {
   picture?: string;
 }
 
+/** A cached profile plus the metadata the refresh strategy needs. */
+export interface StoredProfile extends Profile {
+  pubkey: string;
+  /** created_at of the kind:0 event this came from (NIP-01 replaceable). */
+  createdAt: number;
+  eventId: string;
+  /** Local time (ms) when this entry was last fetched or confirmed. */
+  fetchedAt: number;
+}
+
+/**
+ * NIP-01 replaceable-event rule for kind:0: a candidate replaces the
+ * current entry only when it is strictly newer, or equally new with the
+ * lexicographically lower event id.
+ */
+export function isNewerProfile(
+  ev: { created_at: number; id: string },
+  cur: { createdAt: number; eventId: string } | undefined,
+): boolean {
+  if (!cur) return true;
+  if (ev.created_at !== cur.createdAt) return ev.created_at > cur.createdAt;
+  return ev.id < cur.eventId;
+}
+
 export class ProfileStore {
-  private mem = new Map<string, Profile>();
+  private mem = new Map<string, StoredProfile>();
+  private missMem = new Map<string, number>();
   private db: Promise<IDBDatabase> | null = null;
   onUpdate: (pubkey: string, p: Profile) => void = () => {};
 
-  get(pubkey: string): Profile | undefined {
+  get(pubkey: string): StoredProfile | undefined {
     return this.mem.get(pubkey);
   }
 
-  async load(pubkey: string): Promise<Profile | undefined> {
+  async load(pubkey: string): Promise<StoredProfile | undefined> {
     const hit = this.mem.get(pubkey);
     if (hit) return hit;
     const db = await this.open();
@@ -272,8 +301,19 @@ export class ProfileStore {
     return new Promise((resolve) => {
       const req = db.transaction("profiles").objectStore("profiles").get(pubkey);
       req.onsuccess = () => {
-        const v = req.result as Profile | undefined;
-        if (v) this.mem.set(pubkey, v);
+        const raw = req.result as Partial<StoredProfile> | undefined;
+        if (!raw) return resolve(undefined);
+        // Records written before schema v2 lack the freshness fields;
+        // treat them as ancient so they get revalidated once.
+        const v: StoredProfile = {
+          pubkey,
+          name: raw.name,
+          picture: raw.picture,
+          createdAt: raw.createdAt ?? 0,
+          eventId: raw.eventId ?? "",
+          fetchedAt: raw.fetchedAt ?? 0,
+        };
+        this.mem.set(pubkey, v);
         resolve(v);
       };
       req.onerror = () => resolve(undefined);
@@ -287,27 +327,73 @@ export class ProfileStore {
     } catch {
       return;
     }
-    const p: Profile = {
+    if (!isNewerProfile(ev, this.mem.get(ev.pubkey))) return;
+    const rec: StoredProfile = {
+      pubkey: ev.pubkey,
       name: parsed.display_name || parsed.name,
       picture: parsed.picture,
+      createdAt: ev.created_at,
+      eventId: ev.id,
+      fetchedAt: Date.now(),
     };
-    this.mem.set(ev.pubkey, p);
-    this.onUpdate(ev.pubkey, p);
+    this.mem.set(ev.pubkey, rec);
+    this.missMem.delete(ev.pubkey);
+    this.onUpdate(ev.pubkey, rec);
     void this.open().then((db) => {
       if (!db) return;
-      db.transaction("profiles", "readwrite")
-        .objectStore("profiles")
-        .put({ ...p, pubkey: ev.pubkey });
+      db.transaction("profiles", "readwrite").objectStore("profiles").put(rec);
+      try {
+        db.transaction("misses", "readwrite").objectStore("misses").delete(ev.pubkey);
+      } catch {
+        /* store may not exist on a v1 database */
+      }
     });
+  }
+
+  /** When we last asked for this pubkey and found nothing (ms), if ever. */
+  async missAt(pubkey: string): Promise<number | undefined> {
+    const m = this.missMem.get(pubkey);
+    if (m) return m;
+    const db = await this.open();
+    if (!db) return undefined;
+    return new Promise((resolve) => {
+      try {
+        const req = db.transaction("misses").objectStore("misses").get(pubkey);
+        req.onsuccess = () => {
+          const v = (req.result as { at: number } | undefined)?.at;
+          if (v) this.missMem.set(pubkey, v);
+          resolve(v);
+        };
+        req.onerror = () => resolve(undefined);
+      } catch {
+        resolve(undefined);
+      }
+    });
+  }
+
+  async putMiss(pubkey: string) {
+    const at = Date.now();
+    this.missMem.set(pubkey, at);
+    const db = await this.open();
+    if (!db) return;
+    try {
+      db.transaction("misses", "readwrite").objectStore("misses").put({ pubkey, at });
+    } catch {
+      /* store may not exist on a v1 database */
+    }
   }
 
   private open(): Promise<IDBDatabase | null> {
     if (!this.db) {
       this.db = new Promise((resolve) => {
         try {
-          const req = indexedDB.open("tentacle", 1);
+          const req = indexedDB.open("tentacle", 2);
           req.onupgradeneeded = () => {
-            req.result.createObjectStore("profiles", { keyPath: "pubkey" });
+            const db = req.result;
+            if (!db.objectStoreNames.contains("profiles"))
+              db.createObjectStore("profiles", { keyPath: "pubkey" });
+            if (!db.objectStoreNames.contains("misses"))
+              db.createObjectStore("misses", { keyPath: "pubkey" });
           };
           req.onsuccess = () => resolve(req.result);
           req.onerror = () => resolve(null as unknown as IDBDatabase);

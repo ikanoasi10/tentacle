@@ -13,6 +13,9 @@ import {
 const DEFAULT_RELAYS: string[] = [];
 
 const HOLD_MS = 6000;
+const PROFILE_TTL_MS = 24 * 3600 * 1000;
+const MISS_TTL_MS = 6 * 3600 * 1000;
+const MISS_CHECK_MS = 12000;
 const REVEAL_MS = 320;
 const LINES_MS = 680;
 const FADE_MS = 700;
@@ -278,10 +281,33 @@ export class TentacleViewer extends HTMLElement {
     };
   }
 
+  private missTimers = new Set<string>();
+
   private async ensureProfile(pubkey: string) {
-    if (this.profiles.get(pubkey)) return;
+    // Stale-while-revalidate (24h): a stale entry is shown as-is while a
+    // forced re-request refreshes it in the background.
+    const stale = (fetchedAt: number) => Date.now() - fetchedAt > PROFILE_TTL_MS;
+    const mem = this.profiles.get(pubkey);
+    if (mem) {
+      if (stale(mem.fetchedAt)) this.pool.wantProfiles([pubkey], true);
+      return;
+    }
     const cached = await this.profiles.load(pubkey);
-    if (!cached) this.pool.wantProfiles([pubkey]);
+    if (cached) {
+      if (stale(cached.fetchedAt)) this.pool.wantProfiles([pubkey], true);
+      return;
+    }
+    // Negative cache: a pubkey that answered nothing is left alone for 6h.
+    const miss = await this.profiles.missAt(pubkey);
+    if (miss && Date.now() - miss < MISS_TTL_MS) return;
+    this.pool.wantProfiles([pubkey]);
+    if (!this.missTimers.has(pubkey)) {
+      this.missTimers.add(pubkey);
+      window.setTimeout(() => {
+        this.missTimers.delete(pubkey);
+        if (!this.profiles.get(pubkey)) void this.profiles.putMiss(pubkey);
+      }, MISS_CHECK_MS);
+    }
   }
 
   private defaultPos(i: number, n: number): { x: number; y: number } {
