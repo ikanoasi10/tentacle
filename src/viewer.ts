@@ -106,8 +106,9 @@ const css = `
   --ui-border:var(--t-border); --ui-muted:var(--t-input-bg); --ui-muted-foreground:var(--t-muted);
   --ui-foreground:var(--t-text); --ui-background:var(--t-card-bg); --ui-input:var(--t-border);
   --ui-radius:999px; --ui-font-size:12.5px; }
-.themepanel ui-segmented-control-item { padding:4px 12px; font-size:12.5px; color:var(--t-muted);
+.themepanel ui-segmented-control-item { padding:5px 13px; font-size:12.5px; color:var(--t-muted);
   border-radius:999px; cursor:pointer; user-select:none; white-space:nowrap; }
+.themepanel ui-segmented-control-item svg { display:block; }
 .themepanel ui-segmented-control-item[data-checked],
 .themepanel ui-segmented-control-item[aria-checked="true"] { background:var(--t-accent); color:#fff; }
 :host { display:block; position:relative; overflow:hidden; background:
@@ -350,14 +351,35 @@ export class TentacleViewer extends HTMLElement {
     content.setAttribute("side-offset", "8");
     content.setAttribute("container", ".portal-anchor");
     const seg = document.createElement("ui-segmented-control");
-    for (const [value, label] of [
-      ["light", "ライト"],
-      ["dark", "ダーク"],
-      ["default", "デフォルト"],
+    const makeIcon = (d: string) => {
+      const el = document.createElementNS(ns, "svg");
+      el.setAttribute("viewBox", "0 0 24 24");
+      el.setAttribute("width", "15");
+      el.setAttribute("height", "15");
+      const path = document.createElementNS(ns, "path");
+      path.setAttribute("d", d);
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", "currentColor");
+      path.setAttribute("stroke-width", "1.8");
+      path.setAttribute("stroke-linecap", "round");
+      path.setAttribute("stroke-linejoin", "round");
+      el.appendChild(path);
+      return el;
+    };
+    for (const [value, label, d] of [
+      [
+        "light",
+        "ライト",
+        "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z M12 2.5v2.2 M12 19.3v2.2 M4.6 4.6l1.6 1.6 M17.8 17.8l1.6 1.6 M2.5 12h2.2 M19.3 12h2.2 M4.6 19.4l1.6-1.6 M17.8 6.2l1.6-1.6",
+      ],
+      ["dark", "ダーク", "M19.5 14.5A7.5 7.5 0 1 1 9.5 4.5a6 6 0 0 0 10 10z"],
+      ["default", "デフォルト", "M3.5 5h17v11h-17z M9.5 20.5h5 M12 16v4.5"],
     ] as const) {
       const item = document.createElement("ui-segmented-control-item");
       item.setAttribute("value", value);
-      item.textContent = label;
+      item.setAttribute("aria-label", label);
+      item.title = label;
+      item.appendChild(makeIcon(d));
       seg.appendChild(item);
     }
     const sync = () => {
