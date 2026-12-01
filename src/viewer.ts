@@ -74,7 +74,7 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
 .node .db svg { width:34px; height:34px; stroke:#7db4ff; fill:none; stroke-width:1.2; }
 .node .label { margin-top:5px; font-size:11px; color:#a9c6f5; word-break:break-all;
   text-shadow:0 1px 4px #000; line-height:1.25; }
-.node .st { font-size:10px; color:#7d8aa0; }
+.chip [data-st] { color:#7d8aa0; font-size:11px; }
 .card { position:absolute; width:min(430px, 42vw); z-index:20;
   background:#0e1626f2; border:1px solid #33507f; border-radius:14px;
   padding:12px 14px; box-shadow:0 10px 34px #000a; opacity:0;
@@ -101,8 +101,11 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
 .card .body { font-size:14.5px; line-height:1.55; white-space:pre-wrap; word-break:break-word;
   display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden; }
 .card footer { margin-top:8px; font-size:11px; color:#6f87ad; display:flex; justify-content:space-between; }
-.empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-  color:#43536e; font-size:15px; letter-spacing:.08em; z-index:1; }
+.empty { position:absolute; inset:0; display:flex; flex-direction:column; gap:12px;
+  align-items:center; justify-content:center; z-index:1; transition:opacity .6s ease; }
+.empty.hidden { opacity:0; }
+.empty .brand { font-size:19px; font-weight:200; letter-spacing:.3em; margin-right:-.3em; opacity:.3;
+  color:#3d5a85; }
 `;
 
 const dbIcon = `<svg viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v13c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-13"/><path d="M4.5 12c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3"/></svg>`;
@@ -162,7 +165,7 @@ export class TentacleViewer extends HTMLElement {
   private render() {
     this.root.innerHTML = `<style>${css}</style>
       <div class="stage">
-        <div class="empty">— listening —</div>
+        <div class="empty"><div class="brand">Tentacle</div></div>
         <svg class="edges"></svg>
         <div class="nodes"></div>
         <div class="cards"></div>
@@ -194,7 +197,7 @@ export class TentacleViewer extends HTMLElement {
     for (const url of this.settings.relays) {
       const chip = document.createElement("span");
       chip.className = "chip";
-      chip.innerHTML = `<span class="dot" data-dot></span><span></span><button title="remove">×</button>`;
+      chip.innerHTML = `<span class="dot" data-dot></span><span></span><span data-st>connecting</span><button title="remove">×</button>`;
       (chip.querySelector("span:nth-child(2)") as HTMLElement).textContent = url.replace(
         "wss://",
         "",
@@ -220,8 +223,8 @@ export class TentacleViewer extends HTMLElement {
       const chip = this.root.querySelector(`.chip[data-url="${CSS.escape(url)}"]`);
       const dot = chip?.querySelector("[data-dot]") as HTMLElement | null;
       if (dot) dot.className = `dot ${s}`;
-      const st = this.nodes.get(url)?.querySelector(".st") as HTMLElement | null;
-      if (st) st.textContent = s;
+      const cst = chip?.querySelector("[data-st]") as HTMLElement | null;
+      if (cst) cst.textContent = s;
     };
     this.pool.onProfile = (ev) => this.profiles.put(ev);
     this.profiles.onUpdate = (pubkey, p) => {
@@ -262,7 +265,7 @@ export class TentacleViewer extends HTMLElement {
     const layer = this.root.querySelector(".nodes") as HTMLElement;
     const el = document.createElement("div");
     el.className = "node";
-    el.innerHTML = `<div class="db">${dbIcon}</div><div class="label"></div><div class="st">connecting</div>`;
+    el.innerHTML = `<div class="db">${dbIcon}</div><div class="label"></div>`;
     (el.querySelector(".label") as HTMLElement).textContent = url;
     layer.appendChild(el);
     this.nodes.set(url, el);
@@ -368,6 +371,7 @@ export class TentacleViewer extends HTMLElement {
       raf: 0,
     };
     this.cards.set(card.id, card);
+    this.updateEmpty();
     const prof = this.profiles.get(item.event.pubkey);
     if (prof) this.fillAuthor(card, prof.name, prof.picture);
     else
@@ -500,7 +504,15 @@ export class TentacleViewer extends HTMLElement {
     card.el.remove();
     this.svg.querySelectorAll(`[data-card="${card.id}"]`).forEach((p) => p.remove());
     this.cards.delete(card.id);
+    this.updateEmpty();
     this.aggregator.drain();
+  }
+
+  /** The idle brand mark shows only while no cards are on stage. */
+  private updateEmpty() {
+    const el = this.root.querySelector(".empty") as HTMLElement | null;
+    if (!el) return;
+    el.classList.toggle("hidden", this.cards.size > 0);
   }
 
   /** Upward-convex parabolic arc from the card to a relay node. */
