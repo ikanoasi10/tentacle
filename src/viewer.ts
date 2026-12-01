@@ -41,11 +41,6 @@ interface Settings {
   pubkey?: string;
 }
 
-interface Nip07 {
-  getPublicKey(): Promise<string>;
-  getRelays?: () => Promise<Record<string, { read: boolean; write: boolean }>>;
-}
-
 function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem("tentacle-settings");
@@ -96,6 +91,11 @@ svg.edges path { fill:none; stroke:#57a7ff; stroke-width:1.2; opacity:.75; }
 .import .note { font-size:11.5px; color:#6f87ad; min-height:14px; }
 .loginbtn { background:#22345a; color:#dbe7fa; border:1px solid #33507f; border-radius:8px;
   padding:5px 10px; font-size:12.5px; cursor:pointer; }
+.loginbtn.loading { opacity:.75; pointer-events:none; }
+.loginbtn.loading::after { content:""; display:inline-block; width:11px; height:11px;
+  margin-left:7px; vertical-align:-1px; border:2px solid #33507f; border-top-color:#dbe7fa;
+  border-radius:50%; animation:spin .7s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
 .chip { display:inline-flex; gap:6px; align-items:center; background:#131a29cc; color:#dbe7fa;
   border:1px solid #26314a; border-radius:999px; padding:4px 10px; font-size:12px; }
 .chip .dot { width:8px; height:8px; border-radius:50%; background:#666; }
@@ -254,10 +254,6 @@ export class TentacleViewer extends HTMLElement {
                 <div class="row">
                   <ui-button class="loginwrap"><button class="loginbtn">Nostrでログイン</button></ui-button>
                 </div>
-                <div class="row addbox">
-                  <ui-input><input class="npubin" placeholder="npub1… / nprofile1…" /></ui-input>
-                  <ui-button class="impwrap"><button>リレーを取り込む</button></ui-button>
-                </div>
                 <div class="note"></div>
               </div>
             </ui-popover-content>
@@ -328,51 +324,52 @@ export class TentacleViewer extends HTMLElement {
 
   private wireImport() {
     const login = this.root.querySelector(".loginwrap") as HTMLElement;
-    login.addEventListener("action", async () => {
-      if ((window as unknown as { tentacleNostrLogin?: boolean }).tentacleNostrLogin) {
-        document.dispatchEvent(new CustomEvent("nlLaunch", { detail: "login" }));
+    login.addEventListener("action", () => {
+      const nl = window as unknown as {
+        tentacleNostrLogin?: boolean;
+        tentacleNostrLoginLaunch?: () => void;
+      };
+      this.setLoginLoading(true);
+      if (nl.tentacleNostrLoginLaunch) {
+        nl.tentacleNostrLoginLaunch();
         return;
       }
-      const nostr = (window as unknown as { nostr?: Nip07 }).nostr;
-      if (!nostr?.getPublicKey) {
-        this.importNote("NIP-07 拡張機能が見つかりません。npub を入力してください");
+      if (nl.tentacleNostrLogin) {
+        document.dispatchEvent(new CustomEvent("nlLaunch", { detail: "welcome-login" }));
         return;
       }
-      try {
-        const pk = await nostr.getPublicKey();
-        this.applyPubkey(pk);
-        if (nostr.getRelays) {
-          const map = await nostr.getRelays().catch(() => null);
-          if (map) {
-            let added = 0;
-            for (const [url, rw] of Object.entries(map)) {
-              if (rw.read === false) continue;
-              const before = this.settings.relays.length;
-              this.addRelay(url);
-              if (this.settings.relays.length > before) added++;
-            }
-            if (added) {
-              this.awaitingList = false;
-              this.importNote(`拡張機能からリレーを ${added} 件追加しました`);
-            }
-          }
-        }
-      } catch {
-        this.importNote("ログインがキャンセルされました");
+      this.setLoginLoading(false);
+      this.importNote("ログイン機能はこのページでは有効化されていません");
+    });
+  }
+
+  private loginWait = 0;
+
+  private setLoginLoading(on: boolean) {
+    const btn = this.root.querySelector(".loginbtn") as HTMLButtonElement | null;
+    if (btn) {
+      btn.classList.toggle("loading", on);
+      btn.disabled = on;
+    }
+    window.clearTimeout(this.loginWait);
+    if (!on) return;
+    const obs = new MutationObserver(() => {
+      if (document.querySelector("dialog")) {
+        obs.disconnect();
+        this.setLoginLoading(false);
       }
     });
-    const imp = this.root.querySelector(".impwrap") as HTMLElement;
-    const input = this.root.querySelector(".npubin") as HTMLInputElement;
-    imp.addEventListener("action", () => {
-      const v = input.value.trim();
-      const pk = /^[0-9a-f]{64}$/.test(v) ? v : pubkeyFromBech32(v);
-      if (!pk) {
-        this.importNote("npub / nprofile として読めませんでした");
-        return;
-      }
-      input.value = "";
-      this.applyPubkey(pk);
-    });
+    obs.observe(document.body, { childList: true });
+    const onAuth = () => {
+      obs.disconnect();
+      this.setLoginLoading(false);
+    };
+    document.addEventListener("nlAuth", onAuth, { once: true });
+    this.loginWait = window.setTimeout(() => {
+      obs.disconnect();
+      document.removeEventListener("nlAuth", onAuth);
+      this.setLoginLoading(false);
+    }, 12000);
   }
 
   private renderChips() {
