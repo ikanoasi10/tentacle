@@ -6,7 +6,6 @@ import "@ui-sdk/web/segmented-control";
 import {
   RelayPool,
   Aggregator,
-  AGGREGATION_WINDOW_MS,
   ProfileStore,
   shortNpub,
   contentWarning,
@@ -23,41 +22,43 @@ import {
   type NostrEvent,
   type ShowItem,
 } from "./core";
-
-const PROFILE_TTL_MS = 24 * 3600 * 1000;
-const MISS_TTL_MS = 6 * 3600 * 1000;
-const REVEAL_MS = 320;
-const LINES_MS = 680;
-const FADE_MS = 700;
-const MAX_CARDS = 6;
-const CARD_Z_BASE = 20;
-const STAGE_CENTER_X = 0.5;
-const STAGE_CENTER_Y = 0.52;
-const NODE_RING_RX = 0.38;
-const NODE_RING_RY = 0.34;
-const DRAG_MIN_X = 0.03;
-const DRAG_MAX_X = 0.97;
-const DRAG_MIN_Y = 0.08;
-const DRAG_MAX_Y = 0.95;
-const NODE_ANCHOR_Y = 30;
-const SHOW_RETRY_MAX = 8;
-const SHOW_RETRY_MS = 250;
-const CARD_MARGIN_PX = 8;
-const SINGLE_RELAY_LEAN = 0.4;
-const STAGE_IN_FALLBACK_MS = 150;
-const FLOW_INTERVAL_MS = 1500;
-const FLOW_STAGGER_MS = 120;
-const FLOW_PACKET_MS = 900;
-const EXIT_FADE_MS = 230;
-const EXIT_SHRINK_MS = 330;
-const EXIT_STAGGER_MS = 55;
-const EXIT_EDGES_MS = 200;
-const PACKET_MS = 520;
-const EDGE_DRAW_MS = 850;
-const ARC_LIFT_MAX = 130;
-const ARC_LIFT_RATIO = 0.22;
-const LOGIN_WAIT_MS = 12000;
-const SPINNER_WAIT_MAX_FRAMES = 120;
+import {
+  AGGREGATION_WINDOW_MS,
+  ARC_LIFT_MAX,
+  ARC_LIFT_RATIO,
+  CARD_MARGIN_PX,
+  CARD_Z_BASE,
+  DRAG_MAX_X,
+  DRAG_MAX_Y,
+  DRAG_MIN_X,
+  DRAG_MIN_Y,
+  EDGE_DRAW_MS,
+  EXIT_EDGES_MS,
+  EXIT_FADE_MS,
+  EXIT_SHRINK_MS,
+  EXIT_STAGGER_MS,
+  FADE_MS,
+  FLOW_INTERVAL_MS,
+  FLOW_PACKET_MS,
+  FLOW_STAGGER_MS,
+  LINES_MS,
+  LOGIN_WAIT_MS,
+  MAX_CARDS,
+  MISS_TTL_MS,
+  NODE_ANCHOR_Y,
+  NODE_RING_RX,
+  NODE_RING_RY,
+  PACKET_MS,
+  PROFILE_TTL_MS,
+  REVEAL_MS,
+  SHOW_RETRY_MAX,
+  SHOW_RETRY_MS,
+  SINGLE_RELAY_LEAN,
+  SPINNER_WAIT_MAX_FRAMES,
+  STAGE_CENTER_X,
+  STAGE_CENTER_Y,
+  STAGE_IN_FALLBACK_MS,
+} from "./constants";
 
 function relayCountText(n: number): string {
   return `found on ${n} ${n === 1 ? "relay" : "relays"}`;

@@ -6,6 +6,30 @@ import {
   type Event,
 } from "nostr-tools/pure";
 import { decode, npubEncode } from "nostr-tools/nip19";
+import {
+  AGGREGATION_WINDOW_MS,
+  DB_NAME,
+  DB_VERSION,
+  HEX_PREFIX_LEN,
+  HOLD_BASE_MS,
+  HOLD_MAX_MS,
+  HOLD_MIN_MS,
+  HOLD_PER_CHAR_MS,
+  LOOKUP_CONCURRENCY,
+  NPUB_PREFIX_LEN,
+  NPUB_SUFFIX_LEN,
+  OUTBOX_CONCURRENCY,
+  OUTBOX_TOP_RELAYS,
+  PROFILE_AUTHOR_CAP,
+  PROFILE_CHUNK,
+  PROFILE_DEBOUNCE_MS,
+  PROFILE_TIMEOUT_MS,
+  QUEUE_MAX,
+  RECONNECT_MS,
+  RELAY_LIST_TIMEOUT_MS,
+  SHOWN_CAP,
+  SHOWN_EVICT_BATCH,
+} from "./constants";
 
 export type NostrEvent = Event;
 
@@ -17,28 +41,6 @@ export interface ShowItem {
 export type RelayStatus = "connecting" | "open" | "closed" | "error";
 
 const sinceNow = () => Math.floor(Date.now() / 1000);
-const PROFILE_CHUNK = 250;
-const PROFILE_AUTHOR_CAP = 1000;
-const RECONNECT_MS = 5000;
-const PROFILE_DEBOUNCE_MS = 300;
-const HOLD_BASE_MS = 1200;
-const HOLD_PER_CHAR_MS = 40;
-const HOLD_MIN_MS = 1500;
-const HOLD_MAX_MS = 6000;
-const LOOKUP_CONCURRENCY = 3;
-const OUTBOX_CONCURRENCY = 8;
-const RELAY_LIST_TIMEOUT_MS = 6000;
-const PROFILE_TIMEOUT_MS = 8000;
-const OUTBOX_TOP_RELAYS = 30;
-export const AGGREGATION_WINDOW_MS = 2000;
-const SHOWN_CAP = 500;
-const SHOWN_EVICT_BATCH = 200;
-const QUEUE_MAX = 30;
-const DB_NAME = "tentacle";
-const DB_VERSION = 3;
-const NPUB_PREFIX_LEN = 12;
-const NPUB_SUFFIX_LEN = 4;
-const HEX_PREFIX_LEN = 8;
 
 class RelayConnection {
   ws: WebSocket | null = null;
