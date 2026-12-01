@@ -121,3 +121,87 @@ describe("fetchProfilesViaOutbox", () => {
     expect(OneShotWS.instances.map((w) => w.url)).not.toContain("wss://read.example.com");
   });
 });
+
+import { RelayListStore } from "./core";
+
+function listEv(pubkey: string, createdAt: number, tags: string[][]): NostrEvent {
+  return {
+    id: `list-${createdAt}`,
+    pubkey,
+    created_at: createdAt,
+    kind: 10002,
+    tags,
+    content: "",
+    sig: "s",
+  };
+}
+
+describe("RelayListStore", () => {
+  it("stores normalized write relays and keeps the newest list", () => {
+    const store = new RelayListStore();
+    store.put(
+      listEv("pk", 100, [
+        ["r", "wss://Write.Example.com/", "write"],
+        ["r", "wss://read.example.com", "read"],
+      ]),
+    );
+    expect(store.get("pk")?.relays).toEqual(["wss://write.example.com"]);
+    store.put(listEv("pk", 50, [["r", "wss://old.example.com"]]));
+    expect(store.get("pk")?.relays).toEqual(["wss://write.example.com"]);
+    store.put(listEv("pk", 200, [["r", "wss://new.example.com"]]));
+    expect(store.get("pk")?.relays).toEqual(["wss://new.example.com"]);
+  });
+});
+
+describe("fetchProfilesViaOutbox with cached lists", () => {
+  it("skips the kind:10002 phase for authors with a fresh cached list", async () => {
+    (globalThis as unknown as { window: unknown }).window = globalThis;
+    (globalThis as unknown as { WebSocket: unknown }).WebSocket = OneShotWS;
+    OneShotWS.instances = [];
+    const sk = generateSecretKey();
+    const pk = getPublicKey(sk);
+    const prof = finalizeEvent(
+      { kind: 0, created_at: 100, tags: [], content: JSON.stringify({ name: "A" }) },
+      sk,
+    );
+    OneShotWS.responder = (url, filter) => {
+      if (url === "wss://write.example.com" && filter.kinds.includes(0)) return [prof];
+      return [];
+    };
+    const got: NostrEvent[] = [];
+    const res = await fetchProfilesViaOutbox(
+      ["wss://boot.example.com"],
+      [pk],
+      (ev) => got.push(ev),
+      new Map([[pk, { relays: ["wss://write.example.com"], fresh: true }]]),
+    );
+    expect(res.lists).toBe(1);
+    expect(res.profiles).toBe(1);
+    expect(got.map((e) => e.id)).toEqual([prof.id]);
+    expect(OneShotWS.instances.map((w) => w.url)).toEqual(["wss://write.example.com"]);
+  });
+
+  it("falls back to a stale cached list when no fresh list is found", async () => {
+    (globalThis as unknown as { window: unknown }).window = globalThis;
+    (globalThis as unknown as { WebSocket: unknown }).WebSocket = OneShotWS;
+    OneShotWS.instances = [];
+    const sk = generateSecretKey();
+    const pk = getPublicKey(sk);
+    const prof = finalizeEvent(
+      { kind: 0, created_at: 100, tags: [], content: JSON.stringify({ name: "A" }) },
+      sk,
+    );
+    OneShotWS.responder = (url, filter) => {
+      if (url === "wss://write.example.com" && filter.kinds.includes(0)) return [prof];
+      return [];
+    };
+    const res = await fetchProfilesViaOutbox(
+      ["wss://boot.example.com"],
+      [pk],
+      () => {},
+      new Map([[pk, { relays: ["wss://write.example.com"], fresh: false }]]),
+    );
+    expect(res.lists).toBe(1);
+    expect(res.profiles).toBe(1);
+  });
+});

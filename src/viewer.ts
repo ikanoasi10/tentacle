@@ -10,6 +10,7 @@ import {
   contentWarning,
   parseMentions,
   fetchProfilesViaOutbox,
+  RelayListStore,
   readRelaysOf,
   pubkeyFromBech32,
   readableLength,
@@ -192,6 +193,7 @@ export class TentacleViewer extends HTMLElement {
   private pool = new RelayPool();
   private aggregator = new Aggregator(2000);
   private profiles = new ProfileStore();
+  private relayLists = new RelayListStore();
   private nodes = new Map<string, HTMLElement>();
   private cards = new Map<string, CardState>();
   private stage!: HTMLElement;
@@ -354,8 +356,21 @@ export class TentacleViewer extends HTMLElement {
       if (btn) btn.classList.add("loading");
       if (note) note.textContent = `${pubkeys.length} 人のリレーリストを取得中…`;
       try {
-        const res = await fetchProfilesViaOutbox(this.settings.relays, pubkeys, (ev) =>
-          this.profiles.put(ev),
+        const listMap = new Map<string, { relays: string[]; fresh: boolean }>();
+        for (const pk of pubkeys) {
+          const rec = this.relayLists.get(pk) ?? (await this.relayLists.load(pk));
+          if (rec)
+            listMap.set(pk, {
+              relays: rec.relays,
+              fresh: Date.now() - rec.fetchedAt <= PROFILE_TTL_MS,
+            });
+        }
+        const res = await fetchProfilesViaOutbox(
+          this.settings.relays,
+          pubkeys,
+          (ev) => this.profiles.put(ev),
+          listMap,
+          (ev) => this.relayLists.put(ev),
         );
         this.pool.wantProfiles(pubkeys, true);
         if (note)
@@ -459,6 +474,7 @@ export class TentacleViewer extends HTMLElement {
     };
     this.pool.onProfile = (ev) => this.profiles.put(ev);
     this.pool.onRelayList = (ev) => {
+      this.relayLists.put(ev);
       if (!this.settings.pubkey || ev.pubkey !== this.settings.pubkey) return;
       if (
         ev.created_at < this.rlistSeen.createdAt ||
