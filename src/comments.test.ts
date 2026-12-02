@@ -136,7 +136,16 @@ describe("comment policy", () => {
     const src = "// allow-comment\n// the user's choice\nconst x = 1;\n// stray\n";
     expect(unapprovedComments(src)).toHaveLength(1);
   });
-  for (const f of ["viewer.ts", "core.ts", "main.ts"]) {
+  for (const f of [
+    "viewer.ts",
+    "pool.ts",
+    "aggregator.ts",
+    "stores.ts",
+    "query.ts",
+    "text.ts",
+    "types.ts",
+    "main.ts",
+  ]) {
     it(`${f} has no comment without an allow-comment marker`, () => {
       const src = readFileSync(fileURLToPath(new URL(`./${f}`, import.meta.url)), "utf8");
       const bad = unapprovedComments(src);

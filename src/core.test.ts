@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { contentWarning, isNewerProfile, ProfileStore, type NostrEvent } from "./core";
+import { ProfileStore, isNewerProfile } from "./stores";
+import { contentWarning } from "./text";
+import { type NostrEvent } from "./types";
 
 function ev(tags: string[][]): NostrEvent {
   return { id: "x", pubkey: "y", created_at: 0, kind: 1, tags, content: "hi", sig: "z" };
@@ -59,7 +61,7 @@ describe("ProfileStore replaceable updates", () => {
 });
 
 import { npubEncode, nprofileEncode } from "nostr-tools/nip19";
-import { parseMentions } from "./core";
+import { parseMentions } from "./text";
 
 const PK = "11".repeat(32);
 
@@ -108,7 +110,7 @@ describe("parseMentions", () => {
   });
 });
 
-import { readRelaysOf } from "./core";
+import { readRelaysOf } from "./text";
 
 describe("readRelaysOf (NIP-65)", () => {
   const ev10002 = (tags: string[][]): NostrEvent => ({ ...ev(tags), kind: 10002 });
@@ -160,7 +162,7 @@ describe("parseMentions inside URLs", () => {
   });
 });
 
-import { holdMsForLength, readableLength, shortNpub } from "./core";
+import { holdMsForLength, readableLength, shortNpub } from "./text";
 
 describe("readableLength", () => {
   it("counts plain text", () => {
@@ -187,7 +189,7 @@ describe("holdMsForLength", () => {
   });
 });
 
-import { normalizeRelayUrl } from "./core";
+import { normalizeRelayUrl } from "./text";
 
 describe("normalizeRelayUrl", () => {
   it("adds wss:// and strips the trailing slash", () => {
@@ -214,7 +216,7 @@ describe("normalizeRelayUrl", () => {
   });
 });
 
-import { splitBodyText } from "./core";
+import { splitBodyText } from "./text";
 
 describe("splitBodyText", () => {
   it("extracts an image url", () => {
@@ -243,7 +245,9 @@ describe("splitBodyText", () => {
   });
 });
 
-import { Aggregator, closedAction, resubDelayMs, type ShowItem } from "./core";
+import { Aggregator } from "./aggregator";
+import { closedAction, resubDelayMs } from "./pool";
+import { type ShowItem } from "./types";
 
 (globalThis as unknown as { window: unknown }).window = globalThis;
 
@@ -358,7 +362,7 @@ describe("resubDelayMs", () => {
   });
 });
 
-import { writeRelaysOf } from "./core";
+import { writeRelaysOf } from "./text";
 
 describe("writeRelaysOf (NIP-65)", () => {
   const ev10002 = (tags: string[][]): NostrEvent => ({ ...ev(tags), kind: 10002 });

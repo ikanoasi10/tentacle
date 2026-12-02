@@ -3,25 +3,22 @@ import "@ui-sdk/web/button";
 import "@ui-sdk/web/input";
 import "@ui-sdk/web/popover";
 import "@ui-sdk/web/segmented-control";
+import { Aggregator } from "./aggregator";
+import { RelayPool } from "./pool";
+import { fetchProfilesViaOutbox, fetchRelayListViaLookup } from "./query";
+import { ProfileStore, RelayListStore } from "./stores";
 import {
-  RelayPool,
-  Aggregator,
-  ProfileStore,
-  shortNpub,
   contentWarning,
-  parseMentions,
-  fetchProfilesViaOutbox,
-  fetchRelayListViaLookup,
-  RelayListStore,
-  readRelaysOf,
-  pubkeyFromBech32,
-  readableLength,
   holdMsForLength,
   normalizeRelayUrl,
+  parseMentions,
+  pubkeyFromBech32,
+  readRelaysOf,
+  readableLength,
+  shortNpub,
   splitBodyText,
-  type NostrEvent,
-  type ShowItem,
-} from "./core";
+} from "./text";
+import { type NostrEvent, type ShowItem } from "./types";
 import {
   AGGREGATION_WINDOW_MS,
   ARC_LIFT_MAX,
