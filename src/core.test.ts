@@ -330,6 +330,34 @@ describe("Aggregator", () => {
   });
 });
 
+describe("closedAction", () => {
+  it("waits for auth on auth-required", () => {
+    expect(closedAction("auth-required: we can't serve you")).toBe("wait-auth");
+  });
+  it("resubscribes on rate-limited, error and unknown reasons", () => {
+    expect(closedAction("rate-limited: slow down")).toBe("resubscribe");
+    expect(closedAction("error: boom")).toBe("resubscribe");
+    expect(closedAction("something else")).toBe("resubscribe");
+    expect(closedAction("")).toBe("resubscribe");
+  });
+  it("ignores reasons a retry cannot fix", () => {
+    expect(closedAction("duplicate: already subscribed")).toBe("ignore");
+    expect(closedAction("blocked: not allowed")).toBe("ignore");
+    expect(closedAction("restricted: paid only")).toBe("ignore");
+    expect(closedAction("invalid: bad filter")).toBe("ignore");
+  });
+});
+
+describe("resubDelayMs", () => {
+  it("backs off exponentially up to the cap", () => {
+    expect(resubDelayMs(1)).toBe(5000);
+    expect(resubDelayMs(2)).toBe(10000);
+    expect(resubDelayMs(3)).toBe(20000);
+    expect(resubDelayMs(4)).toBe(40000);
+    expect(resubDelayMs(10)).toBe(60000);
+  });
+});
+
 import { writeRelaysOf } from "./core";
 
 describe("writeRelaysOf (NIP-65)", () => {
@@ -371,30 +399,5 @@ describe("shortNpub", () => {
 
   it("falls back to the hex prefix for an invalid pubkey", () => {
     expect(shortNpub("not-hex")).toBe("not-hex…");
-describe("closedAction", () => {
-  it("waits for auth on auth-required", () => {
-    expect(closedAction("auth-required: we can't serve you")).toBe("wait-auth");
-  });
-  it("resubscribes on rate-limited, error and unknown reasons", () => {
-    expect(closedAction("rate-limited: slow down")).toBe("resubscribe");
-    expect(closedAction("error: boom")).toBe("resubscribe");
-    expect(closedAction("something else")).toBe("resubscribe");
-    expect(closedAction("")).toBe("resubscribe");
-  });
-  it("ignores reasons a retry cannot fix", () => {
-    expect(closedAction("duplicate: already subscribed")).toBe("ignore");
-    expect(closedAction("blocked: not allowed")).toBe("ignore");
-    expect(closedAction("restricted: paid only")).toBe("ignore");
-    expect(closedAction("invalid: bad filter")).toBe("ignore");
-  });
-});
-
-describe("resubDelayMs", () => {
-  it("backs off exponentially up to the cap", () => {
-    expect(resubDelayMs(1)).toBe(5000);
-    expect(resubDelayMs(2)).toBe(10000);
-    expect(resubDelayMs(3)).toBe(20000);
-    expect(resubDelayMs(4)).toBe(40000);
-    expect(resubDelayMs(10)).toBe(60000);
   });
 });
