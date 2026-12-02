@@ -16,8 +16,6 @@ import {
 
 const LIGHT: CustomTheme = {
   bg: "#dae3e6",
-  surface: "#e9eff1",
-  text: "#14171a",
   accent: "#1d9bf0",
 };
 
@@ -54,8 +52,8 @@ describe("custom theme derivation", () => {
     const t = deriveCustomTokens(DEFAULT_CUSTOM_THEME);
     expect(customColorScheme(DEFAULT_CUSTOM_THEME)).toBe("dark");
     expect(t["--t-accent"]).toBe("#57a7ff");
-    expect(t["--t-text"]).toBe("#e6edf3");
-    expect(t["--t-node-bg"]).toBe("#0e1626");
+    expect(t["--t-text"]).toBe("#e1e1e2");
+    expect(t["--t-node-bg"]).toBe("#181a20");
     expect(t["--t-cw"]).toBe("#c9a35f");
     expect(t["--t-bg"]).toContain("#07090f");
     expect(t["--t-bg"]).toContain("radial-gradient");
@@ -70,17 +68,12 @@ describe("custom theme derivation", () => {
   });
 
   it("floors contrast so unreadable palettes cannot dead-end the UI", () => {
-    const flat: CustomTheme = {
-      bg: "#808080",
-      surface: "#808080",
-      text: "#808080",
-      accent: "#808080",
-    };
+    const flat: CustomTheme = { bg: "#808080", accent: "#808080" };
     const t = deriveCustomTokens(flat);
     expect(contrastRatio(t["--t-text"], flat.bg)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(t["--t-text"], flat.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(t["--t-text"], t["--t-node-bg"])).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(t["--t-accent"], flat.bg)).toBeGreaterThanOrEqual(2.5);
-    expect(contrastRatio(t["--t-accent-text"], flat.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(t["--t-accent-text"], t["--t-node-bg"])).toBeGreaterThanOrEqual(4.5);
   });
 
   it("leaves already-readable palettes untouched", () => {

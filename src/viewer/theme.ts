@@ -15,8 +15,6 @@ export class ThemeControl {
   private customBox: HTMLElement | null = null;
   private colorInputs: {
     bg: HTMLInputElement;
-    surface: HTMLInputElement;
-    text: HTMLInputElement;
     accent: HTMLInputElement;
   } | null = null;
   private appliedTokens: string[] = [];
@@ -78,8 +76,6 @@ export class ThemeControl {
       if (this.colorInputs) {
         const c = this.deps.settings.customTheme ?? DEFAULT_CUSTOM_THEME;
         this.colorInputs.bg.value = c.bg;
-        this.colorInputs.surface.value = c.surface;
-        this.colorInputs.text.value = c.text;
         this.colorInputs.accent.value = c.accent;
       }
     }
@@ -100,7 +96,7 @@ export class ThemeControl {
       const v = (seg as unknown as { value?: string }).value;
       if (v === "light" || v === "dark" || v === "default" || v === "custom") this.setSetting(v);
     };
-    for (const key of ["bg", "surface", "text", "accent"] as const) {
+    for (const key of ["bg", "accent"] as const) {
       inputs[key].addEventListener("input", () => {
         const cur = { ...(this.deps.settings.customTheme ?? DEFAULT_CUSTOM_THEME) };
         cur[key] = inputs[key].value;

@@ -1,14 +1,10 @@
 export interface CustomTheme {
   bg: string;
-  surface: string;
-  text: string;
   accent: string;
 }
 
 export const DEFAULT_CUSTOM_THEME: CustomTheme = {
   bg: "#07090f",
-  surface: "#0e1626",
-  text: "#e6edf3",
   accent: "#57a7ff",
 };
 
@@ -95,30 +91,32 @@ export function ensureContrast(color: string, bgs: string[], target: number): st
 export function isValidCustomTheme(v: unknown): v is CustomTheme {
   if (typeof v !== "object" || v === null) return false;
   const c = v as Record<string, unknown>;
-  return (["bg", "surface", "text", "accent"] as const).every(
+  return (["bg", "accent"] as const).every(
     (k) => typeof c[k] === "string" && /^#[0-9a-f]{6}$/i.test(c[k] as string),
   );
 }
 
 export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
   const dark = customColorScheme(c) === "dark";
-  const text = ensureContrast(c.text, [c.bg, c.surface], 4.5);
+  const ink = dark ? "#ffffff" : "#000000";
+  const surface = mix(c.bg, ink, 7);
+  const text = ensureContrast(mix(c.bg, ink, 88), [c.bg, surface], 4.5);
   const accent = ensureContrast(c.accent, [c.bg], 2.5);
   const onAccent = onAccentFor(accent);
-  const accentText = ensureContrast(mix(accent, text, 40), [c.surface], 4.5);
+  const accentText = ensureContrast(mix(accent, text, 40), [surface], 4.5);
   return {
     "--t-bg": `radial-gradient(1200px 700px at 50% 42%, ${mix(c.bg, "#ffffff", 6)} 0%, ${c.bg} 60%)`,
     "--t-text": text,
-    "--t-panel-bg": alpha(c.surface, 0.94),
+    "--t-panel-bg": alpha(surface, 0.94),
     "--t-border": mix(c.bg, text, 16),
     "--t-border-strong": mix(c.bg, text, 32),
-    "--t-toolbtn-bg": alpha(c.surface, 0.7),
-    "--t-chip-bg": alpha(c.surface, 0.8),
+    "--t-toolbtn-bg": alpha(surface, 0.7),
+    "--t-chip-bg": alpha(surface, 0.8),
     "--t-chip-text": text,
-    "--t-card-bg": alpha(c.surface, 0.95),
+    "--t-card-bg": alpha(surface, 0.95),
     "--t-btn-bg": accent,
     "--t-btn-text": onAccent,
-    "--t-btn2-bg": mix(c.surface, c.bg, 40),
+    "--t-btn2-bg": mix(surface, c.bg, 40),
     "--t-btn2-border": mix(c.bg, text, 24),
     "--t-accent": accent,
     "--t-accent-glow": alpha(accent, 0.24),
@@ -130,8 +128,8 @@ export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
     "--t-chip-btn": mix(c.bg, text, 50),
     "--t-dot-off": mix(c.bg, text, 35),
     "--t-dot-dead": mix(c.bg, text, 25),
-    "--t-input-bg": mix(c.surface, c.bg, 50),
-    "--t-node-bg": c.surface,
+    "--t-input-bg": mix(surface, c.bg, 50),
+    "--t-node-bg": surface,
     "--t-node-border": accent,
     "--t-node-icon": accent,
     "--t-cw": dark ? "#c9a35f" : "#a86e14",
