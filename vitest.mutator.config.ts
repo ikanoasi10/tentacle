@@ -10,6 +10,7 @@ export default defineConfig({
       "**/dist/**",
       "src/viewer/viewer.test.ts",
       "src/viewer/cards.test.ts",
+      "src/viewer/about.test.ts",
     ],
   },
 });
