@@ -2,8 +2,8 @@ import { FADE_MS } from "../constants";
 
 export const css = `
 :host { --t-bg:radial-gradient(1200px 700px at 50% 42%, #101827 0%, #07090f 60%);
-  --t-text:#e6edf3; --t-panel-bg:#0b111eee; --t-border:#26314a; --t-border-strong:#33507f;
-  --t-toolbtn-bg:#131a29b3; --t-chip-bg:#131a29cc; --t-chip-text:#dbe7fa; --t-card-bg:#0e1626f2;
+  --t-text:#e6edf3; --t-panel-bg:#0b101d; --t-border:#26314a; --t-border-strong:#33507f;
+  --t-toolbtn-bg:#0f1521; --t-chip-bg:#111724; --t-chip-text:#dbe7fa; --t-card-bg:#0e1525;
   --t-btn-bg:#22345a; --t-btn-text:#dbe7fa; --t-btn2-bg:#1b2740; --t-btn2-border:#2f3d5e;
   --t-accent:#57a7ff; --t-accent-glow:#57a7ff44; --t-accent-fade:#57a7ff77; --t-accent-clear:#57a7ff00;
   --t-accent-text:#a9c6f5; --t-muted:#6f87ad; --t-faint:#7d8aa0; --t-chip-btn:#8b98ad;
@@ -12,8 +12,8 @@ export const css = `
   --t-cw:#c9a35f; --t-slash:#62738c; --t-brand:#3d5a85; --t-hint:#5b7296;
   --t-shadow:#000a; --t-shadow-sm:#0009; --t-label-shadow:#000; --t-on-accent:#fff; --t-avatar-fallback:#7d94b8; --t-avatar-bg:#22345a; }
 :host([data-theme="light"]) { --t-bg:radial-gradient(1200px 700px at 50% 42%, #e9eff2 0%, #dae3e6 60%);
-  --t-text:#14171a; --t-panel-bg:#e9eff1f5; --t-border:#b9cbd4; --t-border-strong:#8fa9b8;
-  --t-toolbtn-bg:#eef3f4b3; --t-chip-bg:#eef3f4d9; --t-chip-text:#14171a; --t-card-bg:#dae3e6;
+  --t-text:#14171a; --t-panel-bg:#e8eff1; --t-border:#b9cbd4; --t-border-strong:#8fa9b8;
+  --t-toolbtn-bg:#e8eef0; --t-chip-bg:#ebf1f2; --t-chip-text:#14171a; --t-card-bg:#dae3e6;
   --t-btn-bg:#1d9bf0; --t-btn-text:#ffffff; --t-btn2-bg:#eef3f5; --t-btn2-border:#b9cbd4;
   --t-accent:#1d9bf0; --t-accent-glow:#1d9bf033; --t-accent-fade:#1d9bf055; --t-accent-clear:#1d9bf000;
   --t-accent-text:#2f6b8a; --t-muted:#536471; --t-faint:#728a99; --t-chip-btn:#728a99;
