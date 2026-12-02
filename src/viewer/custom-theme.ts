@@ -187,7 +187,7 @@ export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
       c: accentO.c,
       h: accentO.h,
     }),
-    [c.surface],
+    [c.bg, c.surface],
     4.5,
   );
   return {

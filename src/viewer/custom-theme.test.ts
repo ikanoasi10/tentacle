@@ -94,6 +94,13 @@ describe("custom theme derivation", () => {
     expect(contrastRatio(t["--t-accent-text"], t["--t-node-bg"])).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("keeps accent-text readable on the stage when bg and surface oppose", () => {
+    const opposed: CustomTheme = { bg: "#dae3e6", surface: "#0e1626", accent: "#1d9bf0" };
+    const t = deriveCustomTokens(opposed);
+    expect(contrastRatio(t["--t-accent-text"], opposed.bg)).toBeGreaterThanOrEqual(3.5);
+    expect(contrastRatio(t["--t-accent-text"], opposed.surface)).toBeGreaterThanOrEqual(3.5);
+  });
+
   it("leaves already-readable palettes untouched", () => {
     expect(ensureContrast("#e6edf3", ["#07090f", "#0e1626"], 4.5)).toBe("#e6edf3");
     expect(ensureContrast("#57a7ff", ["#07090f"], 2.5)).toBe("#57a7ff");
