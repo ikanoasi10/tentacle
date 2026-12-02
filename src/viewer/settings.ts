@@ -1,4 +1,4 @@
-import { normalizeRelayUrl } from "./text";
+import { normalizeRelayUrl } from "../nostr/text";
 
 export interface Settings {
   relays: string[];

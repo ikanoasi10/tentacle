@@ -5,11 +5,11 @@ import {
   PROFILE_CHUNK,
   PROFILE_TIMEOUT_MS,
   RELAY_LIST_TIMEOUT_MS,
-} from "./constants";
+} from "../constants";
 import { verifyEvent } from "nostr-tools/pure";
 import { isNewerProfile, normalizedRelayUrls } from "./stores";
 import { writeRelaysOf } from "./text";
-import { type NostrEvent } from "./types";
+import { type NostrEvent } from "../types";
 
 export const LOOKUP_RELAYS = [
   "wss://purplepag.es",

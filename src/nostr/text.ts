@@ -6,9 +6,9 @@ import {
   HOLD_PER_CHAR_MS,
   NPUB_PREFIX_LEN,
   NPUB_SUFFIX_LEN,
-} from "./constants";
+} from "../constants";
 import { decode, npubEncode } from "nostr-tools/nip19";
-import { type NostrEvent } from "./types";
+import { type NostrEvent } from "../types";
 
 export function readableLength(
   content: string,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ProfileStore } from "./stores";
-import { type NostrEvent } from "./types";
+import { type NostrEvent } from "../types";
 
 function profEv(pubkey: string, name: string): NostrEvent {
   return {

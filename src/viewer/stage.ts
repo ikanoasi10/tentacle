@@ -5,7 +5,7 @@ import {
   NODE_RING_RY,
   STAGE_CENTER_X,
   STAGE_CENTER_Y,
-} from "./constants";
+} from "../constants";
 
 export function arcPath(x1: number, y1: number, x2: number, y2: number): string {
   const mx = (x1 + x2) / 2;
