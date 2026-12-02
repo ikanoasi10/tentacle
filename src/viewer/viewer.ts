@@ -7,6 +7,7 @@ import { Aggregator } from "../core/aggregator";
 import { RelayPool } from "../core/pool";
 import { fetchRelayListViaLookup } from "../core/query";
 import { CardStage } from "./cards";
+import { createNodeElement } from "./nodes.view";
 import { SettingsPanel } from "./panel";
 import { shellHtml } from "./shell.view";
 
@@ -29,8 +30,6 @@ import {
   PROFILE_TTL_MS,
   RESUME_DROP_AFTER_MS,
 } from "../constants";
-
-const dbIcon = `<svg viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v13c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-13"/><path d="M4.5 12c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3"/></svg>`;
 
 export class TentacleViewer extends HTMLElement {
   private root = this.attachShadow({ mode: "open" });
@@ -291,11 +290,7 @@ export class TentacleViewer extends HTMLElement {
 
   private mountNode(url: string) {
     const layer = this.root.querySelector(".nodes") as HTMLElement;
-    const el = document.createElement("div");
-    el.className = "node";
-    el.dataset.status = "connecting";
-    el.innerHTML = `<div class="db">${dbIcon}</div><div class="label"></div>`;
-    (el.querySelector(".label") as HTMLElement).textContent = url;
+    const el = createNodeElement(url);
     layer.appendChild(el);
     this.nodes.set(url, el);
     const pos =
