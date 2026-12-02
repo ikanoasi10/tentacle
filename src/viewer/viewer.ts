@@ -8,14 +8,15 @@ import { RelayPool } from "../core/pool";
 import { fetchRelayListViaLookup } from "../core/query";
 import { CardStage } from "./cards";
 import { SettingsPanel } from "./panel";
-import { panelContentHtml } from "./panel.view";
+import { shellHtml } from "./shell.view";
+
 import { loadSettings } from "./settings";
 import { defaultPos } from "./stage";
 import { ProfileStore, RelayListStore } from "../core/stores";
 import { normalizeRelayUrl, pubkeyFromBech32, readRelaysOf } from "../core/text";
 import { ThemeControl } from "./theme";
 import { type NostrEvent } from "../types";
-import { css } from "./viewer.css";
+
 import {
   AGGREGATION_WINDOW_MS,
   DRAG_MAX_X,
@@ -129,24 +130,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private render() {
-    this.root.innerHTML = `<style>${css}</style>
-      <div class="stage">
-        <div class="empty"><div class="brand">Tentacle</div><div class="hint">右上の ＋ からリレーを追加してください</div></div>
-        <svg class="edges"></svg>
-        <div class="nodes"></div>
-        <div class="cards"></div>
-        <div class="portal-anchor"></div>
-        <div class="toolbar">
-          <ui-popover>
-            <ui-popover-trigger>
-              <button class="toolbtn" title="リレー設定">＋</button>
-            </ui-popover-trigger>
-            <ui-popover-content class="bar" side="bottom" align="end" side-offset="8" container=".portal-anchor">
-              ${panelContentHtml()}
-            </ui-popover-content>
-          </ui-popover>
-        </div>
-      </div>`;
+    this.root.innerHTML = shellHtml();
     this.stage = this.root.querySelector(".stage") as HTMLElement;
     this.svg = this.root.querySelector("svg.edges") as unknown as SVGSVGElement;
     this.cardStage = new CardStage({
