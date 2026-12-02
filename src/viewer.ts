@@ -894,6 +894,16 @@ export class TentacleViewer extends HTMLElement {
     this.nodes.delete(url);
     this.nodeFrac.delete(url);
     this.pool.setRelays(this.settings.relays);
+    this.aggregator.removeRelay(url);
+    for (const card of this.cards.values()) {
+      if (!card.relays.delete(url)) continue;
+      card.flowReady.delete(url);
+      this.svg.querySelector(`[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`)?.remove();
+      const f = card.el.querySelector("footer span");
+      if (f) f.textContent = relayCountText(card.relays.size);
+      if (this.focusCard === card) this.refreshRelayMarks();
+      if (card.relays.size === 0 && card.phase !== "out") void this.exitCard(card);
+    }
     this.updateEmpty();
   }
 

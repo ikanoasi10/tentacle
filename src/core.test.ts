@@ -401,3 +401,56 @@ describe("shortNpub", () => {
     expect(shortNpub("not-hex")).toBe("not-hex…");
   });
 });
+
+describe("Aggregator removeRelay", () => {
+  const A = "wss://r1.example.com";
+  const B = "wss://r2.example.com";
+
+  it("drops a pending post whose only relay is removed", async () => {
+    const agg = new Aggregator(30);
+    const shown: ShowItem[] = [];
+    agg.onShow = (item) => shown.push(item);
+    agg.push(noteEv("a"), A);
+    agg.removeRelay(A);
+    await sleep(70);
+    expect(shown).toEqual([]);
+  });
+
+  it("keeps a pending post with the removed relay struck from its list", async () => {
+    const agg = new Aggregator(30);
+    const shown: ShowItem[] = [];
+    agg.onShow = (item) => shown.push(item);
+    agg.push(noteEv("a"), A);
+    agg.push(noteEv("a"), B);
+    agg.removeRelay(A);
+    await sleep(70);
+    expect(shown.map((i) => i.relays)).toEqual([[B]]);
+  });
+
+  it("drops a queued post whose only relay is removed", async () => {
+    const agg = new Aggregator(30);
+    const shown: ShowItem[] = [];
+    agg.onShow = (item) => shown.push(item);
+    agg.canShow = () => false;
+    agg.push(noteEv("a"), A);
+    await sleep(70);
+    agg.removeRelay(A);
+    agg.canShow = () => true;
+    agg.drain();
+    expect(shown).toEqual([]);
+  });
+
+  it("keeps a queued post with the removed relay struck from its list", async () => {
+    const agg = new Aggregator(30);
+    const shown: ShowItem[] = [];
+    agg.onShow = (item) => shown.push(item);
+    agg.canShow = () => false;
+    agg.push(noteEv("a"), A);
+    agg.push(noteEv("a"), B);
+    await sleep(70);
+    agg.removeRelay(A);
+    agg.canShow = () => true;
+    agg.drain();
+    expect(shown.map((i) => i.relays)).toEqual([[B]]);
+  });
+});

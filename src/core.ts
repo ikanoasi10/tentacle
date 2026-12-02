@@ -792,6 +792,23 @@ export class Aggregator {
     }
   }
 
+  removeRelay(url: string) {
+    for (const [id, entry] of this.pending) {
+      entry.relays.delete(url);
+      if (entry.relays.size === 0) {
+        window.clearTimeout(entry.timer);
+        this.pending.delete(id);
+      }
+    }
+    const kept: ShowItem[] = [];
+    for (const item of this.queue) {
+      item.relays = item.relays.filter((r) => r !== url);
+      if (item.relays.length > 0) kept.push(item);
+      else this.queued.delete(item.event.id);
+    }
+    this.queue = kept;
+  }
+
   dropBacklog() {
     for (const entry of this.pending.values()) window.clearTimeout(entry.timer);
     this.pending.clear();
