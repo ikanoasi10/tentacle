@@ -1,9 +1,9 @@
 import { LOGIN_WAIT_MS, PROFILE_TTL_MS, SPINNER_WAIT_MAX_FRAMES } from "../constants";
-import { type RelayPool } from "../nostr/pool";
-import { fetchProfilesViaOutbox } from "../nostr/query";
+import { type RelayPool } from "../core/pool";
+import { fetchProfilesViaOutbox } from "../core/query";
 import { type Settings } from "./settings";
 import { createAddBox, createChip } from "./panel.view";
-import { type ProfileStore, type RelayListStore } from "../nostr/stores";
+import { type ProfileStore, type RelayListStore } from "../core/stores";
 
 interface PanelDeps {
   root: ShadowRoot;

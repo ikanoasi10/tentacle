@@ -1,4 +1,4 @@
-import { type RelayStatus } from "../nostr/pool";
+import { type RelayStatus } from "../core/pool";
 
 export function panelContentHtml(): string {
   return `<div class="chips"></div>
