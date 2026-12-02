@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { RelayPool } from "./core";
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
 
@@ -182,5 +182,71 @@ describe("RelayPool profile author cap and chunking", () => {
     expect(authors).toHaveLength(1000);
     expect(authors).not.toContain(list[0]);
     expect(authors).toContain(list[1000]);
+describe("RelayPool main subscription CLOSED handling", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeWS.instances = [];
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const mainReqs = (ws: FakeWS) =>
+    ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-main");
+  const closedMain = (ws: FakeWS, msg: string) =>
+    ws.onmessage?.({ data: JSON.stringify(["CLOSED", "tentacle-main", msg]) });
+
+  it("resubscribes after a delay when rate-limited", () => {
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    expect(mainReqs(ws)).toHaveLength(1);
+    closedMain(ws, "rate-limited: slow down");
+    vi.advanceTimersByTime(4999);
+    expect(mainReqs(ws)).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(mainReqs(ws)).toHaveLength(2);
+  });
+
+  it("does not resubscribe when blocked", () => {
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    closedMain(ws, "blocked: not allowed");
+    vi.advanceTimersByTime(120000);
+    expect(mainReqs(ws)).toHaveLength(1);
+  });
+
+  it("resubscribes at once after a successful AUTH following auth-required", () => {
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    closedMain(ws, "auth-required: we require auth");
+    ws.onmessage?.({ data: JSON.stringify(["AUTH", "challenge-1"]) });
+    const auth = ws.sent.find((m) => m[0] === "AUTH");
+    expect(auth).toBeTruthy();
+    const authId = (auth?.[1] as { id: string }).id;
+    ws.onmessage?.({ data: JSON.stringify(["OK", authId, true, ""]) });
+    expect(mainReqs(ws)).toHaveLength(2);
+    vi.advanceTimersByTime(60000);
+    expect(mainReqs(ws)).toHaveLength(2);
+  });
+
+  it("gives up after the attempt cap", () => {
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    for (const d of [5000, 10000, 20000, 40000]) {
+      closedMain(ws, "error: boom");
+      vi.advanceTimersByTime(d);
+    }
+    expect(mainReqs(ws)).toHaveLength(5);
+    closedMain(ws, "error: boom");
+    vi.advanceTimersByTime(120000);
+    expect(mainReqs(ws)).toHaveLength(5);
   });
 });
