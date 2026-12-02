@@ -164,7 +164,7 @@ export class TentacleViewer extends HTMLElement {
     this.about.wire();
     const pop = this.root.querySelector("ui-popover") as HTMLElement;
     pop.addEventListener("openchange", (e) => {
-      const btn = this.root.querySelector(".toolbtn") as HTMLElement;
+      const btn = pop.querySelector(".toolbtn") as HTMLElement;
       const open = (e as CustomEvent).detail.value as boolean;
       btn.innerHTML = open ? "×" : toolbarRelayIcon;
       if (open) this.panel.syncProfileState(true);

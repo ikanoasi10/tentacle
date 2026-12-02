@@ -1,6 +1,6 @@
 import { type Settings } from "./settings";
 import { customColorScheme, DEFAULT_CUSTOM_THEME, deriveCustomTokens } from "./custom-theme";
-import { createThemeControl } from "./theme.view";
+import { createThemeControl, themeButtonIcon } from "./theme.view";
 
 interface ThemeDeps {
   host: HTMLElement;
@@ -91,7 +91,7 @@ export class ThemeControl {
     const bar = this.deps.root.querySelector(".toolbar");
     if (!bar) return;
     if (this.deps.override) return;
-    const { pop, seg, customBox, inputs } = createThemeControl();
+    const { pop, btn, seg, customBox, inputs } = createThemeControl();
     this.customBox = customBox;
     this.colorInputs = inputs;
     const sync = () => {
@@ -107,6 +107,11 @@ export class ThemeControl {
         this.resolve();
       });
     }
+    pop.addEventListener("openchange", (e) => {
+      const open = (e as CustomEvent).detail.value as boolean;
+      if (open) btn.textContent = "×";
+      else btn.replaceChildren(themeButtonIcon());
+    });
     seg.addEventListener("change", sync);
     seg.addEventListener("input", sync);
     seg.addEventListener("click", () => queueMicrotask(sync));
