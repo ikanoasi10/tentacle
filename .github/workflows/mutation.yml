@@ -19,7 +19,7 @@ jobs:
       - uses: mizchi/mutator@v0.5.5
         with:
           version: "0.5.5"
-          args: --time-budget 600 --reporter text --reporter json
+          args: --time-budget 600 --reporter text --reporter json --config vitest.mutator.config.ts
       - name: Summarize
         if: ${{ !cancelled() }}
         run: |
