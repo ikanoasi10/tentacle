@@ -195,6 +195,8 @@ svg.edges path { fill:none; stroke:var(--t-accent); stroke-width:1.2; opacity:.7
 .node .db svg { width:34px; height:34px; stroke:var(--t-node-icon); fill:none; stroke-width:1.2; }
 .node .label { margin-top:5px; font-size:11px; color:var(--t-accent-text); word-break:break-all;
   text-shadow:0 1px 4px var(--t-label-shadow); line-height:1.25; }
+.node.marked .label { text-decoration:underline; text-decoration-color:var(--t-accent);
+  text-decoration-thickness:2px; text-underline-offset:3px; }
 .chip.down { opacity:.55; }
 .card { position:absolute; width:min(430px, 42vw); z-index:20;
   background:var(--t-card-bg); border:1px solid var(--t-border-strong); border-radius:14px;
@@ -270,6 +272,7 @@ export class TentacleViewer extends HTMLElement {
   private nodes = new Map<string, HTMLElement>();
   private cards = new Map<string, CardState>();
   private cardZ = CARD_Z_BASE;
+  private focusCard: CardState | null = null;
   private stage!: HTMLElement;
   private svg!: SVGSVGElement;
   private rafLoop = 0;
@@ -785,6 +788,7 @@ export class TentacleViewer extends HTMLElement {
       if (card && card.phase !== "out" && !card.relays.has(relay)) {
         card.relays.add(relay);
         this.drawEdgesFor(card, true);
+        if (this.focusCard === card) this.refreshRelayMarks();
         const f = card.el.querySelector("footer span");
         if (f) f.textContent = relayCountText(card.relays.size);
       }
@@ -1040,6 +1044,8 @@ export class TentacleViewer extends HTMLElement {
     el.style.zIndex = String(++this.cardZ);
     el.addEventListener("pointerdown", () => {
       el.style.zIndex = String(++this.cardZ);
+      this.focusCard = card;
+      this.refreshRelayMarks();
     });
     this.tickCard(card);
   }
@@ -1161,11 +1167,21 @@ export class TentacleViewer extends HTMLElement {
     });
   }
 
+  private refreshRelayMarks() {
+    for (const el of this.nodes.values()) el.classList.remove("marked");
+    if (!this.focusCard) return;
+    for (const url of this.focusCard.relays) this.nodes.get(url)?.classList.add("marked");
+  }
+
   private removeCard(card: CardState) {
     cancelAnimationFrame(card.raf);
     card.el.remove();
     this.svg.querySelectorAll(`[data-card="${card.id}"]`).forEach((p) => p.remove());
     this.cards.delete(card.id);
+    if (this.focusCard === card) {
+      this.focusCard = null;
+      this.refreshRelayMarks();
+    }
     this.updateEmpty();
     this.aggregator.drain();
   }
