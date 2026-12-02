@@ -1,5 +1,21 @@
-import { AGGREGATION_WINDOW_MS, QUEUE_MAX, SHOWN_CAP, SHOWN_EVICT_BATCH } from "../constants";
+import {
+  AGGREGATION_WINDOW_MS,
+  HOLD_MAX_MS,
+  LINES_MS,
+  MAX_CARDS,
+  QUEUE_MAX,
+  SHOWN_CAP,
+  SHOWN_EVICT_BATCH,
+} from "../constants";
+import { holdMsForLength, readableLength } from "./text";
 import { type NostrEvent, type ShowItem } from "../types";
+
+export function staleLimitMs(item: ShowItem, windowMs: number): number {
+  const ownLifetime =
+    LINES_MS + holdMsForLength(readableLength(item.event.content, item.event.tags, () => null));
+  const queueWait = Math.ceil(QUEUE_MAX / MAX_CARDS) * (LINES_MS + HOLD_MAX_MS);
+  return windowMs + ownLifetime + queueWait;
+}
 
 export class Aggregator {
   private pending = new Map<string, { event: NostrEvent; relays: Set<string>; timer: number }>();
@@ -59,6 +75,7 @@ export class Aggregator {
     while (this.queue.length > 0 && this.canShow()) {
       const item = this.queue.shift() as ShowItem;
       this.queued.delete(item.event.id);
+      if (Date.now() - item.event.created_at * 1000 > staleLimitMs(item, this.windowMs)) continue;
       this.onShow(item);
     }
   }

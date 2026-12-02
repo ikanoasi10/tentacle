@@ -1,13 +1,23 @@
 import { describe, expect, it } from "vitest";
 
-import { Aggregator } from "./aggregator";
+import { HOLD_MAX_MS, LINES_MS, MAX_CARDS, QUEUE_MAX } from "../constants";
+import { Aggregator, staleLimitMs } from "./aggregator";
+import { holdMsForLength, readableLength } from "./text";
 
 import { type ShowItem } from "../types";
 
 (globalThis as unknown as { window: unknown }).window = globalThis;
 
 function noteEv(id: string): NostrEvent {
-  return { id, pubkey: `pk-${id}`, created_at: 0, kind: 1, tags: [], content: "hi", sig: "s" };
+  return {
+    id,
+    pubkey: `pk-${id}`,
+    created_at: Math.floor(Date.now() / 1000),
+    kind: 1,
+    tags: [],
+    content: "hi",
+    sig: "s",
+  };
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -139,5 +149,43 @@ describe("Aggregator removeRelay", () => {
     agg.canShow = () => true;
     agg.drain();
     expect(shown.map((i) => i.relays)).toEqual([[B]]);
+  });
+});
+
+describe("Aggregator stale drop", () => {
+  const itemOf = (ev: NostrEvent): ShowItem => ({ event: ev, relays: ["wss://r1.example.com"] });
+
+  it("derives the stale limit from the display constants", () => {
+    const ev = noteEv("limit");
+    const expected =
+      10 +
+      LINES_MS +
+      holdMsForLength(readableLength(ev.content, ev.tags, () => null)) +
+      Math.ceil(QUEUE_MAX / MAX_CARDS) * (LINES_MS + HOLD_MAX_MS);
+    expect(staleLimitMs(itemOf(ev), 10)).toBe(expected);
+  });
+
+  it("drops items older than the stale limit instead of showing them", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    const stale = noteEv("stale");
+    stale.created_at =
+      Math.floor(Date.now() / 1000) - Math.ceil(staleLimitMs(itemOf(stale), 10) / 1000) - 60;
+    agg.push(stale, "wss://r1.example.com");
+    await sleep(40);
+    agg.drain();
+    expect(shownItems).toHaveLength(0);
+  });
+
+  it("shows items younger than the stale limit", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    const fresh = noteEv("fresh");
+    fresh.created_at = Math.floor(Date.now() / 1000) - 5;
+    agg.push(fresh, "wss://r1.example.com");
+    await sleep(40);
+    expect(shownItems.map((i) => i.event.id)).toEqual(["fresh"]);
   });
 });
