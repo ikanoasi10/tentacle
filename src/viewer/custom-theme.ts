@@ -226,6 +226,7 @@ export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
     "--t-shadow-sm": dark ? "#00000099" : "#0000001f",
     "--t-label-shadow": dark ? "#000000" : "#ffffffcc",
     "--t-on-accent": onAccent,
-    "--t-avatar-fallback": rampHex(0.5),
+    "--t-avatar-fallback": "#7d94b8",
+    "--t-avatar-bg": "#22345a",
   };
 }

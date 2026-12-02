@@ -71,6 +71,8 @@ describe("custom theme derivation", () => {
       const dh = Math.abs(hexToOklch(t[key]).h - bgH);
       expect(Math.min(dh, 360 - dh), key).toBeLessThan(20);
     }
+    expect(t["--t-avatar-fallback"]).toBe("#7d94b8");
+    expect(t["--t-avatar-bg"]).toBe("#22345a");
     const rt = hexToOklch(oklchToHex(hexToOklch("#57a7ff")));
     expect(Math.abs(rt.h - hexToOklch("#57a7ff").h)).toBeLessThan(2);
   });
