@@ -187,7 +187,7 @@ export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
       c: accentO.c,
       h: accentO.h,
     }),
-    [c.surface],
+    [c.bg, c.surface],
     4.5,
   );
   return {
@@ -224,7 +224,7 @@ export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
     "--t-hint": rampHex(0.55),
     "--t-shadow": dark ? "#000000aa" : "#00000026",
     "--t-shadow-sm": dark ? "#00000099" : "#0000001f",
-    "--t-label-shadow": dark ? "#000000" : "#ffffffcc",
+    "--t-label-shadow": luminance(accentText) < luminance(c.bg) ? "#0000008c" : "#ffffff8c",
     "--t-on-accent": onAccent,
     "--t-avatar-fallback": "#7d94b8",
     "--t-avatar-bg": "#22345a",
