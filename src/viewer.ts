@@ -51,6 +51,7 @@ import {
   NODE_RING_RY,
   PACKET_MS,
   PROFILE_TTL_MS,
+  RESUME_DROP_AFTER_MS,
   REVEAL_MS,
   SHOW_RETRY_MAX,
   SHOW_RETRY_MS,
@@ -297,6 +298,8 @@ export class TentacleViewer extends HTMLElement {
     this.themeOverride = this.getAttribute("theme") ?? undefined;
     this.mq = window.matchMedia("(prefers-color-scheme: light)");
     this.mq.addEventListener("change", this.onMqChange);
+    document.addEventListener("visibilitychange", this.onVisibility);
+    if (document.hidden) this.hiddenAt = Date.now();
     this.resolveTheme();
     this.render();
     this.wire();
@@ -316,6 +319,7 @@ export class TentacleViewer extends HTMLElement {
   disconnectedCallback() {
     cancelAnimationFrame(this.rafLoop);
     this.mq?.removeEventListener("change", this.onMqChange);
+    document.removeEventListener("visibilitychange", this.onVisibility);
     this.resizeObs?.disconnect();
     this.pool.setRelays([]);
   }
@@ -324,6 +328,16 @@ export class TentacleViewer extends HTMLElement {
   private themeSeg: HTMLElement | null = null;
   private mq: MediaQueryList | null = null;
   private onMqChange = () => this.resolveTheme();
+  private hiddenAt = 0;
+  private onVisibility = () => {
+    if (document.hidden) {
+      this.hiddenAt = Date.now();
+      return;
+    }
+    if (this.hiddenAt && Date.now() - this.hiddenAt >= RESUME_DROP_AFTER_MS)
+      this.aggregator.dropBacklog();
+    this.hiddenAt = 0;
+  };
 
   private resolveTheme() {
     const want = this.themeOverride ?? this.settings.theme;

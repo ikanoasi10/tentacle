@@ -291,4 +291,41 @@ describe("Aggregator", () => {
     expect(shownItems.map((i) => i.event.id)).not.toContain("e0");
     expect(shownItems).toHaveLength(30);
   });
+
+  it("drops aggregating items on dropBacklog", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    agg.push(noteEv("c"), "wss://r1.example.com");
+    agg.dropBacklog();
+    await sleep(40);
+    expect(shownItems).toHaveLength(0);
+    agg.push(noteEv("c"), "wss://r1.example.com");
+    await sleep(40);
+    expect(shownItems).toHaveLength(1);
+  });
+
+  it("drops queued items on dropBacklog", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    agg.canShow = () => false;
+    agg.push(noteEv("d"), "wss://r1.example.com");
+    await sleep(40);
+    agg.dropBacklog();
+    agg.canShow = () => true;
+    agg.drain();
+    expect(shownItems).toHaveLength(0);
+  });
+
+  it("keeps displayed items shown across dropBacklog", async () => {
+    const agg = new Aggregator(10);
+    const extra: [string, string][] = [];
+    agg.onExtraCopy = (id, relay) => extra.push([id, relay]);
+    agg.push(noteEv("e"), "wss://r1.example.com");
+    await sleep(40);
+    agg.dropBacklog();
+    agg.push(noteEv("e"), "wss://r2.example.com");
+    expect(extra).toEqual([["e", "wss://r2.example.com"]]);
+  });
 });

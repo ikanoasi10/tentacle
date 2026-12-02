@@ -15,6 +15,7 @@ export const AGGREGATION_WINDOW_MS = 2000;
 export const SHOWN_CAP = 500;
 export const SHOWN_EVICT_BATCH = 200;
 export const QUEUE_MAX = 30;
+export const RESUME_DROP_AFTER_MS = 30000;
 export const DB_NAME = "tentacle";
 export const DB_VERSION = 3;
 export const NPUB_PREFIX_LEN = 12;
