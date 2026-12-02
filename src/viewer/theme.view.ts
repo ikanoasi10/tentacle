@@ -44,9 +44,15 @@ const SEGMENT_ITEMS = [
   ],
   ["dark", "ダーク", "M19.5 14.5A7.5 7.5 0 1 1 9.5 4.5a6 6 0 0 0 10 10z"],
   ["default", "デフォルト", "M3.5 5h17v11h-17z M9.5 20.5h5 M12 16v4.5"],
+  ["custom", "カスタム", "M12 3.2c2.8 3.8 5.8 7 5.8 9.8a5.8 5.8 0 1 1-11.6 0c0-2.8 3-6 5.8-9.8z"],
 ] as const;
 
-export function createThemeControl(): { pop: HTMLElement; seg: HTMLElement } {
+export function createThemeControl(): {
+  pop: HTMLElement;
+  seg: HTMLElement;
+  customBox: HTMLElement;
+  inputs: Record<"bg" | "surface" | "accent", HTMLInputElement>;
+} {
   const pop = document.createElement("ui-popover");
   const trigger = document.createElement("ui-popover-trigger");
   const btn = document.createElement("button");
@@ -69,8 +75,29 @@ export function createThemeControl(): { pop: HTMLElement; seg: HTMLElement } {
     item.appendChild(segmentIcon(d));
     seg.appendChild(item);
   }
+  const customBox = document.createElement("div");
+  customBox.className = "customtheme";
+  customBox.hidden = true;
+  const inputs = {} as Record<"bg" | "surface" | "accent", HTMLInputElement>;
+  for (const [key, label] of [
+    ["bg", "背景"],
+    ["surface", "カード"],
+    ["accent", "アクセント"],
+  ] as const) {
+    const row = document.createElement("label");
+    row.className = "customrow";
+    const span = document.createElement("span");
+    span.textContent = label;
+    const input = document.createElement("input");
+    input.type = "color";
+    inputs[key] = input;
+    row.appendChild(span);
+    row.appendChild(input);
+    customBox.appendChild(row);
+  }
   content.appendChild(seg);
+  content.appendChild(customBox);
   pop.appendChild(trigger);
   pop.appendChild(content);
-  return { pop, seg: seg as unknown as HTMLElement };
+  return { pop, seg: seg as unknown as HTMLElement, customBox, inputs };
 }
