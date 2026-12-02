@@ -139,10 +139,10 @@ describe("comment policy", () => {
   for (const f of [
     "viewer/viewer.ts",
     "viewer/viewer.css.ts",
-    "nostr/pool.ts",
-    "nostr/aggregator.ts",
-    "nostr/stores.ts",
-    "nostr/query.ts",
+    "core/pool.ts",
+    "core/aggregator.ts",
+    "core/stores.ts",
+    "core/query.ts",
     "viewer/settings.ts",
     "viewer/stage.ts",
     "viewer/theme.ts",
@@ -151,7 +151,7 @@ describe("comment policy", () => {
     "viewer/panel.view.ts",
     "viewer/cards.ts",
     "viewer/cards.view.ts",
-    "nostr/text.ts",
+    "core/text.ts",
     "types.ts",
     "main.ts",
   ]) {

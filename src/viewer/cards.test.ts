@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { type Aggregator } from "../nostr/aggregator";
-import { type ProfileStore } from "../nostr/stores";
+import { type Aggregator } from "../core/aggregator";
+import { type ProfileStore } from "../core/stores";
 import { type ShowItem } from "../types";
 import { CardStage } from "./cards";
 
