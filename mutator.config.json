@@ -1,0 +1,1 @@
+{"include":["src/pool.ts","src/aggregator.ts","src/stores.ts","src/query.ts","src/text.ts","src/constants.ts"],"thresholds":{"break":50,"high":80,"low":60}}
