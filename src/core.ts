@@ -27,6 +27,9 @@ import {
   QUEUE_MAX,
   RECONNECT_MS,
   RELAY_LIST_TIMEOUT_MS,
+  RESUB_BASE_MS,
+  RESUB_MAX_ATTEMPTS,
+  RESUB_MAX_MS,
   SHOWN_CAP,
   SHOWN_EVICT_BATCH,
 } from "./constants";
@@ -47,6 +50,10 @@ class RelayConnection {
   status: RelayStatus = "closed";
   private retry: number | undefined;
   private closedByUs = false;
+  lastAuthId = "";
+  mainAttempts = 0;
+  authResub = false;
+  private resubTimer: number | undefined;
 
   constructor(
     readonly url: string,
@@ -65,7 +72,10 @@ class RelayConnection {
     }
     this.ws.onopen = () => {
       this.setStatus("open");
-      this.send(["REQ", this.pool.subId, { kinds: [1], since: sinceNow() }]);
+      this.mainAttempts = 0;
+      this.authResub = false;
+      window.clearTimeout(this.resubTimer);
+      this.sendMainReq();
       this.pool.sendProfileSubs(this);
       this.pool.flushRelayList(this);
     };
@@ -81,6 +91,7 @@ class RelayConnection {
   close() {
     this.closedByUs = true;
     window.clearTimeout(this.retry);
+    window.clearTimeout(this.resubTimer);
     try {
       this.ws?.close();
     } catch {}
@@ -93,6 +104,24 @@ class RelayConnection {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(data));
     }
+  }
+
+  sendMainReq() {
+    this.send(["REQ", this.pool.subId, { kinds: [1], since: sinceNow() }]);
+  }
+
+  scheduleResubscribe(delay: number) {
+    window.clearTimeout(this.resubTimer);
+    this.resubTimer = window.setTimeout(() => {
+      this.authResub = false;
+      this.sendMainReq();
+    }, delay);
+  }
+
+  resubscribeNow() {
+    window.clearTimeout(this.resubTimer);
+    this.authResub = false;
+    this.sendMainReq();
   }
 
   private setStatus(s: RelayStatus) {
@@ -127,7 +156,9 @@ class RelayConnection {
     } else if (type === "EOSE" && typeof a === "string") {
       this.pool.onEose(this, a);
     } else if (type === "CLOSED" && typeof a === "string") {
-      this.pool.onClosedSub(this, a);
+      this.pool.onClosedSub(this, a, typeof b === "string" ? b : "");
+    } else if (type === "OK" && typeof a === "string" && typeof b === "boolean") {
+      if (b && a === this.lastAuthId && this.authResub) this.resubscribeNow();
     } else if (type === "AUTH" && typeof a === "string") {
       const authEvent = finalizeEvent(
         {
@@ -141,9 +172,31 @@ class RelayConnection {
         },
         this.pool.secretKey,
       );
+      this.lastAuthId = authEvent.id;
       this.send(["AUTH", authEvent]);
     }
   }
+}
+
+export function closedAction(message: string): "resubscribe" | "wait-auth" | "ignore" {
+  const prefix = (message.split(":", 1)[0] ?? "").trim().toLowerCase();
+  switch (prefix) {
+    case "duplicate":
+    case "blocked":
+    case "restricted":
+    case "invalid":
+    case "pow":
+    case "unsupported":
+      return "ignore";
+    case "auth-required":
+      return "wait-auth";
+    default:
+      return "resubscribe";
+  }
+}
+
+export function resubDelayMs(attempt: number): number {
+  return Math.min(RESUB_MAX_MS, RESUB_BASE_MS * 2 ** Math.max(0, attempt - 1));
 }
 
 export class RelayPool {
@@ -222,14 +275,27 @@ export class RelayPool {
   }
 
   onEose(conn: RelayConnection, subId: string) {
+    if (subId === this.subId) {
+      conn.mainAttempts = 0;
+      return;
+    }
     const st = this.profileSubs.get(conn);
     if (!st || !st.issued.has(subId)) return;
     st.eosed.add(subId);
     this.checkProfileSettled();
   }
 
-  onClosedSub(conn: RelayConnection, subId: string) {
-    this.onEose(conn, subId);
+  onClosedSub(conn: RelayConnection, subId: string, message = "") {
+    if (subId !== this.subId) {
+      this.onEose(conn, subId);
+      return;
+    }
+    const action = closedAction(message);
+    if (action === "ignore") return;
+    if (conn.mainAttempts >= RESUB_MAX_ATTEMPTS) return;
+    conn.mainAttempts++;
+    if (action === "wait-auth") conn.authResub = true;
+    conn.scheduleResubscribe(resubDelayMs(conn.mainAttempts));
   }
 
   connClosed(conn: RelayConnection) {
