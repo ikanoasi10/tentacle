@@ -1,11 +1,12 @@
 import {
   EDGE_DRAW_MS,
   EDGE_SETTLE_MS,
-  EXIT_EDGES_MS,
   EXIT_FADE_MS,
   EXIT_SHRINK_MS,
+  PACKET_MS,
 } from "../constants";
 import { aboutIcon, createAboutCard } from "./about.view";
+import { createPacket } from "./cards.view";
 import { arcPath } from "./stage";
 
 export class AboutControl {
@@ -98,19 +99,53 @@ export class AboutControl {
     card.classList.add("leaving");
     window.setTimeout(() => {
       card.classList.add("shrink");
-      if (line) {
-        line.style.transition = `opacity ${EXIT_EDGES_MS}ms ease`;
-        line.style.opacity = "0";
-      }
       window.setTimeout(() => {
-        line?.remove();
-        card.remove();
-        if (this.card === card) {
-          this.card = null;
-          this.line = null;
-        }
-        this.closing = false;
+        card.classList.add("gone");
+        if (line) this.flyToButton(card, line);
+        else this.finishClose(card, line);
       }, EXIT_SHRINK_MS);
     }, EXIT_FADE_MS);
+  }
+
+  private flyToButton(card: HTMLElement, line: SVGPathElement) {
+    const stage = this.root.querySelector(".stage");
+    if (!stage) {
+      this.finishClose(card, line);
+      return;
+    }
+    const packet = createPacket();
+    stage.appendChild(packet);
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, Math.max(0, (now - start) / PACKET_MS));
+      try {
+        const len = line.getTotalLength();
+        const pt = line.getPointAtLength(t * len);
+        packet.style.left = `${pt.x}px`;
+        packet.style.top = `${pt.y}px`;
+        line.setAttribute("pathLength", "1");
+        line.style.strokeDasharray = `0 ${t} ${1 - t}`;
+      } catch {
+        packet.remove();
+        this.finishClose(card, line);
+        return;
+      }
+      if (t < 1) requestAnimationFrame(step);
+      else {
+        packet.remove();
+        this.finishClose(card, line);
+      }
+    };
+    requestAnimationFrame(step);
+  }
+
+  private finishClose(card: HTMLElement, line: SVGPathElement | null) {
+    line?.remove();
+    card.remove();
+    if (this.card === card) {
+      this.card = null;
+      this.line = null;
+    }
+    this.closing = false;
   }
 }
