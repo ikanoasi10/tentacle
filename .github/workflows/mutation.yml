@@ -1,0 +1,38 @@
+name: mutation
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm ci
+      - name: Run mutator on the PR diff
+        id: mutator
+        continue-on-error: true
+        run: npx -y @mizchi/mutator@0.5.5 --since "origin/${{ github.base_ref }}" --include src/core.ts --include src/constants.ts 2>&1 | tee mutator.log
+      - name: Summarize
+        if: always()
+        run: |
+          {
+            echo "## Mutation testing (PR diff only)"
+            echo
+            grep -E "^(Killed|score)" mutator.log || echo "no summary lines in the log"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mutation-report
+          path: .mutator/report
+          if-no-files-found: ignore
