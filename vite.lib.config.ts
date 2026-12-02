@@ -10,7 +10,7 @@ import { cdnPaths } from "./cdn";
 export default defineConfig({
   build: {
     lib: {
-      entry: "src/viewer.ts",
+      entry: "src/viewer/viewer.ts",
       formats: ["es"],
       fileName: () => "tentacle-viewer.js",
     },

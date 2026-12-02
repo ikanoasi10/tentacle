@@ -1,4 +1,4 @@
-import "./viewer";
+import "./viewer/viewer";
 
 interface Nip07 {
   getPublicKey(): Promise<string>;

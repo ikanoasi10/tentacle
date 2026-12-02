@@ -3,13 +3,13 @@ import "@ui-sdk/web/button";
 import "@ui-sdk/web/input";
 import "@ui-sdk/web/popover";
 import "@ui-sdk/web/segmented-control";
-import { Aggregator } from "./aggregator";
-import { RelayPool } from "./pool";
-import { fetchRelayListViaLookup } from "./query";
+import { Aggregator } from "../nostr/aggregator";
+import { RelayPool } from "../nostr/pool";
+import { fetchRelayListViaLookup } from "../nostr/query";
 import { SettingsPanel } from "./panel";
 import { loadSettings } from "./settings";
 import { arcPath, defaultPos, imageBlock } from "./stage";
-import { ProfileStore, RelayListStore } from "./stores";
+import { ProfileStore, RelayListStore } from "../nostr/stores";
 import {
   contentWarning,
   holdMsForLength,
@@ -20,9 +20,9 @@ import {
   readableLength,
   shortNpub,
   splitBodyText,
-} from "./text";
+} from "../nostr/text";
 import { ThemeControl } from "./theme";
-import { type NostrEvent, type ShowItem } from "./types";
+import { type NostrEvent, type ShowItem } from "../types";
 import { css } from "./viewer.css";
 import {
   AGGREGATION_WINDOW_MS,
@@ -56,7 +56,7 @@ import {
   STAGE_CENTER_X,
   STAGE_CENTER_Y,
   STAGE_IN_FALLBACK_MS,
-} from "./constants";
+} from "../constants";
 
 function relayCountText(n: number): string {
   return `found on ${n} ${n === 1 ? "relay" : "relays"}`;

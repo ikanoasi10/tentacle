@@ -6,9 +6,9 @@ import {
   RESUB_BASE_MS,
   RESUB_MAX_ATTEMPTS,
   RESUB_MAX_MS,
-} from "./constants";
+} from "../constants";
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from "nostr-tools/pure";
-import { type NostrEvent } from "./types";
+import { type NostrEvent } from "../types";
 
 export type RelayStatus = "connecting" | "open" | "closed" | "error";
 

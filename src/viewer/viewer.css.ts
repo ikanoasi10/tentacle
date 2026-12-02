@@ -1,4 +1,4 @@
-import { FADE_MS } from "./constants";
+import { FADE_MS } from "../constants";
 
 export const css = `
 :host { --t-bg:radial-gradient(1200px 700px at 50% 42%, #101827 0%, #07090f 60%);
