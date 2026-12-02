@@ -1,0 +1,36 @@
+import { normalizeRelayUrl } from "./text";
+
+export interface Settings {
+  relays: string[];
+  positions: Record<string, { x: number; y: number }>;
+  removed: string[];
+  pubkey?: string;
+  theme?: string;
+}
+
+export function loadSettings(): Settings {
+  try {
+    const raw = localStorage.getItem("tentacle-settings");
+    if (raw) {
+      const p = JSON.parse(raw) as Settings;
+      if (Array.isArray(p.relays))
+        return {
+          relays: [
+            ...new Set(p.relays.map((r) => normalizeRelayUrl(r)).filter((u): u is string => !!u)),
+          ],
+          positions: p.positions ?? {},
+          removed: [
+            ...new Set(
+              (p.removed ?? []).map((r) => normalizeRelayUrl(r)).filter((u): u is string => !!u),
+            ),
+          ],
+          pubkey: p.pubkey,
+          theme: p.theme === "light" || p.theme === "dark" ? p.theme : undefined,
+        };
+    }
+  } catch {}
+  // allow-comment
+  // No relays are baked in: relays are the user's free choice (Nostr is
+  // decentralized), so a first run starts empty until they add some.
+  return { relays: [], positions: {}, removed: [] };
+}
