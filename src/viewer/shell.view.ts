@@ -5,7 +5,7 @@ import { css } from "./viewer.css";
 export function shellHtml(): string {
   return `<style>${css}</style>
       <div class="stage">
-        <div class="empty"><div class="brand">Tentacle</div><div class="hint">右上のボタンからリレーを追加してください</div></div>
+        <div class="empty"><div class="brand">Tentacle</div><div class="hint">右上のリレー設定からリレーを追加してください</div></div>
         <svg class="edges"></svg>
         <div class="nodes"></div>
         <div class="cards"></div>

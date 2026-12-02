@@ -224,7 +224,7 @@ export class TentacleViewer extends HTMLElement {
     } else if (this.awaitingList) {
       this.awaitingList = false;
       this.panel.importNote(
-        "リレーリストが見つかりませんでした。右上のボタンからリレーを追加してください",
+        "リレーリストが見つかりませんでした。右上のリレー設定から追加してください",
       );
     }
   }
