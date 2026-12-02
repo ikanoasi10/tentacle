@@ -28,16 +28,24 @@ function aboutLine(label: string, value: string, href: string | undefined): HTML
   return el;
 }
 
-export function createAboutCard(): HTMLElement {
+export interface AboutBuildInfo {
+  sha?: string;
+  url?: string;
+  licenseUrl?: string;
+}
+
+export function createAboutCard(
+  build: AboutBuildInfo = { sha: COMMIT_SHA, url: COMMIT_URL, licenseUrl: LICENSE_URL },
+): HTMLElement {
   const view = createCardElement("");
   view.el.classList.add("about");
   view.name.textContent = ABOUT_NAME;
   view.npub.remove();
-  if (COMMIT_SHA) {
+  if (build.sha) {
     view.body.appendChild(
-      aboutLine(ABOUT_VERSION_LABEL, COMMIT_SHA.slice(0, COMMIT_SHORT_LEN), COMMIT_URL),
+      aboutLine(ABOUT_VERSION_LABEL, build.sha.slice(0, COMMIT_SHORT_LEN), build.url),
     );
   }
-  view.body.appendChild(aboutLine(ABOUT_LICENCE_LABEL, ABOUT_LICENCE_NAME, LICENSE_URL));
+  view.body.appendChild(aboutLine(ABOUT_LICENCE_LABEL, ABOUT_LICENCE_NAME, build.licenseUrl));
   return view.el;
 }
