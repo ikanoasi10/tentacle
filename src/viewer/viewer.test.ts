@@ -234,3 +234,51 @@ describe("TentacleViewer card lifecycle (characterization)", () => {
     await waitFor(() => cards(el).length === 0, 6000);
   }, 20000);
 });
+
+describe("TentacleViewer node dragging", () => {
+  function nodeEls(el: ViewerEl) {
+    return el.shadowRoot?.querySelectorAll(".node") ?? [];
+  }
+  const pev = (type: string, pointerId: number, x = 0, y = 0) =>
+    new PointerEvent(type, { pointerId, clientX: x, clientY: y, bubbles: true });
+
+  it("drags two nodes independently under multi-touch", async () => {
+    const { el } = await mount(2);
+    const [a, b] = nodeEls(el) as unknown as [HTMLElement, HTMLElement];
+    a.dispatchEvent(pev("pointerdown", 1));
+    b.dispatchEvent(pev("pointerdown", 2));
+    const bLeft = b.style.left;
+    const bTop = b.style.top;
+    window.dispatchEvent(pev("pointermove", 1, 192, 108));
+    expect(a.style.left).toBe("192px");
+    expect(a.style.top).toBe("108px");
+    expect(b.style.left).toBe(bLeft);
+    expect(b.style.top).toBe(bTop);
+    window.dispatchEvent(pev("pointermove", 2, 768, 432));
+    expect(b.style.left).toBe("768px");
+    expect(b.style.top).toBe("432px");
+    expect(a.style.left).toBe("192px");
+    window.dispatchEvent(pev("pointerup", 1));
+    window.dispatchEvent(pev("pointermove", 1, 0, 0));
+    expect(a.style.left).toBe("192px");
+    window.dispatchEvent(pev("pointermove", 2, 480, 270));
+    expect(b.style.left).toBe("480px");
+    window.dispatchEvent(pev("pointercancel", 2));
+    window.dispatchEvent(pev("pointermove", 2, 0, 0));
+    expect(b.style.left).toBe("480px");
+  }, 20000);
+
+  it("keeps the first pointer in control of a node", async () => {
+    const { el } = await mount(1);
+    const [a] = nodeEls(el) as unknown as [HTMLElement];
+    a.dispatchEvent(pev("pointerdown", 1));
+    a.dispatchEvent(pev("pointerdown", 2));
+    window.dispatchEvent(pev("pointermove", 2, 768, 432));
+    expect(a.style.left).not.toBe("768px");
+    window.dispatchEvent(pev("pointermove", 1, 192, 108));
+    expect(a.style.left).toBe("192px");
+    window.dispatchEvent(pev("pointerup", 1));
+    window.dispatchEvent(pev("pointermove", 1, 480, 270));
+    expect(a.style.left).toBe("192px");
+  }, 20000);
+});
