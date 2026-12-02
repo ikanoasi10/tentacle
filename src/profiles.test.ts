@@ -238,3 +238,56 @@ describe("fetchRelayListViaLookup", () => {
     expect(await fetchRelayListViaLookup(pk, ["wss://lookup-a.example.com"])).toBeNull();
   });
 });
+
+describe("fetchRelayListViaLookup selection rules", () => {
+  it("prefers the smaller event id when created_at ties", async () => {
+    (globalThis as unknown as { window: unknown }).window = globalThis;
+    (globalThis as unknown as { WebSocket: unknown }).WebSocket = OneShotWS;
+    OneShotWS.instances = [];
+    const sk = generateSecretKey();
+    const pk = getPublicKey(sk);
+    const a = finalizeEvent(
+      { kind: 10002, created_at: 300, tags: [["r", "wss://a.example.com"]], content: "" },
+      sk,
+    );
+    const b = finalizeEvent(
+      { kind: 10002, created_at: 300, tags: [["r", "wss://b.example.com"]], content: "" },
+      sk,
+    );
+    const [small, big] = a.id < b.id ? [a, b] : [b, a];
+    OneShotWS.responder = (url, filter) => {
+      if (!filter.kinds.includes(10002)) return [];
+      if (url === "wss://lookup-a.example.com") return [small];
+      if (url === "wss://lookup-b.example.com") return [big];
+      return [];
+    };
+    const got = await fetchRelayListViaLookup(pk, [
+      "wss://lookup-a.example.com",
+      "wss://lookup-b.example.com",
+    ]);
+    expect(got?.id).toBe(small.id);
+  });
+
+  it("picks the newest even when an older event follows it from the same relay", async () => {
+    (globalThis as unknown as { window: unknown }).window = globalThis;
+    (globalThis as unknown as { WebSocket: unknown }).WebSocket = OneShotWS;
+    OneShotWS.instances = [];
+    const sk = generateSecretKey();
+    const pk = getPublicKey(sk);
+    const older = finalizeEvent(
+      { kind: 10002, created_at: 100, tags: [["r", "wss://old.example.com"]], content: "" },
+      sk,
+    );
+    const newer = finalizeEvent(
+      { kind: 10002, created_at: 200, tags: [["r", "wss://new.example.com"]], content: "" },
+      sk,
+    );
+    OneShotWS.responder = (url, filter) => {
+      if (!filter.kinds.includes(10002)) return [];
+      if (url === "wss://lookup-a.example.com") return [newer, older];
+      return [];
+    };
+    const got = await fetchRelayListViaLookup(pk, ["wss://lookup-a.example.com"]);
+    expect(got?.id).toBe(newer.id);
+  });
+});
