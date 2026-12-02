@@ -13,7 +13,7 @@ import { loadSettings } from "./settings";
 import { defaultPos } from "./stage";
 import { ProfileStore, RelayListStore } from "../core/stores";
 import { normalizeRelayUrl, pubkeyFromBech32, readRelaysOf } from "../core/text";
-import { ThemeControl } from "./theme";
+import { ThemeSelector } from "./theme";
 import { type NostrEvent } from "../types";
 import { css } from "./viewer.css";
 import {
@@ -50,7 +50,7 @@ export class TentacleViewer extends HTMLElement {
       this.importManual = true;
     },
   });
-  private theme: ThemeControl | null = null;
+  private theme: ThemeSelector | null = null;
   private nodes = new Map<string, HTMLElement>();
   private cardStage!: CardStage;
   private stage!: HTMLElement;
@@ -77,7 +77,7 @@ export class TentacleViewer extends HTMLElement {
       const pk = /^[0-9a-f]{64}$/.test(pkAttr) ? pkAttr : pubkeyFromBech32(pkAttr);
       if (pk) this.settings.pubkey = pk;
     }
-    this.theme = new ThemeControl({
+    this.theme = new ThemeSelector({
       host: this,
       root: this.root,
       settings: this.settings,

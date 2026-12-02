@@ -46,7 +46,7 @@ const SEGMENT_ITEMS = [
   ["default", "デフォルト", "M3.5 5h17v11h-17z M9.5 20.5h5 M12 16v4.5"],
 ] as const;
 
-export function createThemeControl(): { pop: HTMLElement; seg: HTMLElement } {
+export function createThemeSelector(): { pop: HTMLElement; seg: HTMLElement } {
   const pop = document.createElement("ui-popover");
   const trigger = document.createElement("ui-popover-trigger");
   const btn = document.createElement("button");

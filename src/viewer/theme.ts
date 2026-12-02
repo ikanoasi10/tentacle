@@ -1,5 +1,5 @@
 import { type Settings } from "./settings";
-import { createThemeControl } from "./theme.view";
+import { createThemeSelector } from "./theme.view";
 
 interface ThemeDeps {
   host: HTMLElement;
@@ -9,7 +9,7 @@ interface ThemeDeps {
   override: string | undefined;
 }
 
-export class ThemeControl {
+export class ThemeSelector {
   private seg: HTMLElement | null = null;
   private mq: MediaQueryList | null = null;
   private onMqChange = () => this.resolve();
@@ -52,7 +52,7 @@ export class ThemeControl {
     const bar = this.deps.root.querySelector(".toolbar");
     if (!bar) return;
     if (this.deps.override) return;
-    const { pop, seg } = createThemeControl();
+    const { pop, seg } = createThemeSelector();
     const sync = () => {
       const v = (seg as unknown as { value?: string }).value;
       if (v === "light" || v === "dark" || v === "default") this.setSetting(v);
