@@ -39,7 +39,7 @@ export const css = `
 .customrow { display:flex; align-items:center; justify-content:space-between; gap:12px;
   font-size:12.5px; color:var(--t-muted); }
 .customrow input[type="color"] { width:36px; height:22px; padding:0; cursor:pointer;
-  border:1px solid var(--t-border); border-radius:6px; background:none; }
+  border:1px solid var(--t-muted); border-radius:6px; background:none; }
 :host { display:block; position:relative; overflow:hidden; background:
   var(--t-bg);
   color:var(--t-text); font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
