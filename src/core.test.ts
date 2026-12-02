@@ -148,6 +148,16 @@ describe("readRelaysOf (NIP-65)", () => {
       ),
     ).toEqual(["wss://a.example.com"]);
   });
+  it("accepts ws:// relays as well as wss://", () => {
+    expect(
+      readRelaysOf(
+        ev10002([
+          ["r", "ws://a.example.com"],
+          ["r", "ws://b.example.com", "read"],
+        ]),
+      ),
+    ).toEqual(["ws://a.example.com", "ws://b.example.com"]);
+  });
 });
 
 describe("parseMentions inside URLs", () => {
@@ -391,6 +401,17 @@ describe("writeRelaysOf (NIP-65)", () => {
     expect(readRelaysOf(ev10002([["r", " wss://a.example.com "]]))).toEqual([
       "wss://a.example.com",
     ]);
+  });
+  it("accepts ws:// relays as well as wss://", () => {
+    expect(
+      writeRelaysOf(
+        ev10002([
+          ["r", "ws://a.example.com"],
+          ["r", "ws://b.example.com", "write"],
+          ["r", "ws://c.example.com", "read"],
+        ]),
+      ),
+    ).toEqual(["ws://a.example.com", "ws://b.example.com"]);
   });
 });
 
