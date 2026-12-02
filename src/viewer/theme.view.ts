@@ -36,6 +36,33 @@ function segmentIcon(d: string): SVGElement {
   return el;
 }
 
+function layerIcon(band: number): SVGElement {
+  const el = document.createElementNS(SVG_NS, "svg");
+  el.setAttribute("viewBox", "0 0 24 24");
+  el.setAttribute("width", "15");
+  el.setAttribute("height", "15");
+  const fills = [
+    "M12 3.5l8.5 5-8.5 5-8.5-5z",
+    "M3.5 8.5L12 13.5l8.5-5V12L12 17l-8.5-5z",
+    "M3.5 12l8.5 5 8.5-5v3.5L12 20.5 3.5 15.5z",
+  ];
+  const fill = document.createElementNS(SVG_NS, "path");
+  fill.setAttribute("d", fills[band]);
+  fill.setAttribute("fill", "currentColor");
+  el.appendChild(fill);
+  for (const d of ["M12 3.5l8.5 5-8.5 5-8.5-5z", "M3.5 12l8.5 5 8.5-5", "M3.5 15.5l8.5 5 8.5-5"]) {
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.8");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+    el.appendChild(path);
+  }
+  return el;
+}
+
 const SEGMENT_ITEMS = [
   [
     "light",
@@ -79,28 +106,16 @@ export function createThemeControl(): {
   customBox.className = "customtheme";
   customBox.hidden = true;
   const inputs = {} as Record<"bg" | "surface" | "accent", HTMLInputElement>;
-  for (const [key, label, d] of [
-    [
-      "bg",
-      "背景",
-      "M4 5.5h16v13H4z M4 16.5l4.5-4.5 3.5 3.5 3-2.5 5 3.5 M15.8 9.2a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2z",
-    ],
-    [
-      "surface",
-      "カード",
-      "M4.5 6h15A1.5 1.5 0 0 1 21 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 16.5v-9A1.5 1.5 0 0 1 4.5 6z M3 10.5h18",
-    ],
-    [
-      "accent",
-      "アクセント",
-      "M12 3.2c2.8 3.8 5.8 7 5.8 9.8a5.8 5.8 0 1 1-11.6 0c0-2.8 3-6 5.8-9.8z",
-    ],
+  for (const [key, label, band] of [
+    ["bg", "背景", 2],
+    ["surface", "カード", 1],
+    ["accent", "アクセント", 0],
   ] as const) {
     const row = document.createElement("label");
     row.className = "customrow";
     row.title = label;
     const span = document.createElement("span");
-    span.appendChild(segmentIcon(d));
+    span.appendChild(layerIcon(band));
     const input = document.createElement("input");
     input.type = "color";
     input.setAttribute("aria-label", label);
