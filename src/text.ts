@@ -1,0 +1,164 @@
+import {
+  HEX_PREFIX_LEN,
+  HOLD_BASE_MS,
+  HOLD_MAX_MS,
+  HOLD_MIN_MS,
+  HOLD_PER_CHAR_MS,
+  NPUB_PREFIX_LEN,
+  NPUB_SUFFIX_LEN,
+} from "./constants";
+import { decode, npubEncode } from "nostr-tools/nip19";
+import { type NostrEvent } from "./types";
+
+export function readableLength(
+  content: string,
+  tags: string[][],
+  nameOf: (pubkey: string) => string | null,
+): number {
+  let n = 0;
+  for (const seg of parseMentions(content, tags)) {
+    if (seg.type === "text") {
+      n += [...seg.text.replace(URL_RE, "")].length;
+    } else {
+      n += 1 + (nameOf(seg.pubkey) ?? shortNpub(seg.pubkey)).length;
+    }
+  }
+  return n;
+}
+
+export function holdMsForLength(len: number): number {
+  return Math.min(HOLD_MAX_MS, Math.max(HOLD_MIN_MS, HOLD_BASE_MS + len * HOLD_PER_CHAR_MS));
+}
+
+export function normalizeRelayUrl(raw: string): string | null {
+  let v = raw.trim();
+  if (!v) return null;
+  if (!v.includes("://")) v = `wss://${v}`;
+  let u: URL;
+  try {
+    u = new URL(v);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "wss:" && u.protocol !== "ws:") return null;
+  const path = u.pathname.replace(/\/+$/, "");
+  return `${u.protocol}//${u.host}${path}${u.search}`;
+}
+
+export type BodyPart = { type: "text"; text: string } | { type: "image"; url: string };
+
+const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif)(\?\S*)?$/i;
+const TRAILING_PUNCT = /[)\]」』、。]+$/;
+
+export function splitBodyText(text: string): BodyPart[] {
+  const parts: BodyPart[] = [];
+  let pos = 0;
+  for (const m of text.matchAll(URL_RE)) {
+    let url = m[0];
+    let tail = "";
+    const t = url.match(TRAILING_PUNCT);
+    if (t) {
+      tail = t[0];
+      url = url.slice(0, url.length - tail.length);
+    }
+    if (!IMAGE_RE.test(url)) continue;
+    if (m.index > pos) parts.push({ type: "text", text: text.slice(pos, m.index) });
+    parts.push({ type: "image", url });
+    pos = m.index + url.length;
+    if (tail) {
+      parts.push({ type: "text", text: tail });
+      pos += tail.length;
+    }
+  }
+  if (pos < text.length) parts.push({ type: "text", text: text.slice(pos) });
+  return parts.length ? parts : [{ type: "text", text }];
+}
+
+// allow-comment
+// Lookup relays are only ever asked for a relay list; they don't become read relays.
+export function readRelaysOf(ev: NostrEvent): string[] {
+  const out: string[] = [];
+  for (const t of ev.tags) {
+    if (t[0] !== "r" || !t[1]) continue;
+    if (t[2] && t[2] !== "read") continue;
+    const url = t[1].trim();
+    if (!url.startsWith("wss://") && !url.startsWith("ws://")) continue;
+    if (!out.includes(url)) out.push(url);
+  }
+  return out;
+}
+
+export function writeRelaysOf(ev: NostrEvent): string[] {
+  const out: string[] = [];
+  for (const t of ev.tags) {
+    if (t[0] !== "r" || !t[1]) continue;
+    if (t[2] && t[2] !== "write") continue;
+    const url = t[1].trim();
+    if (!url.startsWith("wss://") && !url.startsWith("ws://")) continue;
+    if (!out.includes(url)) out.push(url);
+  }
+  return out;
+}
+
+export function contentWarning(ev: NostrEvent): string | null {
+  const tag = ev.tags.find((t) => t[0] === "content-warning");
+  if (!tag) return null;
+  return tag[1] ?? "";
+}
+
+export type Segment = { type: "text"; text: string } | { type: "mention"; pubkey: string };
+
+const URI_RE =
+  /(?:nostr:)?(npub1[023456789acdefghjklmnpqrstuvwxyz]{58}|nprofile1[023456789acdefghjklmnpqrstuvwxyz]{50,})/g;
+const TAG_RE = /#\[(\d+)\]/g;
+const URL_RE = /https?:\/\/[^\s]+/g;
+
+export function pubkeyFromBech32(bech: string): string | null {
+  try {
+    const d = decode(bech);
+    if (d.type === "npub") return d.data as string;
+    if (d.type === "nprofile") return (d.data as { pubkey: string }).pubkey;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function parseMentions(content: string, tags: string[][]): Segment[] {
+  const urlSpans = [...content.matchAll(URL_RE)].map(
+    (m) => [m.index, m.index + m[0].length] as const,
+  );
+  const inUrl = (s: number, e: number) => urlSpans.some(([a, b]) => s < b && a < e);
+  type Hit = { start: number; end: number; pubkey: string };
+  const hits: Hit[] = [];
+  for (const m of content.matchAll(URI_RE)) {
+    const pk = pubkeyFromBech32(m[1]);
+    if (pk && !inUrl(m.index, m.index + m[0].length))
+      hits.push({ start: m.index, end: m.index + m[0].length, pubkey: pk });
+  }
+  for (const m of content.matchAll(TAG_RE)) {
+    const t = tags[Number(m[1])];
+    if (t && t[0] === "p" && t[1] && !inUrl(m.index, m.index + m[0].length))
+      hits.push({ start: m.index, end: m.index + m[0].length, pubkey: t[1] });
+  }
+  hits.sort((a, b) => a.start - b.start);
+  const segs: Segment[] = [];
+  let pos = 0;
+  for (const h of hits) {
+    if (h.start < pos) continue;
+    if (h.start > pos) segs.push({ type: "text", text: content.slice(pos, h.start) });
+    segs.push({ type: "mention", pubkey: h.pubkey });
+    pos = h.end;
+  }
+  if (pos < content.length) segs.push({ type: "text", text: content.slice(pos) });
+  return segs.length ? segs : [{ type: "text", text: content }];
+}
+
+export function shortNpub(pubkey: string): string {
+  try {
+    const n = npubEncode(pubkey);
+    return `${n.slice(0, NPUB_PREFIX_LEN)}…${n.slice(-NPUB_SUFFIX_LEN)}`;
+  } catch {
+    return `${pubkey.slice(0, HEX_PREFIX_LEN)}…`;
+  }
+}

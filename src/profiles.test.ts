@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ProfileStore, type NostrEvent } from "./core";
+import { ProfileStore } from "./stores";
+import { type NostrEvent } from "./types";
 
 function profEv(pubkey: string, name: string): NostrEvent {
   return {
@@ -28,7 +29,8 @@ describe("ProfileStore cache enumeration", () => {
 });
 
 import { finalizeEvent, generateSecretKey, getPublicKey } from "nostr-tools/pure";
-import { fetchProfilesViaOutbox, writeRelaysOf } from "./core";
+import { fetchProfilesViaOutbox } from "./query";
+import { writeRelaysOf } from "./text";
 
 describe("writeRelaysOf (NIP-65)", () => {
   it("collects unmarked and write relays, skipping read-only ones", () => {
@@ -122,7 +124,7 @@ describe("fetchProfilesViaOutbox", () => {
   });
 });
 
-import { RelayListStore } from "./core";
+import { RelayListStore } from "./stores";
 
 function listEv(pubkey: string, createdAt: number, tags: string[][]): NostrEvent {
   return {
@@ -206,7 +208,7 @@ describe("fetchProfilesViaOutbox with cached lists", () => {
   });
 });
 
-import { fetchRelayListViaLookup } from "./core";
+import { fetchRelayListViaLookup } from "./query";
 
 describe("fetchRelayListViaLookup", () => {
   it("returns the newest kind:10002 across lookup relays, and null when none", async () => {
