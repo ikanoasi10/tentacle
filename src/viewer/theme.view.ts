@@ -44,6 +44,43 @@ function segmentIcon(d: string): SVGElement {
   return el;
 }
 
+function layerIcon(count: number): SVGElement {
+  const el = document.createElementNS(SVG_NS, "svg");
+  el.setAttribute("viewBox", "0 0 36 24");
+  el.setAttribute("width", "22");
+  el.setAttribute("height", "15");
+  const y0 = 7 - 1.75 * (count - 1);
+  const sheet = `M12 ${y0}l8.5 5-8.5 5-8.5-5z`;
+  const fill = document.createElementNS(SVG_NS, "path");
+  fill.setAttribute("d", sheet);
+  fill.setAttribute("fill", "currentColor");
+  el.appendChild(fill);
+  const outlines = [sheet];
+  for (let k = 1; k < count; k++) {
+    outlines.push(`M3.5 ${y0 + 5 + 3.5 * k}l8.5 5 8.5-5`);
+  }
+  for (const d of outlines) {
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.8");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+    el.appendChild(path);
+  }
+  const num = document.createElementNS(SVG_NS, "text");
+  num.setAttribute("x", "28");
+  num.setAttribute("y", "12.5");
+  num.setAttribute("font-size", "13");
+  num.setAttribute("fill", "currentColor");
+  num.setAttribute("text-anchor", "middle");
+  num.setAttribute("dominant-baseline", "central");
+  num.textContent = String(count);
+  el.appendChild(num);
+  return el;
+}
+
 const SEGMENT_ITEMS = [
   [
     "light",
@@ -87,17 +124,19 @@ export function createThemeControl(): {
   customBox.className = "customtheme";
   customBox.hidden = true;
   const inputs = {} as Record<"bg" | "surface" | "accent", HTMLInputElement>;
-  for (const [key, label] of [
-    ["bg", "背景"],
-    ["surface", "カード"],
-    ["accent", "アクセント"],
+  for (const [key, label, count] of [
+    ["accent", "アクセント", 3],
+    ["surface", "カード", 2],
+    ["bg", "背景", 1],
   ] as const) {
     const row = document.createElement("label");
     row.className = "customrow";
+    row.title = label;
     const span = document.createElement("span");
-    span.textContent = label;
+    span.appendChild(layerIcon(count));
     const input = document.createElement("input");
     input.type = "color";
+    input.setAttribute("aria-label", label);
     inputs[key] = input;
     row.appendChild(span);
     row.appendChild(input);
