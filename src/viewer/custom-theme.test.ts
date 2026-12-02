@@ -82,7 +82,7 @@ describe("custom theme derivation", () => {
     expect(customColorScheme(LIGHT)).toBe("light");
     expect(t["--t-cw"]).toBe("#a86e14");
     expect(contrastRatio(t["--t-accent"], LIGHT.bg)).toBeGreaterThanOrEqual(2.5);
-    expect(t["--t-label-shadow"]).toBe("#ffffffcc");
+    expect(t["--t-label-shadow"]).toBe("#0000008c");
   });
 
   it("floors contrast so unreadable palettes cannot dead-end the UI", () => {
@@ -99,6 +99,12 @@ describe("custom theme derivation", () => {
     const t = deriveCustomTokens(opposed);
     expect(contrastRatio(t["--t-accent-text"], opposed.bg)).toBeGreaterThanOrEqual(3.5);
     expect(contrastRatio(t["--t-accent-text"], opposed.surface)).toBeGreaterThanOrEqual(3.5);
+  });
+
+  it("picks the label shadow from the text side of the background", () => {
+    const opposed: CustomTheme = { bg: "#dae3e6", surface: "#0e1626", accent: "#1d9bf0" };
+    expect(deriveCustomTokens(opposed)["--t-label-shadow"]).toBe("#0000008c");
+    expect(deriveCustomTokens(DEFAULT_CUSTOM_THEME)["--t-label-shadow"]).toBe("#ffffff8c");
   });
 
   it("leaves already-readable palettes untouched", () => {
