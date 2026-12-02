@@ -33,10 +33,15 @@ import {
 } from "../nostr/text";
 import { type ShowItem } from "../types";
 import { arcPath, imageBlock } from "./stage";
+import {
+  createCardElement,
+  createEdgePath,
+  createMentionSpan,
+  createPacket,
+  ensureAvatarImage,
+  relayCountText,
+} from "./cards.view";
 
-function relayCountText(n: number): string {
-  return `found on ${n} ${n === 1 ? "relay" : "relays"}`;
-}
 const FAN: Array<[number, number]> = [
   [0, 0],
   [-0.16, -0.14],
@@ -160,21 +165,9 @@ export class CardStage {
         cy += (n.y - cy) * SINGLE_RELAY_LEAN;
       }
     }
-    const el = document.createElement("article");
-    el.className = "card";
-    el.innerHTML = `
-    <div class="inner">
-    <header>
-      <ui-avatar class="avatar"><ui-avatar-fallback><svg viewBox="0 0 24 24" width="20" height="20" fill="#7d94b8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7v1H4z"/></svg></ui-avatar-fallback></ui-avatar>
-      <span style="min-width:0">
-        <div class="name"></div>
-        <div class="npub"></div>
-      </span>
-    </header>
-    <div class="body"></div>
-    <footer><span>${relayCountText(item.relays.length)}</span><span class="time"></span></footer>
-    </div>`;
-    const bodyEl = el.querySelector(".body") as HTMLElement;
+    const view = createCardElement(relayCountText(item.relays.length));
+    const el = view.el;
+    const bodyEl = view.body;
     const cw = contentWarning(item.event);
     if (cw !== null) {
       bodyEl.textContent = cw ? `⚠ content-warning: ${cw}` : "⚠ content-warning";
@@ -190,10 +183,8 @@ export class CardStage {
             }
           }
         } else {
-          const span = document.createElement("span");
-          span.className = "mention";
           const prof = this.profiles.get(seg.pubkey);
-          span.textContent = `@${prof?.name ?? shortNpub(seg.pubkey)}`;
+          const span = createMentionSpan(`@${prof?.name ?? shortNpub(seg.pubkey)}`);
           bodyEl.appendChild(span);
           if (!prof?.name) {
             const pk = seg.pubkey;
@@ -204,11 +195,9 @@ export class CardStage {
         }
       }
     }
-    (el.querySelector(".npub") as HTMLElement).textContent = shortNpub(item.event.pubkey);
-    (el.querySelector(".name") as HTMLElement).textContent = shortNpub(item.event.pubkey);
-    (el.querySelector(".time") as HTMLElement).textContent = new Date(
-      item.event.created_at * 1000,
-    ).toLocaleTimeString("ja-JP");
+    view.npub.textContent = shortNpub(item.event.pubkey);
+    view.name.textContent = shortNpub(item.event.pubkey);
+    view.time.textContent = new Date(item.event.created_at * 1000).toLocaleTimeString("ja-JP");
     layer.appendChild(el);
     const hw = el.offsetWidth / 2;
     const hh = el.offsetHeight / 2;
@@ -292,13 +281,7 @@ export class CardStage {
     if (name) nameEl.textContent = name;
     if (picture) {
       const av = card.el.querySelector("ui-avatar") as HTMLElement;
-      let img = av.querySelector("img");
-      if (!img) {
-        img = document.createElement("img");
-        img.alt = "";
-        av.prepend(img);
-      }
-      img.src = picture;
+      ensureAvatarImage(av).src = picture;
     }
   }
 
@@ -362,8 +345,7 @@ export class CardStage {
         `[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`,
       ) as SVGPathElement | null;
       if (!path) return resolve();
-      const packet = document.createElement("div");
-      packet.className = "packet";
+      const packet = createPacket();
       this.stage.appendChild(packet);
       const start = performance.now() + delay;
       const step = (now: number) => {
@@ -422,10 +404,7 @@ export class CardStage {
       if (existing) continue;
       const n = this.deps.nodeCenter(url);
       if (!n) continue;
-      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      path.setAttribute("d", arcPath(cx, cy, n.x, n.y));
-      path.dataset.card = card.id;
-      path.dataset.relay = url;
+      const path = createEdgePath(arcPath(cx, cy, n.x, n.y), card.id, url);
       this.svg.appendChild(path);
       card.flowReady.set(url, performance.now() + (animate ? EDGE_DRAW_MS + EDGE_SETTLE_MS : 0));
       if (animate) {
