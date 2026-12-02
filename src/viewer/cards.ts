@@ -26,6 +26,7 @@ import { type ProfileStore } from "../core/stores";
 import {
   contentWarning,
   holdMsForLength,
+  normalizeRelayUrl,
   parseMentions,
   readableLength,
   shortNpub,
@@ -62,6 +63,7 @@ interface CardState {
   raf: number;
   flowReady: Map<string, number>;
   nextFlowAt: number;
+  authorSet: ReadonlySet<string> | null;
 }
 interface CardStageDeps {
   root: ShadowRoot;
@@ -69,6 +71,7 @@ interface CardStageDeps {
   svg: SVGSVGElement;
   profiles: ProfileStore;
   aggregator: Aggregator;
+  authorRelays: (pubkey: string) => ReadonlySet<string> | null;
   nodeCenter: (url: string) => { x: number; y: number } | null;
   markRelays: (relays: ReadonlySet<string> | null) => void;
   pulseNode: (url: string) => void;
@@ -234,6 +237,7 @@ export class CardStage {
       raf: 0,
       flowReady: new Map(),
       nextFlowAt: 0,
+      authorSet: this.deps.authorRelays(item.event.pubkey),
     };
     this.cards.set(card.id, card);
     this.deps.onCardsChanged();
@@ -333,6 +337,11 @@ export class CardStage {
     this.removeCard(card);
   }
 
+  private weakFor(card: CardState, url: string): boolean {
+    if (!card.authorSet) return false;
+    return !card.authorSet.has(normalizeRelayUrl(url) ?? url);
+  }
+
   private flyPacket(
     card: CardState,
     url: string,
@@ -345,7 +354,7 @@ export class CardStage {
         `[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`,
       ) as SVGPathElement | null;
       if (!path) return resolve();
-      const packet = createPacket();
+      const packet = createPacket(this.weakFor(card, url));
       this.stage.appendChild(packet);
       const start = performance.now() + delay;
       const step = (now: number) => {
@@ -404,7 +413,7 @@ export class CardStage {
       if (existing) continue;
       const n = this.deps.nodeCenter(url);
       if (!n) continue;
-      const path = createEdgePath(arcPath(cx, cy, n.x, n.y), card.id, url);
+      const path = createEdgePath(arcPath(cx, cy, n.x, n.y), card.id, url, this.weakFor(card, url));
       this.svg.appendChild(path);
       card.flowReady.set(url, performance.now() + (animate ? EDGE_DRAW_MS + EDGE_SETTLE_MS : 0));
       if (animate) {

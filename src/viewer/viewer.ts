@@ -138,6 +138,10 @@ export class TentacleViewer extends HTMLElement {
       svg: this.svg,
       profiles: this.profiles,
       aggregator: this.aggregator,
+      authorRelays: (pubkey) => {
+        const rec = this.relayLists.get(pubkey);
+        return rec ? new Set(rec.relays) : null;
+      },
       nodeCenter: (url) => this.nodeCenter(url),
       markRelays: (relays) => {
         for (const el of this.nodes.values()) el.classList.remove("marked");

@@ -51,16 +51,22 @@ export function ensureAvatarImage(av: HTMLElement): HTMLImageElement {
   return img;
 }
 
-export function createPacket(): HTMLElement {
+export function createPacket(weak = false): HTMLElement {
   const packet = document.createElement("div");
-  packet.className = "packet";
+  packet.className = weak ? "packet weak" : "packet";
   return packet;
 }
 
-export function createEdgePath(d: string, cardId: string, relay: string): SVGPathElement {
+export function createEdgePath(
+  d: string,
+  cardId: string,
+  relay: string,
+  weak = false,
+): SVGPathElement {
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   path.setAttribute("d", d);
   path.dataset.card = cardId;
   path.dataset.relay = relay;
+  if (weak) path.classList.add("weak");
   return path;
 }

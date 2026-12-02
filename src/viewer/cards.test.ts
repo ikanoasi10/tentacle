@@ -46,6 +46,7 @@ describe("CardStage show retry", () => {
       svg,
       profiles,
       aggregator,
+      authorRelays: () => null,
       nodeCenter: () => ({ x: 100, y: 100 }),
       markRelays: () => {},
       pulseNode: () => {},
@@ -70,5 +71,111 @@ describe("CardStage show retry", () => {
     }, 600);
     await waitFor(() => root.querySelector(".card") !== null);
     expect(root.querySelector(".card .body")?.textContent).toContain("hello");
+  });
+});
+
+describe("CardStage author-relay weakening", () => {
+  function setup(authorRelays: (pubkey: string) => ReadonlySet<string> | null) {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<div class="stage"><svg class="edges"></svg><div class="cards"></div></div>`;
+    const stage = root.querySelector(".stage") as HTMLElement;
+    const svg = root.querySelector("svg.edges") as unknown as SVGSVGElement;
+    stage.getBoundingClientRect = () =>
+      ({
+        width: 960,
+        height: 540,
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 960,
+        bottom: 540,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const origRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      return {
+        width: 220,
+        height: 120,
+        x: 300,
+        y: 200,
+        top: 200,
+        left: 300,
+        right: 520,
+        bottom: 320,
+        toJSON: () => ({}),
+      } as DOMRect;
+    };
+    const sp = Object.getPrototypeOf(
+      document.createElementNS("http://www.w3.org/2000/svg", "path"),
+    ) as Record<string, unknown>;
+    sp.getBBox = () => ({ x: 0, y: 0, width: 10, height: 10 });
+    sp.getTotalLength = () => 100;
+    sp.getPointAtLength = () => ({ x: 0, y: 0 });
+    const profiles = {
+      get: () => undefined,
+      load: async () => null,
+    } as unknown as ProfileStore;
+    const aggregator = { drain: () => {} } as unknown as Aggregator;
+    const stage_ = new CardStage({
+      root,
+      stage,
+      svg,
+      profiles,
+      aggregator,
+      authorRelays,
+      nodeCenter: () => ({ x: 100, y: 100 }),
+      markRelays: () => {},
+      pulseNode: () => {},
+      onCardsChanged: () => {},
+    });
+    return {
+      root,
+      stage_,
+      restore: () => {
+        HTMLElement.prototype.getBoundingClientRect = origRect;
+      },
+    };
+  }
+
+  const item = (id: string, pubkey: string): ShowItem => ({
+    event: {
+      id,
+      pubkey,
+      created_at: 1700000000,
+      kind: 1,
+      tags: [],
+      content: "hello",
+      sig: "sig",
+    },
+    relays: ["wss://a.example.com", "wss://b.example.com"],
+  });
+
+  it("weakens edges to relays outside the author's kind:10002 list", async () => {
+    const { root, stage_, restore } = setup((pk) =>
+      pk === "pk-author" ? new Set(["wss://a.example.com"]) : null,
+    );
+    try {
+      stage_.show(item("evt-weak", "pk-author"));
+      await waitFor(() => root.querySelectorAll("svg.edges path").length === 2);
+      const a = root.querySelector('path[data-relay="wss://a.example.com"]');
+      const b = root.querySelector('path[data-relay="wss://b.example.com"]');
+      expect(a?.classList.contains("weak")).toBe(false);
+      expect(b?.classList.contains("weak")).toBe(true);
+    } finally {
+      restore();
+    }
+  });
+
+  it("leaves every edge strong when the author's list is unknown", async () => {
+    const { root, stage_, restore } = setup(() => null);
+    try {
+      stage_.show(item("evt-plain", "pk-stranger"));
+      await waitFor(() => root.querySelectorAll("svg.edges path").length === 2);
+      expect(root.querySelectorAll("svg.edges path.weak").length).toBe(0);
+    } finally {
+      restore();
+    }
   });
 });

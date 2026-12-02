@@ -46,6 +46,7 @@ export const css = `
 .stage { position:absolute; inset:0; }
 svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:2; }
 svg.edges path { fill:none; stroke:var(--t-accent); stroke-width:1.2; opacity:.75; }
+svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
 .toolbar { position:absolute; top:10px; right:12px; display:flex; gap:8px; z-index:40; }
 .toolbtn { width:34px; height:34px; border-radius:50%; background:var(--t-toolbtn-bg);
   border:1px solid var(--t-border); color:var(--t-accent-text); font-size:16px; cursor:pointer; opacity:.55;
@@ -107,6 +108,7 @@ svg.edges path { fill:none; stroke:var(--t-accent); stroke-width:1.2; opacity:.7
 .packet { position:absolute; width:3.5px; height:3.5px; border-radius:50%; z-index:5;
   background:var(--t-accent); box-shadow:0 0 4px var(--t-accent-glow); opacity:.85;
   pointer-events:none; transform:translate(-50%,-50%); }
+.packet.weak { width:2.2px; height:2.2px; background:var(--t-muted); box-shadow:none; opacity:.55; }
 .node .db.pulse { animation:nodepulse .55s ease-out; }
 @keyframes nodepulse { 0% { box-shadow:0 0 0 0 var(--t-accent-fade); }
   100% { box-shadow:0 0 0 18px var(--t-accent-clear); } }
