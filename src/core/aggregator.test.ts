@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { HOLD_MAX_MS, LINES_MS, MAX_CARDS, QUEUE_MAX } from "../constants";
+import { HOLD_MAX_MS, LINES_MS, MAX_CARDS, QUEUE_MAX, SHOWN_CAP } from "../constants";
 import { Aggregator, staleLimitMs } from "./aggregator";
 import { holdMsForLength, readableLength } from "./text";
 
@@ -187,5 +187,178 @@ describe("Aggregator stale drop", () => {
     agg.push(fresh, "wss://r1.example.com");
     await sleep(40);
     expect(shownItems.map((i) => i.event.id)).toEqual(["fresh"]);
+  });
+});
+
+describe("Aggregator deterministic cleanup", () => {
+  it("does not let a removed pending timer release a re-pushed post early", () => {
+    vi.useFakeTimers();
+    try {
+      const agg = new Aggregator(100);
+      const shown: ShowItem[] = [];
+      agg.onShow = (item) => shown.push(item);
+      agg.push(noteEv("x"), "wss://r1.example.com");
+      vi.advanceTimersByTime(40);
+      agg.removeRelay("wss://r1.example.com");
+      agg.push(noteEv("x"), "wss://r2.example.com");
+      vi.advanceTimersByTime(60);
+      expect(shown).toEqual([]);
+      vi.advanceTimersByTime(40);
+      expect(shown.map((i) => i.relays)).toEqual([["wss://r2.example.com"]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never shows a pending post whose only relay was removed", () => {
+    vi.useFakeTimers();
+    try {
+      const agg = new Aggregator(100);
+      const shown: ShowItem[] = [];
+      agg.onShow = (item) => shown.push(item);
+      agg.push(noteEv("y"), "wss://r1.example.com");
+      agg.removeRelay("wss://r1.example.com");
+      vi.advanceTimersByTime(300);
+      expect(shown).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("routes copies to onExtraCopy once the item has drained", () => {
+    vi.useFakeTimers();
+    try {
+      const agg = new Aggregator(100);
+      const extra: [string, string][] = [];
+      agg.onExtraCopy = (id, relay) => extra.push([id, relay]);
+      agg.push(noteEv("z"), "wss://r1.example.com");
+      vi.advanceTimersByTime(100);
+      agg.push(noteEv("z"), "wss://r2.example.com");
+      expect(extra).toEqual([["z", "wss://r2.example.com"]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not let a dropped backlog timer release a re-pushed post early", () => {
+    vi.useFakeTimers();
+    try {
+      const agg = new Aggregator(100);
+      const shown: ShowItem[] = [];
+      agg.onShow = (item) => shown.push(item);
+      agg.push(noteEv("b"), "wss://r1.example.com");
+      vi.advanceTimersByTime(40);
+      agg.dropBacklog();
+      agg.push(noteEv("b"), "wss://r2.example.com");
+      vi.advanceTimersByTime(60);
+      expect(shown).toEqual([]);
+      vi.advanceTimersByTime(40);
+      expect(shown.map((i) => i.relays)).toEqual([["wss://r2.example.com"]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("routes copies to onExtraCopy after dropBacklog clears the queue", () => {
+    vi.useFakeTimers();
+    try {
+      const agg = new Aggregator(100);
+      const extra: [string, string][] = [];
+      agg.onExtraCopy = (id, relay) => extra.push([id, relay]);
+      agg.canShow = () => false;
+      agg.push(noteEv("w"), "wss://r1.example.com");
+      vi.advanceTimersByTime(100);
+      agg.dropBacklog();
+      agg.push(noteEv("w"), "wss://r2.example.com");
+      expect(extra).toEqual([["w", "wss://r2.example.com"]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not duplicate a relay when the same copy arrives while queued", () => {
+    vi.useFakeTimers();
+    try {
+      const agg = new Aggregator(100);
+      const shown: ShowItem[] = [];
+      agg.onShow = (item) => shown.push(item);
+      agg.canShow = () => false;
+      agg.push(noteEv("q"), "wss://r1.example.com");
+      vi.advanceTimersByTime(100);
+      agg.push(noteEv("q"), "wss://r1.example.com");
+      agg.push(noteEv("q"), "wss://r2.example.com");
+      agg.canShow = () => true;
+      agg.drain();
+      expect(shown.map((i) => i.relays)).toEqual([
+        ["wss://r1.example.com", "wss://r2.example.com"],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("evicts the oldest shown ids only past the shown cap", () => {
+    vi.useFakeTimers();
+    try {
+      const agg = new Aggregator(10);
+      const shownIds: string[] = [];
+      const extra: string[] = [];
+      agg.onShow = (item) => shownIds.push(item.event.id);
+      agg.onExtraCopy = (id) => extra.push(id);
+      for (let i = 0; i < SHOWN_CAP; i++) agg.push(noteEv(`s${i}`), "wss://r1.example.com");
+      vi.advanceTimersByTime(20);
+      agg.push(noteEv("s0"), "wss://r2.example.com");
+      expect(extra).toEqual(["s0"]);
+      agg.push(noteEv(`s${SHOWN_CAP}`), "wss://r1.example.com");
+      vi.advanceTimersByTime(20);
+      agg.push(noteEv("s0"), "wss://r2.example.com");
+      vi.advanceTimersByTime(20);
+      expect(shownIds.filter((id) => id === "s0")).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("Aggregator stale boundary", () => {
+  it("shows an item whose age equals the stale limit exactly", () => {
+    vi.useFakeTimers();
+    try {
+      const start = 1_700_000_000_580;
+      vi.setSystemTime(start);
+      const agg = new Aggregator(10);
+      const shown: ShowItem[] = [];
+      agg.onShow = (item) => shown.push(item);
+      const ev = noteEv("edge");
+      const limit = staleLimitMs({ event: ev, relays: [] }, 10);
+      ev.created_at = (start + 10 - limit) / 1000;
+      agg.push(ev, "wss://r1.example.com");
+      vi.advanceTimersByTime(10);
+      expect(shown.map((i) => i.event.id)).toEqual(["edge"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drops an item one millisecond past the stale limit", () => {
+    vi.useFakeTimers();
+    try {
+      const start = 1_700_000_000_580;
+      vi.setSystemTime(start);
+      const agg = new Aggregator(10);
+      const shown: ShowItem[] = [];
+      agg.onShow = (item) => shown.push(item);
+      agg.canShow = () => false;
+      const ev = noteEv("past");
+      const limit = staleLimitMs({ event: ev, relays: [] }, 10);
+      ev.created_at = (start + 10 - limit) / 1000;
+      agg.push(ev, "wss://r1.example.com");
+      vi.advanceTimersByTime(11);
+      agg.canShow = () => true;
+      agg.drain();
+      expect(shown).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
