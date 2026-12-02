@@ -1,10 +1,11 @@
+import { toolbarRelayIcon } from "./nodes.view";
 import { panelContentHtml } from "./panel.view";
 import { css } from "./viewer.css";
 
 export function shellHtml(): string {
   return `<style>${css}</style>
       <div class="stage">
-        <div class="empty"><div class="brand">Tentacle</div><div class="hint">右上の ＋ からリレーを追加してください</div></div>
+        <div class="empty"><div class="brand">Tentacle</div><div class="hint">右上のボタンからリレーを追加してください</div></div>
         <svg class="edges"></svg>
         <div class="nodes"></div>
         <div class="cards"></div>
@@ -12,7 +13,7 @@ export function shellHtml(): string {
         <div class="toolbar">
           <ui-popover>
             <ui-popover-trigger>
-              <button class="toolbtn" title="リレー設定">＋</button>
+              <button class="toolbtn" title="リレー設定">${toolbarRelayIcon}</button>
             </ui-popover-trigger>
             <ui-popover-content class="bar" side="bottom" align="end" side-offset="8" container=".portal-anchor">
               ${panelContentHtml()}

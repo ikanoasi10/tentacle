@@ -12,11 +12,19 @@ function themeButtonIcon(): SVGElement {
   circle.setAttribute("fill", "none");
   circle.setAttribute("stroke", "currentColor");
   circle.setAttribute("stroke-width", "1.6");
-  const half = document.createElementNS(SVG_NS, "path");
-  half.setAttribute("d", "M12 4a8 8 0 0 1 0 16z");
-  half.setAttribute("fill", "currentColor");
   svg.appendChild(circle);
-  svg.appendChild(half);
+  for (const [cx, cy] of [
+    [9, 9.3],
+    [14.8, 9],
+    [10, 14.8],
+  ] as const) {
+    const dot = document.createElementNS(SVG_NS, "circle");
+    dot.setAttribute("cx", String(cx));
+    dot.setAttribute("cy", String(cy));
+    dot.setAttribute("r", "1.4");
+    dot.setAttribute("fill", "currentColor");
+    svg.appendChild(dot);
+  }
   return svg;
 }
 
