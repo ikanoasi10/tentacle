@@ -1,0 +1,236 @@
+// @vitest-environment jsdom
+import "fake-indexeddb/auto";
+import { finalizeEvent, generateSecretKey, getPublicKey } from "nostr-tools/pure";
+import { npubEncode } from "nostr-tools/nip19";
+import { beforeEach, describe, expect, it } from "vitest";
+
+class FakeWS {
+  static OPEN = 1;
+  static instances: FakeWS[] = [];
+  readyState = 0;
+  sent: unknown[][] = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((m: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  onclose: (() => void) | null = null;
+  constructor(public url: string) {
+    FakeWS.instances.push(this);
+  }
+  send(data: string) {
+    this.sent.push(JSON.parse(data) as unknown[]);
+  }
+  close() {
+    this.readyState = 3;
+  }
+  open() {
+    this.readyState = 1;
+    this.onopen?.();
+  }
+  push(frame: unknown[]) {
+    this.onmessage?.({ data: JSON.stringify(frame) });
+  }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function waitFor(cond: () => boolean, timeout = 9000): Promise<void> {
+  const start = Date.now();
+  while (!cond()) {
+    if (Date.now() - start > timeout) throw new Error("waitFor timed out");
+    await sleep(100);
+  }
+}
+
+const origAttach = HTMLElement.prototype.attachInternals;
+HTMLElement.prototype.attachInternals = function () {
+  const internals = origAttach.call(this) as unknown as Record<string, unknown>;
+  if (typeof internals.setFormValue !== "function") internals.setFormValue = () => {};
+  if (typeof internals.setValidity !== "function") internals.setValidity = () => {};
+  return internals as ElementInternals;
+};
+
+HTMLElement.prototype.getBoundingClientRect = function () {
+  const stage = this.classList?.contains("stage");
+  const w = stage ? 960 : 120;
+  const h = stage ? 540 : 48;
+  return {
+    width: w,
+    height: h,
+    x: 0,
+    y: 0,
+    top: 0,
+    left: 0,
+    right: w,
+    bottom: h,
+    toJSON: () => ({}),
+  } as DOMRect;
+};
+
+const pathProto = Object.getPrototypeOf(
+  document.createElementNS("http://www.w3.org/2000/svg", "path"),
+) as unknown as Record<string, unknown>;
+if (typeof pathProto.getTotalLength !== "function") pathProto.getTotalLength = () => 100;
+if (typeof pathProto.getPointAtLength !== "function")
+  pathProto.getPointAtLength = () => ({ x: 0, y: 0 });
+if (typeof pathProto.getBBox !== "function")
+  pathProto.getBBox = () => ({ x: 0, y: 0, width: 100, height: 100 });
+
+interface Author {
+  sk: Uint8Array;
+  pk: string;
+}
+
+function makeAuthor(): Author {
+  const sk = generateSecretKey();
+  return { sk, pk: getPublicKey(sk) };
+}
+
+function signed(a: Author, kind: number, content: string, tags: string[][] = []) {
+  return finalizeEvent({ kind, created_at: Math.floor(Date.now() / 1000), tags, content }, a.sk);
+}
+
+type ViewerEl = HTMLElement & {
+  addRelays: (urls: string[]) => void;
+  removeRelay: (url: string) => void;
+};
+
+async function mount(relayCount = 1): Promise<{ el: ViewerEl; sockets: FakeWS[] }> {
+  const el = document.createElement("tentacle-viewer") as ViewerEl;
+  document.body.appendChild(el);
+  await sleep(50);
+  const urls = Array.from({ length: relayCount }, (_, i) => `wss://r${i}.example.com`);
+  el.addRelays(urls);
+  const sockets = FakeWS.instances.slice(-relayCount);
+  for (const ws of sockets) ws.open();
+  return { el, sockets };
+}
+
+function cards(el: ViewerEl) {
+  return el.shadowRoot?.querySelectorAll(".card") ?? [];
+}
+
+function edges(el: ViewerEl) {
+  return el.shadowRoot?.querySelectorAll("svg.edges path[data-card]") ?? [];
+}
+
+beforeEach(() => {
+  FakeWS.instances = [];
+  localStorage.clear();
+  document.body.innerHTML = "";
+  (globalThis as unknown as { WebSocket: unknown }).WebSocket = FakeWS;
+  (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  window.matchMedia = (q: string) =>
+    ({
+      matches: false,
+      media: q,
+      addEventListener() {},
+      removeEventListener() {},
+    }) as MediaQueryList;
+});
+
+import "./viewer";
+
+describe("TentacleViewer card lifecycle (characterization)", () => {
+  it("shows a card with the post body and a one-relay footer", async () => {
+    const a = makeAuthor();
+    const { el, sockets } = await mount();
+    sockets[0].push(["EVENT", "tentacle-main", signed(a, 1, "hello tentacle")]);
+    await waitFor(() => cards(el).length === 1);
+    const card = cards(el)[0];
+    expect(card.textContent).toContain("hello tentacle");
+    expect(card.querySelector("footer span")?.textContent).toBe("found on 1 relay");
+    await waitFor(() => edges(el).length === 1);
+  }, 20000);
+
+  it("merges copies from two relays inside the aggregation window", async () => {
+    const a = makeAuthor();
+    const { el, sockets } = await mount(2);
+    const ev = signed(a, 1, "from two relays");
+    sockets[0].push(["EVENT", "tentacle-main", ev]);
+    sockets[1].push(["EVENT", "tentacle-main", ev]);
+    await waitFor(() => cards(el).length === 1);
+    expect(cards(el)[0].querySelector("footer span")?.textContent).toBe("found on 2 relays");
+    await waitFor(() => edges(el).length === 2);
+  }, 20000);
+
+  it("adds a line and updates the footer when a copy arrives after display", async () => {
+    const a = makeAuthor();
+    const { el, sockets } = await mount(2);
+    const ev = signed(a, 1, "late copy");
+    sockets[0].push(["EVENT", "tentacle-main", ev]);
+    await waitFor(() => cards(el).length === 1);
+    await waitFor(() => edges(el).length === 1);
+    sockets[1].push(["EVENT", "tentacle-main", ev]);
+    await waitFor(() => edges(el).length === 2);
+    expect(cards(el)[0].querySelector("footer span")?.textContent).toBe("found on 2 relays");
+  }, 20000);
+
+  it("swaps in the profile name when kind:0 arrives", async () => {
+    const a = makeAuthor();
+    const { el, sockets } = await mount();
+    sockets[0].push(["EVENT", "tentacle-main", signed(a, 1, "who am i")]);
+    await waitFor(() => cards(el).length === 1);
+    const name = () => cards(el)[0].querySelector(".name")?.textContent ?? "";
+    expect(name()).toContain("npub1");
+    sockets[0].push(["EVENT", "tentacle-prof-0", signed(a, 0, JSON.stringify({ name: "Alice" }))]);
+    await waitFor(() => name() === "Alice");
+  }, 20000);
+
+  it("shows the content-warning reason instead of the body", async () => {
+    const a = makeAuthor();
+    const { el, sockets } = await mount();
+    sockets[0].push([
+      "EVENT",
+      "tentacle-main",
+      signed(a, 1, "secret body", [["content-warning", "spoilers"]]),
+    ]);
+    await waitFor(() => cards(el).length === 1);
+    const body = cards(el)[0].querySelector(".body");
+    expect(body?.textContent).toContain("content-warning: spoilers");
+    expect(body?.textContent).not.toContain("secret body");
+  }, 20000);
+
+  it("renders an image URL as a thumbnail block", async () => {
+    const a = makeAuthor();
+    const { el, sockets } = await mount();
+    sockets[0].push(["EVENT", "tentacle-main", signed(a, 1, "look https://example.com/cat.png")]);
+    await waitFor(() => cards(el).length === 1);
+    const img = cards(el)[0].querySelector("img");
+    expect(img?.getAttribute("src")).toBe("https://example.com/cat.png");
+  }, 20000);
+
+  it("renders a mention as an accent @name span", async () => {
+    const a = makeAuthor();
+    const b = makeAuthor();
+    const { el, sockets } = await mount();
+    sockets[0].push(["EVENT", "tentacle-main", signed(a, 1, `hi nostr:${npubEncode(b.pk)}`)]);
+    await waitFor(() => cards(el).length === 1);
+    const mention = cards(el)[0].querySelector(".mention");
+    expect(mention?.textContent).toMatch(/^@npub1/);
+  }, 20000);
+
+  it("removes the card after its hold time expires", async () => {
+    const a = makeAuthor();
+    const { el, sockets } = await mount();
+    sockets[0].push(["EVENT", "tentacle-main", signed(a, 1, "hi")]);
+    await waitFor(() => cards(el).length === 1);
+    await waitFor(() => cards(el).length === 0, 12000);
+  }, 25000);
+
+  it("exits a card at once when its only relay is removed", async () => {
+    const a = makeAuthor();
+    const { el, sockets } = await mount();
+    sockets[0].push([
+      "EVENT",
+      "tentacle-main",
+      signed(a, 1, "a much longer post that would normally stay on screen for a while"),
+    ]);
+    await waitFor(() => cards(el).length === 1);
+    el.removeRelay("wss://r0.example.com");
+    await waitFor(() => cards(el).length === 0, 6000);
+  }, 20000);
+});
