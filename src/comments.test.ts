@@ -137,17 +137,17 @@ describe("comment policy", () => {
     expect(unapprovedComments(src)).toHaveLength(1);
   });
   for (const f of [
-    "viewer.ts",
-    "viewer.css.ts",
-    "pool.ts",
-    "aggregator.ts",
-    "stores.ts",
-    "query.ts",
-    "settings.ts",
-    "stage.ts",
-    "theme.ts",
-    "panel.ts",
-    "text.ts",
+    "viewer/viewer.ts",
+    "viewer/viewer.css.ts",
+    "nostr/pool.ts",
+    "nostr/aggregator.ts",
+    "nostr/stores.ts",
+    "nostr/query.ts",
+    "viewer/settings.ts",
+    "viewer/stage.ts",
+    "viewer/theme.ts",
+    "viewer/panel.ts",
+    "nostr/text.ts",
     "types.ts",
     "main.ts",
   ]) {

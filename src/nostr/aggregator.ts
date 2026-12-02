@@ -1,5 +1,5 @@
-import { AGGREGATION_WINDOW_MS, QUEUE_MAX, SHOWN_CAP, SHOWN_EVICT_BATCH } from "./constants";
-import { type NostrEvent, type ShowItem } from "./types";
+import { AGGREGATION_WINDOW_MS, QUEUE_MAX, SHOWN_CAP, SHOWN_EVICT_BATCH } from "../constants";
+import { type NostrEvent, type ShowItem } from "../types";
 
 export class Aggregator {
   private pending = new Map<string, { event: NostrEvent; relays: Set<string>; timer: number }>();

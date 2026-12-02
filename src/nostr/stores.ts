@@ -1,6 +1,6 @@
-import { DB_NAME, DB_VERSION } from "./constants";
+import { DB_NAME, DB_VERSION } from "../constants";
 import { normalizeRelayUrl, writeRelaysOf } from "./text";
-import { type NostrEvent } from "./types";
+import { type NostrEvent } from "../types";
 
 export function normalizedRelayUrls(urls: string[]): string[] {
   return [...new Set(urls.map((u) => normalizeRelayUrl(u)).filter((u): u is string => !!u))];

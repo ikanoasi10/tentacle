@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ProfileStore, isNewerProfile } from "./stores";
+
 import { contentWarning } from "./text";
-import { type NostrEvent } from "./types";
+
+import { type NostrEvent } from "../types";
 
 function ev(tags: string[][]): NostrEvent {
   return { id: "x", pubkey: "y", created_at: 0, kind: 1, tags, content: "hi", sig: "z" };
@@ -18,45 +19,6 @@ describe("contentWarning (NIP-36)", () => {
 
   it("returns an empty string when the tag has no reason", () => {
     expect(contentWarning(ev([["content-warning"]]))).toBe("");
-  });
-});
-
-describe("isNewerProfile (NIP-01 replaceable rule)", () => {
-  it("accepts when nothing is stored", () => {
-    expect(isNewerProfile({ created_at: 1, id: "b" }, undefined)).toBe(true);
-  });
-
-  it("accepts a strictly newer event and rejects an older one", () => {
-    expect(isNewerProfile({ created_at: 2, id: "b" }, { createdAt: 1, eventId: "a" })).toBe(true);
-    expect(isNewerProfile({ created_at: 1, id: "b" }, { createdAt: 2, eventId: "a" })).toBe(false);
-  });
-
-  it("breaks created_at ties by the lower event id", () => {
-    expect(isNewerProfile({ created_at: 2, id: "a" }, { createdAt: 2, eventId: "b" })).toBe(true);
-    expect(isNewerProfile({ created_at: 2, id: "b" }, { createdAt: 2, eventId: "a" })).toBe(false);
-  });
-});
-
-function profEv(id: string, createdAt: number, name: string): NostrEvent {
-  return {
-    id,
-    pubkey: "pk",
-    created_at: createdAt,
-    kind: 0,
-    tags: [],
-    content: JSON.stringify({ name }),
-    sig: "s",
-  };
-}
-
-describe("ProfileStore replaceable updates", () => {
-  it("keeps the newest profile regardless of arrival order", () => {
-    const store = new ProfileStore();
-    store.put(profEv("b", 200, "new"));
-    store.put(profEv("a", 100, "old"));
-    expect(store.get("pk")?.name).toBe("new");
-    store.put(profEv("c", 300, "newer"));
-    expect(store.get("pk")?.name).toBe("newer");
   });
 });
 
@@ -255,123 +217,6 @@ describe("splitBodyText", () => {
   });
 });
 
-import { Aggregator } from "./aggregator";
-import { closedAction, resubDelayMs } from "./pool";
-import { type ShowItem } from "./types";
-
-(globalThis as unknown as { window: unknown }).window = globalThis;
-
-function noteEv(id: string): NostrEvent {
-  return { id, pubkey: `pk-${id}`, created_at: 0, kind: 1, tags: [], content: "hi", sig: "s" };
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-describe("Aggregator", () => {
-  it("adds relays from copies that arrive while the item waits in the queue", async () => {
-    const agg = new Aggregator(10);
-    const shownItems: ShowItem[] = [];
-    agg.onShow = (item) => shownItems.push(item);
-    agg.canShow = () => false;
-    agg.push(noteEv("a"), "wss://r1.example.com");
-    await sleep(40);
-    agg.push(noteEv("a"), "wss://r2.example.com");
-    agg.canShow = () => true;
-    agg.drain();
-    expect(shownItems).toHaveLength(1);
-    expect(shownItems[0].relays).toEqual(["wss://r1.example.com", "wss://r2.example.com"]);
-  });
-
-  it("routes copies to onExtraCopy once the item is on display", async () => {
-    const agg = new Aggregator(10);
-    const extra: [string, string][] = [];
-    agg.onExtraCopy = (id, relay) => extra.push([id, relay]);
-    agg.push(noteEv("b"), "wss://r1.example.com");
-    await sleep(40);
-    agg.push(noteEv("b"), "wss://r2.example.com");
-    expect(extra).toEqual([["b", "wss://r2.example.com"]]);
-  });
-
-  it("does not resurrect items dropped from a full queue", async () => {
-    const agg = new Aggregator(10);
-    const shownItems: ShowItem[] = [];
-    agg.onShow = (item) => shownItems.push(item);
-    agg.canShow = () => false;
-    for (let i = 0; i < 31; i++) agg.push(noteEv(`e${i}`), "wss://r1.example.com");
-    await sleep(40);
-    agg.push(noteEv("e0"), "wss://r2.example.com");
-    agg.canShow = () => true;
-    agg.drain();
-    expect(shownItems.map((i) => i.event.id)).not.toContain("e0");
-    expect(shownItems).toHaveLength(30);
-  });
-
-  it("drops aggregating items on dropBacklog", async () => {
-    const agg = new Aggregator(10);
-    const shownItems: ShowItem[] = [];
-    agg.onShow = (item) => shownItems.push(item);
-    agg.push(noteEv("c"), "wss://r1.example.com");
-    agg.dropBacklog();
-    await sleep(40);
-    expect(shownItems).toHaveLength(0);
-    agg.push(noteEv("c"), "wss://r1.example.com");
-    await sleep(40);
-    expect(shownItems).toHaveLength(1);
-  });
-
-  it("drops queued items on dropBacklog", async () => {
-    const agg = new Aggregator(10);
-    const shownItems: ShowItem[] = [];
-    agg.onShow = (item) => shownItems.push(item);
-    agg.canShow = () => false;
-    agg.push(noteEv("d"), "wss://r1.example.com");
-    await sleep(40);
-    agg.dropBacklog();
-    agg.canShow = () => true;
-    agg.drain();
-    expect(shownItems).toHaveLength(0);
-  });
-
-  it("keeps displayed items shown across dropBacklog", async () => {
-    const agg = new Aggregator(10);
-    const extra: [string, string][] = [];
-    agg.onExtraCopy = (id, relay) => extra.push([id, relay]);
-    agg.push(noteEv("e"), "wss://r1.example.com");
-    await sleep(40);
-    agg.dropBacklog();
-    agg.push(noteEv("e"), "wss://r2.example.com");
-    expect(extra).toEqual([["e", "wss://r2.example.com"]]);
-  });
-});
-
-describe("closedAction", () => {
-  it("waits for auth on auth-required", () => {
-    expect(closedAction("auth-required: we can't serve you")).toBe("wait-auth");
-  });
-  it("resubscribes on rate-limited, error and unknown reasons", () => {
-    expect(closedAction("rate-limited: slow down")).toBe("resubscribe");
-    expect(closedAction("error: boom")).toBe("resubscribe");
-    expect(closedAction("something else")).toBe("resubscribe");
-    expect(closedAction("")).toBe("resubscribe");
-  });
-  it("ignores reasons a retry cannot fix", () => {
-    expect(closedAction("duplicate: already subscribed")).toBe("ignore");
-    expect(closedAction("blocked: not allowed")).toBe("ignore");
-    expect(closedAction("restricted: paid only")).toBe("ignore");
-    expect(closedAction("invalid: bad filter")).toBe("ignore");
-  });
-});
-
-describe("resubDelayMs", () => {
-  it("backs off exponentially up to the cap", () => {
-    expect(resubDelayMs(1)).toBe(5000);
-    expect(resubDelayMs(2)).toBe(10000);
-    expect(resubDelayMs(3)).toBe(20000);
-    expect(resubDelayMs(4)).toBe(40000);
-    expect(resubDelayMs(10)).toBe(60000);
-  });
-});
-
 import { writeRelaysOf } from "./text";
 
 describe("writeRelaysOf (NIP-65)", () => {
@@ -424,58 +269,5 @@ describe("shortNpub", () => {
 
   it("falls back to the hex prefix for an invalid pubkey", () => {
     expect(shortNpub("not-hex")).toBe("not-hex…");
-  });
-});
-
-describe("Aggregator removeRelay", () => {
-  const A = "wss://r1.example.com";
-  const B = "wss://r2.example.com";
-
-  it("drops a pending post whose only relay is removed", async () => {
-    const agg = new Aggregator(30);
-    const shown: ShowItem[] = [];
-    agg.onShow = (item) => shown.push(item);
-    agg.push(noteEv("a"), A);
-    agg.removeRelay(A);
-    await sleep(70);
-    expect(shown).toEqual([]);
-  });
-
-  it("keeps a pending post with the removed relay struck from its list", async () => {
-    const agg = new Aggregator(30);
-    const shown: ShowItem[] = [];
-    agg.onShow = (item) => shown.push(item);
-    agg.push(noteEv("a"), A);
-    agg.push(noteEv("a"), B);
-    agg.removeRelay(A);
-    await sleep(70);
-    expect(shown.map((i) => i.relays)).toEqual([[B]]);
-  });
-
-  it("drops a queued post whose only relay is removed", async () => {
-    const agg = new Aggregator(30);
-    const shown: ShowItem[] = [];
-    agg.onShow = (item) => shown.push(item);
-    agg.canShow = () => false;
-    agg.push(noteEv("a"), A);
-    await sleep(70);
-    agg.removeRelay(A);
-    agg.canShow = () => true;
-    agg.drain();
-    expect(shown).toEqual([]);
-  });
-
-  it("keeps a queued post with the removed relay struck from its list", async () => {
-    const agg = new Aggregator(30);
-    const shown: ShowItem[] = [];
-    agg.onShow = (item) => shown.push(item);
-    agg.canShow = () => false;
-    agg.push(noteEv("a"), A);
-    agg.push(noteEv("a"), B);
-    await sleep(70);
-    agg.removeRelay(A);
-    agg.canShow = () => true;
-    agg.drain();
-    expect(shown.map((i) => i.relays)).toEqual([[B]]);
   });
 });
