@@ -146,6 +146,7 @@ describe("comment policy", () => {
     "viewer/settings.ts",
     "viewer/stage.ts",
     "viewer/theme.ts",
+    "viewer/theme.view.ts",
     "viewer/panel.ts",
     "viewer/panel.view.ts",
     "viewer/cards.ts",
