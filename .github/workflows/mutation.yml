@@ -12,27 +12,45 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 26
       - run: npm ci
-      - name: Run mutator on the PR diff
-        id: mutator
-        continue-on-error: true
-        run: npx -y @mizchi/mutator@0.5.5 --since "origin/${{ github.base_ref }}" --include src/pool.ts --include src/aggregator.ts --include src/stores.ts --include src/query.ts --include src/text.ts --include src/constants.ts 2>&1 | tee mutator.log
+      - uses: mizchi/mutator@v0.5.5
+        with:
+          version: "0.5.5"
+          args: --time-budget 600 --reporter text --reporter json
       - name: Summarize
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
-          {
-            echo "## Mutation testing (PR diff only)"
-            echo
-            grep -E "^(Killed|score)" mutator.log || echo "no summary lines in the log"
-          } >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PYEOF' >> "$GITHUB_STEP_SUMMARY" || true
+          import collections
+          import json
+
+          try:
+              data = json.load(open(".mutator/report/mutation.json"))
+          except Exception:
+              print("## Mutation testing")
+              print()
+              print("no report found")
+              raise SystemExit
+          counts = collections.Counter()
+          for f in data.get("files", {}).values():
+              for m in f.get("mutants", []):
+                  counts[m.get("status", "?")] += 1
+          excluded = counts["CompileError"] + counts["Ignored"] + counts["Pending"]
+          total = sum(counts.values()) - excluded
+          detected = counts["Killed"] + counts["Timeout"] + counts["RuntimeError"]
+          score = 100.0 * detected / total if total else 100.0
+          detail = " · ".join(f"{k} {v}" for k, v in sorted(counts.items()))
+          print("## Mutation testing (PR diff only)")
+          print()
+          print(f"score: {score:.1f}% (break: 50) — {detail}")
+          PYEOF
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: mutation-report
           path: .mutator/report
           if-no-files-found: ignore
+          include-hidden-files: true
