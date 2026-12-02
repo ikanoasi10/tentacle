@@ -8,6 +8,7 @@ import { RelayPool } from "../nostr/pool";
 import { fetchRelayListViaLookup } from "../nostr/query";
 import { CardStage } from "./cards";
 import { SettingsPanel } from "./panel";
+import { panelContentHtml } from "./panel.view";
 import { loadSettings } from "./settings";
 import { defaultPos } from "./stage";
 import { ProfileStore, RelayListStore } from "../nostr/stores";
@@ -141,19 +142,7 @@ export class TentacleViewer extends HTMLElement {
               <button class="toolbtn" title="リレー設定">＋</button>
             </ui-popover-trigger>
             <ui-popover-content class="bar" side="bottom" align="end" side-offset="8" container=".portal-anchor">
-              <div class="chips"></div>
-              <div class="import" hidden>
-                <div class="row">
-                  <ui-button class="loginwrap"><button class="loginbtn">リレーリストから追加</button></ui-button>
-                </div>
-                <div class="note"></div>
-              </div>
-              <div class="profbox">
-                <div class="row">
-                  <ui-button class="profwrap"><button class="loginbtn">みんなのプロフィールを取り直す</button></ui-button>
-                </div>
-                <div class="note profnote"></div>
-              </div>
+              ${panelContentHtml()}
             </ui-popover-content>
           </ui-popover>
         </div>
