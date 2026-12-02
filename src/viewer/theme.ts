@@ -1,4 +1,5 @@
 import { type Settings } from "./settings";
+import { customColorScheme, DEFAULT_CUSTOM_THEME, deriveCustomTokens } from "./custom-theme";
 import { createThemeControl } from "./theme.view";
 
 interface ThemeDeps {
@@ -11,6 +12,14 @@ interface ThemeDeps {
 
 export class ThemeControl {
   private seg: HTMLElement | null = null;
+  private customBox: HTMLElement | null = null;
+  private colorInputs: {
+    bg: HTMLInputElement;
+    surface: HTMLInputElement;
+    text: HTMLInputElement;
+    accent: HTMLInputElement;
+  } | null = null;
+  private appliedTokens: string[] = [];
   private mq: MediaQueryList | null = null;
   private onMqChange = () => this.resolve();
 
@@ -27,21 +36,53 @@ export class ThemeControl {
 
   resolve() {
     const want = this.deps.override ?? this.deps.settings.theme;
-    const light =
-      want === "light" ||
-      (want !== "dark" && window.matchMedia("(prefers-color-scheme: light)").matches);
-    if (light) this.deps.host.setAttribute("data-theme", "light");
-    else this.deps.host.removeAttribute("data-theme");
+    if (want === "custom") {
+      this.applyCustom();
+    } else {
+      this.clearCustom();
+      const light =
+        want === "light" ||
+        (want !== "dark" && window.matchMedia("(prefers-color-scheme: light)").matches);
+      if (light) this.deps.host.setAttribute("data-theme", "light");
+      else this.deps.host.removeAttribute("data-theme");
+    }
     this.refresh();
   }
 
+  private applyCustom() {
+    const c = this.deps.settings.customTheme ?? DEFAULT_CUSTOM_THEME;
+    const tokens = deriveCustomTokens(c);
+    for (const [k, v] of Object.entries(tokens)) this.deps.host.style.setProperty(k, v);
+    this.deps.host.style.setProperty("color-scheme", customColorScheme(c));
+    this.deps.host.removeAttribute("data-theme");
+    this.appliedTokens = Object.keys(tokens);
+  }
+
+  private clearCustom() {
+    if (!this.appliedTokens.length) return;
+    for (const k of this.appliedTokens) this.deps.host.style.removeProperty(k);
+    this.deps.host.style.removeProperty("color-scheme");
+    this.appliedTokens = [];
+  }
+
   private setSetting(v: string) {
-    this.deps.settings.theme = v === "light" || v === "dark" ? v : undefined;
+    this.deps.settings.theme = v === "light" || v === "dark" || v === "custom" ? v : undefined;
     this.deps.save();
     this.resolve();
   }
 
   private refresh() {
+    if (this.customBox) {
+      const want = this.deps.settings.theme ?? "default";
+      this.customBox.hidden = want !== "custom";
+      if (this.colorInputs) {
+        const c = this.deps.settings.customTheme ?? DEFAULT_CUSTOM_THEME;
+        this.colorInputs.bg.value = c.bg;
+        this.colorInputs.surface.value = c.surface;
+        this.colorInputs.text.value = c.text;
+        this.colorInputs.accent.value = c.accent;
+      }
+    }
     if (!this.seg) return;
     const seg = this.seg as unknown as { value?: string };
     const want = this.deps.settings.theme ?? "default";
@@ -52,11 +93,22 @@ export class ThemeControl {
     const bar = this.deps.root.querySelector(".toolbar");
     if (!bar) return;
     if (this.deps.override) return;
-    const { pop, seg } = createThemeControl();
+    const { pop, seg, customBox, inputs } = createThemeControl();
+    this.customBox = customBox;
+    this.colorInputs = inputs;
     const sync = () => {
       const v = (seg as unknown as { value?: string }).value;
-      if (v === "light" || v === "dark" || v === "default") this.setSetting(v);
+      if (v === "light" || v === "dark" || v === "default" || v === "custom") this.setSetting(v);
     };
+    for (const key of ["bg", "surface", "text", "accent"] as const) {
+      inputs[key].addEventListener("input", () => {
+        const cur = { ...(this.deps.settings.customTheme ?? DEFAULT_CUSTOM_THEME) };
+        cur[key] = inputs[key].value;
+        this.deps.settings.customTheme = cur;
+        this.deps.save();
+        this.resolve();
+      });
+    }
     seg.addEventListener("change", sync);
     seg.addEventListener("input", sync);
     seg.addEventListener("click", () => queueMicrotask(sync));

@@ -34,6 +34,12 @@ export const css = `
 .themepanel ui-segmented-control-item svg { display:block; }
 .themepanel ui-segmented-control-item[data-checked],
 .themepanel ui-segmented-control-item[aria-checked="true"] { background:var(--t-accent); color:var(--t-on-accent); }
+.customtheme { margin-top:8px; display:grid; gap:6px; }
+.customtheme[hidden] { display:none; }
+.customrow { display:flex; align-items:center; justify-content:space-between; gap:12px;
+  font-size:12.5px; color:var(--t-muted); }
+.customrow input[type="color"] { width:36px; height:22px; padding:0; cursor:pointer;
+  border:1px solid var(--t-border); border-radius:6px; background:none; }
 :host { display:block; position:relative; overflow:hidden; background:
   var(--t-bg);
   color:var(--t-text); font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }

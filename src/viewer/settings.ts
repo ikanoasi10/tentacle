@@ -1,4 +1,5 @@
 import { normalizeRelayUrl } from "../core/text";
+import { isValidCustomTheme, type CustomTheme } from "./custom-theme";
 
 export interface Settings {
   relays: string[];
@@ -6,6 +7,7 @@ export interface Settings {
   removed: string[];
   pubkey?: string;
   theme?: string;
+  customTheme?: CustomTheme;
 }
 
 export function loadSettings(): Settings {
@@ -25,7 +27,9 @@ export function loadSettings(): Settings {
             ),
           ],
           pubkey: p.pubkey,
-          theme: p.theme === "light" || p.theme === "dark" ? p.theme : undefined,
+          theme:
+            p.theme === "light" || p.theme === "dark" || p.theme === "custom" ? p.theme : undefined,
+          customTheme: isValidCustomTheme(p.customTheme) ? p.customTheme : undefined,
         };
     }
   } catch {}

@@ -1,0 +1,80 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import {
+  alpha,
+  customColorScheme,
+  DEFAULT_CUSTOM_THEME,
+  deriveCustomTokens,
+  isValidCustomTheme,
+  mix,
+  onAccentFor,
+  type CustomTheme,
+} from "./custom-theme";
+
+const LIGHT: CustomTheme = {
+  bg: "#dae3e6",
+  surface: "#e9eff1",
+  text: "#14171a",
+  accent: "#1d9bf0",
+};
+
+describe("custom theme derivation", () => {
+  it("derives exactly the tokens the stylesheet defines", () => {
+    const css = readFileSync(
+      fileURLToPath(new URL("./viewer.css.ts", import.meta.url)),
+      "utf8",
+    );
+    const block = /:host \{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
+    const defined = new Set([...block.matchAll(/--t-[a-z0-9-]+/g)].map((m) => m[0]));
+    expect(defined.size).toBeGreaterThan(30);
+    expect(Object.keys(deriveCustomTokens(DEFAULT_CUSTOM_THEME)).sort()).toEqual(
+      [...defined].sort(),
+    );
+  });
+
+  it("mix interpolates between endpoints", () => {
+    expect(mix("#000000", "#ffffff", 0)).toBe("#000000");
+    expect(mix("#000000", "#ffffff", 100)).toBe("#ffffff");
+    expect(mix("#000000", "#ffffff", 50)).toBe("#808080");
+  });
+
+  it("alpha appends an 8-digit hex alpha", () => {
+    expect(alpha("#57a7ff", 0.4)).toBe("#57a7ff66");
+    expect(alpha("#57a7ff", 0)).toBe("#57a7ff00");
+    expect(alpha("#57a7ff", 1)).toBe("#57a7ffff");
+  });
+
+  it("picks on-accent text by accent luminance", () => {
+    expect(onAccentFor("#57a7ff")).toBe("#ffffff");
+    expect(onAccentFor("#1d9bf0")).toBe("#ffffff");
+    expect(onAccentFor("#ffd400")).toBe("#101418");
+  });
+
+  it("derives a dark scheme from the default palette", () => {
+    const t = deriveCustomTokens(DEFAULT_CUSTOM_THEME);
+    expect(customColorScheme(DEFAULT_CUSTOM_THEME)).toBe("dark");
+    expect(t["--t-accent"]).toBe("#57a7ff");
+    expect(t["--t-text"]).toBe("#e6edf3");
+    expect(t["--t-node-bg"]).toBe("#0e1626");
+    expect(t["--t-cw"]).toBe("#c9a35f");
+    expect(t["--t-bg"]).toContain("#07090f");
+    expect(t["--t-bg"]).toContain("radial-gradient");
+  });
+
+  it("derives a light scheme from a light palette", () => {
+    const t = deriveCustomTokens(LIGHT);
+    expect(customColorScheme(LIGHT)).toBe("light");
+    expect(t["--t-cw"]).toBe("#a86e14");
+    expect(t["--t-accent"]).toBe("#1d9bf0");
+    expect(t["--t-label-shadow"]).toBe("#ffffffcc");
+  });
+
+  it("validates stored palettes", () => {
+    expect(isValidCustomTheme(DEFAULT_CUSTOM_THEME)).toBe(true);
+    expect(isValidCustomTheme({ ...DEFAULT_CUSTOM_THEME, bg: "red" })).toBe(false);
+    expect(isValidCustomTheme({ bg: "#07090f" })).toBe(false);
+    expect(isValidCustomTheme(null)).toBe(false);
+    expect(isValidCustomTheme("#07090f")).toBe(false);
+  });
+});
