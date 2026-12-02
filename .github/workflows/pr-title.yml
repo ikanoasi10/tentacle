@@ -15,4 +15,8 @@ jobs:
       - name: Validate the pull request title
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
-        run: ./mise-tasks/pr-title
+        run: |
+          tmp="$(mktemp)"
+          trap 'rm -f "$tmp"' EXIT
+          printf %s "$PR_TITLE" > "$tmp"
+          ./mise-tasks/commit-msg "$tmp"
