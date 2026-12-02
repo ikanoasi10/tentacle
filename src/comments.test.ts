@@ -138,10 +138,12 @@ describe("comment policy", () => {
   });
   for (const f of [
     "viewer.ts",
+    "viewer.css.ts",
     "pool.ts",
     "aggregator.ts",
     "stores.ts",
     "query.ts",
+    "settings.ts",
     "text.ts",
     "types.ts",
     "main.ts",
