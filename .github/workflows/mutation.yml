@@ -21,7 +21,7 @@ jobs:
       - name: Run mutator on the PR diff
         id: mutator
         continue-on-error: true
-        run: npx -y @mizchi/mutator@0.5.5 --since "origin/${{ github.base_ref }}" --include src/core.ts --include src/constants.ts 2>&1 | tee mutator.log
+        run: npx -y @mizchi/mutator@0.5.5 --since "origin/${{ github.base_ref }}" --include src/pool.ts --include src/aggregator.ts --include src/stores.ts --include src/query.ts --include src/text.ts --include src/constants.ts 2>&1 | tee mutator.log
       - name: Summarize
         if: always()
         run: |

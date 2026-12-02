@@ -1,0 +1,303 @@
+import {
+  PROFILE_AUTHOR_CAP,
+  PROFILE_CHUNK,
+  PROFILE_DEBOUNCE_MS,
+  RECONNECT_MS,
+  RESUB_BASE_MS,
+  RESUB_MAX_ATTEMPTS,
+  RESUB_MAX_MS,
+} from "./constants";
+import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from "nostr-tools/pure";
+import { type NostrEvent } from "./types";
+
+export type RelayStatus = "connecting" | "open" | "closed" | "error";
+
+const sinceNow = () => Math.floor(Date.now() / 1000);
+
+class RelayConnection {
+  ws: WebSocket | null = null;
+  status: RelayStatus = "closed";
+  private retry: number | undefined;
+  private closedByUs = false;
+  lastAuthId = "";
+  mainAttempts = 0;
+  authResub = false;
+  private resubTimer: number | undefined;
+
+  constructor(
+    readonly url: string,
+    private pool: RelayPool,
+  ) {}
+
+  connect() {
+    this.closedByUs = false;
+    this.setStatus("connecting");
+    try {
+      this.ws = new WebSocket(this.url);
+    } catch {
+      this.setStatus("error");
+      this.scheduleRetry();
+      return;
+    }
+    this.ws.onopen = () => {
+      this.setStatus("open");
+      this.mainAttempts = 0;
+      this.authResub = false;
+      window.clearTimeout(this.resubTimer);
+      this.sendMainReq();
+      this.pool.sendProfileSubs(this);
+      this.pool.flushRelayList(this);
+    };
+    this.ws.onmessage = (msg) => this.onMessage(String(msg.data));
+    this.ws.onerror = () => this.setStatus("error");
+    this.ws.onclose = () => {
+      this.setStatus("closed");
+      this.pool.connClosed(this);
+      if (!this.closedByUs) this.scheduleRetry();
+    };
+  }
+
+  close() {
+    this.closedByUs = true;
+    window.clearTimeout(this.retry);
+    window.clearTimeout(this.resubTimer);
+    try {
+      this.ws?.close();
+    } catch {}
+    this.ws = null;
+    this.setStatus("closed");
+    this.pool.connClosed(this);
+  }
+
+  send(data: unknown[]) {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify(data));
+    }
+  }
+
+  sendMainReq() {
+    this.send(["REQ", this.pool.subId, { kinds: [1], since: sinceNow() }]);
+  }
+
+  scheduleResubscribe(delay: number) {
+    window.clearTimeout(this.resubTimer);
+    this.resubTimer = window.setTimeout(() => {
+      this.authResub = false;
+      this.sendMainReq();
+    }, delay);
+  }
+
+  resubscribeNow() {
+    window.clearTimeout(this.resubTimer);
+    this.authResub = false;
+    this.sendMainReq();
+  }
+
+  private setStatus(s: RelayStatus) {
+    this.status = s;
+    this.pool.onStatus(this.url, s);
+  }
+
+  private scheduleRetry() {
+    window.clearTimeout(this.retry);
+    this.retry = window.setTimeout(() => this.connect(), RECONNECT_MS);
+  }
+
+  private onMessage(data: string) {
+    let parsed: unknown[];
+    try {
+      parsed = JSON.parse(data);
+    } catch {
+      return;
+    }
+    if (!Array.isArray(parsed)) return;
+    const [type, a, b] = parsed as [string, unknown, unknown];
+    if (type === "EVENT" && b && typeof b === "object") {
+      const ev = b as NostrEvent;
+      try {
+        if (!verifyEvent(ev)) return;
+      } catch {
+        return;
+      }
+      if (ev.kind === 1) this.pool.onEvent(ev, this.url);
+      else if (ev.kind === 0) this.pool.onProfile(ev);
+      else if (ev.kind === 10002) this.pool.onRelayList(ev);
+    } else if (type === "EOSE" && typeof a === "string") {
+      this.pool.onEose(this, a);
+    } else if (type === "CLOSED" && typeof a === "string") {
+      this.pool.onClosedSub(this, a, typeof b === "string" ? b : "");
+    } else if (type === "OK" && typeof a === "string" && typeof b === "boolean") {
+      if (b && a === this.lastAuthId && this.authResub) this.resubscribeNow();
+    } else if (type === "AUTH" && typeof a === "string") {
+      const authEvent = finalizeEvent(
+        {
+          kind: 22242,
+          created_at: Math.floor(Date.now() / 1000),
+          tags: [
+            ["relay", this.url],
+            ["challenge", a],
+          ],
+          content: "",
+        },
+        this.pool.secretKey,
+      );
+      this.lastAuthId = authEvent.id;
+      this.send(["AUTH", authEvent]);
+    }
+  }
+}
+
+export function closedAction(message: string): "resubscribe" | "wait-auth" | "ignore" {
+  const prefix = (message.split(":", 1)[0] ?? "").trim().toLowerCase();
+  switch (prefix) {
+    case "duplicate":
+    case "blocked":
+    case "restricted":
+    case "invalid":
+    case "pow":
+    case "unsupported":
+      return "ignore";
+    case "auth-required":
+      return "wait-auth";
+    default:
+      return "resubscribe";
+  }
+}
+
+export function resubDelayMs(attempt: number): number {
+  return Math.min(RESUB_MAX_MS, RESUB_BASE_MS * 2 ** Math.max(0, attempt - 1));
+}
+
+export class RelayPool {
+  readonly subId = "tentacle-main";
+  readonly secretKey = generateSecretKey();
+  readonly publicKey = getPublicKey(this.secretKey);
+  private relays = new Map<string, RelayConnection>();
+  private profileAuthors: string[] = [];
+  private profileAuthorSet = new Set<string>();
+  private profileSubs = new Map<RelayConnection, { issued: Set<string>; eosed: Set<string> }>();
+  private profileTimer: number | undefined;
+
+  onEvent: (ev: NostrEvent, relay: string) => void = () => {};
+  onProfile: (ev: NostrEvent) => void = () => {};
+  onProfileSettled: () => void = () => {};
+  onRelayList: (ev: NostrEvent) => void = () => {};
+  onStatus: (url: string, s: RelayStatus) => void = () => {};
+
+  setRelays(urls: string[]) {
+    for (const [url, conn] of this.relays) {
+      if (!urls.includes(url)) {
+        conn.close();
+        this.relays.delete(url);
+      }
+    }
+    for (const url of urls) {
+      if (!this.relays.has(url)) {
+        const conn = new RelayConnection(url, this);
+        this.relays.set(url, conn);
+        conn.connect();
+      }
+    }
+  }
+
+  statusOf(url: string): RelayStatus {
+    return this.relays.get(url)?.status ?? "closed";
+  }
+
+  wantProfiles(pubkeys: string[], force = false) {
+    let changed = false;
+    for (const pk of pubkeys) {
+      if (force && this.profileAuthorSet.delete(pk)) {
+        this.profileAuthors.splice(this.profileAuthors.indexOf(pk), 1);
+      }
+      if (!this.profileAuthorSet.has(pk)) {
+        this.profileAuthorSet.add(pk);
+        this.profileAuthors.push(pk);
+        changed = true;
+      }
+    }
+    while (this.profileAuthors.length > PROFILE_AUTHOR_CAP) {
+      const old = this.profileAuthors.shift() as string;
+      this.profileAuthorSet.delete(old);
+    }
+    if (changed) this.scheduleProfileSubs();
+  }
+
+  private scheduleProfileSubs() {
+    window.clearTimeout(this.profileTimer);
+    this.profileTimer = window.setTimeout(() => {
+      for (const conn of this.relays.values()) this.sendProfileSubs(conn);
+    }, PROFILE_DEBOUNCE_MS);
+  }
+
+  sendProfileSubs(conn: RelayConnection) {
+    if (conn.status !== "open") return;
+    const issued = new Set<string>();
+    for (let i = 0; i < this.profileAuthors.length; i += PROFILE_CHUNK) {
+      const chunk = this.profileAuthors.slice(i, i + PROFILE_CHUNK);
+      const subId = `tentacle-prof-${i / PROFILE_CHUNK}`;
+      issued.add(subId);
+      conn.send(["REQ", subId, { kinds: [0], authors: chunk }]);
+    }
+    this.profileSubs.set(conn, { issued, eosed: new Set() });
+    this.checkProfileSettled();
+  }
+
+  onEose(conn: RelayConnection, subId: string) {
+    if (subId === this.subId) {
+      conn.mainAttempts = 0;
+      return;
+    }
+    const st = this.profileSubs.get(conn);
+    if (!st || !st.issued.has(subId)) return;
+    st.eosed.add(subId);
+    this.checkProfileSettled();
+  }
+
+  onClosedSub(conn: RelayConnection, subId: string, message = "") {
+    if (subId !== this.subId) {
+      this.onEose(conn, subId);
+      return;
+    }
+    const action = closedAction(message);
+    if (action === "ignore") return;
+    if (conn.mainAttempts >= RESUB_MAX_ATTEMPTS) return;
+    conn.mainAttempts++;
+    if (action === "wait-auth") conn.authResub = true;
+    conn.scheduleResubscribe(resubDelayMs(conn.mainAttempts));
+  }
+
+  connClosed(conn: RelayConnection) {
+    this.profileSubs.delete(conn);
+    this.checkProfileSettled();
+  }
+
+  private checkProfileSettled() {
+    if (this.profileAuthors.length === 0) return;
+    let anyOpen = false;
+    for (const conn of this.relays.values()) {
+      if (conn.status !== "open") continue;
+      anyOpen = true;
+      const st = this.profileSubs.get(conn);
+      if (!st) return;
+      for (const id of st.issued) if (!st.eosed.has(id)) return;
+    }
+    if (anyOpen) this.onProfileSettled();
+  }
+
+  private relayListAuthor: string | null = null;
+
+  wantRelayList(pubkey: string) {
+    this.relayListAuthor = pubkey;
+    for (const conn of this.relays.values()) this.flushRelayList(conn);
+  }
+
+  flushRelayList(conn: RelayConnection) {
+    if (conn.status !== "open" || !this.relayListAuthor) return;
+    conn.send([
+      "REQ",
+      "tentacle-rlist",
+      { kinds: [10002], authors: [this.relayListAuthor], limit: 1 },
+    ]);
+  }
+}

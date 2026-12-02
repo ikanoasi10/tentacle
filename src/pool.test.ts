@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { RelayPool } from "./core";
+import { RelayPool } from "./pool";
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
 
 class FakeWS {
