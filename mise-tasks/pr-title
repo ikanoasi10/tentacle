@@ -1,6 +1,0 @@
-#!/usr/bin/env bash
-set -euo pipefail
-tmp="$(mktemp)"
-trap 'rm -f "$tmp"' EXIT
-printf %s "${PR_TITLE:?PR_TITLE is not set}" > "$tmp"
-exec "$(dirname "$0")/commit-msg" "$tmp"
