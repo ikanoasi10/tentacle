@@ -1,6 +1,7 @@
+import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 
-import { ProfileStore, isNewerProfile } from "./stores";
+import { ProfileStore, RelayListStore, isNewerProfile, normalizedRelayUrls } from "./stores";
 
 import { type NostrEvent } from "../types";
 
@@ -40,5 +41,123 @@ describe("ProfileStore replaceable updates", () => {
     expect(store.get("pk")?.name).toBe("new");
     store.put(profEv("c", 300, "newer"));
     expect(store.get("pk")?.name).toBe("newer");
+  });
+});
+
+describe("isNewerProfile same-id tie", () => {
+  it("rejects an event identical in created_at and id", () => {
+    expect(isNewerProfile({ created_at: 2, id: "a" }, { createdAt: 2, eventId: "a" })).toBe(false);
+  });
+});
+
+describe("normalizedRelayUrls", () => {
+  it("normalizes, dedupes and drops invalid entries", () => {
+    expect(
+      normalizedRelayUrls([
+        "wss://a.example.com/",
+        "wss://a.example.com",
+        "b.example.com",
+        "http://c.example.com",
+        "",
+      ]),
+    ).toEqual(["wss://a.example.com", "wss://b.example.com"]);
+  });
+});
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function profFor(pubkey: string, id: string, createdAt: number, name: string): NostrEvent {
+  return {
+    id,
+    pubkey,
+    created_at: createdAt,
+    kind: 0,
+    tags: [],
+    content: JSON.stringify({ name }),
+    sig: "s",
+  };
+}
+
+describe("ProfileStore IndexedDB round-trip", () => {
+  it("loads a stored profile from a fresh instance", async () => {
+    const a = new ProfileStore();
+    a.put(profFor("rt-a", "ev-a", 100, "alice"));
+    await sleep(30);
+    const b = new ProfileStore();
+    const got = await b.load("rt-a");
+    expect(got?.name).toBe("alice");
+    expect(got?.createdAt).toBe(100);
+    expect(got?.eventId).toBe("ev-a");
+  });
+
+  it("returns undefined for a pubkey that was never stored", async () => {
+    const store = new ProfileStore();
+    expect(await store.load("rt-none")).toBeUndefined();
+    expect(await store.missAt("rt-none")).toBeUndefined();
+  });
+
+  it("loads a recorded miss from a fresh instance", async () => {
+    const a = new ProfileStore();
+    await a.putMiss("rt-miss");
+    const b = new ProfileStore();
+    const at = await b.missAt("rt-miss");
+    expect(at).toBeTypeOf("number");
+    expect(Math.abs((at as number) - Date.now())).toBeLessThan(10000);
+  });
+
+  it("clears the miss record once a profile arrives", async () => {
+    const a = new ProfileStore();
+    await a.putMiss("rt-clear");
+    a.put(profFor("rt-clear", "ev-c", 100, "carol"));
+    await sleep(30);
+    const b = new ProfileStore();
+    expect(await b.missAt("rt-clear")).toBeUndefined();
+  });
+
+  it("lists pubkeys from both the profile and miss stores", async () => {
+    const a = new ProfileStore();
+    a.put(profFor("rt-all-p", "ev-p", 100, "pam"));
+    await a.putMiss("rt-all-m");
+    await sleep(30);
+    const b = new ProfileStore();
+    const keys = await b.allPubkeys();
+    expect(keys).toEqual(expect.arrayContaining(["rt-all-p", "rt-all-m"]));
+  });
+
+  it("removes misses from storage on clearMisses", async () => {
+    const a = new ProfileStore();
+    await a.putMiss("rt-cm");
+    await a.clearMisses(["rt-cm"]);
+    const b = new ProfileStore();
+    expect(await b.missAt("rt-cm")).toBeUndefined();
+  });
+});
+
+function listEv(pubkey: string, id: string, createdAt: number, tags: string[][]): NostrEvent {
+  return { id, pubkey, created_at: createdAt, kind: 10002, tags, content: "", sig: "s" };
+}
+
+describe("RelayListStore IndexedDB round-trip", () => {
+  it("loads the write relays of a stored list from a fresh instance", async () => {
+    const a = new RelayListStore();
+    a.put(
+      listEv("rt-list", "ev-l", 100, [
+        ["r", "wss://w1.example.com"],
+        ["r", "wss://w2.example.com", "write"],
+        ["r", "wss://w3.example.com", "read"],
+      ]),
+    );
+    await sleep(30);
+    const b = new RelayListStore();
+    const got = await b.load("rt-list");
+    expect(got?.relays).toEqual(["wss://w1.example.com", "wss://w2.example.com"]);
+    expect(got?.createdAt).toBe(100);
+    expect(got?.eventId).toBe("ev-l");
+  });
+
+  it("ignores events that are not kind:10002", () => {
+    const store = new RelayListStore();
+    store.put({ ...listEv("rt-kind", "ev-k", 100, [["r", "wss://w1.example.com"]]), kind: 1 });
+    expect(store.get("rt-kind")).toBeUndefined();
   });
 });
