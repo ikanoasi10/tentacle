@@ -77,15 +77,15 @@ export function splitBodyText(text: string): BodyPart[] {
 // allow-comment
 // Lookup relays are only ever asked for a relay list; they don't become read relays.
 export function readRelaysOf(ev: NostrEvent): string[] {
-  const out: string[] = [];
+  const urls: string[] = [];
   for (const t of ev.tags) {
     if (t[0] !== "r" || !t[1]) continue;
     if (t[2] && t[2] !== "read") continue;
     const url = t[1].trim();
     if (!url.startsWith("wss://") && !url.startsWith("ws://")) continue;
-    if (!out.includes(url)) out.push(url);
+    if (!urls.includes(url)) urls.push(url);
   }
-  return out;
+  return urls;
 }
 
 export function writeRelaysOf(ev: NostrEvent): string[] {
