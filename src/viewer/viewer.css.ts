@@ -10,7 +10,7 @@ export const css = `
   --t-dot-off:#666; --t-dot-dead:#41506a; --t-input-bg:#0d1320;
   --t-node-bg:#12203a; --t-node-border:#2f5da8; --t-node-icon:#7db4ff;
   --t-cw:#c9a35f; --t-slash:#62738c; --t-brand:#3d5a85; --t-hint:#5b7296;
-  --t-shadow:#000a; --t-shadow-sm:#0009; --t-label-shadow:#000; }
+  --t-shadow:#000a; --t-shadow-sm:#0009; --t-label-shadow:#000; --t-on-accent:#fff; --t-avatar-fallback:#7d94b8; }
 :host([data-theme="light"]) { --t-bg:radial-gradient(1200px 700px at 50% 42%, #e9eff2 0%, #dae3e6 60%);
   --t-text:#14171a; --t-panel-bg:#e9eff1f5; --t-border:#b9cbd4; --t-border-strong:#8fa9b8;
   --t-toolbtn-bg:#eef3f4b3; --t-chip-bg:#eef3f4d9; --t-chip-text:#14171a; --t-card-bg:#dae3e6;
@@ -20,7 +20,7 @@ export const css = `
   --t-dot-off:#a8bec9; --t-dot-dead:#b7c9d2; --t-input-bg:#e7edef;
   --t-node-bg:#dae3e6; --t-node-border:#1d9bf0; --t-node-icon:#1d9bf0;
   --t-cw:#a86e14; --t-slash:#7e97a3; --t-brand:#7e97a3; --t-hint:#68808d;
-  --t-shadow:#33505f26; --t-shadow-sm:#33505f1f; --t-label-shadow:#ffffffcc; }
+  --t-shadow:#33505f26; --t-shadow-sm:#33505f1f; --t-label-shadow:#ffffffcc; --t-on-accent:#ffffff; --t-avatar-fallback:#7d94b8; }
 .themepanel { display:none; background:var(--t-panel-bg); border:1px solid var(--t-border);
   border-radius:12px; padding:8px; box-shadow:0 10px 30px var(--t-shadow); pointer-events:auto; }
 .themepanel[data-open] { display:block; }
@@ -33,7 +33,7 @@ export const css = `
   border-radius:999px; cursor:pointer; user-select:none; white-space:nowrap; }
 .themepanel ui-segmented-control-item svg { display:block; }
 .themepanel ui-segmented-control-item[data-checked],
-.themepanel ui-segmented-control-item[aria-checked="true"] { background:var(--t-accent); color:#fff; }
+.themepanel ui-segmented-control-item[aria-checked="true"] { background:var(--t-accent); color:var(--t-on-accent); }
 :host { display:block; position:relative; overflow:hidden; background:
   var(--t-bg);
   color:var(--t-text); font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
@@ -111,6 +111,7 @@ svg.edges path { fill:none; stroke:var(--t-accent); stroke-width:1.2; opacity:.7
 .card .avatar { width:34px; height:34px; border-radius:50%; background:var(--t-btn-bg);
   flex:none; display:flex; align-items:center; justify-content:center; font-size:16px; overflow:hidden; }
 .card .avatar img { width:100%; height:100%; object-fit:cover; }
+.card .avatar svg { fill:var(--t-avatar-fallback); }
 .card .name { font-weight:600; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .card .npub { font-size:11px; color:var(--t-faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .card .body { font-size:14.5px; line-height:1.55; white-space:pre-wrap; word-break:break-word;
