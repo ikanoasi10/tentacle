@@ -1,0 +1,34 @@
+{
+  "15jz8r4811h": {
+    "reason": "lookup relay endpoints are configuration data, not behavior",
+    "where": "src/core/query.ts:17:3 \"wss://indexer.coracle.social\" -> \"\""
+  },
+  "1avk9a95976": {
+    "reason": "lookup relay endpoints are configuration data, not behavior",
+    "where": "src/core/query.ts:16:3 \"wss://user.kindpag.es\" -> \"\""
+  },
+  "1hwqe8ama9x": {
+    "reason": "queue guard: entering the branch at or below the cap splices zero items, identical behavior",
+    "where": "src/core/aggregator.ts:67:9 this.queue.length > QUEUE_MAX -> true"
+  },
+  "2g0n0fqmnzo": {
+    "reason": "the initial status is overwritten by connect() before it can be observed",
+    "where": "src/core/pool.ts:19:25 \"closed\" -> \"\""
+  },
+  "gsys4sejww": {
+    "reason": "the !== guard excludes equality, so > and >= coincide on this branch",
+    "where": "src/core/stores.ts:106:47 ev.created_at > cur.createdAt -> ev.created_at >= cur.createdAt"
+  },
+  "hjy6g3fitg": {
+    "reason": "queue guard: entering the branch at or below the cap splices zero items, identical behavior",
+    "where": "src/core/aggregator.ts:67:9 this.queue.length > QUEUE_MAX -> this.queue.length >= QUEUE_MAX"
+  },
+  "oqfyqsm6f": {
+    "reason": "lookup relay endpoints are configuration data, not behavior",
+    "where": "src/core/query.ts:15:3 \"wss://purplepag.es\" -> \"\""
+  },
+  "uajqizag6y": {
+    "reason": "lookup relay endpoints are configuration data, not behavior",
+    "where": "src/core/query.ts:14:30 [ \"wss://purplepag.es\", \"wss://user.kindpag.es\", \"wss://ind… -> []"
+  }
+}
