@@ -21,8 +21,8 @@ import {
   STAGE_CENTER_Y,
   STAGE_IN_FALLBACK_MS,
 } from "../constants";
-import { type Aggregator } from "../nostr/aggregator";
-import { type ProfileStore } from "../nostr/stores";
+import { type Aggregator } from "../core/aggregator";
+import { type ProfileStore } from "../core/stores";
 import {
   contentWarning,
   holdMsForLength,
@@ -30,7 +30,7 @@ import {
   readableLength,
   shortNpub,
   splitBodyText,
-} from "../nostr/text";
+} from "../core/text";
 import { type ShowItem } from "../types";
 import { arcPath, imageBlock } from "./stage";
 import {
