@@ -38,8 +38,8 @@ function segmentIcon(d: string): SVGElement {
 
 function layerIcon(count: number): SVGElement {
   const el = document.createElementNS(SVG_NS, "svg");
-  el.setAttribute("viewBox", "0 0 24 24");
-  el.setAttribute("width", "15");
+  el.setAttribute("viewBox", "0 0 36 24");
+  el.setAttribute("width", "22");
   el.setAttribute("height", "15");
   const y0 = 7 - 1.75 * (count - 1);
   const sheet = `M12 ${y0}l8.5 5-8.5 5-8.5-5z`;
@@ -61,6 +61,15 @@ function layerIcon(count: number): SVGElement {
     path.setAttribute("stroke-linejoin", "round");
     el.appendChild(path);
   }
+  const num = document.createElementNS(SVG_NS, "text");
+  num.setAttribute("x", "28");
+  num.setAttribute("y", "12.5");
+  num.setAttribute("font-size", "13");
+  num.setAttribute("fill", "currentColor");
+  num.setAttribute("text-anchor", "middle");
+  num.setAttribute("dominant-baseline", "central");
+  num.textContent = String(count);
+  el.appendChild(num);
   return el;
 }
 
