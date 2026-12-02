@@ -5,8 +5,10 @@ import "@ui-sdk/web/popover";
 import "@ui-sdk/web/segmented-control";
 import { Aggregator } from "./aggregator";
 import { RelayPool } from "./pool";
-import { fetchProfilesViaOutbox, fetchRelayListViaLookup } from "./query";
+import { fetchRelayListViaLookup } from "./query";
+import { SettingsPanel } from "./panel";
 import { loadSettings } from "./settings";
+import { arcPath, defaultPos, imageBlock } from "./stage";
 import { ProfileStore, RelayListStore } from "./stores";
 import {
   contentWarning,
@@ -19,12 +21,11 @@ import {
   shortNpub,
   splitBodyText,
 } from "./text";
+import { ThemeControl } from "./theme";
 import { type NostrEvent, type ShowItem } from "./types";
 import { css } from "./viewer.css";
 import {
   AGGREGATION_WINDOW_MS,
-  ARC_LIFT_MAX,
-  ARC_LIFT_RATIO,
   CARD_MARGIN_PX,
   CARD_Z_BASE,
   DRAG_MAX_X,
@@ -42,12 +43,9 @@ import {
   FLOW_PACKET_MS,
   FLOW_STAGGER_MS,
   LINES_MS,
-  LOGIN_WAIT_MS,
   MAX_CARDS,
   MISS_TTL_MS,
   NODE_ANCHOR_Y,
-  NODE_RING_RX,
-  NODE_RING_RY,
   PACKET_MS,
   PROFILE_TTL_MS,
   RESUME_DROP_AFTER_MS,
@@ -55,7 +53,6 @@ import {
   SHOW_RETRY_MAX,
   SHOW_RETRY_MS,
   SINGLE_RELAY_LEAN,
-  SPINNER_WAIT_MAX_FRAMES,
   STAGE_CENTER_X,
   STAGE_CENTER_Y,
   STAGE_IN_FALLBACK_MS,
@@ -96,6 +93,19 @@ export class TentacleViewer extends HTMLElement {
   private aggregator = new Aggregator(AGGREGATION_WINDOW_MS);
   private profiles = new ProfileStore();
   private relayLists = new RelayListStore();
+  private panel = new SettingsPanel({
+    root: this.root,
+    settings: this.settings,
+    pool: this.pool,
+    profiles: this.profiles,
+    relayLists: this.relayLists,
+    addRelay: (url, manual) => this.addRelay(url, manual),
+    removeRelay: (url) => this.removeRelay(url),
+    beginImport: () => {
+      this.importManual = true;
+    },
+  });
+  private theme: ThemeControl | null = null;
   private nodes = new Map<string, HTMLElement>();
   private cards = new Map<string, CardState>();
   private cardZ = CARD_Z_BASE;
@@ -125,15 +135,20 @@ export class TentacleViewer extends HTMLElement {
       const pk = /^[0-9a-f]{64}$/.test(pkAttr) ? pkAttr : pubkeyFromBech32(pkAttr);
       if (pk) this.settings.pubkey = pk;
     }
-    this.themeOverride = this.getAttribute("theme") ?? undefined;
-    this.mq = window.matchMedia("(prefers-color-scheme: light)");
-    this.mq.addEventListener("change", this.onMqChange);
+    this.theme = new ThemeControl({
+      host: this,
+      root: this.root,
+      settings: this.settings,
+      save: () => this.save(),
+      override: this.getAttribute("theme") ?? undefined,
+    });
+    this.theme.start();
     document.addEventListener("visibilitychange", this.onVisibility);
     if (document.hidden) this.hiddenAt = Date.now();
-    this.resolveTheme();
+    this.theme.resolve();
     this.render();
     this.wire();
-    this.wireTheme();
+    this.theme.wire();
     this.pool.setRelays(this.settings.relays);
     if (this.settings.pubkey && !this.settings.relays.length) {
       void this.bootstrapFromLookup(this.settings.pubkey);
@@ -148,16 +163,12 @@ export class TentacleViewer extends HTMLElement {
 
   disconnectedCallback() {
     cancelAnimationFrame(this.rafLoop);
-    this.mq?.removeEventListener("change", this.onMqChange);
+    this.theme?.stop();
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.resizeObs?.disconnect();
     this.pool.setRelays([]);
   }
 
-  private themeOverride: string | undefined;
-  private themeSeg: HTMLElement | null = null;
-  private mq: MediaQueryList | null = null;
-  private onMqChange = () => this.resolveTheme();
   private hiddenAt = 0;
   private onVisibility = () => {
     if (document.hidden) {
@@ -168,110 +179,6 @@ export class TentacleViewer extends HTMLElement {
       this.aggregator.dropBacklog();
     this.hiddenAt = 0;
   };
-
-  private resolveTheme() {
-    const want = this.themeOverride ?? this.settings.theme;
-    const light =
-      want === "light" ||
-      (want !== "dark" && window.matchMedia("(prefers-color-scheme: light)").matches);
-    if (light) this.setAttribute("data-theme", "light");
-    else this.removeAttribute("data-theme");
-    this.refreshThemeControl();
-  }
-
-  private setThemeSetting(v: string) {
-    this.settings.theme = v === "light" || v === "dark" ? v : undefined;
-    this.save();
-    this.resolveTheme();
-  }
-
-  private refreshThemeControl() {
-    if (!this.themeSeg) return;
-    const seg = this.themeSeg as unknown as { value?: string };
-    const want = this.settings.theme ?? "default";
-    if (seg.value !== want) seg.value = want;
-  }
-
-  private wireTheme() {
-    const bar = this.root.querySelector(".toolbar");
-    if (!bar) return;
-    if (this.themeOverride) return;
-    const pop = document.createElement("ui-popover");
-    const trigger = document.createElement("ui-popover-trigger");
-    const btn = document.createElement("button");
-    btn.className = "toolbtn themebtn";
-    btn.title = "テーマ";
-    const ns = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("width", "17");
-    svg.setAttribute("height", "17");
-    const circle = document.createElementNS(ns, "circle");
-    circle.setAttribute("cx", "12");
-    circle.setAttribute("cy", "12");
-    circle.setAttribute("r", "8");
-    circle.setAttribute("fill", "none");
-    circle.setAttribute("stroke", "currentColor");
-    circle.setAttribute("stroke-width", "1.6");
-    const half = document.createElementNS(ns, "path");
-    half.setAttribute("d", "M12 4a8 8 0 0 1 0 16z");
-    half.setAttribute("fill", "currentColor");
-    svg.appendChild(circle);
-    svg.appendChild(half);
-    btn.appendChild(svg);
-    trigger.appendChild(btn);
-    const content = document.createElement("ui-popover-content");
-    content.className = "themepanel";
-    content.setAttribute("side", "bottom");
-    content.setAttribute("align", "end");
-    content.setAttribute("side-offset", "8");
-    content.setAttribute("container", ".portal-anchor");
-    const seg = document.createElement("ui-segmented-control");
-    const makeIcon = (d: string) => {
-      const el = document.createElementNS(ns, "svg");
-      el.setAttribute("viewBox", "0 0 24 24");
-      el.setAttribute("width", "15");
-      el.setAttribute("height", "15");
-      const path = document.createElementNS(ns, "path");
-      path.setAttribute("d", d);
-      path.setAttribute("fill", "none");
-      path.setAttribute("stroke", "currentColor");
-      path.setAttribute("stroke-width", "1.8");
-      path.setAttribute("stroke-linecap", "round");
-      path.setAttribute("stroke-linejoin", "round");
-      el.appendChild(path);
-      return el;
-    };
-    for (const [value, label, d] of [
-      [
-        "light",
-        "ライト",
-        "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z M12 2.5v2.2 M12 19.3v2.2 M4.6 4.6l1.6 1.6 M17.8 17.8l1.6 1.6 M2.5 12h2.2 M19.3 12h2.2 M4.6 19.4l1.6-1.6 M17.8 6.2l1.6-1.6",
-      ],
-      ["dark", "ダーク", "M19.5 14.5A7.5 7.5 0 1 1 9.5 4.5a6 6 0 0 0 10 10z"],
-      ["default", "デフォルト", "M3.5 5h17v11h-17z M9.5 20.5h5 M12 16v4.5"],
-    ] as const) {
-      const item = document.createElement("ui-segmented-control-item");
-      item.setAttribute("value", value);
-      item.setAttribute("aria-label", label);
-      item.title = label;
-      item.appendChild(makeIcon(d));
-      seg.appendChild(item);
-    }
-    const sync = () => {
-      const v = (seg as unknown as { value?: string }).value;
-      if (v === "light" || v === "dark" || v === "default") this.setThemeSetting(v);
-    };
-    seg.addEventListener("change", sync);
-    seg.addEventListener("input", sync);
-    seg.addEventListener("click", () => queueMicrotask(sync));
-    content.appendChild(seg);
-    pop.appendChild(trigger);
-    pop.appendChild(content);
-    bar.appendChild(pop);
-    this.themeSeg = seg as unknown as HTMLElement;
-    queueMicrotask(() => this.refreshThemeControl());
-  }
 
   private save() {
     try {
@@ -317,38 +224,16 @@ export class TentacleViewer extends HTMLElement {
       const btn = this.root.querySelector(".toolbtn") as HTMLElement;
       const open = (e as CustomEvent).detail.value as boolean;
       btn.textContent = open ? "×" : "＋";
-      if (open) this.syncProfileState(true);
+      if (open) this.panel.syncProfileState(true);
     });
-    this.renderChips();
-    this.wireImport();
-    this.wireProfile();
+    this.panel.renderChips();
+    this.panel.wireImport();
+    this.panel.wireProfile();
     for (const url of this.settings.relays) this.mountNode(url);
   }
 
-  private imageBlock(url: string): HTMLElement {
-    const wrap = document.createElement("span");
-    wrap.className = "imgwrap";
-    const img = document.createElement("img");
-    img.className = "imgthumb";
-    img.src = url;
-    img.alt = "";
-    img.loading = "lazy";
-    img.onerror = () => img.remove();
-    const label = document.createElement("span");
-    label.className = "imgurl";
-    label.textContent = url;
-    wrap.append(img, label);
-    return wrap;
-  }
-
-  private importNote(text: string) {
-    const note = this.root.querySelector(".import .note") as HTMLElement | null;
-    if (note) note.textContent = text;
-  }
-
   enableLogin() {
-    const el = this.root.querySelector(".import") as HTMLElement | null;
-    if (el) el.hidden = false;
+    this.panel.showLogin();
   }
 
   setPubkey(value: string): boolean {
@@ -390,7 +275,7 @@ export class TentacleViewer extends HTMLElement {
     const added = this.settings.relays.length - before;
     if (this.awaitingList) {
       this.awaitingList = false;
-      this.importNote(
+      this.panel.importNote(
         added ? "リレーリストから追加しました" : "新しいリレーは見つかりませんでした",
       );
     }
@@ -404,7 +289,7 @@ export class TentacleViewer extends HTMLElement {
       this.applyRelayList(ev);
     } else if (this.awaitingList) {
       this.awaitingList = false;
-      this.importNote("リレーリストが見つかりませんでした。＋ からリレーを追加してください");
+      this.panel.importNote("リレーリストが見つかりませんでした。＋ からリレーを追加してください");
     }
   }
 
@@ -415,170 +300,11 @@ export class TentacleViewer extends HTMLElement {
     this.loginManual = this.importManual;
     this.pool.wantRelayList(pk);
     if (!this.settings.relays.length) void this.bootstrapFromLookup(pk);
-    this.importNote(
+    this.panel.importNote(
       this.settings.relays.length
         ? "公開鍵を設定しました。リレーリストを取得しています…"
         : "公開鍵を設定しました。検索リレーからリレーリストを探しています…",
     );
-  }
-
-  private profileFetching = false;
-  private profNote = "";
-
-  private syncProfileState(deferSpin = false) {
-    const note = this.root.querySelector(".profnote") as HTMLElement | null;
-    if (note && this.profNote) note.textContent = this.profNote;
-    const btn = this.root.querySelector(".profwrap button") as HTMLElement | null;
-    if (!btn) return;
-    if (!this.profileFetching) {
-      btn.classList.remove("loading");
-      return;
-    }
-    if (deferSpin) {
-      btn.classList.remove("loading");
-      let tries = 0;
-      const apply = () => {
-        if (!this.profileFetching) return;
-        const b = this.root.querySelector(".profwrap button") as HTMLElement | null;
-        if (!b) return;
-        if (b.getClientRects().length > 0 || ++tries > SPINNER_WAIT_MAX_FRAMES) {
-          b.classList.add("loading");
-          return;
-        }
-        requestAnimationFrame(apply);
-      };
-      requestAnimationFrame(apply);
-      return;
-    }
-    if (btn.classList.contains("loading")) {
-      btn.classList.remove("loading");
-      void btn.offsetWidth;
-    }
-    btn.classList.add("loading");
-  }
-
-  private wireProfile() {
-    const wrap = this.root.querySelector(".profwrap") as HTMLElement | null;
-    if (!wrap) return;
-    wrap.addEventListener("action", async () => {
-      if (this.profileFetching) return;
-      const pubkeys = await this.profiles.allPubkeys();
-      if (!pubkeys.length) {
-        this.profNote = "キャッシュ済みのプロフィールはありません";
-        this.syncProfileState();
-        return;
-      }
-      this.profileFetching = true;
-      this.profNote = `${pubkeys.length} 人のリレーリストを取得中…`;
-      this.syncProfileState();
-      try {
-        await this.profiles.clearMisses(pubkeys);
-        const listMap = new Map<string, { relays: string[]; fresh: boolean }>();
-        for (const pk of pubkeys) {
-          const rec = this.relayLists.get(pk) ?? (await this.relayLists.load(pk));
-          if (rec)
-            listMap.set(pk, {
-              relays: rec.relays,
-              fresh: Date.now() - rec.fetchedAt <= PROFILE_TTL_MS,
-            });
-        }
-        const res = await fetchProfilesViaOutbox(
-          this.settings.relays,
-          pubkeys,
-          (ev) => this.profiles.put(ev),
-          listMap,
-          (ev) => this.relayLists.put(ev),
-        );
-        this.pool.wantProfiles(pubkeys, true);
-        this.profNote = `再取得しました（リスト ${res.lists} 人・プロフィール ${res.profiles} 件）`;
-      } finally {
-        this.profileFetching = false;
-        this.syncProfileState();
-      }
-    });
-  }
-
-  private wireImport() {
-    const login = this.root.querySelector(".loginwrap") as HTMLElement;
-    login.addEventListener("action", () => {
-      this.importManual = true;
-      const nl = window as unknown as {
-        tentacleNostrLogin?: boolean;
-        tentacleNostrLoginLaunch?: () => void;
-      };
-      this.setLoginLoading(true);
-      if (nl.tentacleNostrLoginLaunch) {
-        nl.tentacleNostrLoginLaunch();
-        return;
-      }
-      if (nl.tentacleNostrLogin) {
-        document.dispatchEvent(new CustomEvent("nlLaunch", { detail: "welcome-login" }));
-        return;
-      }
-      this.setLoginLoading(false);
-    });
-  }
-
-  private loginWait = 0;
-
-  private setLoginLoading(on: boolean) {
-    const btn = this.root.querySelector(".loginbtn") as HTMLButtonElement | null;
-    if (btn) {
-      btn.classList.toggle("loading", on);
-      btn.disabled = on;
-    }
-    window.clearTimeout(this.loginWait);
-    if (!on) return;
-    const obs = new MutationObserver(() => {
-      if (document.querySelector("dialog")) {
-        obs.disconnect();
-        this.setLoginLoading(false);
-      }
-    });
-    obs.observe(document.body, { childList: true });
-    const onAuth = () => {
-      obs.disconnect();
-      this.setLoginLoading(false);
-    };
-    document.addEventListener("nlAuth", onAuth, { once: true });
-    this.loginWait = window.setTimeout(() => {
-      obs.disconnect();
-      document.removeEventListener("nlAuth", onAuth);
-      this.setLoginLoading(false);
-    }, LOGIN_WAIT_MS);
-  }
-
-  private renderChips() {
-    const box = this.root.querySelector(".chips") as HTMLElement;
-    if (!box) return;
-    box.innerHTML = "";
-    for (const url of this.settings.relays) {
-      const chip = document.createElement("span");
-      chip.className = "chip";
-      chip.innerHTML = `<span class="dot" data-dot></span><span></span><ui-button><button title="remove">×</button></ui-button>`;
-      (chip.querySelector("span:nth-child(2)") as HTMLElement).textContent = url.replace(
-        "wss://",
-        "",
-      );
-      (chip.querySelector("ui-button") as HTMLElement).addEventListener("action", () =>
-        this.removeRelay(url),
-      );
-      chip.dataset.url = url;
-      const s = this.pool.statusOf(url);
-      chip.classList.toggle("down", s === "closed" || s === "error");
-      (chip.querySelector("[data-dot]") as HTMLElement).className = `dot ${s}`;
-      box.appendChild(chip);
-    }
-    const add = document.createElement("span");
-    add.className = "addbox";
-    add.innerHTML = `<ui-input><input placeholder="wss://relay.example.com" /></ui-input><ui-button><button>＋ リレー追加</button></ui-button>`;
-    const input = add.querySelector("input") as HTMLInputElement;
-    (add.querySelector("ui-button") as HTMLElement).addEventListener("action", () => {
-      const v = input.value.trim();
-      if (v) this.addRelay(v, true);
-      input.value = "";
-    });
-    box.appendChild(add);
   }
 
   private wire() {
@@ -642,14 +368,6 @@ export class TentacleViewer extends HTMLElement {
     this.pool.wantProfiles([pubkey]);
   }
 
-  private defaultPos(i: number, n: number): { x: number; y: number } {
-    const angle = (i / Math.max(n, 1)) * Math.PI * 2 - Math.PI / 2;
-    return {
-      x: STAGE_CENTER_X + Math.cos(angle) * NODE_RING_RX,
-      y: STAGE_CENTER_Y + Math.sin(angle) * NODE_RING_RY,
-    };
-  }
-
   private mountNode(url: string) {
     const layer = this.root.querySelector(".nodes") as HTMLElement;
     const el = document.createElement("div");
@@ -661,7 +379,7 @@ export class TentacleViewer extends HTMLElement {
     this.nodes.set(url, el);
     const pos =
       this.settings.positions[url] ??
-      this.defaultPos([...this.nodes.keys()].indexOf(url), this.settings.relays.length);
+      defaultPos([...this.nodes.keys()].indexOf(url), this.settings.relays.length);
     this.nodeFrac.set(url, pos);
     this.placeNode(url);
     el.addEventListener("pointerdown", (e) => this.dragNode(e, url));
@@ -705,7 +423,7 @@ export class TentacleViewer extends HTMLElement {
     }
     this.settings.relays.push(url);
     this.save();
-    this.renderChips();
+    this.panel.renderChips();
     this.mountNode(url);
     this.pool.setRelays(this.settings.relays);
     this.updateEmpty();
@@ -716,7 +434,7 @@ export class TentacleViewer extends HTMLElement {
     if (!this.settings.removed.includes(url)) this.settings.removed.push(url);
     delete this.settings.positions[url];
     this.save();
-    this.renderChips();
+    this.panel.renderChips();
     this.nodes.get(url)?.remove();
     this.nodes.delete(url);
     this.nodeFrac.delete(url);
@@ -787,7 +505,7 @@ export class TentacleViewer extends HTMLElement {
             if (part.type === "text") {
               bodyEl.appendChild(document.createTextNode(part.text));
             } else {
-              bodyEl.appendChild(this.imageBlock(part.url));
+              bodyEl.appendChild(imageBlock(part.url));
             }
           }
         } else {
@@ -1031,14 +749,6 @@ export class TentacleViewer extends HTMLElement {
     if (hint) hint.hidden = this.settings.relays.length > 0;
   }
 
-  private arcPath(x1: number, y1: number, x2: number, y2: number): string {
-    const mx = (x1 + x2) / 2;
-    const my = (y1 + y2) / 2;
-    const dist = Math.hypot(x2 - x1, y2 - y1);
-    const lift = Math.min(ARC_LIFT_MAX, dist * ARC_LIFT_RATIO);
-    return `M ${x1} ${y1} Q ${mx} ${my - lift}, ${x2} ${y2}`;
-  }
-
   private drawEdgesFor(card: CardState, animate: boolean) {
     const sr = this.stage.getBoundingClientRect();
     const cr = card.el.getBoundingClientRect();
@@ -1053,7 +763,7 @@ export class TentacleViewer extends HTMLElement {
       const n = this.nodeCenter(url);
       if (!n) continue;
       const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      path.setAttribute("d", this.arcPath(cx, cy, n.x, n.y));
+      path.setAttribute("d", arcPath(cx, cy, n.x, n.y));
       path.dataset.card = card.id;
       path.dataset.relay = url;
       this.svg.appendChild(path);
@@ -1086,7 +796,7 @@ export class TentacleViewer extends HTMLElement {
         const url = (p as SVGPathElement).dataset.relay as string;
         const n = this.nodeCenter(url);
         if (!n) return;
-        p.setAttribute("d", this.arcPath(cx, cy, n.x, n.y));
+        p.setAttribute("d", arcPath(cx, cy, n.x, n.y));
       });
     }
   }
