@@ -725,6 +725,13 @@ export class Aggregator {
       this.onShow(item);
     }
   }
+
+  dropBacklog() {
+    for (const entry of this.pending.values()) window.clearTimeout(entry.timer);
+    this.pending.clear();
+    this.queue = [];
+    this.queued.clear();
+  }
 }
 
 export interface Profile {
