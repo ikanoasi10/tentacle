@@ -135,6 +135,21 @@ beforeEach(() => {
 import "./viewer";
 
 describe("TentacleViewer card lifecycle (characterization)", () => {
+  it("opens and closes the about card from its button", async () => {
+    const { el } = await mount(0);
+    const btn = el.shadowRoot?.querySelector(".aboutbtn") as HTMLElement | null;
+    expect(btn).not.toBeNull();
+    btn?.click();
+    const about = el.shadowRoot?.querySelector(".card.about");
+    expect(about?.querySelector(".name")?.textContent).toBe("Tentacle");
+    expect(about?.querySelector(".body")?.textContent).toContain("Licence: MIT");
+    expect(about?.querySelector(".body")?.textContent).not.toContain("Version:");
+    expect(el.shadowRoot?.querySelector("svg.edges path.aboutlink")).not.toBeNull();
+    btn?.click();
+    expect(el.shadowRoot?.querySelector(".card.about")).toBeNull();
+    expect(el.shadowRoot?.querySelector("svg.edges path.aboutlink")).toBeNull();
+  }, 20000);
+
   it("shows a card with the post body and a one-relay footer", async () => {
     const a = makeAuthor();
     const { el, sockets } = await mount();

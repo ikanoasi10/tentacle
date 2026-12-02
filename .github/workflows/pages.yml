@@ -29,7 +29,15 @@ jobs:
       - uses: jdx/mise-action@v5
       - run: npm ci
       - run: npm run build
+        env:
+          VITE_COMMIT_SHA: ${{ github.sha }}
+          VITE_COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+          VITE_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
       - run: npm run build:lib
+        env:
+          VITE_COMMIT_SHA: ${{ github.sha }}
+          VITE_COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+          VITE_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
       - name: Assemble the site
         run: |
           mkdir -p site

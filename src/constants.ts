@@ -59,3 +59,16 @@ export const ARC_LIFT_MAX = 130;
 export const ARC_LIFT_RATIO = 0.22;
 export const LOGIN_WAIT_MS = 12000;
 export const SPINNER_WAIT_MAX_FRAMES = 120;
+
+export const ABOUT_NAME = "Tentacle";
+export const ABOUT_VERSION_LABEL = "Version";
+export const ABOUT_LICENCE_LABEL = "Licence";
+export const ABOUT_LICENCE_NAME = "MIT";
+export const ABOUT_LICENSE_PATH = "/blob/main/LICENSE";
+export const COMMIT_SHORT_LEN = 7;
+export const COMMIT_SHA: string | undefined = import.meta.env.VITE_COMMIT_SHA;
+export const COMMIT_URL: string | undefined = import.meta.env.VITE_COMMIT_URL;
+export const REPO_URL: string | undefined = import.meta.env.VITE_REPO_URL;
+export const LICENSE_URL: string | undefined = REPO_URL
+  ? `${REPO_URL}${ABOUT_LICENSE_PATH}`
+  : undefined;

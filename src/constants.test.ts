@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { DB_NAME, MISS_TTL_MS, PROFILE_TTL_MS } from "./constants";
+import {
+  ABOUT_LICENCE_LABEL,
+  ABOUT_LICENCE_NAME,
+  ABOUT_LICENSE_PATH,
+  ABOUT_NAME,
+  ABOUT_VERSION_LABEL,
+  COMMIT_SHA,
+  COMMIT_URL,
+  DB_NAME,
+  LICENSE_URL,
+  MISS_TTL_MS,
+  PROFILE_TTL_MS,
+} from "./constants";
 
 describe("constants", () => {
   it("sets the profile cache TTL to 24 hours", () => {
@@ -9,6 +21,20 @@ describe("constants", () => {
 
   it("sets the profile miss TTL to 6 hours", () => {
     expect(MISS_TTL_MS).toBe(21_600_000);
+  });
+
+  it("fixes the about card identity and labels", () => {
+    expect(ABOUT_NAME).toBe("Tentacle");
+    expect(ABOUT_VERSION_LABEL).toBe("Version");
+    expect(ABOUT_LICENCE_LABEL).toBe("Licence");
+    expect(ABOUT_LICENCE_NAME).toBe("MIT");
+    expect(ABOUT_LICENSE_PATH).toBe("/blob/main/LICENSE");
+  });
+
+  it("leaves build info unset outside the Pages build", () => {
+    expect(COMMIT_SHA).toBeUndefined();
+    expect(COMMIT_URL).toBeUndefined();
+    expect(LICENSE_URL).toBeUndefined();
   });
 
   it("names the IndexedDB database tentacle", () => {

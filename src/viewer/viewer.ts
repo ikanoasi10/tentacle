@@ -6,6 +6,7 @@ import "@ui-sdk/web/segmented-control";
 import { Aggregator } from "../core/aggregator";
 import { RelayPool } from "../core/pool";
 import { fetchRelayListViaLookup } from "../core/query";
+import { AboutControl } from "./about";
 import { CardStage } from "./cards";
 import { createNodeElement, toolbarRelayIcon } from "./nodes.view";
 import { SettingsPanel } from "./panel";
@@ -51,6 +52,7 @@ export class TentacleViewer extends HTMLElement {
     },
   });
   private theme: ThemeControl | null = null;
+  private about: AboutControl | null = null;
   private nodes = new Map<string, HTMLElement>();
   private cardStage!: CardStage;
   private stage!: HTMLElement;
@@ -157,6 +159,8 @@ export class TentacleViewer extends HTMLElement {
       },
       onCardsChanged: () => this.updateEmpty(),
     });
+    this.about = new AboutControl(this.root);
+    this.about.wire();
     const pop = this.root.querySelector("ui-popover") as HTMLElement;
     pop.addEventListener("openchange", (e) => {
       const btn = this.root.querySelector(".toolbtn") as HTMLElement;
