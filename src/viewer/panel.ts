@@ -2,6 +2,7 @@ import { LOGIN_WAIT_MS, PROFILE_TTL_MS, SPINNER_WAIT_MAX_FRAMES } from "../const
 import { type RelayPool } from "../nostr/pool";
 import { fetchProfilesViaOutbox } from "../nostr/query";
 import { type Settings } from "./settings";
+import { createAddBox, createChip } from "./panel.view";
 import { type ProfileStore, type RelayListStore } from "../nostr/stores";
 
 interface PanelDeps {
@@ -175,31 +176,16 @@ export class SettingsPanel {
     if (!box) return;
     box.innerHTML = "";
     for (const url of this.settings.relays) {
-      const chip = document.createElement("span");
-      chip.className = "chip";
-      chip.innerHTML = `<span class="dot" data-dot></span><span></span><ui-button><button title="remove">×</button></ui-button>`;
-      (chip.querySelector("span:nth-child(2)") as HTMLElement).textContent = url.replace(
-        "wss://",
-        "",
-      );
-      (chip.querySelector("ui-button") as HTMLElement).addEventListener("action", () =>
-        this.removeRelayFn(url),
-      );
-      chip.dataset.url = url;
-      const s = this.pool.statusOf(url);
-      chip.classList.toggle("down", s === "closed" || s === "error");
-      (chip.querySelector("[data-dot]") as HTMLElement).className = `dot ${s}`;
-      box.appendChild(chip);
+      const chip = createChip(url, this.pool.statusOf(url));
+      chip.removeButton.addEventListener("action", () => this.removeRelayFn(url));
+      box.appendChild(chip.el);
     }
-    const add = document.createElement("span");
-    add.className = "addbox";
-    add.innerHTML = `<ui-input><input placeholder="wss://relay.example.com" /></ui-input><ui-button><button>＋ リレー追加</button></ui-button>`;
-    const input = add.querySelector("input") as HTMLInputElement;
-    (add.querySelector("ui-button") as HTMLElement).addEventListener("action", () => {
-      const v = input.value.trim();
+    const add = createAddBox();
+    add.addButton.addEventListener("action", () => {
+      const v = add.input.value.trim();
       if (v) this.addRelayFn(v, true);
-      input.value = "";
+      add.input.value = "";
     });
-    box.appendChild(add);
+    box.appendChild(add.el);
   }
 }
