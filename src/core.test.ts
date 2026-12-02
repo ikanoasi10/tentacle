@@ -329,3 +329,47 @@ describe("Aggregator", () => {
     expect(extra).toEqual([["e", "wss://r2.example.com"]]);
   });
 });
+
+import { writeRelaysOf } from "./core";
+
+describe("writeRelaysOf (NIP-65)", () => {
+  const ev10002 = (tags: string[][]): NostrEvent => ({ ...ev(tags), kind: 10002 });
+
+  it("collects unmarked and write-marked r tags, skips read-only", () => {
+    expect(
+      writeRelaysOf(
+        ev10002([
+          ["r", "wss://a.example.com"],
+          ["r", "wss://b.example.com", "write"],
+          ["r", "wss://c.example.com", "read"],
+        ]),
+      ),
+    ).toEqual(["wss://a.example.com", "wss://b.example.com"]);
+  });
+
+  it("trims whitespace and rejects non-websocket urls", () => {
+    expect(
+      writeRelaysOf(
+        ev10002([
+          ["r", " wss://a.example.com "],
+          ["r", "https://a.example.com"],
+        ]),
+      ),
+    ).toEqual(["wss://a.example.com"]);
+    expect(readRelaysOf(ev10002([["r", " wss://a.example.com "]]))).toEqual([
+      "wss://a.example.com",
+    ]);
+  });
+});
+
+describe("shortNpub", () => {
+  it("shows the first 12 and last 4 characters of the npub", () => {
+    const pk = "a".repeat(64);
+    const npub = npubEncode(pk);
+    expect(shortNpub(pk)).toBe(`${npub.slice(0, 12)}…${npub.slice(-4)}`);
+  });
+
+  it("falls back to the hex prefix for an invalid pubkey", () => {
+    expect(shortNpub("not-hex")).toBe("not-hex…");
+  });
+});

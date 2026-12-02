@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { RelayPool } from "./core";
+import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
 
 class FakeWS {
   static OPEN = 1;
@@ -95,5 +96,91 @@ describe("RelayPool profile subscriptions", () => {
     const reqs = profReqs(ws2);
     expect(reqs).toHaveLength(1);
     expect((reqs[0][2] as { authors: string[] }).authors).toEqual([PK_A]);
+  });
+});
+
+describe("RelayPool main subscription frames", () => {
+  it("requests kind:1 with a since of now on the main subscription", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const req = ws.sent.find((m) => m[0] === "REQ" && m[1] === "tentacle-main");
+    expect(req).toBeTruthy();
+    const filter = req?.[2] as { kinds: number[]; since: number };
+    expect(filter.kinds).toEqual([1]);
+    expect(Math.abs(filter.since - Math.floor(Date.now() / 1000))).toBeLessThan(10);
+  });
+
+  it("ignores malformed frames and foreign kinds, delivers valid kind:1", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const seen: string[] = [];
+    pool.onEvent = (ev) => seen.push(ev.id);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const deliver = (data: string) => ws.onmessage?.({ data });
+    deliver("not json");
+    deliver("{}");
+    deliver(JSON.stringify(["EVENT", "tentacle-main", { id: "x", kind: 1 }]));
+    deliver(JSON.stringify(["EOSE", 42]));
+    deliver(JSON.stringify(["CLOSED"]));
+    const sk = generateSecretKey();
+    const other = finalizeEvent({ kind: 3, created_at: 100, tags: [], content: "" }, sk);
+    deliver(JSON.stringify(["EVENT", "tentacle-main", other]));
+    expect(seen).toEqual([]);
+    const note = finalizeEvent({ kind: 1, created_at: 100, tags: [], content: "hi" }, sk);
+    deliver(JSON.stringify(["EVENT", "tentacle-main", note]));
+    expect(seen).toEqual([note.id]);
+  });
+});
+
+describe("RelayPool profile author cap and chunking", () => {
+  const pks = (n: number) => Array.from({ length: n }, (_, i) => i.toString(16).padStart(64, "0"));
+  const allAuthors = (ws: FakeWS) =>
+    profReqs(ws).flatMap((m) => (m[2] as { authors: string[] }).authors);
+
+  it("splits authors into chunks of 250", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const list = pks(251);
+    pool.wantProfiles(list);
+    await sleep(450);
+    const reqs = profReqs(ws);
+    expect(reqs).toHaveLength(2);
+    expect(reqs.map((m) => m[1])).toEqual(["tentacle-prof-0", "tentacle-prof-1"]);
+    expect((reqs[0][2] as { authors: string[] }).authors).toHaveLength(250);
+    expect((reqs[1][2] as { authors: string[] }).authors).toEqual([list[250]]);
+  });
+
+  it("keeps exactly 1000 authors at the cap", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantProfiles(pks(1000));
+    await sleep(450);
+    expect(allAuthors(ws)).toHaveLength(1000);
+  });
+
+  it("evicts the oldest authors beyond the cap", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const list = pks(1001);
+    pool.wantProfiles(list);
+    await sleep(450);
+    const authors = allAuthors(ws);
+    expect(authors).toHaveLength(1000);
+    expect(authors).not.toContain(list[0]);
+    expect(authors).toContain(list[1000]);
   });
 });
