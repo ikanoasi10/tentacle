@@ -64,6 +64,34 @@ export function customColorScheme(c: CustomTheme): string {
   return luminance(c.bg) < 0.35 ? "dark" : "light";
 }
 
+export function contrastRatio(a: string, b: string): number {
+  const la = luminance(a);
+  const lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+function minRatio(color: string, bgs: string[]): number {
+  return Math.min(...bgs.map((b) => contrastRatio(color, b)));
+}
+
+export function ensureContrast(color: string, bgs: string[], target: number): string {
+  if (minRatio(color, bgs) >= target) return color;
+  let best = color;
+  let bestScore = minRatio(color, bgs);
+  for (const toward of ["#ffffff", "#000000"]) {
+    for (let pct = 5; pct <= 100; pct += 5) {
+      const cand = mix(color, toward, pct);
+      const score = minRatio(cand, bgs);
+      if (score >= target) return cand;
+      if (score > bestScore) {
+        best = cand;
+        bestScore = score;
+      }
+    }
+  }
+  return best;
+}
+
 export function isValidCustomTheme(v: unknown): v is CustomTheme {
   if (typeof v !== "object" || v === null) return false;
   const c = v as Record<string, unknown>;
@@ -74,43 +102,46 @@ export function isValidCustomTheme(v: unknown): v is CustomTheme {
 
 export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
   const dark = customColorScheme(c) === "dark";
-  const onAccent = onAccentFor(c.accent);
+  const text = ensureContrast(c.text, [c.bg, c.surface], 4.5);
+  const accent = ensureContrast(c.accent, [c.bg], 2.5);
+  const onAccent = onAccentFor(accent);
+  const accentText = ensureContrast(mix(accent, text, 40), [c.surface], 4.5);
   return {
     "--t-bg": `radial-gradient(1200px 700px at 50% 42%, ${mix(c.bg, "#ffffff", 6)} 0%, ${c.bg} 60%)`,
-    "--t-text": c.text,
+    "--t-text": text,
     "--t-panel-bg": alpha(c.surface, 0.94),
-    "--t-border": mix(c.bg, c.text, 16),
-    "--t-border-strong": mix(c.bg, c.text, 32),
+    "--t-border": mix(c.bg, text, 16),
+    "--t-border-strong": mix(c.bg, text, 32),
     "--t-toolbtn-bg": alpha(c.surface, 0.7),
     "--t-chip-bg": alpha(c.surface, 0.8),
-    "--t-chip-text": c.text,
+    "--t-chip-text": text,
     "--t-card-bg": alpha(c.surface, 0.95),
-    "--t-btn-bg": c.accent,
+    "--t-btn-bg": accent,
     "--t-btn-text": onAccent,
     "--t-btn2-bg": mix(c.surface, c.bg, 40),
-    "--t-btn2-border": mix(c.bg, c.text, 24),
-    "--t-accent": c.accent,
-    "--t-accent-glow": alpha(c.accent, 0.24),
-    "--t-accent-fade": alpha(c.accent, 0.4),
-    "--t-accent-clear": alpha(c.accent, 0),
-    "--t-accent-text": mix(c.accent, c.text, 40),
-    "--t-muted": mix(c.bg, c.text, 55),
-    "--t-faint": mix(c.bg, c.text, 45),
-    "--t-chip-btn": mix(c.bg, c.text, 50),
-    "--t-dot-off": mix(c.bg, c.text, 35),
-    "--t-dot-dead": mix(c.bg, c.text, 25),
+    "--t-btn2-border": mix(c.bg, text, 24),
+    "--t-accent": accent,
+    "--t-accent-glow": alpha(accent, 0.24),
+    "--t-accent-fade": alpha(accent, 0.4),
+    "--t-accent-clear": alpha(accent, 0),
+    "--t-accent-text": accentText,
+    "--t-muted": mix(c.bg, text, 55),
+    "--t-faint": mix(c.bg, text, 45),
+    "--t-chip-btn": mix(c.bg, text, 50),
+    "--t-dot-off": mix(c.bg, text, 35),
+    "--t-dot-dead": mix(c.bg, text, 25),
     "--t-input-bg": mix(c.surface, c.bg, 50),
     "--t-node-bg": c.surface,
-    "--t-node-border": c.accent,
-    "--t-node-icon": c.accent,
+    "--t-node-border": accent,
+    "--t-node-icon": accent,
     "--t-cw": dark ? "#c9a35f" : "#a86e14",
-    "--t-slash": mix(c.bg, c.text, 40),
-    "--t-brand": mix(c.bg, c.accent, 50),
-    "--t-hint": mix(c.bg, c.text, 48),
+    "--t-slash": mix(c.bg, text, 40),
+    "--t-brand": mix(c.bg, accent, 50),
+    "--t-hint": mix(c.bg, text, 48),
     "--t-shadow": dark ? "#000000aa" : "#00000026",
     "--t-shadow-sm": dark ? "#00000099" : "#0000001f",
     "--t-label-shadow": dark ? "#000000" : "#ffffffcc",
     "--t-on-accent": onAccent,
-    "--t-avatar-fallback": mix(c.bg, c.text, 45),
+    "--t-avatar-fallback": mix(c.bg, text, 45),
   };
 }

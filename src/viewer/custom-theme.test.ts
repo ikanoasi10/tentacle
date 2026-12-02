@@ -3,9 +3,11 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   alpha,
+  contrastRatio,
   customColorScheme,
   DEFAULT_CUSTOM_THEME,
   deriveCustomTokens,
+  ensureContrast,
   isValidCustomTheme,
   mix,
   onAccentFor,
@@ -21,10 +23,7 @@ const LIGHT: CustomTheme = {
 
 describe("custom theme derivation", () => {
   it("derives exactly the tokens the stylesheet defines", () => {
-    const css = readFileSync(
-      fileURLToPath(new URL("./viewer.css.ts", import.meta.url)),
-      "utf8",
-    );
+    const css = readFileSync(fileURLToPath(new URL("./viewer.css.ts", import.meta.url)), "utf8");
     const block = /:host \{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
     const defined = new Set([...block.matchAll(/--t-[a-z0-9-]+/g)].map((m) => m[0]));
     expect(defined.size).toBeGreaterThan(30);
@@ -66,8 +65,27 @@ describe("custom theme derivation", () => {
     const t = deriveCustomTokens(LIGHT);
     expect(customColorScheme(LIGHT)).toBe("light");
     expect(t["--t-cw"]).toBe("#a86e14");
-    expect(t["--t-accent"]).toBe("#1d9bf0");
+    expect(contrastRatio(t["--t-accent"], LIGHT.bg)).toBeGreaterThanOrEqual(2.5);
     expect(t["--t-label-shadow"]).toBe("#ffffffcc");
+  });
+
+  it("floors contrast so unreadable palettes cannot dead-end the UI", () => {
+    const flat: CustomTheme = {
+      bg: "#808080",
+      surface: "#808080",
+      text: "#808080",
+      accent: "#808080",
+    };
+    const t = deriveCustomTokens(flat);
+    expect(contrastRatio(t["--t-text"], flat.bg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(t["--t-text"], flat.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(t["--t-accent"], flat.bg)).toBeGreaterThanOrEqual(2.5);
+    expect(contrastRatio(t["--t-accent-text"], flat.surface)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("leaves already-readable palettes untouched", () => {
+    expect(ensureContrast("#e6edf3", ["#07090f", "#0e1626"], 4.5)).toBe("#e6edf3");
+    expect(ensureContrast("#57a7ff", ["#07090f"], 2.5)).toBe("#57a7ff");
   });
 
   it("validates stored palettes", () => {
