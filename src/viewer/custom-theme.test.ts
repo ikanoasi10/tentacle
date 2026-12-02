@@ -8,14 +8,17 @@ import {
   DEFAULT_CUSTOM_THEME,
   deriveCustomTokens,
   ensureContrast,
+  hexToOklch,
   isValidCustomTheme,
   mix,
+  oklchToHex,
   onAccentFor,
   type CustomTheme,
 } from "./custom-theme";
 
 const LIGHT: CustomTheme = {
   bg: "#dae3e6",
+  surface: "#e9eff1",
   accent: "#1d9bf0",
 };
 
@@ -52,11 +55,24 @@ describe("custom theme derivation", () => {
     const t = deriveCustomTokens(DEFAULT_CUSTOM_THEME);
     expect(customColorScheme(DEFAULT_CUSTOM_THEME)).toBe("dark");
     expect(t["--t-accent"]).toBe("#57a7ff");
-    expect(t["--t-text"]).toBe("#e1e1e2");
-    expect(t["--t-node-bg"]).toBe("#181a20");
+    expect(contrastRatio(t["--t-text"], DEFAULT_CUSTOM_THEME.bg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(t["--t-text"], DEFAULT_CUSTOM_THEME.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(t["--t-node-bg"]).toBe("#0e1626");
     expect(t["--t-cw"]).toBe("#c9a35f");
     expect(t["--t-bg"]).toContain("#07090f");
     expect(t["--t-bg"]).toContain("radial-gradient");
+  });
+
+  it("keeps the background hue in the derived ramp", () => {
+    const purple: CustomTheme = { bg: "#1a0533", surface: "#2a0a4a", accent: "#ff7847" };
+    const t = deriveCustomTokens(purple);
+    const bgH = hexToOklch(purple.bg).h;
+    for (const key of ["--t-text", "--t-muted", "--t-border", "--t-faint"]) {
+      const dh = Math.abs(hexToOklch(t[key]).h - bgH);
+      expect(Math.min(dh, 360 - dh), key).toBeLessThan(20);
+    }
+    const rt = hexToOklch(oklchToHex(hexToOklch("#57a7ff")));
+    expect(Math.abs(rt.h - hexToOklch("#57a7ff").h)).toBeLessThan(2);
   });
 
   it("derives a light scheme from a light palette", () => {
@@ -68,7 +84,7 @@ describe("custom theme derivation", () => {
   });
 
   it("floors contrast so unreadable palettes cannot dead-end the UI", () => {
-    const flat: CustomTheme = { bg: "#808080", accent: "#808080" };
+    const flat: CustomTheme = { bg: "#808080", surface: "#808080", accent: "#808080" };
     const t = deriveCustomTokens(flat);
     expect(contrastRatio(t["--t-text"], flat.bg)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(t["--t-text"], t["--t-node-bg"])).toBeGreaterThanOrEqual(4.5);

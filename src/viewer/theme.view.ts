@@ -51,7 +51,7 @@ export function createThemeControl(): {
   pop: HTMLElement;
   seg: HTMLElement;
   customBox: HTMLElement;
-  inputs: Record<"bg" | "accent", HTMLInputElement>;
+  inputs: Record<"bg" | "surface" | "accent", HTMLInputElement>;
 } {
   const pop = document.createElement("ui-popover");
   const trigger = document.createElement("ui-popover-trigger");
@@ -78,9 +78,10 @@ export function createThemeControl(): {
   const customBox = document.createElement("div");
   customBox.className = "customtheme";
   customBox.hidden = true;
-  const inputs = {} as Record<"bg" | "accent", HTMLInputElement>;
+  const inputs = {} as Record<"bg" | "surface" | "accent", HTMLInputElement>;
   for (const [key, label] of [
     ["bg", "背景"],
+    ["surface", "カード"],
     ["accent", "アクセント"],
   ] as const) {
     const row = document.createElement("label");
