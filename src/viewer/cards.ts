@@ -146,7 +146,7 @@ export class CardStage {
     const layer = this.root.querySelector(".cards") as HTMLElement;
     const r = this.stage.getBoundingClientRect();
     if ((r.width === 0 || r.height === 0) && retry < SHOW_RETRY_MAX) {
-      window.setTimeout(() => this.showCard(item, retry + 1), SHOW_RETRY_MS);
+      window.setTimeout(() => this.show(item, retry + 1), SHOW_RETRY_MS);
       return;
     }
     if (r.width === 0 || r.height === 0) return;
