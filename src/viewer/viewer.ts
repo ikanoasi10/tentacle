@@ -7,7 +7,7 @@ import { Aggregator } from "../core/aggregator";
 import { RelayPool } from "../core/pool";
 import { fetchRelayListViaLookup } from "../core/query";
 import { CardStage } from "./cards";
-import { createNodeElement } from "./nodes.view";
+import { createNodeElement, toolbarRelayIcon } from "./nodes.view";
 import { SettingsPanel } from "./panel";
 import { shellHtml } from "./shell.view";
 
@@ -157,7 +157,7 @@ export class TentacleViewer extends HTMLElement {
     pop.addEventListener("openchange", (e) => {
       const btn = this.root.querySelector(".toolbtn") as HTMLElement;
       const open = (e as CustomEvent).detail.value as boolean;
-      btn.textContent = open ? "×" : "＋";
+      btn.innerHTML = open ? "×" : toolbarRelayIcon;
       if (open) this.panel.syncProfileState(true);
     });
     this.panel.renderChips();
@@ -223,7 +223,9 @@ export class TentacleViewer extends HTMLElement {
       this.applyRelayList(ev);
     } else if (this.awaitingList) {
       this.awaitingList = false;
-      this.panel.importNote("リレーリストが見つかりませんでした。＋ からリレーを追加してください");
+      this.panel.importNote(
+        "リレーリストが見つかりませんでした。右上のリレー設定から追加してください",
+      );
     }
   }
 
