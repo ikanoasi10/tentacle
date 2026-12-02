@@ -36,21 +36,22 @@ function segmentIcon(d: string): SVGElement {
   return el;
 }
 
-function layerIcon(band: number): SVGElement {
+function layerIcon(count: number): SVGElement {
   const el = document.createElementNS(SVG_NS, "svg");
   el.setAttribute("viewBox", "0 0 24 24");
   el.setAttribute("width", "15");
   el.setAttribute("height", "15");
-  const fills = [
-    "M12 3.5l8.5 5-8.5 5-8.5-5z",
-    "M3.5 8.5L12 13.5l8.5-5V12L12 17l-8.5-5z",
-    "M3.5 12l8.5 5 8.5-5v3.5L12 20.5 3.5 15.5z",
-  ];
+  const y0 = 7 - 1.75 * (count - 1);
+  const sheet = `M12 ${y0}l8.5 5-8.5 5-8.5-5z`;
   const fill = document.createElementNS(SVG_NS, "path");
-  fill.setAttribute("d", fills[band]);
+  fill.setAttribute("d", sheet);
   fill.setAttribute("fill", "currentColor");
   el.appendChild(fill);
-  for (const d of ["M12 3.5l8.5 5-8.5 5-8.5-5z", "M3.5 12l8.5 5 8.5-5", "M3.5 15.5l8.5 5 8.5-5"]) {
+  const outlines = [sheet];
+  for (let k = 1; k < count; k++) {
+    outlines.push(`M3.5 ${y0 + 5 + 3.5 * k}l8.5 5 8.5-5`);
+  }
+  for (const d of outlines) {
     const path = document.createElementNS(SVG_NS, "path");
     path.setAttribute("d", d);
     path.setAttribute("fill", "none");
@@ -106,16 +107,16 @@ export function createThemeControl(): {
   customBox.className = "customtheme";
   customBox.hidden = true;
   const inputs = {} as Record<"bg" | "surface" | "accent", HTMLInputElement>;
-  for (const [key, label, band] of [
-    ["bg", "背景", 2],
-    ["surface", "カード", 1],
-    ["accent", "アクセント", 0],
+  for (const [key, label, count] of [
+    ["accent", "アクセント", 3],
+    ["surface", "カード", 2],
+    ["bg", "背景", 1],
   ] as const) {
     const row = document.createElement("label");
     row.className = "customrow";
     row.title = label;
     const span = document.createElement("span");
-    span.appendChild(layerIcon(band));
+    span.appendChild(layerIcon(count));
     const input = document.createElement("input");
     input.type = "color";
     input.setAttribute("aria-label", label);
