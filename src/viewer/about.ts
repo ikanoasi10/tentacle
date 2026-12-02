@@ -1,4 +1,10 @@
-import { EDGE_DRAW_MS, EDGE_SETTLE_MS } from "../constants";
+import {
+  EDGE_DRAW_MS,
+  EDGE_SETTLE_MS,
+  EXIT_EDGES_MS,
+  EXIT_FADE_MS,
+  EXIT_SHRINK_MS,
+} from "../constants";
 import { aboutIcon, createAboutCard } from "./about.view";
 import { arcPath } from "./stage";
 
@@ -6,7 +12,13 @@ export class AboutControl {
   private card: HTMLElement | null = null;
   private line: SVGPathElement | null = null;
   private btn: HTMLElement | null = null;
+  private closing = false;
   private onResize = () => this.drawLine();
+  private onOutside = (e: PointerEvent) => {
+    const t = e.target as Node | null;
+    if (t && (this.card?.contains(t) || this.btn?.contains(t))) return;
+    this.close();
+  };
 
   constructor(private root: ShadowRoot) {}
 
@@ -33,6 +45,7 @@ export class AboutControl {
     const card = createAboutCard();
     layer.appendChild(card);
     this.card = card;
+    this.root.addEventListener("pointerdown", this.onOutside);
     this.showLine();
     requestAnimationFrame(() => card.classList.add("in", "reveal"));
   }
@@ -76,10 +89,28 @@ export class AboutControl {
   }
 
   private close() {
+    const card = this.card;
+    if (!card || this.closing) return;
+    this.closing = true;
     window.removeEventListener("resize", this.onResize);
-    this.line?.remove();
-    this.line = null;
-    this.card?.remove();
-    this.card = null;
+    this.root.removeEventListener("pointerdown", this.onOutside);
+    const line = this.line;
+    card.classList.add("leaving");
+    window.setTimeout(() => {
+      card.classList.add("shrink");
+      if (line) {
+        line.style.transition = `opacity ${EXIT_EDGES_MS}ms ease`;
+        line.style.opacity = "0";
+      }
+      window.setTimeout(() => {
+        line?.remove();
+        card.remove();
+        if (this.card === card) {
+          this.card = null;
+          this.line = null;
+        }
+        this.closing = false;
+      }, EXIT_SHRINK_MS);
+    }, EXIT_FADE_MS);
   }
 }

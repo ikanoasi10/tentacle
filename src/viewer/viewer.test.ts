@@ -146,8 +146,22 @@ describe("TentacleViewer card lifecycle (characterization)", () => {
     expect(about?.querySelector(".body")?.textContent).not.toContain("Version:");
     expect(el.shadowRoot?.querySelector("svg.edges path.aboutlink")).not.toBeNull();
     btn?.click();
-    expect(el.shadowRoot?.querySelector(".card.about")).toBeNull();
+    await waitFor(() => el.shadowRoot?.querySelector(".card.about") === null);
     expect(el.shadowRoot?.querySelector("svg.edges path.aboutlink")).toBeNull();
+  }, 20000);
+
+  it("closes the about card on an outside tap, not on a card tap", async () => {
+    const { el } = await mount(0);
+    const btn = el.shadowRoot?.querySelector(".aboutbtn") as HTMLElement | null;
+    btn?.click();
+    const about = el.shadowRoot?.querySelector(".card.about") as HTMLElement | null;
+    expect(about).not.toBeNull();
+    about?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    expect(el.shadowRoot?.querySelector(".card.about")).not.toBeNull();
+    el.shadowRoot
+      ?.querySelector(".stage")
+      ?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    await waitFor(() => el.shadowRoot?.querySelector(".card.about") === null);
   }, 20000);
 
   it("shows a card with the post body and a one-relay footer", async () => {
