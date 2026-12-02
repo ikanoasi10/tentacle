@@ -145,8 +145,11 @@ describe("TentacleViewer card lifecycle (characterization)", () => {
     expect(about?.querySelector(".body")?.textContent).toContain("Licence: MIT");
     expect(about?.querySelector(".body")?.textContent).not.toContain("Version:");
     expect(el.shadowRoot?.querySelector("svg.edges path.aboutlink")).not.toBeNull();
+    expect(btn?.textContent).toBe("×");
     btn?.click();
     await waitFor(() => el.shadowRoot?.querySelector(".card.about") === null);
+    expect(btn?.querySelector("svg")).not.toBeNull();
+    expect(btn?.textContent).not.toContain("×");
     expect(el.shadowRoot?.querySelector("svg.edges path.aboutlink")).toBeNull();
   }, 20000);
 

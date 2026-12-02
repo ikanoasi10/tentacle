@@ -47,6 +47,7 @@ export class AboutControl {
     layer.appendChild(card);
     this.card = card;
     this.root.addEventListener("pointerdown", this.onOutside);
+    if (this.btn) this.btn.textContent = "×";
     this.showLine();
     requestAnimationFrame(() => card.classList.add("in", "reveal"));
   }
@@ -142,6 +143,7 @@ export class AboutControl {
   private finishClose(card: HTMLElement, line: SVGPathElement | null) {
     line?.remove();
     card.remove();
+    if (this.btn) this.btn.innerHTML = aboutIcon;
     if (this.card === card) {
       this.card = null;
       this.line = null;
