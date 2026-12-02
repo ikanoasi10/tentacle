@@ -283,3 +283,237 @@ describe("resubDelayMs", () => {
     expect(resubDelayMs(10)).toBe(60000);
   });
 });
+
+describe("RelayPool connection lifecycle", () => {
+  it("tracks status through connecting, open and error, defaulting unknown relays to closed", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const seen: [string, string][] = [];
+    pool.onStatus = (url, st) => seen.push([url, st]);
+    expect(pool.statusOf("wss://none.example.com")).toBe("closed");
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    expect(pool.statusOf("wss://r1.example.com")).toBe("connecting");
+    open(ws);
+    expect(pool.statusOf("wss://r1.example.com")).toBe("open");
+    ws.onerror?.();
+    expect(pool.statusOf("wss://r1.example.com")).toBe("error");
+    expect(seen).toEqual([
+      ["wss://r1.example.com", "connecting"],
+      ["wss://r1.example.com", "open"],
+      ["wss://r1.example.com", "error"],
+    ]);
+  });
+
+  it("reconnects after an unexpected close but not after a deliberate removal", () => {
+    vi.useFakeTimers();
+    try {
+      FakeWS.instances = [];
+      const pool = new RelayPool();
+      pool.setRelays(["wss://r1.example.com"]);
+      const ws = FakeWS.instances[0];
+      open(ws);
+      ws.onclose?.();
+      expect(pool.statusOf("wss://r1.example.com")).toBe("closed");
+      vi.advanceTimersByTime(5000);
+      expect(FakeWS.instances).toHaveLength(2);
+      pool.setRelays([]);
+      const ws2 = FakeWS.instances[1];
+      ws2.onclose?.();
+      vi.advanceTimersByTime(60000);
+      expect(FakeWS.instances).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("settles profile fetching when a relay closes mid-flight", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    let settled = 0;
+    pool.onProfileSettled = () => settled++;
+    pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
+    const [ws1, ws2] = FakeWS.instances;
+    open(ws1);
+    open(ws2);
+    pool.wantProfiles([PK_A]);
+    await sleep(450);
+    eose(ws1, "tentacle-prof-0");
+    expect(settled).toBe(0);
+    ws2.onclose?.();
+    expect(settled).toBe(1);
+  });
+
+  it("requests the relay list once a pubkey is known, on current and later connections", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const rlist = (s: FakeWS) => s.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-rlist");
+    expect(rlist(ws)).toHaveLength(0);
+    pool.wantRelayList(PK_A);
+    expect(rlist(ws)).toHaveLength(1);
+    expect(rlist(ws)[0][2]).toEqual({ kinds: [10002], authors: [PK_A], limit: 1 });
+    pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
+    const ws2 = FakeWS.instances[1];
+    open(ws2);
+    expect(rlist(ws2)).toHaveLength(1);
+  });
+
+  it("delivers kind:0 to onProfile and kind:10002 to onRelayList", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const profiles: string[] = [];
+    const lists: string[] = [];
+    pool.onProfile = (ev) => profiles.push(ev.id);
+    pool.onRelayList = (ev) => lists.push(ev.id);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const sk = generateSecretKey();
+    const prof = finalizeEvent({ kind: 0, created_at: 100, tags: [], content: "{}" }, sk);
+    const list = finalizeEvent({ kind: 10002, created_at: 100, tags: [], content: "" }, sk);
+    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", prof]) });
+    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", list]) });
+    expect(profiles).toEqual([prof.id]);
+    expect(lists).toEqual([list.id]);
+  });
+});
+
+describe("RelayPool AUTH completion precision", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeWS.instances = [];
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const setup = () => {
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    return { pool, ws };
+  };
+  const mainReqs = (ws: FakeWS) =>
+    ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-main");
+  const authFlow = (ws: FakeWS) => {
+    ws.onmessage?.({
+      data: JSON.stringify(["CLOSED", "tentacle-main", "auth-required: we require auth"]),
+    });
+    ws.onmessage?.({ data: JSON.stringify(["AUTH", "challenge-1"]) });
+    const auth = ws.sent.find((m) => m[0] === "AUTH");
+    return (auth?.[1] as { id: string }).id;
+  };
+
+  it("sends a NIP-42 AUTH response carrying the relay url and challenge", () => {
+    const { ws } = setup();
+    ws.onmessage?.({ data: JSON.stringify(["AUTH", "challenge-9"]) });
+    const auth = ws.sent.find((m) => m[0] === "AUTH");
+    const ev = auth?.[1] as {
+      kind: number;
+      tags: string[][];
+      content: string;
+      created_at: number;
+    };
+    expect(ev.kind).toBe(22242);
+    expect(ev.tags).toEqual([
+      ["relay", "wss://r1.example.com"],
+      ["challenge", "challenge-9"],
+    ]);
+    expect(ev.content).toBe("");
+    expect(Math.abs(ev.created_at - Math.floor(Date.now() / 1000))).toBeLessThan(10);
+  });
+
+  it("does not resubscribe on a failed OK", () => {
+    const { ws } = setup();
+    const id = authFlow(ws);
+    ws.onmessage?.({ data: JSON.stringify(["OK", id, false, ""]) });
+    expect(mainReqs(ws)).toHaveLength(1);
+  });
+
+  it("does not resubscribe on an OK for a different event", () => {
+    const { ws } = setup();
+    authFlow(ws);
+    ws.onmessage?.({ data: JSON.stringify(["OK", "f".repeat(64), true, ""]) });
+    expect(mainReqs(ws)).toHaveLength(1);
+  });
+
+  it("does not resubscribe on an OK when no auth was required", () => {
+    const { ws } = setup();
+    ws.onmessage?.({ data: JSON.stringify(["AUTH", "challenge-1"]) });
+    const auth = ws.sent.find((m) => m[0] === "AUTH");
+    const id = (auth?.[1] as { id: string }).id;
+    ws.onmessage?.({ data: JSON.stringify(["OK", id, true, ""]) });
+    expect(mainReqs(ws)).toHaveLength(1);
+  });
+
+  it("resets the resubscribe backoff when the main subscription EOSEs", () => {
+    const { ws } = setup();
+    const closed = () =>
+      ws.onmessage?.({ data: JSON.stringify(["CLOSED", "tentacle-main", "error: boom"]) });
+    closed();
+    vi.advanceTimersByTime(5000);
+    expect(mainReqs(ws)).toHaveLength(2);
+    ws.onmessage?.({ data: JSON.stringify(["EOSE", "tentacle-main"]) });
+    closed();
+    vi.advanceTimersByTime(5000);
+    expect(mainReqs(ws)).toHaveLength(3);
+  });
+
+  it("does not write to a socket that is no longer open", () => {
+    const { ws } = setup();
+    const before = ws.sent.length;
+    ws.readyState = 0;
+    ws.onmessage?.({ data: JSON.stringify(["CLOSED", "tentacle-main", "error: boom"]) });
+    vi.advanceTimersByTime(5000);
+    expect(ws.sent.length).toBe(before);
+  });
+});
+
+describe("RelayPool profile author re-adding", () => {
+  it("re-issues on force even when the author is already present", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantProfiles([PK_A]);
+    await sleep(450);
+    expect(profReqs(ws)).toHaveLength(1);
+    pool.wantProfiles([PK_A]);
+    await sleep(450);
+    expect(profReqs(ws)).toHaveLength(1);
+    pool.wantProfiles([PK_A], true);
+    await sleep(450);
+    expect(profReqs(ws)).toHaveLength(2);
+  });
+
+  it("accepts an author again after it was evicted past the cap", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const list = Array.from({ length: 1001 }, (_, i) => i.toString(16).padStart(64, "0"));
+    pool.wantProfiles(list);
+    await sleep(450);
+    pool.wantProfiles([list[0]]);
+    await sleep(450);
+    const authors = profReqs(ws).flatMap((m) => (m[2] as { authors: string[] }).authors);
+    expect(authors).toContain(list[0]);
+  });
+});
+
+describe("closedAction prefix parsing", () => {
+  it("matches case-insensitively and trims padding", () => {
+    expect(closedAction("AUTH-REQUIRED: x")).toBe("wait-auth");
+    expect(closedAction(" Blocked : x")).toBe("ignore");
+  });
+
+  it("reads a bare prefix without a colon", () => {
+    expect(closedAction("blocked")).toBe("ignore");
+  });
+});
