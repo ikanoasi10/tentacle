@@ -43,7 +43,7 @@ export function createBombControl(): {
   fill.className = "holdfill";
   const label = document.createElement("span");
   label.className = "holdlabel";
-  label.textContent = "長押しで全部消す";
+  label.textContent = "長押しで設定とキャッシュを消す";
   holdBtn.append(fill, label);
   content.append(holdBtn);
   pop.append(trigger, content);
