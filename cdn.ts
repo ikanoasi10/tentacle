@@ -24,3 +24,30 @@ export const cdnPaths: Record<string, string> = {
   "@ui-sdk/web/segmented-control": `https://esm.sh/@ui-sdk/web@${uiSdkWeb}/segmented-control`,
   "@ui-sdk/web/tooltip": `https://esm.sh/@ui-sdk/web@${uiSdkWeb}/tooltip`,
 };
+
+export function cdnGuard() {
+  return {
+    name: "cdn-guard",
+    generateBundle(_options: unknown, bundle: Record<string, { type: string; code?: string }>) {
+      for (const file of Object.values(bundle)) {
+        if (file.type !== "chunk" || !file.code) continue;
+        for (const m of file.code.matchAll(/(?:import|export)[^"']*?["']([^"']+)["']/g)) {
+          const spec = m[1];
+          if (!/^(https?:|data:|\.|\/)/.test(spec)) {
+            throw new Error(
+              `cdn: bare import "${spec}" would reach the browser unmapped; add it to cdnPaths in cdn.ts`,
+            );
+          }
+        }
+      }
+    },
+  };
+}
+
+export function cdnPath(id: string): string {
+  const url = cdnPaths[id];
+  if (!url) {
+    throw new Error(`cdn: no CDN URL mapped for "${id}"; add it to cdnPaths in cdn.ts`);
+  }
+  return url;
+}

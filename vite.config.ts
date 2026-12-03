@@ -1,6 +1,6 @@
 import process from "node:process";
 import { defineConfig } from "vite-plus";
-import { cdnPaths, nostrLoginVersion } from "./cdn";
+import { cdnGuard, cdnPath, nostrLoginVersion } from "./cdn";
 
 export default defineConfig({
   // The site is served from a subpath (GitHub Pages), so asset URLs
@@ -10,6 +10,7 @@ export default defineConfig({
   // stamp the installed version in, so the version is written only
   // in package.json.
   plugins: [
+    cdnGuard(),
     {
       name: "nostr-login-version",
       transformIndexHtml(html: string): string {
@@ -27,7 +28,7 @@ export default defineConfig({
   build: {
     rollupOptions: {
       external: [/^nostr-tools\//, /^@ui-sdk\/web\//],
-      output: { paths: cdnPaths },
+      output: { paths: cdnPath },
     },
   },
 });
