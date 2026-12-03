@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./public/icon-512.png" width="120" alt="Tentacle のアイコン" />
+  <img src="./public/icon-512.png" width="70" alt="Tentacle のアイコン" />
 </p>
 
 # Tentacle
