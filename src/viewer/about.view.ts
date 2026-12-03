@@ -8,7 +8,8 @@ import {
   COMMIT_URL,
   LICENSE_URL,
 } from "../constants";
-import { createCardElement } from "./cards.view";
+import iconUrl from "../assets/icon.webp";
+import { createCardElement, ensureAvatarImage } from "./cards.view";
 
 export const aboutIcon = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><path d="M12 7.8h.01" stroke-width="2.4"/></svg>`;
 
@@ -39,6 +40,8 @@ export function createAboutCard(
 ): HTMLElement {
   const view = createCardElement("");
   view.el.classList.add("about");
+  const av = view.el.querySelector("ui-avatar");
+  if (av) ensureAvatarImage(av as HTMLElement).src = iconUrl;
   view.name.textContent = ABOUT_NAME;
   view.npub.remove();
   if (build.sha) {
