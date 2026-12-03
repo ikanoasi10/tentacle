@@ -1,4 +1,5 @@
 import {
+  FEED_APPLY_DELAY_MS,
   MAIN_AUTHORS_CHUNK,
   PROFILE_AUTHOR_CAP,
   PROFILE_CHUNK,
@@ -129,8 +130,9 @@ class RelayConnection {
       } catch {
         return;
       }
-      if (ev.kind === 1) this.pool.onEvent(ev, this.url);
-      else if (ev.kind === 0) this.pool.onProfile(ev);
+      if (ev.kind === 1) {
+        if (this.pool.acceptsNote(ev.pubkey)) this.pool.onEvent(ev, this.url);
+      } else if (ev.kind === 0) this.pool.onProfile(ev);
       else if (ev.kind === 3) this.pool.onContacts(ev);
       else if (ev.kind === 10002) this.pool.onRelayList(ev);
     } else if (type === "EOSE" && typeof a === "string") {
@@ -277,6 +279,11 @@ export class RelayPool {
   }
 
   private feedAuthors: string[] | null = null;
+  private feedAuthorSet: Set<string> | null = null;
+
+  acceptsNote(pubkey: string): boolean {
+    return this.feedAuthorSet === null || this.feedAuthorSet.has(pubkey);
+  }
 
   mainReqs(since: number): MainReq[] {
     return buildMainReqs(this.feedAuthors, since);
@@ -288,8 +295,14 @@ export class RelayPool {
     if (cur && authors && cur.length === authors.length && cur.every((a, i) => a === authors[i]))
       return;
     this.feedAuthors = authors ? [...authors] : null;
-    for (const conn of this.relays.values()) conn.sendMainReq();
+    this.feedAuthorSet = authors ? new Set(authors) : null;
+    window.clearTimeout(this.feedTimer);
+    this.feedTimer = window.setTimeout(() => {
+      for (const conn of this.relays.values()) conn.sendMainReq();
+    }, FEED_APPLY_DELAY_MS);
   }
+
+  private feedTimer: number | undefined;
 
   onEose(conn: RelayConnection, subId: string) {
     if (isMainSubId(subId)) {
