@@ -171,6 +171,7 @@ svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
 .node[data-status="closed"] .label, .node[data-status="error"] .label { opacity:.5; }
 .empty .brand { font-size:19px; font-weight:200; letter-spacing:.3em; margin-right:-.3em; opacity:.3;
   color:var(--t-brand); }
-.empty .hint { font-size:12.5px; letter-spacing:.06em; color:var(--t-hint); }
+.empty .hint { font-size:12.5px; letter-spacing:.06em; color:var(--t-hint); transition:opacity .3s ease; }
+.empty .hint.fading { opacity:0; }
 .empty .hint[hidden] { display:none; }
 `;

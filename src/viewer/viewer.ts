@@ -31,6 +31,7 @@ import {
   DRAG_MIN_X,
   DRAG_MIN_Y,
   CONTACTS_FALLBACK_MS,
+  EGG_FADE_MS,
   EGG_MESSAGE_MS,
   MAX_CARDS,
   MISS_TTL_MS,
@@ -67,6 +68,7 @@ export class TentacleViewer extends HTMLElement {
   private about: AboutControl | null = null;
   private eggOn = false;
   private eggTimer: number | null = null;
+  private eggSwapTimer: number | null = null;
   private eggIndex = -1;
   private nodes = new Map<string, HTMLElement>();
   private cardStage!: CardStage;
@@ -178,6 +180,8 @@ export class TentacleViewer extends HTMLElement {
     window.clearTimeout(this.contactsTimer);
     if (this.eggTimer !== null) window.clearInterval(this.eggTimer);
     this.eggTimer = null;
+    if (this.eggSwapTimer !== null) window.clearTimeout(this.eggSwapTimer);
+    this.eggSwapTimer = null;
     this.cardStage?.stop();
     this.theme?.stop();
     document.removeEventListener("visibilitychange", this.onVisibility);
@@ -576,17 +580,24 @@ export class TentacleViewer extends HTMLElement {
       window.clearInterval(this.eggTimer);
       this.eggTimer = null;
     }
+    if (this.eggSwapTimer !== null) {
+      window.clearTimeout(this.eggSwapTimer);
+      this.eggSwapTimer = null;
+    }
     if (this.eggOn) {
-      this.rotateEggMessage();
+      this.rotateEggMessage(true);
       this.eggTimer = window.setInterval(() => this.rotateEggMessage(), EGG_MESSAGE_MS);
     } else {
       const hint = this.root.querySelector(".hint") as HTMLElement | null;
-      if (hint) hint.textContent = t().emptyHint;
+      if (hint) {
+        hint.classList.remove("fading");
+        hint.textContent = t().emptyHint;
+      }
     }
     this.updateEmpty();
   }
 
-  private rotateEggMessage() {
+  private rotateEggMessage(immediate = false) {
     const hint = this.root.querySelector(".hint") as HTMLElement | null;
     if (!hint) return;
     const msgs = eggMessages();
@@ -595,7 +606,16 @@ export class TentacleViewer extends HTMLElement {
       while (next === this.eggIndex) next = Math.floor(Math.random() * msgs.length);
     }
     this.eggIndex = next;
-    hint.textContent = msgs[next];
+    if (immediate) {
+      hint.textContent = msgs[next];
+      return;
+    }
+    hint.classList.add("fading");
+    this.eggSwapTimer = window.setTimeout(() => {
+      this.eggSwapTimer = null;
+      hint.textContent = msgs[next];
+      hint.classList.remove("fading");
+    }, EGG_FADE_MS);
   }
 
   private updateEmpty() {
