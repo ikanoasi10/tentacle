@@ -19,7 +19,7 @@ export class FeedControl {
     return this.deps.settings.feed === "follow" ? "follow" : "public";
   }
 
-  private refresh() {
+  refresh() {
     if (this.btn && !this.open) this.btn.replaceChildren(feedButtonIcon(this.current()));
     if (!this.seg) return;
     const seg = this.seg as unknown as { value?: string };

@@ -61,6 +61,15 @@ export class RelayListStore {
     });
   }
 
+  async clear() {
+    this.mem.clear();
+    const db = await this.open();
+    if (!db) return;
+    try {
+      db.transaction("lists", "readwrite").objectStore("lists").clear();
+    } catch {}
+  }
+
   private open(): Promise<IDBDatabase | null> {
     if (!this.db) {
       this.db = new Promise((resolve) => {
@@ -218,6 +227,18 @@ export class ProfileStore {
       }
     }
     return [...keys];
+  }
+
+  async clear() {
+    this.mem.clear();
+    this.missMem.clear();
+    const db = await this.open();
+    if (!db) return;
+    try {
+      const tx = db.transaction(["profiles", "misses"], "readwrite");
+      tx.objectStore("profiles").clear();
+      tx.objectStore("misses").clear();
+    } catch {}
   }
 
   async clearMisses(pubkeys: string[]) {

@@ -405,3 +405,30 @@ describe("TentacleViewer follow feed", () => {
     expect(seg.value ?? "public").toBe("public");
   });
 });
+
+describe("TentacleViewer cache clear", () => {
+  it("clears only Tentacle's own storage, and only after a full hold", async () => {
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({ relays: [], positions: {}, removed: [], theme: "dark" }),
+    );
+    localStorage.setItem("host-app-key", "keep-me");
+    const { el } = await mount(1);
+    const root = el.shadowRoot as ShadowRoot;
+    expect(root.querySelectorAll(".node")).toHaveLength(1);
+    expect(root.querySelectorAll(".chip")).toHaveLength(1);
+    const holdBtn = root.querySelector(".holdbtn") as HTMLButtonElement;
+    expect(holdBtn).not.toBeNull();
+    holdBtn.dispatchEvent(new Event("pointerdown"));
+    await sleep(200);
+    holdBtn.dispatchEvent(new Event("pointerup"));
+    await sleep(1300);
+    expect(localStorage.getItem("tentacle-settings")).not.toBeNull();
+    expect(root.querySelectorAll(".node")).toHaveLength(1);
+    holdBtn.dispatchEvent(new Event("pointerdown"));
+    await waitFor(() => localStorage.getItem("tentacle-settings") === null);
+    expect(localStorage.getItem("host-app-key")).toBe("keep-me");
+    await waitFor(() => root.querySelectorAll(".node").length === 0);
+    expect(root.querySelectorAll(".chip")).toHaveLength(0);
+  }, 20000);
+});

@@ -364,6 +364,11 @@ export class RelayPool {
 
   private contactsAuthor: string | null = null;
 
+  clearWants() {
+    this.relayListAuthor = null;
+    this.contactsAuthor = null;
+  }
+
   wantContacts(pubkey: string) {
     this.contactsAuthor = pubkey;
     for (const conn of this.relays.values()) this.flushContacts(conn);

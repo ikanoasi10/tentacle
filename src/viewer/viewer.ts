@@ -16,6 +16,7 @@ import { loadSettings } from "./settings";
 import { defaultPos } from "./stage";
 import { ProfileStore, RelayListStore } from "../core/stores";
 import { followeesOf, normalizeRelayUrl, pubkeyFromBech32, readRelaysOf } from "../core/text";
+import { BombControl } from "./bomb";
 import { FeedControl } from "./feed";
 import { ThemeControl } from "./theme";
 import { type NostrEvent } from "../types";
@@ -55,6 +56,7 @@ export class TentacleViewer extends HTMLElement {
   });
   private theme: ThemeControl | null = null;
   private feed: FeedControl | null = null;
+  private bomb: BombControl | null = null;
   private about: AboutControl | null = null;
   private nodes = new Map<string, HTMLElement>();
   private cardStage!: CardStage;
@@ -87,6 +89,10 @@ export class TentacleViewer extends HTMLElement {
       const pk = /^[0-9a-f]{64}$/.test(pkAttr) ? pkAttr : pubkeyFromBech32(pkAttr);
       if (pk) this.settings.pubkey = pk;
     }
+    this.bomb = new BombControl({
+      root: this.root,
+      onClear: () => void this.clearLocalData(),
+    });
     this.feed = new FeedControl({
       root: this.root,
       settings: this.settings,
@@ -108,6 +114,7 @@ export class TentacleViewer extends HTMLElement {
     this.wire();
     this.theme.wire();
     this.feed?.wire();
+    this.bomb?.wire();
     this.pool.setRelays(this.settings.relays);
     this.applyFeed();
     if (this.settings.pubkey && !this.settings.relays.length) {
@@ -219,6 +226,34 @@ export class TentacleViewer extends HTMLElement {
     if (!this.loginManual) return;
     this.loginManual = false;
     for (const u of urls) this.addRelay(u, true);
+  }
+
+  private async clearLocalData() {
+    for (const url of [...this.settings.relays]) this.removeRelay(url);
+    await this.profiles.clear();
+    await this.relayLists.clear();
+    this.pool.clearWants();
+    try {
+      localStorage.removeItem("tentacle-settings");
+    } catch {}
+    const fresh = loadSettings();
+    const bag = this.settings as unknown as Record<string, unknown>;
+    for (const k of Object.keys(bag)) delete bag[k];
+    Object.assign(this.settings, fresh);
+    this.contactsSeen = { createdAt: -1, id: "" };
+    this.rlistSeen = { createdAt: -1, id: "" };
+    this.contactsTriedFor = null;
+    this.lookupTried = false;
+    this.awaitingList = false;
+    this.feedSweepPending = false;
+    window.clearTimeout(this.contactsTimer);
+    this.cardStage.retainAuthors(new Set());
+    this.applyFeed();
+    this.theme?.resolve();
+    this.theme?.refresh();
+    this.feed?.refresh();
+    this.panel.renderChips();
+    this.updateEmpty();
   }
 
   private applyRelayList(ev: NostrEvent) {
