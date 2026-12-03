@@ -5,6 +5,7 @@ import {
   EXIT_SHRINK_MS,
   PACKET_MS,
 } from "../constants";
+import { withTooltip } from "./tooltip.view";
 import { aboutIcon, createAboutCard } from "./about.view";
 import { createPacket } from "./cards.view";
 import { arcPath } from "./stage";
@@ -28,10 +29,10 @@ export class AboutControl {
     if (!bar) return;
     const btn = document.createElement("button");
     btn.className = "toolbtn aboutbtn";
-    btn.title = "About";
     btn.innerHTML = aboutIcon;
+    btn.setAttribute("aria-label", "Tentacle について");
     btn.addEventListener("click", () => this.toggle());
-    bar.appendChild(btn);
+    bar.appendChild(withTooltip(btn, "Tentacle について", "top"));
     this.btn = btn;
   }
 

@@ -16,9 +16,14 @@ export function shellHtml(): string {
         <div class="feedbar"></div>
         <div class="toolbar">
           <ui-popover>
-            <ui-popover-trigger>
-              <button class="toolbtn" title="リレー設定">${toolbarRelayIcon}</button>
-            </ui-popover-trigger>
+            <ui-tooltip>
+              <ui-tooltip-trigger>
+                <ui-popover-trigger>
+                  <button class="toolbtn" aria-label="リレー設定">${toolbarRelayIcon}</button>
+                </ui-popover-trigger>
+              </ui-tooltip-trigger>
+              <ui-tooltip-content class="tip" side="bottom" container=".portal-anchor">リレー設定</ui-tooltip-content>
+            </ui-tooltip>
             <ui-popover-content class="bar" side="bottom" align="end" side-offset="8" container=".portal-anchor">
               ${panelContentHtml()}
             </ui-popover-content>

@@ -22,4 +22,5 @@ export const cdnPaths: Record<string, string> = {
   "@ui-sdk/web/button": `https://esm.sh/@ui-sdk/web@${uiSdkWeb}/button`,
   "@ui-sdk/web/input": `https://esm.sh/@ui-sdk/web@${uiSdkWeb}/input`,
   "@ui-sdk/web/segmented-control": `https://esm.sh/@ui-sdk/web@${uiSdkWeb}/segmented-control`,
+  "@ui-sdk/web/tooltip": `https://esm.sh/@ui-sdk/web@${uiSdkWeb}/tooltip`,
 };
