@@ -97,6 +97,12 @@ export class CardStage {
     this.aggregator = deps.aggregator;
   }
 
+  clearAll() {
+    for (const card of [...this.cards.values()]) {
+      if (card.phase !== "out") void this.exitCard(card);
+    }
+  }
+
   activeCount(): number {
     return [...this.cards.values()].filter((c) => c.phase !== "out").length;
   }

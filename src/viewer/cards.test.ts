@@ -179,3 +179,59 @@ describe("CardStage author-relay weakening", () => {
     }
   });
 });
+
+describe("CardStage clearAll", () => {
+  it("exits visible cards immediately regardless of their hold time", async () => {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<div class="stage"><svg class="edges"></svg><div class="cards"></div></div>`;
+    const stage = root.querySelector(".stage") as HTMLElement;
+    const svg = root.querySelector("svg.edges") as unknown as SVGSVGElement;
+    stage.getBoundingClientRect = () =>
+      ({
+        width: 960,
+        height: 540,
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 960,
+        bottom: 540,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const profiles = {
+      get: () => undefined,
+      load: async () => null,
+    } as unknown as ProfileStore;
+    const aggregator = { drain: () => {} } as unknown as Aggregator;
+    const stage_ = new CardStage({
+      root,
+      stage,
+      svg,
+      profiles,
+      aggregator,
+      authorRelays: () => null,
+      nodeCenter: () => ({ x: 100, y: 100 }),
+      markRelays: () => {},
+      pulseNode: () => {},
+      onCardsChanged: () => {},
+    });
+    stage_.show({
+      event: {
+        id: "evt-clear",
+        pubkey: "pk-clear",
+        created_at: 1700000000,
+        kind: 1,
+        tags: [],
+        content: "a long enough note to stay on screen for a while",
+        sig: "sig",
+      },
+      relays: ["wss://relay.example.com"],
+    });
+    await waitFor(() => root.querySelector(".card") !== null);
+    stage_.clearAll();
+    expect(root.querySelector(".card")?.classList.contains("leaving")).toBe(true);
+    await waitFor(() => root.querySelector(".card") === null);
+    expect(stage_.totalCount()).toBe(0);
+  });
+});
