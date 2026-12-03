@@ -49,6 +49,7 @@ export function createFeedControl(): {
   content.setAttribute("side-offset", "8");
   content.setAttribute("container", ".portal-anchor");
   const seg = document.createElement("ui-segmented-control");
+  seg.setAttribute("aria-label", "フィード");
   for (const [value, label, d] of SEGMENT_ITEMS) {
     const item = document.createElement("ui-segmented-control-item");
     item.setAttribute("value", value);
