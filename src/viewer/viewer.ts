@@ -36,6 +36,8 @@ import {
   RESUME_DROP_AFTER_MS,
 } from "../constants";
 
+let activeViewer: TentacleViewer | null = null;
+
 export class TentacleViewer extends HTMLElement {
   private root = this.attachShadow({ mode: "open" });
   private settings = loadSettings();
@@ -55,6 +57,7 @@ export class TentacleViewer extends HTMLElement {
       this.importManual = true;
     },
   });
+  private inert = false;
   private theme: ThemeControl | null = null;
   private feed: FeedControl | null = null;
   private bomb: BombControl | null = null;
@@ -77,6 +80,13 @@ export class TentacleViewer extends HTMLElement {
   private contactsTimer: number | undefined;
 
   connectedCallback() {
+    if (activeViewer && activeViewer !== this) {
+      this.inert = true;
+      console.warn("tentacle-viewer: only one viewer per page; this element stays inert");
+      return;
+    }
+    activeViewer = this;
+    this.inert = false;
     const attr = this.getAttribute("relays");
     if (attr) {
       const urls = attr
@@ -130,6 +140,8 @@ export class TentacleViewer extends HTMLElement {
   }
 
   disconnectedCallback() {
+    if (this.inert) return;
+    if (activeViewer === this) activeViewer = null;
     window.clearTimeout(this.contactsTimer);
     this.cardStage?.stop();
     this.theme?.stop();
@@ -200,10 +212,12 @@ export class TentacleViewer extends HTMLElement {
   }
 
   enableLogin() {
+    if (this.inert) return;
     this.panel.showLogin();
   }
 
   setPubkey(value: string): boolean {
+    if (this.inert) return false;
     const v = value.trim();
     const pk = /^[0-9a-f]{64}$/.test(v) ? v : pubkeyFromBech32(v);
     if (!pk) return false;
@@ -212,6 +226,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   clearPubkey() {
+    if (this.inert) return;
     delete this.settings.pubkey;
     delete this.settings.followees;
     this.contactsSeen = { createdAt: -1, id: "" };
@@ -220,11 +235,12 @@ export class TentacleViewer extends HTMLElement {
   }
 
   addRelays(urls: string[]) {
+    if (this.inert) return;
     for (const u of urls) this.addRelay(u);
   }
 
   addRelaysFromLogin(urls: string[]) {
-    if (!this.loginManual) return;
+    if (this.inert || !this.loginManual) return;
     this.loginManual = false;
     for (const u of urls) this.addRelay(u, true);
   }

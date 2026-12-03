@@ -2,7 +2,7 @@
 import "fake-indexeddb/auto";
 import { finalizeEvent, generateSecretKey, getPublicKey } from "nostr-tools/pure";
 import { npubEncode } from "nostr-tools/nip19";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 class FakeWS {
   static OPEN = 1;
@@ -529,5 +529,26 @@ describe("debug tooltip structure", () => {
           : "NOT FOUND",
       );
     }
+  });
+});
+
+describe("one viewer per page", () => {
+  it("a second viewer stays inert, and the slot frees when the first leaves", async () => {
+    const { el } = await mount();
+    expect(el.shadowRoot!.innerHTML).not.toBe("");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const socketsBefore = FakeWS.instances.length;
+    const second = document.createElement("tentacle-viewer") as ViewerEl;
+    second.setAttribute("relays", "wss://second.example.com");
+    document.body.appendChild(second);
+    await sleep(50);
+    expect(second.shadowRoot!.innerHTML).toBe("");
+    second.addRelays(["wss://x.example.com"]);
+    expect(FakeWS.instances.length).toBe(socketsBefore);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+    el.remove();
+    const third = await mount();
+    expect(third.el.shadowRoot!.innerHTML).not.toBe("");
   });
 });
