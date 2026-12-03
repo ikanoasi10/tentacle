@@ -125,6 +125,7 @@ beforeEach(() => {
     }) as MediaQueryList;
 });
 
+import { eggMessages } from "../core/egg";
 import { installJsdomStubs } from "./test-stubs";
 
 installJsdomStubs();
@@ -148,6 +149,28 @@ describe("TentacleViewer card lifecycle (characterization)", () => {
     expect(btn?.querySelector("svg")).not.toBeNull();
     expect(btn?.textContent).not.toContain("×");
     expect(el.shadowRoot?.querySelector("svg.edges path.aboutlink")).toBeNull();
+  }, 20000);
+
+  it("recolors the lines and rotates hidden messages from the about avatar", async () => {
+    const { el } = await mount(0);
+    const btn = el.shadowRoot?.querySelector(".aboutbtn") as HTMLElement | null;
+    btn?.click();
+    const av = el.shadowRoot?.querySelector(".card.about ui-avatar") as HTMLElement | null;
+    expect(av).not.toBeNull();
+    av?.click();
+    expect(el.shadowRoot?.querySelector(".stage")?.classList.contains("egg")).toBe(true);
+    btn?.click();
+    await waitFor(() => el.shadowRoot?.querySelector(".card.about") === null);
+    const hint = el.shadowRoot?.querySelector(".hint") as HTMLElement | null;
+    expect(hint?.hidden).toBe(false);
+    expect(eggMessages()).toContain(hint?.textContent);
+    expect(localStorage.getItem("tentacle-settings") ?? "").not.toContain("egg");
+    btn?.click();
+    (el.shadowRoot?.querySelector(".card.about ui-avatar") as HTMLElement | null)?.click();
+    btn?.click();
+    await waitFor(() => el.shadowRoot?.querySelector(".card.about") === null);
+    expect(el.shadowRoot?.querySelector(".stage")?.classList.contains("egg")).toBe(false);
+    expect(eggMessages()).not.toContain(hint?.textContent);
   }, 20000);
 
   it("closes the about card on an outside tap, not on a card tap", async () => {

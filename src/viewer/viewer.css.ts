@@ -51,6 +51,8 @@ export const css = `
 svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:2; }
 svg.edges path { fill:none; stroke:var(--t-accent); stroke-width:1.2; opacity:.75; }
 svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
+.stage.egg svg.edges path { stroke:var(--t-muted); }
+.stage.egg .packet { background:var(--t-muted); box-shadow:none; }
 .toolbar { position:absolute; top:10px; right:12px; display:flex; gap:8px; z-index:40; }
 .feedbar { position:absolute; top:10px; left:12px; z-index:40; }
 .toolbtn { width:34px; height:34px; border-radius:50%; background:var(--t-toolbtn-bg);
@@ -124,6 +126,7 @@ svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
 .card.shrink { transform:translate(-50%,-50%) scale(.07); opacity:.18;
   transition:transform .32s cubic-bezier(.55,0,.2,1), opacity .32s ease; }
 .card.gone { opacity:0; transition:opacity .18s ease; }
+.card.about ui-avatar { cursor:pointer; }
 .packet { position:absolute; width:3.5px; height:3.5px; border-radius:50%; z-index:5;
   background:var(--t-accent); box-shadow:0 0 4px var(--t-accent-glow); opacity:.85;
   pointer-events:none; transform:translate(-50%,-50%); }
