@@ -1,5 +1,5 @@
 import { defineConfig } from "vite-plus";
-import { cdnPaths } from "./cdn";
+import { cdnGuard, cdnPath } from "./cdn";
 
 // Library build: an ES module that registers <tentacle-viewer>, for
 // embedding in other pages. It contains only this project's code; the
@@ -8,6 +8,7 @@ import { cdnPaths } from "./cdn";
 // map. Kept separate from the app build so the dev server config
 // stays untouched.
 export default defineConfig({
+  plugins: [cdnGuard()],
   build: {
     lib: {
       entry: "src/viewer/viewer.ts",
@@ -17,7 +18,7 @@ export default defineConfig({
     outDir: "dist-lib",
     rollupOptions: {
       external: [/^nostr-tools\//, /^@ui-sdk\/web\//],
-      output: { inlineDynamicImports: true, paths: cdnPaths },
+      output: { inlineDynamicImports: true, paths: cdnPath },
     },
   },
 });
