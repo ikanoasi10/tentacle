@@ -179,6 +179,11 @@ export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
     [c.bg, c.surface],
     4.5,
   );
+  const shadow = oklchToHex({
+    l: dark ? 0.08 : 0.3,
+    c: Math.min(Math.max(bgO.c, 0.012), 0.04),
+    h: bgO.h,
+  });
   const textO = hexToOklch(text);
   const rampHex = (t: number) => oklchToHex(ramp(bgO, textO, t));
   const accentText = ensureContrast(
@@ -222,8 +227,8 @@ export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
     "--t-slash": rampHex(0.45),
     "--t-brand": oklchToHex(ramp(bgO, accentO, 0.5)),
     "--t-hint": rampHex(0.55),
-    "--t-shadow": dark ? "#000000aa" : "#00000026",
-    "--t-shadow-sm": dark ? "#00000099" : "#0000001f",
+    "--t-shadow": alpha(shadow, dark ? 0.67 : 0.15),
+    "--t-shadow-sm": alpha(shadow, dark ? 0.6 : 0.12),
     "--t-label-shadow": luminance(accentText) < luminance(c.bg) ? "#0000008c" : "#ffffff8c",
     "--t-on-accent": onAccent,
     "--t-avatar-fallback": "#7d94b8",
