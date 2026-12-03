@@ -1,3 +1,4 @@
+import { t } from "../core/i18n";
 import {
   EDGE_DRAW_MS,
   EDGE_SETTLE_MS,
@@ -30,9 +31,9 @@ export class AboutControl {
     const btn = document.createElement("button");
     btn.className = "toolbtn aboutbtn";
     btn.innerHTML = aboutIcon;
-    btn.setAttribute("aria-label", "Tentacle について");
+    btn.setAttribute("aria-label", t().about);
     btn.addEventListener("click", () => this.toggle());
-    bar.appendChild(withTooltip(btn, "Tentacle について", "top"));
+    bar.appendChild(withTooltip(btn, t().about, "top"));
     this.btn = btn;
   }
 

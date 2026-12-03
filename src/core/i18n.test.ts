@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { localeForTag, setLocale, t } from "./i18n";
+
+describe("localeForTag", () => {
+  it("maps Japanese tags to ja and everything else to en", () => {
+    expect(localeForTag("ja")).toBe("ja");
+    expect(localeForTag("ja-JP")).toBe("ja");
+    expect(localeForTag("en-US")).toBe("en");
+    expect(localeForTag("fr")).toBe("en");
+    expect(localeForTag("de-DE")).toBe("en");
+  });
+
+  it("normalizes POSIX-style tags through the SDK helper", () => {
+    expect(localeForTag("en_US")).toBe("en");
+    expect(localeForTag("ja_JP")).toBe("ja");
+  });
+
+  it("defaults to Japanese when no usable tag exists", () => {
+    expect(localeForTag(undefined)).toBe("ja");
+    expect(localeForTag(null)).toBe("ja");
+    expect(localeForTag("??")).toBe("ja");
+  });
+});
+
+describe("t", () => {
+  it("returns the strings for the current locale", () => {
+    setLocale("ja");
+    expect(t().loginButton).toBe("リレーリストから追加");
+    setLocale("en");
+    expect(t().loginButton).toBe("Add from your relay list");
+    expect(t().profFetching(1)).toContain("1 person");
+    expect(t().profFetching(2)).toContain("2 people");
+    setLocale("ja");
+  });
+});

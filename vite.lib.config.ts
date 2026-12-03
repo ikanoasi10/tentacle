@@ -17,7 +17,7 @@ export default defineConfig({
     },
     outDir: "dist-lib",
     rollupOptions: {
-      external: [/^nostr-tools\//, /^@ui-sdk\/web\//],
+      external: [/^nostr-tools\//, /^@ui-sdk\/web\//, /^@ui-sdk\/core$/],
       output: { inlineDynamicImports: true, paths: cdnPath },
     },
   },

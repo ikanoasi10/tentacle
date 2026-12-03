@@ -109,6 +109,7 @@ beforeEach(() => {
   FakeWS.instances = [];
   localStorage.clear();
   document.body.innerHTML = "";
+  document.documentElement.lang = "ja";
   (globalThis as unknown as { WebSocket: unknown }).WebSocket = FakeWS;
   (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
     observe() {}
@@ -516,5 +517,39 @@ describe("one viewer per page", () => {
     el.remove();
     const third = await mount();
     expect(third.el.shadowRoot!.innerHTML).not.toBe("");
+  });
+});
+
+describe("ui language", () => {
+  async function mountLang(lang: string | null) {
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    if (lang) el.setAttribute("lang", lang);
+    document.body.appendChild(el);
+    await sleep(50);
+    return el;
+  }
+
+  it("shows English labels with lang=en", async () => {
+    const el = await mountLang("en");
+    const root = el.shadowRoot as ShadowRoot;
+    expect(root.querySelector(".loginbtn")?.textContent).toBe("Add from your relay list");
+    expect(root.querySelector(".toolbar .toolbtn")?.getAttribute("aria-label")).toBe(
+      "Relay settings",
+    );
+    expect(root.querySelector(".bombbtn")?.getAttribute("aria-label")).toBe("Clear cache");
+  });
+
+  it("follows the page lang when the element has none", async () => {
+    document.documentElement.lang = "en";
+    const el = await mountLang(null);
+    const root = el.shadowRoot as ShadowRoot;
+    expect(root.querySelector(".loginbtn")?.textContent).toBe("Add from your relay list");
+  });
+
+  it("shows Japanese labels by default", async () => {
+    const el = await mountLang(null);
+    const root = el.shadowRoot as ShadowRoot;
+    expect(root.querySelector(".loginbtn")?.textContent).toBe("リレーリストから追加");
+    expect(root.querySelector(".toolbar .toolbtn")?.getAttribute("aria-label")).toBe("リレー設定");
   });
 });

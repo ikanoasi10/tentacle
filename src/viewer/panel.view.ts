@@ -1,16 +1,17 @@
+import { t } from "../core/i18n";
 import { type RelayStatus } from "../core/pool";
 
 export function panelContentHtml(): string {
   return `<div class="chips"></div>
               <div class="import" hidden>
                 <div class="row">
-                  <ui-button class="loginwrap"><button class="loginbtn">リレーリストから追加</button></ui-button>
+                  <ui-button class="loginwrap"><button class="loginbtn">${t().loginButton}</button></ui-button>
                 </div>
                 <div class="note"></div>
               </div>
               <div class="profbox">
                 <div class="row">
-                  <ui-button class="profwrap"><button class="loginbtn">みんなのプロフィールを取り直す</button></ui-button>
+                  <ui-button class="profwrap"><button class="loginbtn">${t().refetchProfiles}</button></ui-button>
                 </div>
                 <div class="note profnote"></div>
               </div>`;
@@ -37,7 +38,7 @@ export function createAddBox(): {
 } {
   const add = document.createElement("span");
   add.className = "addbox";
-  add.innerHTML = `<ui-input><input placeholder="wss://relay.example.com" /></ui-input><ui-button><button>＋ リレー追加</button></ui-button>`;
+  add.innerHTML = `<ui-input><input placeholder="wss://relay.example.com" /></ui-input><ui-button><button>${t().addRelay}</button></ui-button>`;
   return {
     el: add,
     input: add.querySelector("input") as HTMLInputElement,

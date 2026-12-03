@@ -27,7 +27,7 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
-      external: [/^nostr-tools\//, /^@ui-sdk\/web\//],
+      external: [/^nostr-tools\//, /^@ui-sdk\/web\//, /^@ui-sdk\/core$/],
       output: { paths: cdnPath },
     },
   },
