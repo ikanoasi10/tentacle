@@ -26,6 +26,15 @@ describe("cdnGuard", () => {
     ).toThrow(/bare import/);
   });
 
+  it("ignores the word import inside template strings", () => {
+    const plugin = cdnGuard();
+    const code =
+      'const html = `<div class="import" hidden>\n <div class="row"></div>`;' +
+      "const css = `.x { color: red !important; }`;" +
+      'const sel = `"${CSS.escape(e)}"`; importRelays("done");';
+    expect(() => plugin.generateBundle({}, chunk(code))).not.toThrow();
+  });
+
   it("accepts CDN URLs and relative chunk imports", () => {
     const plugin = cdnGuard();
     const code = 'import "https://esm.sh/@ui-sdk/web@1/popover"; import "./chunk-a.js";';
