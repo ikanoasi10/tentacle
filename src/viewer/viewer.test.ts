@@ -145,8 +145,11 @@ describe("TentacleViewer card lifecycle (characterization)", () => {
     expect(about?.querySelector(".body")?.textContent).toContain("Licence: MIT");
     expect(about?.querySelector(".body")?.textContent).not.toContain("Version:");
     expect(el.shadowRoot?.querySelector("svg.edges path.aboutlink")).not.toBeNull();
+    expect(btn?.textContent).toBe("×");
     btn?.click();
     await waitFor(() => el.shadowRoot?.querySelector(".card.about") === null);
+    expect(btn?.querySelector("svg")).not.toBeNull();
+    expect(btn?.textContent).not.toContain("×");
     expect(el.shadowRoot?.querySelector("svg.edges path.aboutlink")).toBeNull();
   }, 20000);
 
@@ -310,4 +313,38 @@ describe("TentacleViewer node dragging", () => {
     window.dispatchEvent(pev("pointermove", 1, 480, 270));
     expect(a.style.left).toBe("192px");
   }, 20000);
+});
+
+describe("TentacleViewer toolbar close glyphs", () => {
+  function openchange(value: boolean) {
+    return new CustomEvent("openchange", { detail: { value } });
+  }
+
+  it("shows × on the relay button only while its popover is open", async () => {
+    const { el } = await mount(0);
+    const root = el.shadowRoot as ShadowRoot;
+    const pop = root.querySelector("ui-popover") as HTMLElement;
+    const btn = pop.querySelector(".toolbtn") as HTMLElement;
+    expect(btn.querySelector("svg")).not.toBeNull();
+    expect(btn.textContent).not.toContain("×");
+    pop.dispatchEvent(openchange(true));
+    expect(btn.textContent).toBe("×");
+    pop.dispatchEvent(openchange(false));
+    expect(btn.querySelector("svg")).not.toBeNull();
+    expect(btn.textContent).not.toContain("×");
+  });
+
+  it("shows × on the theme button only while its popover is open", async () => {
+    const { el } = await mount(0);
+    const root = el.shadowRoot as ShadowRoot;
+    const btn = root.querySelector(".themebtn") as HTMLElement;
+    const pop = btn.closest("ui-popover") as HTMLElement;
+    expect(btn.querySelector("svg")).not.toBeNull();
+    expect(btn.textContent).not.toContain("×");
+    pop.dispatchEvent(openchange(true));
+    expect(btn.textContent).toBe("×");
+    pop.dispatchEvent(openchange(false));
+    expect(btn.querySelector("svg")).not.toBeNull();
+    expect(btn.textContent).not.toContain("×");
+  });
 });

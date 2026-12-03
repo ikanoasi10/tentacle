@@ -1,6 +1,6 @@
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-function themeButtonIcon(): SVGElement {
+export function themeButtonIcon(): SVGElement {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("width", "17");
@@ -94,6 +94,7 @@ const SEGMENT_ITEMS = [
 
 export function createThemeControl(): {
   pop: HTMLElement;
+  btn: HTMLButtonElement;
   seg: HTMLElement;
   customBox: HTMLElement;
   inputs: Record<"bg" | "surface" | "accent", HTMLInputElement>;
@@ -146,5 +147,5 @@ export function createThemeControl(): {
   content.appendChild(customBox);
   pop.appendChild(trigger);
   pop.appendChild(content);
-  return { pop, seg: seg as unknown as HTMLElement, customBox, inputs };
+  return { pop, btn, seg: seg as unknown as HTMLElement, customBox, inputs };
 }
