@@ -11,6 +11,10 @@
     "reason": "queue guard: entering the branch at or below the cap splices zero items, identical behavior",
     "where": "src/core/aggregator.ts:67:9 this.queue.length > QUEUE_MAX -> true"
   },
+  "246tx7v8jfa": {
+    "reason": "with no database the transaction call throws inside the try and the empty catch swallows it, so falling through matches the early return",
+    "where": "src/core/stores.ts:236:9 !db -> false"
+  },
   "gsys4sejww": {
     "reason": "the !== guard excludes equality, so > and >= coincide on this branch",
     "where": "src/core/stores.ts:106:47 ev.created_at > cur.createdAt -> ev.created_at >= cur.createdAt"
@@ -26,6 +30,10 @@
   "oqfyqsm6f": {
     "reason": "lookup relay endpoints are configuration data, not behavior",
     "where": "src/core/query.ts:15:3 \"wss://purplepag.es\" -> \"\""
+  },
+  "uafswdsjyl": {
+    "reason": "with no database the transaction call throws inside the try and the empty catch swallows it, so falling through matches the early return",
+    "where": "src/core/stores.ts:67:9 !db -> false"
   },
   "uajqizag6y": {
     "reason": "lookup relay endpoints are configuration data, not behavior",
