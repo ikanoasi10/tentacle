@@ -498,40 +498,6 @@ describe("icon button tooltips", () => {
     }
   });
 });
-
-describe("debug tooltip structure", () => {
-  it("dumps chains", async () => {
-    const { el } = await mount();
-    const root = el.shadowRoot!;
-    console.log(
-      "CHAIN pops:",
-      root.querySelectorAll("ui-popover").length,
-      "tips:",
-      root.querySelectorAll("ui-tooltip").length,
-      "toolbar html:",
-      root.querySelector(".toolbar")!.innerHTML.slice(0, 300),
-    );
-    for (const sel of [".themebtn", ".feedbar .toolbtn", ".bombbtn", ".aboutbtn"]) {
-      const btn = root.querySelector(sel);
-      console.log(
-        "CHAIN",
-        sel,
-        btn
-          ? (() => {
-              const chain = [];
-              let n: Element | null = btn;
-              while (n && chain.length < 9) {
-                chain.push(n.tagName.toLowerCase());
-                n = n.parentElement;
-              }
-              return chain.join(" < ");
-            })()
-          : "NOT FOUND",
-      );
-    }
-  });
-});
-
 describe("one viewer per page", () => {
   it("a second viewer stays inert, and the slot frees when the first leaves", async () => {
     const { el } = await mount();
