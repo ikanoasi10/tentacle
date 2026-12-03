@@ -58,6 +58,7 @@ export class TentacleViewer extends HTMLElement {
   private stage!: HTMLElement;
   private svg!: SVGSVGElement;
   private nodeFrac = new Map<string, { x: number; y: number }>();
+  private dragging = new Set<string>();
   private resizeObs: ResizeObserver | null = null;
   private rlistSeen = { createdAt: -1, id: "" };
   private awaitingList = false;
@@ -322,7 +323,11 @@ export class TentacleViewer extends HTMLElement {
 
   private dragNode(e: PointerEvent, url: string) {
     e.preventDefault();
+    if (this.dragging.has(url)) return;
+    this.dragging.add(url);
+    const id = e.pointerId;
     const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) return;
       const r = this.stage.getBoundingClientRect();
       const fx = Math.min(DRAG_MAX_X, Math.max(DRAG_MIN_X, (ev.clientX - r.left) / r.width));
       const fy = Math.min(DRAG_MAX_Y, Math.max(DRAG_MIN_Y, (ev.clientY - r.top) / r.height));
@@ -330,13 +335,17 @@ export class TentacleViewer extends HTMLElement {
       this.nodeFrac.set(url, { x: fx, y: fy });
       this.placeNode(url);
     };
-    const up = () => {
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) return;
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      this.dragging.delete(url);
       this.save();
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   }
 
   private addRelay(raw: string, manual = false) {
