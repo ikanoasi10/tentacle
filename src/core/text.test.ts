@@ -291,6 +291,19 @@ describe("followeesOf (NIP-02)", () => {
     ).toEqual([A, B]);
   });
 
+  it("rejects p tags that are not exactly 64 hex chars", () => {
+    expect(
+      followeesOf(
+        ev3([
+          ["p", `z${A}`],
+          ["p", `${A}z`],
+          ["p", A.slice(1)],
+          ["p", B],
+        ]),
+      ),
+    ).toEqual([B]);
+  });
+
   it("skips non-p tags and malformed pubkeys", () => {
     expect(
       followeesOf(

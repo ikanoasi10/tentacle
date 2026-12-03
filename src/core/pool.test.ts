@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildMainReqs, RelayPool } from "./pool";
+import { buildMainReqs, isMainSubId, RelayPool } from "./pool";
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
 
 class FakeWS {
@@ -150,6 +150,21 @@ describe("RelayPool main subscription CLOSED handling", () => {
     expect(mainReqs(ws)).toHaveLength(2);
     vi.advanceTimersByTime(60000);
     expect(mainReqs(ws)).toHaveLength(2);
+  });
+
+  it("re-issues the main REQ without closing ids that are still wanted", () => {
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    expect(ws.sent.filter((m) => m[0] === "CLOSE")).toHaveLength(0);
+    closedMain(ws, "auth-required: we require auth");
+    ws.onmessage?.({ data: JSON.stringify(["AUTH", "challenge-1"]) });
+    const auth = ws.sent.find((m) => m[0] === "AUTH");
+    const authId = (auth?.[1] as { id: string }).id;
+    ws.onmessage?.({ data: JSON.stringify(["OK", authId, true, ""]) });
+    expect(mainReqs(ws)).toHaveLength(2);
+    expect(ws.sent.filter((m) => m[0] === "CLOSE")).toHaveLength(0);
   });
 
   it("gives up after the attempt cap", () => {
@@ -611,5 +626,122 @@ describe("RelayPool feed authors", () => {
     pool.wantContacts(PK_A);
     const req = ws.sent.find((m) => m[0] === "REQ" && m[1] === "tentacle-contacts");
     expect(req?.[2]).toEqual({ kinds: [3], authors: [PK_A], limit: 1 });
+  });
+});
+
+describe("RelayPool mutation-gap coverage", () => {
+  it("sends the contacts request on open when it was wanted earlier", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    pool.wantContacts(PK_A);
+    expect(ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-contacts")).toBe(false);
+    open(ws);
+    const req = ws.sent.find((m) => m[0] === "REQ" && m[1] === "tentacle-contacts");
+    expect(req).toBeTruthy();
+    expect((req?.[2] as { kinds: number[]; authors: string[] }).kinds).toEqual([3]);
+    expect((req?.[2] as { kinds: number[]; authors: string[] }).authors).toEqual([PK_A]);
+  });
+
+  it("sends no contacts request on open when none was wanted", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    expect(ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-contacts")).toBe(false);
+  });
+
+  it("routes events to the handler for their kind", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const seen: Record<string, string[]> = { contacts: [], lists: [], profiles: [] };
+    pool.onContacts = (ev) => seen.contacts.push(ev.id);
+    pool.onRelayList = (ev) => seen.lists.push(ev.id);
+    pool.onProfile = (ev) => seen.profiles.push(ev.id);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const sk = generateSecretKey();
+    const mk = (kind: number) =>
+      finalizeEvent({ kind, created_at: Math.floor(Date.now() / 1000), tags: [], content: "" }, sk);
+    const c = mk(3);
+    const l = mk(10002);
+    const p0 = mk(0);
+    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-contacts", c]) });
+    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-rlist", l]) });
+    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-prof-0", p0]) });
+    expect(seen.contacts).toEqual([c.id]);
+    expect(seen.lists).toEqual([l.id]);
+    expect(seen.profiles).toEqual([p0.id]);
+  });
+
+  it("buildMainReqs filters to kind 1 in both modes", () => {
+    expect(buildMainReqs(null, 42)).toEqual([
+      { id: "tentacle-main", filter: { kinds: [1], since: 42 } },
+    ]);
+    expect(buildMainReqs([PK_A], 42)).toEqual([
+      { id: "tentacle-main-0", filter: { kinds: [1], authors: [PK_A], since: 42 } },
+    ]);
+  });
+
+  it("isMainSubId matches only the main subscription family", () => {
+    expect(isMainSubId("tentacle-main")).toBe(true);
+    expect(isMainSubId("tentacle-main-0")).toBe(true);
+    expect(isMainSubId("tentacle-main-12")).toBe(true);
+    expect(isMainSubId("tentacle-mainx")).toBe(false);
+    expect(isMainSubId("xxtentacle-main-")).toBe(false);
+    expect(isMainSubId("tentacle-prof-0")).toBe(false);
+    expect(isMainSubId("tentacle-contacts")).toBe(false);
+  });
+
+  it("re-issues when the feed authors change at the same length", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const chunkReqs = () => ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-main-0");
+    pool.setFeedAuthors([PK_A, PK_B]);
+    await sleep(400);
+    expect(chunkReqs()).toHaveLength(1);
+    pool.setFeedAuthors([PK_A, "c".repeat(64)]);
+    await sleep(400);
+    expect(chunkReqs()).toHaveLength(2);
+    expect((chunkReqs()[1][2] as { authors: string[] }).authors).toEqual([PK_A, "c".repeat(64)]);
+  });
+
+  it("treats a CLOSED profile subscription as EOSE, not as a main failure", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    let settled = 0;
+    pool.onProfileSettled = () => {
+      settled++;
+    };
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantProfiles([PK_A]);
+    await sleep(450);
+    expect(profReqs(ws)).toHaveLength(1);
+    ws.onmessage?.({ data: JSON.stringify(["CLOSED", "tentacle-prof-0", "error: boom"]) });
+    expect(settled).toBe(1);
+  });
+
+  it("resubscribes a main subscription closed without a message", () => {
+    const pool = new RelayPool();
+    const delays: number[] = [];
+    const conn = {
+      mainAttempts: 0,
+      authResub: false,
+      scheduleResubscribe: (d: number) => {
+        delays.push(d);
+      },
+    };
+    pool.onClosedSub(conn as unknown as Parameters<RelayPool["onClosedSub"]>[0], "tentacle-main");
+    expect(conn.mainAttempts).toBe(1);
+    expect(conn.authResub).toBe(false);
+    expect(delays).toEqual([5000]);
   });
 });
