@@ -6,6 +6,7 @@ import "@ui-sdk/web/segmented-control";
 import "@ui-sdk/web/tooltip";
 import { Aggregator } from "../core/aggregator";
 import { locale, resolveLocale, setLocale, t } from "../core/i18n";
+import { eggMessages } from "../core/egg";
 import { RelayPool } from "../core/pool";
 import { fetchContactsViaLookup, fetchRelayListViaLookup } from "../core/query";
 import { AboutControl } from "./about";
@@ -30,6 +31,8 @@ import {
   DRAG_MIN_X,
   DRAG_MIN_Y,
   CONTACTS_FALLBACK_MS,
+  EGG_FADE_MS,
+  EGG_MESSAGE_MS,
   MAX_CARDS,
   MISS_TTL_MS,
   NODE_ANCHOR_Y,
@@ -63,6 +66,10 @@ export class TentacleViewer extends HTMLElement {
   private feed: FeedControl | null = null;
   private bomb: BombControl | null = null;
   private about: AboutControl | null = null;
+  private eggOn = false;
+  private eggTimer: number | null = null;
+  private eggSwapTimer: number | null = null;
+  private eggIndex = -1;
   private nodes = new Map<string, HTMLElement>();
   private cardStage!: CardStage;
   private stage!: HTMLElement;
@@ -171,6 +178,10 @@ export class TentacleViewer extends HTMLElement {
     this.langObs?.disconnect();
     this.langObs = null;
     window.clearTimeout(this.contactsTimer);
+    if (this.eggTimer !== null) window.clearInterval(this.eggTimer);
+    this.eggTimer = null;
+    if (this.eggSwapTimer !== null) window.clearTimeout(this.eggSwapTimer);
+    this.eggSwapTimer = null;
     this.cardStage?.stop();
     this.theme?.stop();
     document.removeEventListener("visibilitychange", this.onVisibility);
@@ -224,7 +235,7 @@ export class TentacleViewer extends HTMLElement {
       },
       onCardsChanged: () => this.updateEmpty(),
     });
-    this.about = new AboutControl(this.root);
+    this.about = new AboutControl(this.root, () => this.toggleEgg());
     this.about.wire();
     const pop = this.root.querySelector("ui-popover") as HTMLElement;
     pop.addEventListener("openchange", (e) => {
@@ -563,12 +574,57 @@ export class TentacleViewer extends HTMLElement {
     return { x: nr.left - sr.left + nr.width / 2, y: nr.top - sr.top + NODE_ANCHOR_Y };
   }
 
+  private toggleEgg() {
+    this.eggOn = !this.eggOn;
+    if (this.eggTimer !== null) {
+      window.clearInterval(this.eggTimer);
+      this.eggTimer = null;
+    }
+    if (this.eggSwapTimer !== null) {
+      window.clearTimeout(this.eggSwapTimer);
+      this.eggSwapTimer = null;
+    }
+    if (this.eggOn) {
+      this.rotateEggMessage(true);
+      this.eggTimer = window.setInterval(() => this.rotateEggMessage(), EGG_MESSAGE_MS);
+    } else {
+      const hint = this.root.querySelector(".hint") as HTMLElement | null;
+      if (hint) {
+        hint.classList.remove("fading");
+        hint.textContent = t().emptyHint;
+      }
+    }
+    this.updateEmpty();
+  }
+
+  private rotateEggMessage(immediate = false) {
+    const hint = this.root.querySelector(".hint") as HTMLElement | null;
+    if (!hint) return;
+    const msgs = eggMessages();
+    let next = Math.floor(Math.random() * msgs.length);
+    if (msgs.length > 1) {
+      while (next === this.eggIndex) next = Math.floor(Math.random() * msgs.length);
+    }
+    this.eggIndex = next;
+    if (immediate) {
+      hint.textContent = msgs[next];
+      return;
+    }
+    hint.classList.add("fading");
+    this.eggSwapTimer = window.setTimeout(() => {
+      this.eggSwapTimer = null;
+      hint.textContent = msgs[next];
+      hint.classList.remove("fading");
+    }, EGG_FADE_MS);
+  }
+
   private updateEmpty() {
     const el = this.root.querySelector(".empty") as HTMLElement | null;
     if (!el) return;
     el.classList.toggle("hidden", this.cardStage.totalCount() > 0);
+    this.stage?.classList.toggle("egg", this.eggOn);
     const hint = el.querySelector(".hint") as HTMLElement | null;
-    if (hint) hint.hidden = this.settings.relays.length > 0;
+    if (hint) hint.hidden = this.eggOn ? false : this.settings.relays.length > 0;
   }
 }
 

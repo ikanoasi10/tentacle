@@ -23,7 +23,10 @@ export class AboutControl {
     this.close();
   };
 
-  constructor(private root: ShadowRoot) {}
+  constructor(
+    private root: ShadowRoot,
+    private onAvatarTap: () => void = () => {},
+  ) {}
 
   wire() {
     const bar = this.root.querySelector(".aboutbar");
@@ -48,6 +51,8 @@ export class AboutControl {
     const card = createAboutCard();
     layer.appendChild(card);
     this.card = card;
+    const av = card.querySelector("ui-avatar");
+    av?.addEventListener("click", () => this.onAvatarTap());
     this.root.addEventListener("pointerdown", this.onOutside);
     if (this.btn) this.btn.textContent = "×";
     this.showLine();
