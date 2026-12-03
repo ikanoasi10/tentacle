@@ -32,6 +32,7 @@ export class BombControl {
         this.cancel(holdBtn);
       }
     });
+    holdBtn.addEventListener("contextmenu", (e) => e.preventDefault());
     holdBtn.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       if (this.timer !== undefined) return;

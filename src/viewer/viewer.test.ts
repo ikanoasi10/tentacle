@@ -407,6 +407,14 @@ describe("TentacleViewer follow feed", () => {
 });
 
 describe("TentacleViewer cache clear", () => {
+  it("prevents the context menu on the hold button", async () => {
+    const { el } = await mount(0);
+    const holdBtn = (el.shadowRoot as ShadowRoot).querySelector(".holdbtn") as HTMLButtonElement;
+    const ev = new Event("contextmenu", { cancelable: true });
+    holdBtn.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+  });
+
   it("clears only Tentacle's own storage, and only after a full hold", async () => {
     localStorage.setItem(
       "tentacle-settings",

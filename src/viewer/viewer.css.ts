@@ -68,7 +68,9 @@ svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
 .bombpanel { padding:12px; max-width:280px; }
 .bombnote { font-size:12.5px; color:var(--t-text); line-height:1.5; margin-bottom:10px; }
 .holdbtn { position:relative; overflow:hidden; width:100%; background:var(--t-btn-bg); color:var(--t-btn-text);
-  border:1px solid var(--t-border-strong); border-radius:8px; padding:7px 10px; font-size:12.5px; cursor:pointer; }
+  border:1px solid var(--t-border-strong); border-radius:8px; padding:7px 10px; font-size:12.5px; cursor:pointer;
+  user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:none; }
+.holdbtn .holdlabel { user-select:none; -webkit-user-select:none; }
 .holdbtn .holdfill { position:absolute; inset:0; background:var(--t-accent); opacity:.35; transform:scaleX(0);
   transform-origin:left center; transition:transform .15s ease; }
 .holdbtn.holding .holdfill { transform:scaleX(1); transition:transform ${CLEAR_HOLD_MS}ms linear; }
