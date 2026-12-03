@@ -109,6 +109,7 @@ beforeEach(() => {
   FakeWS.instances = [];
   localStorage.clear();
   document.body.innerHTML = "";
+  document.documentElement.lang = "ja";
   (globalThis as unknown as { WebSocket: unknown }).WebSocket = FakeWS;
   (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
     observe() {}
@@ -536,6 +537,13 @@ describe("ui language", () => {
       "Relay settings",
     );
     expect(root.querySelector(".bombbtn")?.getAttribute("aria-label")).toBe("Clear cache");
+  });
+
+  it("follows the page lang when the element has none", async () => {
+    document.documentElement.lang = "en";
+    const el = await mountLang(null);
+    const root = el.shadowRoot as ShadowRoot;
+    expect(root.querySelector(".loginbtn")?.textContent).toBe("Add from your relay list");
   });
 
   it("shows Japanese labels by default", async () => {

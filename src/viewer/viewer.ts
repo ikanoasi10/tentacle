@@ -90,7 +90,7 @@ export class TentacleViewer extends HTMLElement {
     }
     activeViewer = this;
     this.inert = false;
-    setLocale(resolveLocale(this.getAttribute("lang"), document.documentElement.lang));
+    setLocale(resolveLocale(this));
     const attr = this.getAttribute("relays");
     if (attr) {
       const urls = attr
@@ -157,7 +157,7 @@ export class TentacleViewer extends HTMLElement {
 
   private refreshLocale() {
     if (!this.live || this.inert) return;
-    const next = resolveLocale(this.getAttribute("lang"), document.documentElement.lang);
+    const next = resolveLocale(this);
     if (next === locale()) return;
     setLocale(next);
     this.disconnectedCallback();

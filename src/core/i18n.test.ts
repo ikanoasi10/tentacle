@@ -1,21 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { resolveLocale, setLocale, t } from "./i18n";
+import { localeForTag, setLocale, t } from "./i18n";
 
-describe("resolveLocale", () => {
-  it("prefers the element lang over the document lang", () => {
-    expect(resolveLocale("en", "ja")).toBe("en");
-    expect(resolveLocale("ja", "en")).toBe("ja");
+describe("localeForTag", () => {
+  it("maps Japanese tags to ja and everything else to en", () => {
+    expect(localeForTag("ja")).toBe("ja");
+    expect(localeForTag("ja-JP")).toBe("ja");
+    expect(localeForTag("en-US")).toBe("en");
+    expect(localeForTag("fr")).toBe("en");
+    expect(localeForTag("de-DE")).toBe("en");
   });
 
-  it("falls back to the document lang, then to Japanese", () => {
-    expect(resolveLocale(null, "en-US")).toBe("en");
-    expect(resolveLocale(undefined, undefined)).toBe("ja");
-    expect(resolveLocale("", "")).toBe("ja");
+  it("normalizes POSIX-style tags through the SDK helper", () => {
+    expect(localeForTag("en_US")).toBe("en");
+    expect(localeForTag("ja_JP")).toBe("ja");
   });
 
-  it("maps any other specified language to English", () => {
-    expect(resolveLocale("fr")).toBe("en");
-    expect(resolveLocale(null, "de-DE")).toBe("en");
+  it("defaults to Japanese when no usable tag exists", () => {
+    expect(localeForTag(undefined)).toBe("ja");
+    expect(localeForTag(null)).toBe("ja");
+    expect(localeForTag("??")).toBe("ja");
   });
 });
 

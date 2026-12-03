@@ -1,3 +1,5 @@
+import { pageLocale, toLocale } from "@ui-sdk/core";
+
 export type Locale = "ja" | "en";
 
 export interface Strings {
@@ -107,12 +109,12 @@ export function t(): Strings {
   return TABLE[current];
 }
 
-export function resolveLocale(...candidates: (string | null | undefined)[]): Locale {
-  for (const c of candidates) {
-    if (!c) continue;
-    const primary = c.split("-")[0].toLowerCase();
-    if (primary === "ja") return "ja";
-    return "en";
-  }
-  return "ja";
+export function localeForTag(tag: string | null | undefined): Locale {
+  const primary = toLocale(tag)?.split("-")[0].toLowerCase();
+  if (!primary) return "ja";
+  return primary === "ja" ? "ja" : "en";
+}
+
+export function resolveLocale(el?: Element): Locale {
+  return localeForTag(pageLocale(el));
 }
