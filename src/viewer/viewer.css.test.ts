@@ -10,11 +10,9 @@ describe("viewer css", () => {
     expect(css).toContain("700ms");
   });
 
-  it("keeps the hold-to-clear button from selecting text on touch", () => {
-    const btn = css.match(/\.holdbtn \{[^}]*\}/)?.[0] ?? "";
-    expect(btn).toContain("user-select:none");
-    expect(btn).toContain("-webkit-touch-callout:none");
-    expect(btn).toContain("touch-action:none");
+  it("sweeps the bomb button's guard fill over the clear delay", () => {
+    const arming = css.match(/\.armbtn\.arming \.armfill \{[^}]*\}/)?.[0] ?? "";
+    expect(arming).toContain("transition:transform 1200ms linear");
   });
 
   it("caps the relay panel height and scrolls it without layout shift", () => {

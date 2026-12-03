@@ -3,11 +3,11 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const BOMB_PATH =
   "M11 20.5a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M15.2 7.4 17.4 5.2 M17.4 5.2c1-1.5 2.2-2.2 3.6-2.2 M21 1v1.2 M18.9 1.6l.7.9 M23.1 1.6l-.7.9";
 
-export function bombButtonIcon(): SVGElement {
+export function bombIcon(size: number): SVGElement {
   const el = document.createElementNS(SVG_NS, "svg");
   el.setAttribute("viewBox", "0 0 24 24");
-  el.setAttribute("width", "17");
-  el.setAttribute("height", "17");
+  el.setAttribute("width", String(size));
+  el.setAttribute("height", String(size));
   const path = document.createElementNS(SVG_NS, "path");
   path.setAttribute("d", BOMB_PATH);
   path.setAttribute("fill", "none");
@@ -19,10 +19,14 @@ export function bombButtonIcon(): SVGElement {
   return el;
 }
 
+export function bombButtonIcon(): SVGElement {
+  return bombIcon(17);
+}
+
 export function createBombControl(): {
   pop: HTMLElement;
   btn: HTMLButtonElement;
-  holdBtn: HTMLButtonElement;
+  armBtn: HTMLButtonElement;
 } {
   const pop = document.createElement("ui-popover");
   const trigger = document.createElement("ui-popover-trigger");
@@ -37,15 +41,16 @@ export function createBombControl(): {
   content.setAttribute("align", "start");
   content.setAttribute("side-offset", "8");
   content.setAttribute("container", ".portal-anchor");
-  const holdBtn = document.createElement("button");
-  holdBtn.className = "holdbtn";
+  const armBtn = document.createElement("button");
+  armBtn.className = "armbtn";
+  armBtn.disabled = true;
   const fill = document.createElement("span");
-  fill.className = "holdfill";
+  fill.className = "armfill";
   const label = document.createElement("span");
-  label.className = "holdlabel";
-  label.textContent = "長押しで設定とキャッシュを消す";
-  holdBtn.append(fill, label);
-  content.append(holdBtn);
+  label.className = "armlabel";
+  label.textContent = "設定とキャッシュを消す";
+  armBtn.append(fill, bombIcon(15), label);
+  content.append(armBtn);
   pop.append(trigger, content);
-  return { pop, btn, holdBtn };
+  return { pop, btn, armBtn };
 }

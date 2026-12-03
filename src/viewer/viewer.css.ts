@@ -1,4 +1,4 @@
-import { CLEAR_HOLD_MS, FADE_MS, STAGE_CENTER_X, STAGE_CENTER_Y } from "../constants";
+import { CLEAR_DELAY_MS, FADE_MS, STAGE_CENTER_X, STAGE_CENTER_Y } from "../constants";
 
 export const css = `
 :host { --t-bg:radial-gradient(1200px 700px at 50% 42%, #101827 0%, #07090f 60%);
@@ -66,14 +66,15 @@ svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
 .bar::-webkit-scrollbar-thumb { background:var(--t-border-strong); border-radius:4px; }
 .bar::-webkit-scrollbar-track { background:transparent; }
 .bombpanel { padding:10px; }
-.holdbtn { position:relative; overflow:hidden; width:100%; background:var(--t-btn-bg); color:var(--t-btn-text);
-  border:1px solid var(--t-border-strong); border-radius:8px; padding:7px 10px; font-size:12.5px; cursor:pointer;
-  user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:none; }
-.holdbtn .holdlabel { user-select:none; -webkit-user-select:none; }
-.holdbtn .holdfill { position:absolute; inset:0; background:var(--t-accent); opacity:.35; transform:scaleX(0);
-  transform-origin:left center; transition:transform .15s ease; }
-.holdbtn.holding .holdfill { transform:scaleX(1); transition:transform ${CLEAR_HOLD_MS}ms linear; }
-.holdbtn .holdlabel { position:relative; }
+.armbtn { position:relative; overflow:hidden; display:inline-flex; align-items:center; gap:7px;
+  background:var(--t-btn-bg); color:var(--t-btn-text); border:1px solid var(--t-border-strong); border-radius:8px;
+  padding:7px 12px; font-size:12.5px; cursor:pointer; opacity:.55; }
+.armbtn .armfill { position:absolute; inset:0; background:var(--t-accent); opacity:.35; transform:scaleX(0);
+  transform-origin:left center; }
+.armbtn.arming .armfill { transform:scaleX(1); transition:transform ${CLEAR_DELAY_MS}ms linear; }
+.armbtn.armed { opacity:1; }
+.armbtn .armlabel { position:relative; }
+.armbtn svg { display:block; position:relative; }
 .chips { display:contents; }
 .import { flex-basis:100%; border-top:1px solid var(--t-border); padding-top:8px;
   display:flex; flex-direction:column; gap:6px; }

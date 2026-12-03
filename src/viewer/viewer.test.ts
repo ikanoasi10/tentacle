@@ -49,6 +49,10 @@ HTMLElement.prototype.attachInternals = function () {
   return internals as ElementInternals;
 };
 
+if (typeof Element.prototype.getAnimations !== "function") {
+  Element.prototype.getAnimations = () => [];
+}
+
 HTMLElement.prototype.getBoundingClientRect = function () {
   const stage = this.classList?.contains("stage");
   const w = stage ? 960 : 120;
@@ -407,15 +411,7 @@ describe("TentacleViewer follow feed", () => {
 });
 
 describe("TentacleViewer cache clear", () => {
-  it("prevents the context menu on the hold button", async () => {
-    const { el } = await mount(0);
-    const holdBtn = (el.shadowRoot as ShadowRoot).querySelector(".holdbtn") as HTMLButtonElement;
-    const ev = new Event("contextmenu", { cancelable: true });
-    holdBtn.dispatchEvent(ev);
-    expect(ev.defaultPrevented).toBe(true);
-  });
-
-  it("clears only Tentacle's own storage, and only after a full hold", async () => {
+  it("clears only Tentacle's own storage, once the guard delay has passed", async () => {
     localStorage.setItem(
       "tentacle-settings",
       JSON.stringify({ relays: [], positions: {}, removed: [], theme: "dark" }),
@@ -425,15 +421,17 @@ describe("TentacleViewer cache clear", () => {
     const root = el.shadowRoot as ShadowRoot;
     expect(root.querySelectorAll(".node")).toHaveLength(1);
     expect(root.querySelectorAll(".chip")).toHaveLength(1);
-    const holdBtn = root.querySelector(".holdbtn") as HTMLButtonElement;
-    expect(holdBtn).not.toBeNull();
-    holdBtn.dispatchEvent(new Event("pointerdown"));
+    const pop = root.querySelector(".bombbar ui-popover") as HTMLElement;
+    const armBtn = root.querySelector(".armbtn") as HTMLButtonElement;
+    expect(armBtn).not.toBeNull();
+    expect(armBtn.disabled).toBe(true);
+    pop.dispatchEvent(new CustomEvent("openchange", { detail: { value: true } }));
+    armBtn.click();
     await sleep(200);
-    holdBtn.dispatchEvent(new Event("pointerup"));
-    await sleep(1300);
     expect(localStorage.getItem("tentacle-settings")).not.toBeNull();
     expect(root.querySelectorAll(".node")).toHaveLength(1);
-    holdBtn.dispatchEvent(new Event("pointerdown"));
+    await waitFor(() => !armBtn.disabled);
+    armBtn.click();
     await waitFor(() => localStorage.getItem("tentacle-settings") === null);
     expect(localStorage.getItem("host-app-key")).toBe("keep-me");
     await waitFor(() => root.querySelectorAll(".node").length === 0);
