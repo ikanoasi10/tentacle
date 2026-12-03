@@ -1,0 +1,118 @@
+export type Locale = "ja" | "en";
+
+export interface Strings {
+  relaySettings: string;
+  emptyHint: string;
+  loginButton: string;
+  refetchProfiles: string;
+  addRelay: string;
+  feed: string;
+  feedPublic: string;
+  feedFollow: string;
+  theme: string;
+  themeLight: string;
+  themeDark: string;
+  themeDefault: string;
+  themeCustom: string;
+  colorAccent: string;
+  colorSurface: string;
+  colorBg: string;
+  bomb: string;
+  bombButton: string;
+  about: string;
+  imported: string;
+  noNewRelays: string;
+  noRelayList: string;
+  pubkeyFetching: string;
+  pubkeySearching: string;
+  profNone: string;
+  profFetching: (n: number) => string;
+  profRefetched: (lists: number, profiles: number) => string;
+}
+
+const ja: Strings = {
+  relaySettings: "リレー設定",
+  emptyHint: "右上のリレー設定からリレーを追加してください",
+  loginButton: "リレーリストから追加",
+  refetchProfiles: "みんなのプロフィールを取り直す",
+  addRelay: "＋ リレー追加",
+  feed: "フィード",
+  feedPublic: "パブリック",
+  feedFollow: "フォロー",
+  theme: "テーマ",
+  themeLight: "ライト",
+  themeDark: "ダーク",
+  themeDefault: "デフォルト",
+  themeCustom: "カスタム",
+  colorAccent: "アクセント",
+  colorSurface: "カード",
+  colorBg: "背景",
+  bomb: "キャッシュ消去",
+  bombButton: "設定とキャッシュを消す",
+  about: "Tentacle について",
+  imported: "リレーリストから追加しました",
+  noNewRelays: "新しいリレーは見つかりませんでした",
+  noRelayList: "リレーリストが見つかりませんでした。右上のリレー設定から追加してください",
+  pubkeyFetching: "公開鍵を設定しました。リレーリストを取得しています…",
+  pubkeySearching: "公開鍵を設定しました。検索リレーからリレーリストを探しています…",
+  profNone: "キャッシュ済みのプロフィールはありません",
+  profFetching: (n) => `${n} 人のリレーリストを取得中…`,
+  profRefetched: (lists, profiles) =>
+    `再取得しました（リスト ${lists} 人・プロフィール ${profiles} 件）`,
+};
+
+const en: Strings = {
+  relaySettings: "Relay settings",
+  emptyHint: "Add relays from the relay settings at the top right",
+  loginButton: "Add from your relay list",
+  refetchProfiles: "Refetch all profiles",
+  addRelay: "+ Add relay",
+  feed: "Feed",
+  feedPublic: "Public",
+  feedFollow: "Following",
+  theme: "Theme",
+  themeLight: "Light",
+  themeDark: "Dark",
+  themeDefault: "System",
+  themeCustom: "Custom",
+  colorAccent: "Accent",
+  colorSurface: "Card",
+  colorBg: "Background",
+  bomb: "Clear cache",
+  bombButton: "Delete settings and cache",
+  about: "About Tentacle",
+  imported: "Added from your relay list",
+  noNewRelays: "No new relays were found",
+  noRelayList: "No relay list found. Add relays from the relay settings at the top right",
+  pubkeyFetching: "Public key set. Fetching your relay list…",
+  pubkeySearching: "Public key set. Searching lookup relays for your relay list…",
+  profNone: "No cached profiles",
+  profFetching: (n) => `Fetching relay lists for ${n} ${n === 1 ? "person" : "people"}…`,
+  profRefetched: (lists, profiles) => `Refetched (${lists} lists, ${profiles} profiles)`,
+};
+
+const TABLE: Record<Locale, Strings> = { ja, en };
+
+let current: Locale = "ja";
+
+export function setLocale(next: Locale) {
+  current = next;
+}
+
+export function locale(): Locale {
+  return current;
+}
+
+export function t(): Strings {
+  return TABLE[current];
+}
+
+export function resolveLocale(...candidates: (string | null | undefined)[]): Locale {
+  for (const c of candidates) {
+    if (!c) continue;
+    const primary = c.split("-")[0].toLowerCase();
+    if (primary === "ja") return "ja";
+    return "en";
+  }
+  return "ja";
+}

@@ -1,3 +1,4 @@
+import { t } from "../core/i18n";
 import { withTooltip } from "./tooltip.view";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -28,8 +29,8 @@ export function feedButtonIcon(feed: string): SVGElement {
 }
 
 const SEGMENT_ITEMS = [
-  ["public", "パブリック", GLOBE_PATH],
-  ["follow", "フォロー", PEOPLE_PATH],
+  ["public", "feedPublic", GLOBE_PATH],
+  ["follow", "feedFollow", PEOPLE_PATH],
 ] as const;
 
 export function createFeedControl(): {
@@ -41,7 +42,7 @@ export function createFeedControl(): {
   const trigger = document.createElement("ui-popover-trigger");
   const btn = document.createElement("button");
   btn.className = "toolbtn feedbtn";
-  btn.setAttribute("aria-label", "フィード");
+  btn.setAttribute("aria-label", t().feed);
   btn.appendChild(feedButtonIcon("public"));
   trigger.appendChild(btn);
   const content = document.createElement("ui-popover-content");
@@ -51,8 +52,9 @@ export function createFeedControl(): {
   content.setAttribute("side-offset", "8");
   content.setAttribute("container", ".portal-anchor");
   const seg = document.createElement("ui-segmented-control");
-  seg.setAttribute("aria-label", "フィード");
-  for (const [value, label, d] of SEGMENT_ITEMS) {
+  seg.setAttribute("aria-label", t().feed);
+  for (const [value, labelKey, d] of SEGMENT_ITEMS) {
+    const label = t()[labelKey];
     const item = document.createElement("ui-segmented-control-item");
     item.setAttribute("value", value);
     item.setAttribute("aria-label", label);
@@ -61,7 +63,7 @@ export function createFeedControl(): {
     seg.appendChild(item);
   }
   content.appendChild(seg);
-  pop.appendChild(withTooltip(trigger, "フィード", "bottom"));
+  pop.appendChild(withTooltip(trigger, t().feed, "bottom"));
   pop.appendChild(content);
   return { pop, btn, seg: seg as unknown as HTMLElement };
 }

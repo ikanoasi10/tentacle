@@ -1,3 +1,4 @@
+import { t } from "../core/i18n";
 import { toolbarRelayIcon } from "./nodes.view";
 import { panelContentHtml } from "./panel.view";
 import { css } from "./viewer.css";
@@ -5,7 +6,7 @@ import { css } from "./viewer.css";
 export function shellHtml(): string {
   return `<style>${css}</style>
       <div class="stage">
-        <div class="empty"><div class="brand">Tentacle</div><div class="hint">右上のリレー設定からリレーを追加してください</div></div>
+        <div class="empty"><div class="brand">Tentacle</div><div class="hint">${t().emptyHint}</div></div>
         <svg class="edges"></svg>
         <div class="nodes"></div>
         <div class="cards"></div>
@@ -19,10 +20,10 @@ export function shellHtml(): string {
             <ui-tooltip>
               <ui-tooltip-trigger>
                 <ui-popover-trigger>
-                  <button class="toolbtn" aria-label="リレー設定">${toolbarRelayIcon}</button>
+                  <button class="toolbtn" aria-label="${t().relaySettings}">${toolbarRelayIcon}</button>
                 </ui-popover-trigger>
               </ui-tooltip-trigger>
-              <ui-tooltip-content class="tip" side="bottom" container=".portal-anchor">リレー設定</ui-tooltip-content>
+              <ui-tooltip-content class="tip" side="bottom" container=".portal-anchor">${t().relaySettings}</ui-tooltip-content>
             </ui-tooltip>
             <ui-popover-content class="bar" side="bottom" align="end" side-offset="8" container=".portal-anchor">
               ${panelContentHtml()}

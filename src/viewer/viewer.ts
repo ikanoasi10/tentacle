@@ -5,6 +5,7 @@ import "@ui-sdk/web/popover";
 import "@ui-sdk/web/segmented-control";
 import "@ui-sdk/web/tooltip";
 import { Aggregator } from "../core/aggregator";
+import { locale, resolveLocale, setLocale, t } from "../core/i18n";
 import { RelayPool } from "../core/pool";
 import { fetchContactsViaLookup, fetchRelayListViaLookup } from "../core/query";
 import { AboutControl } from "./about";
@@ -78,6 +79,8 @@ export class TentacleViewer extends HTMLElement {
   private contactsTriedFor: string | null = null;
   private feedSweepPending = false;
   private contactsTimer: number | undefined;
+  private live = false;
+  private langObs: MutationObserver | null = null;
 
   connectedCallback() {
     if (activeViewer && activeViewer !== this) {
@@ -87,6 +90,7 @@ export class TentacleViewer extends HTMLElement {
     }
     activeViewer = this;
     this.inert = false;
+    setLocale(resolveLocale(this.getAttribute("lang"), document.documentElement.lang));
     const attr = this.getAttribute("relays");
     if (attr) {
       const urls = attr
@@ -137,11 +141,35 @@ export class TentacleViewer extends HTMLElement {
       for (const url of this.nodes.keys()) this.placeNode(url);
     });
     this.resizeObs.observe(this.stage);
+    this.langObs = new MutationObserver(() => this.refreshLocale());
+    this.langObs.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["lang"],
+    });
+    this.live = true;
+  }
+
+  static observedAttributes = ["lang"];
+
+  attributeChangedCallback() {
+    this.refreshLocale();
+  }
+
+  private refreshLocale() {
+    if (!this.live || this.inert) return;
+    const next = resolveLocale(this.getAttribute("lang"), document.documentElement.lang);
+    if (next === locale()) return;
+    setLocale(next);
+    this.disconnectedCallback();
+    this.connectedCallback();
   }
 
   disconnectedCallback() {
     if (this.inert) return;
     if (activeViewer === this) activeViewer = null;
+    this.live = false;
+    this.langObs?.disconnect();
+    this.langObs = null;
     window.clearTimeout(this.contactsTimer);
     this.cardStage?.stop();
     this.theme?.stop();
@@ -289,9 +317,7 @@ export class TentacleViewer extends HTMLElement {
     const added = this.settings.relays.length - before;
     if (this.awaitingList) {
       this.awaitingList = false;
-      this.panel.importNote(
-        added ? "リレーリストから追加しました" : "新しいリレーは見つかりませんでした",
-      );
+      this.panel.importNote(added ? t().imported : t().noNewRelays);
     }
   }
 
@@ -303,9 +329,7 @@ export class TentacleViewer extends HTMLElement {
       this.applyRelayList(ev);
     } else if (this.awaitingList) {
       this.awaitingList = false;
-      this.panel.importNote(
-        "リレーリストが見つかりませんでした。右上のリレー設定から追加してください",
-      );
+      this.panel.importNote(t().noRelayList);
     }
   }
 
@@ -399,11 +423,7 @@ export class TentacleViewer extends HTMLElement {
     this.loginManual = this.importManual;
     this.pool.wantRelayList(pk);
     if (!this.settings.relays.length) void this.bootstrapFromLookup(pk);
-    this.panel.importNote(
-      this.settings.relays.length
-        ? "公開鍵を設定しました。リレーリストを取得しています…"
-        : "公開鍵を設定しました。検索リレーからリレーリストを探しています…",
-    );
+    this.panel.importNote(this.settings.relays.length ? t().pubkeyFetching : t().pubkeySearching);
   }
 
   private wire() {

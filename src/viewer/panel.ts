@@ -1,4 +1,5 @@
 import { LOGIN_WAIT_MS, PROFILE_TTL_MS, SPINNER_WAIT_MAX_FRAMES } from "../constants";
+import { t } from "../core/i18n";
 import { type RelayPool } from "../core/pool";
 import { fetchProfilesViaOutbox } from "../core/query";
 import { type Settings } from "./settings";
@@ -89,12 +90,12 @@ export class SettingsPanel {
       if (this.profileFetching) return;
       const pubkeys = await this.profiles.allPubkeys();
       if (!pubkeys.length) {
-        this.profNote = "キャッシュ済みのプロフィールはありません";
+        this.profNote = t().profNone;
         this.syncProfileState();
         return;
       }
       this.profileFetching = true;
-      this.profNote = `${pubkeys.length} 人のリレーリストを取得中…`;
+      this.profNote = t().profFetching(pubkeys.length);
       this.syncProfileState();
       try {
         await this.profiles.clearMisses(pubkeys);
@@ -115,7 +116,7 @@ export class SettingsPanel {
           (ev) => this.relayLists.put(ev),
         );
         this.pool.wantProfiles(pubkeys, true);
-        this.profNote = `再取得しました（リスト ${res.lists} 人・プロフィール ${res.profiles} 件）`;
+        this.profNote = t().profRefetched(res.lists, res.profiles);
       } finally {
         this.profileFetching = false;
         this.syncProfileState();
