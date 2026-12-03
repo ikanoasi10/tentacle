@@ -70,6 +70,7 @@ export class TentacleViewer extends HTMLElement {
   private lookupTried = false;
   private contactsSeen = { createdAt: -1, id: "" };
   private contactsTriedFor: string | null = null;
+  private feedSweepPending = false;
   private contactsTimer: number | undefined;
 
   connectedCallback() {
@@ -258,14 +259,20 @@ export class TentacleViewer extends HTMLElement {
 
   private applyFeed() {
     this.aggregator.dropBacklog();
-    if (this.settings.feed === "follow") {
-      const keep = new Set<string>(this.settings.followees ?? []);
-      if (this.settings.pubkey) keep.add(this.settings.pubkey);
-      this.cardStage.retainAuthors(keep);
-    }
     if (this.settings.feed !== "follow") {
+      this.feedSweepPending = false;
       this.pool.setFeedAuthors(null);
       return;
+    }
+    if (this.settings.followees) {
+      this.feedSweepPending = false;
+      const keep = new Set<string>(this.settings.followees);
+      if (this.settings.pubkey) keep.add(this.settings.pubkey);
+      this.cardStage.retainAuthors(keep);
+    } else if (this.settings.pubkey) {
+      this.feedSweepPending = true;
+    } else {
+      this.cardStage.retainAuthors(new Set());
     }
     const pk = this.settings.pubkey;
     if (!pk) {
@@ -295,7 +302,17 @@ export class TentacleViewer extends HTMLElement {
     if (this.contactsTriedFor === pk) return;
     this.contactsTriedFor = pk;
     const ev = await fetchContactsViaLookup(pk);
-    if (ev) this.applyContacts(ev);
+    if (ev) {
+      this.applyContacts(ev);
+      return;
+    }
+    if (this.settings.pubkey === pk && this.feedSweepPending && this.settings.feed === "follow") {
+      this.settings.followees = [];
+      this.save();
+      this.pool.setFeedAuthors([pk]);
+      this.feedSweepPending = false;
+      this.cardStage.retainAuthors(new Set([pk]));
+    }
   }
 
   private applyContacts(ev: NostrEvent) {
@@ -312,6 +329,10 @@ export class TentacleViewer extends HTMLElement {
     if (this.settings.feed === "follow") {
       const pk = this.settings.pubkey;
       this.pool.setFeedAuthors([...new Set([...this.settings.followees, pk])]);
+      if (this.feedSweepPending) {
+        this.feedSweepPending = false;
+        this.cardStage.retainAuthors(new Set([...this.settings.followees, pk]));
+      }
     }
   }
 

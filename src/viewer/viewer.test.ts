@@ -372,6 +372,28 @@ describe("TentacleViewer follow feed", () => {
     expect(saved.followees).toEqual([other.pk]);
   });
 
+  it("defers the card sweep on the first switch until kind:3 arrives", async () => {
+    const me = makeAuthor();
+    const followee = makeAuthor();
+    const stranger = makeAuthor();
+    const { el, sockets } = await mount(1);
+    const ws = sockets[0];
+    (el as unknown as { setPubkey: (v: string) => boolean }).setPubkey(me.pk);
+    ws.push(["EVENT", "tentacle-main", signed(stranger, 1, "x".repeat(120))]);
+    await waitFor(() => cards(el).length === 1);
+    const seg = el.shadowRoot?.querySelector(".feedpanel ui-segmented-control") as unknown as {
+      value: string;
+      dispatchEvent: (e: Event) => boolean;
+    };
+    seg.value = "follow";
+    seg.dispatchEvent(new Event("change"));
+    await sleep(500);
+    expect(cards(el).length).toBe(1);
+    expect(el.shadowRoot?.querySelector(".card")?.classList.contains("leaving")).toBe(false);
+    ws.push(["EVENT", "tentacle-contacts", signed(me, 3, "", [["p", followee.pk]])]);
+    await waitFor(() => cards(el).length === 0);
+  }, 20000);
+
   it("shows the feed button at the top left and switches modes", async () => {
     const { el } = await mount(1);
     const root = el.shadowRoot as ShadowRoot;
