@@ -113,6 +113,7 @@ export function createThemeControl(): {
   content.setAttribute("side-offset", "8");
   content.setAttribute("container", ".portal-anchor");
   const seg = document.createElement("ui-segmented-control");
+  seg.setAttribute("aria-label", "テーマ");
   for (const [value, label, d] of SEGMENT_ITEMS) {
     const item = document.createElement("ui-segmented-control-item");
     item.setAttribute("value", value);

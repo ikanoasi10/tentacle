@@ -41,18 +41,6 @@ async function waitFor(cond: () => boolean, timeout = 9000): Promise<void> {
   }
 }
 
-const origAttach = HTMLElement.prototype.attachInternals;
-HTMLElement.prototype.attachInternals = function () {
-  const internals = origAttach.call(this) as unknown as Record<string, unknown>;
-  if (typeof internals.setFormValue !== "function") internals.setFormValue = () => {};
-  if (typeof internals.setValidity !== "function") internals.setValidity = () => {};
-  return internals as ElementInternals;
-};
-
-if (typeof Element.prototype.getAnimations !== "function") {
-  Element.prototype.getAnimations = () => [];
-}
-
 HTMLElement.prototype.getBoundingClientRect = function () {
   const stage = this.classList?.contains("stage");
   const w = stage ? 960 : 120;
@@ -135,6 +123,10 @@ beforeEach(() => {
       removeEventListener() {},
     }) as MediaQueryList;
 });
+
+import { installJsdomStubs } from "./test-stubs";
+
+installJsdomStubs();
 
 import "./viewer";
 
@@ -437,4 +429,30 @@ describe("TentacleViewer cache clear", () => {
     await waitFor(() => root.querySelectorAll(".node").length === 0);
     expect(root.querySelectorAll(".chip")).toHaveLength(0);
   }, 20000);
+});
+
+describe("assembled controls against the SDK pattern checks", () => {
+  it("feed segmented control follows the radio-group pattern", async () => {
+    const { checkPattern, settle } = await import("@ui-sdk/core/testing");
+    const { createFeedControl } = await import("./feed.view");
+    const view = createFeedControl();
+    const host = document.createElement("div");
+    host.append(view.seg);
+    document.body.append(host);
+    await settle();
+    await checkPattern(view.seg, "radio-group");
+    host.remove();
+  });
+
+  it("theme segmented control follows the radio-group pattern", async () => {
+    const { checkPattern, settle } = await import("@ui-sdk/core/testing");
+    const { createThemeControl } = await import("./theme.view");
+    const view = createThemeControl();
+    const host = document.createElement("div");
+    host.append(view.seg);
+    document.body.append(host);
+    await settle();
+    await checkPattern(view.seg, "radio-group");
+    host.remove();
+  });
 });
