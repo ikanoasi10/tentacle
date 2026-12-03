@@ -6,7 +6,6 @@ import "@ui-sdk/web/segmented-control";
 import "@ui-sdk/web/tooltip";
 import { Aggregator } from "../core/aggregator";
 import { locale, resolveLocale, setLocale, t } from "../core/i18n";
-import { eggMessages } from "../core/egg";
 import { RelayPool } from "../core/pool";
 import { fetchContactsViaLookup, fetchRelayListViaLookup } from "../core/query";
 import { AboutControl } from "./about";
@@ -600,7 +599,7 @@ export class TentacleViewer extends HTMLElement {
   private rotateEggMessage(immediate = false) {
     const hint = this.root.querySelector(".hint") as HTMLElement | null;
     if (!hint) return;
-    const msgs = eggMessages();
+    const msgs = t().eggMessages;
     let next = Math.floor(Math.random() * msgs.length);
     if (msgs.length > 1) {
       while (next === this.eggIndex) next = Math.floor(Math.random() * msgs.length);
