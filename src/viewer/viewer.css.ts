@@ -1,4 +1,4 @@
-import { FADE_MS } from "../constants";
+import { FADE_MS, STAGE_CENTER_X, STAGE_CENTER_Y } from "../constants";
 
 export const css = `
 :host { --t-bg:radial-gradient(1200px 700px at 50% 42%, #101827 0%, #07090f 60%);
@@ -45,6 +45,8 @@ export const css = `
   var(--t-bg);
   color:var(--t-text); font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
 .stage { position:absolute; inset:0; }
+.cards { position:absolute; inset:0; z-index:20; pointer-events:none; }
+.cards .card { pointer-events:auto; }
 svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:2; }
 svg.edges path { fill:none; stroke:var(--t-accent); stroke-width:1.2; opacity:.75; }
 svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
@@ -132,6 +134,12 @@ svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
 .card .imgurl { display:block; font-size:11px; color:var(--t-muted); white-space:nowrap;
   overflow:hidden; text-overflow:ellipsis; }
 .card footer { margin-top:8px; font-size:11px; color:var(--t-muted); display:flex; justify-content:space-between; }
+.aboutbar { position:absolute; right:12px; bottom:10px; z-index:40; }
+.aboutlayer { position:absolute; inset:0; z-index:30; pointer-events:none; }
+.card.about { left:calc(${STAGE_CENTER_X} * 100%); top:calc(${STAGE_CENTER_Y} * 100%);
+  pointer-events:auto; }
+.card.about footer { display:none; }
+.card.about .body a { color:var(--t-accent); }
 .empty { position:absolute; inset:0; display:flex; flex-direction:column; gap:12px; pointer-events:none;
   align-items:center; justify-content:center; z-index:1; transition:opacity .6s ease; }
 .empty.hidden { opacity:0; }

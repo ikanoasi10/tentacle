@@ -135,6 +135,35 @@ beforeEach(() => {
 import "./viewer";
 
 describe("TentacleViewer card lifecycle (characterization)", () => {
+  it("opens and closes the about card from its button", async () => {
+    const { el } = await mount(0);
+    const btn = el.shadowRoot?.querySelector(".aboutbtn") as HTMLElement | null;
+    expect(btn).not.toBeNull();
+    btn?.click();
+    const about = el.shadowRoot?.querySelector(".card.about");
+    expect(about?.querySelector(".name")?.textContent).toBe("Tentacle");
+    expect(about?.querySelector(".body")?.textContent).toContain("Licence: MIT");
+    expect(about?.querySelector(".body")?.textContent).not.toContain("Version:");
+    expect(el.shadowRoot?.querySelector("svg.edges path.aboutlink")).not.toBeNull();
+    btn?.click();
+    await waitFor(() => el.shadowRoot?.querySelector(".card.about") === null);
+    expect(el.shadowRoot?.querySelector("svg.edges path.aboutlink")).toBeNull();
+  }, 20000);
+
+  it("closes the about card on an outside tap, not on a card tap", async () => {
+    const { el } = await mount(0);
+    const btn = el.shadowRoot?.querySelector(".aboutbtn") as HTMLElement | null;
+    btn?.click();
+    const about = el.shadowRoot?.querySelector(".card.about") as HTMLElement | null;
+    expect(about).not.toBeNull();
+    about?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    expect(el.shadowRoot?.querySelector(".card.about")).not.toBeNull();
+    el.shadowRoot
+      ?.querySelector(".stage")
+      ?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    await waitFor(() => el.shadowRoot?.querySelector(".card.about") === null);
+  }, 20000);
+
   it("shows a card with the post body and a one-relay footer", async () => {
     const a = makeAuthor();
     const { el, sockets } = await mount();
