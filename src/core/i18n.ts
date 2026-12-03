@@ -30,6 +30,7 @@ export interface Strings {
   profNone: string;
   profFetching: (n: number) => string;
   profRefetched: (lists: number, profiles: number) => string;
+  eggMessages: string[];
 }
 
 const ja: Strings = {
@@ -61,6 +62,14 @@ const ja: Strings = {
   profFetching: (n) => `${n} 人のリレーリストを取得中…`,
   profRefetched: (lists, profiles) =>
     `再取得しました（リスト ${lists} 人・プロフィール ${profiles} 件）`,
+  eggMessages: [
+    "網状スプラインを処理しています…",
+    "触手をほどいています…",
+    "いかを説得しています…",
+    "海流を計算しています…",
+    "潮が満ちるのを待っています…",
+    "足どりを追う準備をしています…",
+  ],
 };
 
 const en: Strings = {
@@ -91,6 +100,14 @@ const en: Strings = {
   profNone: "No cached profiles",
   profFetching: (n) => `Fetching relay lists for ${n} ${n === 1 ? "person" : "people"}…`,
   profRefetched: (lists, profiles) => `Refetched (${lists} lists, ${profiles} profiles)`,
+  eggMessages: [
+    "Reticulating splines…",
+    "Untangling tentacles…",
+    "Persuading the squid…",
+    "Calculating ocean currents…",
+    "Waiting for the tide to come in…",
+    "Preparing to track the footprints…",
+  ],
 };
 
 const TABLE: Record<Locale, Strings> = { ja, en };
