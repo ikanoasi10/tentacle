@@ -11,13 +11,13 @@
     "reason": "queue guard: entering the branch at or below the cap splices zero items, identical behavior",
     "where": "src/core/aggregator.ts:67:9 this.queue.length > QUEUE_MAX -> true"
   },
-  "2g0n0fqmnzo": {
-    "reason": "the initial status is overwritten by connect() before it can be observed",
-    "where": "src/core/pool.ts:19:25 \"closed\" -> \"\""
-  },
   "gsys4sejww": {
     "reason": "the !== guard excludes equality, so > and >= coincide on this branch",
     "where": "src/core/stores.ts:106:47 ev.created_at > cur.createdAt -> ev.created_at >= cur.createdAt"
+  },
+  "h6k4epm0wn": {
+    "reason": "the content comparison below subsumes it: the same reference has the same contents",
+    "where": "src/core/pool.ts:294:9 cur === authors -> false"
   },
   "hjy6g3fitg": {
     "reason": "queue guard: entering the branch at or below the cap splices zero items, identical behavior",
