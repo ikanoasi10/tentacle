@@ -17,14 +17,15 @@ export const LOOKUP_RELAYS = [
   "wss://indexer.coracle.social",
 ];
 
-export async function fetchRelayListViaLookup(
+async function fetchLatestViaLookup(
+  kind: number,
   pubkey: string,
-  relays: string[] = LOOKUP_RELAYS,
+  relays: string[],
 ): Promise<NostrEvent | null> {
   const all: NostrEvent[] = [];
   await runLimited(relays, LOOKUP_CONCURRENCY, async (url) => {
     all.push(
-      ...(await oneShotQuery(url, { kinds: [10002], authors: [pubkey] }, RELAY_LIST_TIMEOUT_MS)),
+      ...(await oneShotQuery(url, { kinds: [kind], authors: [pubkey] }, RELAY_LIST_TIMEOUT_MS)),
     );
   });
   let best: NostrEvent | null = null;
@@ -37,6 +38,20 @@ export async function fetchRelayListViaLookup(
       best = ev;
   }
   return best;
+}
+
+export function fetchRelayListViaLookup(
+  pubkey: string,
+  relays: string[] = LOOKUP_RELAYS,
+): Promise<NostrEvent | null> {
+  return fetchLatestViaLookup(10002, pubkey, relays);
+}
+
+export function fetchContactsViaLookup(
+  pubkey: string,
+  relays: string[] = LOOKUP_RELAYS,
+): Promise<NostrEvent | null> {
+  return fetchLatestViaLookup(3, pubkey, relays);
 }
 
 function oneShotQuery(

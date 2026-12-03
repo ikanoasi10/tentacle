@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { RelayPool } from "./pool";
+import { buildMainReqs, RelayPool } from "./pool";
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
 
 class FakeWS {
@@ -515,5 +515,101 @@ describe("closedAction prefix parsing", () => {
 
   it("reads a bare prefix without a colon", () => {
     expect(closedAction("blocked")).toBe("ignore");
+  });
+});
+
+describe("buildMainReqs", () => {
+  it("builds a single unfiltered req in public mode", () => {
+    expect(buildMainReqs(null, 42)).toEqual([
+      { id: "tentacle-main", filter: { kinds: [1], since: 42 } },
+    ]);
+  });
+
+  it("builds no reqs for an empty follow list", () => {
+    expect(buildMainReqs([], 42)).toEqual([]);
+  });
+
+  it("chunks authors at the chunk size", () => {
+    const list = Array.from({ length: 501 }, (_, i) => i.toString(16).padStart(64, "0"));
+    const reqs = buildMainReqs(list, 42);
+    expect(reqs.map((r) => r.id)).toEqual(["tentacle-main-0", "tentacle-main-1"]);
+    expect((reqs[0].filter as { authors: string[] }).authors).toHaveLength(500);
+    expect((reqs[1].filter as { authors: string[] }).authors).toEqual([list[500]]);
+  });
+});
+
+describe("RelayPool feed authors", () => {
+  it("re-issues main reqs when the feed authors change", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const reqs = (id: string) => ws.sent.filter((m) => m[0] === "REQ" && m[1] === id);
+    expect(reqs("tentacle-main")).toHaveLength(1);
+    pool.setFeedAuthors([PK_A]);
+    await sleep(400);
+    expect(reqs("tentacle-main-0")).toHaveLength(1);
+    expect((reqs("tentacle-main-0")[0][2] as { authors: string[] }).authors).toEqual([PK_A]);
+    expect(ws.sent.some((m) => m[0] === "CLOSE" && m[1] === "tentacle-main")).toBe(true);
+    pool.setFeedAuthors([PK_A]);
+    await sleep(400);
+    expect(reqs("tentacle-main-0")).toHaveLength(1);
+    pool.setFeedAuthors(null);
+    await sleep(400);
+    expect(reqs("tentacle-main")).toHaveLength(2);
+    expect(ws.sent.some((m) => m[0] === "CLOSE" && m[1] === "tentacle-main-0")).toBe(true);
+  });
+
+  it("coalesces rapid feed changes into one re-issue", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const before = ws.sent.length;
+    pool.setFeedAuthors([PK_A]);
+    pool.setFeedAuthors(null);
+    pool.setFeedAuthors([PK_B]);
+    await sleep(400);
+    const sent = ws.sent.slice(before);
+    const reqs = sent.filter((m) => m[0] === "REQ");
+    expect(reqs).toHaveLength(1);
+    expect(reqs[0][1]).toBe("tentacle-main-0");
+    expect((reqs[0][2] as { authors: string[] }).authors).toEqual([PK_B]);
+  });
+
+  it("drops notes from non-followees while follow mode is active", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const seen: string[] = [];
+    pool.onEvent = (ev) => seen.push(ev.pubkey);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const noteFrom = (sk: Uint8Array, content: string) =>
+      finalizeEvent({ kind: 1, created_at: Math.floor(Date.now() / 1000), tags: [], content }, sk);
+    const skA = generateSecretKey();
+    const skB = generateSecretKey();
+    const evA = noteFrom(skA, "a");
+    const evB = noteFrom(skB, "b");
+    pool.setFeedAuthors([evA.pubkey]);
+    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main-0", evA]) });
+    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main-0", evB]) });
+    expect(seen).toEqual([evA.pubkey]);
+    pool.setFeedAuthors(null);
+    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", evB]) });
+    expect(seen).toEqual([evA.pubkey, evB.pubkey]);
+  });
+
+  it("requests the contacts event for the wanted pubkey", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantContacts(PK_A);
+    const req = ws.sent.find((m) => m[0] === "REQ" && m[1] === "tentacle-contacts");
+    expect(req?.[2]).toEqual({ kinds: [3], authors: [PK_A], limit: 1 });
   });
 });

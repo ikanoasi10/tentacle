@@ -97,6 +97,13 @@ export class CardStage {
     this.aggregator = deps.aggregator;
   }
 
+  retainAuthors(authors: Set<string> | null) {
+    if (authors === null) return;
+    for (const card of [...this.cards.values()]) {
+      if (card.phase !== "out" && !authors.has(card.pubkey)) void this.exitCard(card);
+    }
+  }
+
   activeCount(): number {
     return [...this.cards.values()].filter((c) => c.phase !== "out").length;
   }

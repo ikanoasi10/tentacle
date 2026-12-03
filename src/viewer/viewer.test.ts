@@ -348,3 +348,60 @@ describe("TentacleViewer toolbar close glyphs", () => {
     expect(btn.textContent).not.toContain("×");
   });
 });
+
+describe("TentacleViewer follow feed", () => {
+  it("subscribes with authors from the pubkey's kind:3 in follow mode", async () => {
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({ relays: [], positions: {}, removed: [], feed: "follow" }),
+    );
+    const me = makeAuthor();
+    const other = makeAuthor();
+    const { el, sockets } = await mount(1);
+    const ws = sockets[0];
+    (el as unknown as { setPubkey: (v: string) => boolean }).setPubkey(me.pk);
+    expect(ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-contacts")).toBe(true);
+    expect(ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-main")).toBe(false);
+    ws.push(["EVENT", "tentacle-contacts", signed(me, 3, "", [["p", other.pk]])]);
+    await waitFor(() => ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-main-0"));
+    const req = ws.sent.find((m) => m[0] === "REQ" && m[1] === "tentacle-main-0");
+    expect((req?.[2] as { authors: string[] }).authors).toEqual([other.pk, me.pk]);
+    const saved = JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}") as {
+      followees?: string[];
+    };
+    expect(saved.followees).toEqual([other.pk]);
+  });
+
+  it("defers the card sweep on the first switch until kind:3 arrives", async () => {
+    const me = makeAuthor();
+    const followee = makeAuthor();
+    const stranger = makeAuthor();
+    const { el, sockets } = await mount(1);
+    const ws = sockets[0];
+    (el as unknown as { setPubkey: (v: string) => boolean }).setPubkey(me.pk);
+    ws.push(["EVENT", "tentacle-main", signed(stranger, 1, "x".repeat(120))]);
+    await waitFor(() => cards(el).length === 1);
+    const seg = el.shadowRoot?.querySelector(".feedpanel ui-segmented-control") as unknown as {
+      value: string;
+      dispatchEvent: (e: Event) => boolean;
+    };
+    seg.value = "follow";
+    seg.dispatchEvent(new Event("change"));
+    await sleep(500);
+    expect(cards(el).length).toBe(1);
+    expect(el.shadowRoot?.querySelector(".card")?.classList.contains("leaving")).toBe(false);
+    ws.push(["EVENT", "tentacle-contacts", signed(me, 3, "", [["p", followee.pk]])]);
+    await waitFor(() => cards(el).length === 0);
+  }, 20000);
+
+  it("shows the feed button at the top left and switches modes", async () => {
+    const { el } = await mount(1);
+    const root = el.shadowRoot as ShadowRoot;
+    const btn = root.querySelector(".feedbtn") as HTMLElement;
+    expect(btn).not.toBeNull();
+    const seg = root.querySelector(".feedpanel ui-segmented-control") as unknown as {
+      value?: string;
+    };
+    expect(seg.value ?? "public").toBe("public");
+  });
+});

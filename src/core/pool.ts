@@ -1,4 +1,6 @@
 import {
+  FEED_APPLY_DELAY_MS,
+  MAIN_AUTHORS_CHUNK,
   PROFILE_AUTHOR_CAP,
   PROFILE_CHUNK,
   PROFILE_DEBOUNCE_MS,
@@ -47,6 +49,7 @@ class RelayConnection {
       this.sendMainReq();
       this.pool.sendProfileSubs(this);
       this.pool.flushRelayList(this);
+      this.pool.flushContacts(this);
     };
     this.ws.onmessage = (msg) => this.onMessage(String(msg.data));
     this.ws.onerror = () => this.setStatus("error");
@@ -75,8 +78,16 @@ class RelayConnection {
     }
   }
 
+  private mainIds: string[] = [];
+
   sendMainReq() {
-    this.send(["REQ", this.pool.subId, { kinds: [1], since: sinceNow() }]);
+    const reqs = this.pool.mainReqs(sinceNow());
+    const wanted = new Set(reqs.map((r) => r.id));
+    for (const id of this.mainIds) {
+      if (!wanted.has(id)) this.send(["CLOSE", id]);
+    }
+    this.mainIds = reqs.map((r) => r.id);
+    for (const r of reqs) this.send(["REQ", r.id, r.filter]);
   }
 
   scheduleResubscribe(delay: number) {
@@ -119,8 +130,10 @@ class RelayConnection {
       } catch {
         return;
       }
-      if (ev.kind === 1) this.pool.onEvent(ev, this.url);
-      else if (ev.kind === 0) this.pool.onProfile(ev);
+      if (ev.kind === 1) {
+        if (this.pool.acceptsNote(ev.pubkey)) this.pool.onEvent(ev, this.url);
+      } else if (ev.kind === 0) this.pool.onProfile(ev);
+      else if (ev.kind === 3) this.pool.onContacts(ev);
       else if (ev.kind === 10002) this.pool.onRelayList(ev);
     } else if (type === "EOSE" && typeof a === "string") {
       this.pool.onEose(this, a);
@@ -168,6 +181,27 @@ export function resubDelayMs(attempt: number): number {
   return Math.min(RESUB_MAX_MS, RESUB_BASE_MS * 2 ** Math.max(0, attempt - 1));
 }
 
+export interface MainReq {
+  id: string;
+  filter: Record<string, unknown>;
+}
+
+export function buildMainReqs(authors: string[] | null, since: number): MainReq[] {
+  if (authors === null) return [{ id: "tentacle-main", filter: { kinds: [1], since } }];
+  const reqs: MainReq[] = [];
+  for (let i = 0; i < authors.length; i += MAIN_AUTHORS_CHUNK) {
+    reqs.push({
+      id: `tentacle-main-${i / MAIN_AUTHORS_CHUNK}`,
+      filter: { kinds: [1], authors: authors.slice(i, i + MAIN_AUTHORS_CHUNK), since },
+    });
+  }
+  return reqs;
+}
+
+export function isMainSubId(subId: string): boolean {
+  return subId === "tentacle-main" || subId.startsWith("tentacle-main-");
+}
+
 export class RelayPool {
   readonly subId = "tentacle-main";
   readonly secretKey = generateSecretKey();
@@ -182,6 +216,7 @@ export class RelayPool {
   onProfile: (ev: NostrEvent) => void = () => {};
   onProfileSettled: () => void = () => {};
   onRelayList: (ev: NostrEvent) => void = () => {};
+  onContacts: (ev: NostrEvent) => void = () => {};
   onStatus: (url: string, s: RelayStatus) => void = () => {};
 
   setRelays(urls: string[]) {
@@ -243,8 +278,34 @@ export class RelayPool {
     this.checkProfileSettled();
   }
 
+  private feedAuthors: string[] | null = null;
+  private feedAuthorSet: Set<string> | null = null;
+
+  acceptsNote(pubkey: string): boolean {
+    return this.feedAuthorSet === null || this.feedAuthorSet.has(pubkey);
+  }
+
+  mainReqs(since: number): MainReq[] {
+    return buildMainReqs(this.feedAuthors, since);
+  }
+
+  setFeedAuthors(authors: string[] | null) {
+    const cur = this.feedAuthors;
+    if (cur === authors) return;
+    if (cur && authors && cur.length === authors.length && cur.every((a, i) => a === authors[i]))
+      return;
+    this.feedAuthors = authors ? [...authors] : null;
+    this.feedAuthorSet = authors ? new Set(authors) : null;
+    window.clearTimeout(this.feedTimer);
+    this.feedTimer = window.setTimeout(() => {
+      for (const conn of this.relays.values()) conn.sendMainReq();
+    }, FEED_APPLY_DELAY_MS);
+  }
+
+  private feedTimer: number | undefined;
+
   onEose(conn: RelayConnection, subId: string) {
-    if (subId === this.subId) {
+    if (isMainSubId(subId)) {
       conn.mainAttempts = 0;
       return;
     }
@@ -255,7 +316,7 @@ export class RelayPool {
   }
 
   onClosedSub(conn: RelayConnection, subId: string, message = "") {
-    if (subId !== this.subId) {
+    if (!isMainSubId(subId)) {
       this.onEose(conn, subId);
       return;
     }
@@ -298,6 +359,22 @@ export class RelayPool {
       "REQ",
       "tentacle-rlist",
       { kinds: [10002], authors: [this.relayListAuthor], limit: 1 },
+    ]);
+  }
+
+  private contactsAuthor: string | null = null;
+
+  wantContacts(pubkey: string) {
+    this.contactsAuthor = pubkey;
+    for (const conn of this.relays.values()) this.flushContacts(conn);
+  }
+
+  flushContacts(conn: RelayConnection) {
+    if (conn.status !== "open" || !this.contactsAuthor) return;
+    conn.send([
+      "REQ",
+      "tentacle-contacts",
+      { kinds: [3], authors: [this.contactsAuthor], limit: 1 },
     ]);
   }
 }

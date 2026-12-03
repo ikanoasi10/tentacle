@@ -6,6 +6,8 @@ export interface Settings {
   positions: Record<string, { x: number; y: number }>;
   removed: string[];
   pubkey?: string;
+  feed?: string;
+  followees?: string[];
   theme?: string;
   customTheme?: CustomTheme;
 }
@@ -27,6 +29,10 @@ export function loadSettings(): Settings {
             ),
           ],
           pubkey: p.pubkey,
+          feed: p.feed === "follow" ? "follow" : undefined,
+          followees: Array.isArray(p.followees)
+            ? [...new Set(p.followees.filter((k) => /^[0-9a-f]{64}$/.test(k)))]
+            : undefined,
           theme:
             p.theme === "light" || p.theme === "dark" || p.theme === "custom" ? p.theme : undefined,
           customTheme: isValidCustomTheme(p.customTheme) ? p.customTheme : undefined,

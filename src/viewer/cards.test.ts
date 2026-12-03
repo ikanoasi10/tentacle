@@ -179,3 +179,64 @@ describe("CardStage author-relay weakening", () => {
     }
   });
 });
+
+describe("CardStage retainAuthors", () => {
+  it("exits only the cards whose author is not retained", async () => {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<div class="stage"><svg class="edges"></svg><div class="cards"></div></div>`;
+    const stage = root.querySelector(".stage") as HTMLElement;
+    const svg = root.querySelector("svg.edges") as unknown as SVGSVGElement;
+    stage.getBoundingClientRect = () =>
+      ({
+        width: 960,
+        height: 540,
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 960,
+        bottom: 540,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const profiles = {
+      get: () => undefined,
+      load: async () => null,
+    } as unknown as ProfileStore;
+    const aggregator = { drain: () => {} } as unknown as Aggregator;
+    const stage_ = new CardStage({
+      root,
+      stage,
+      svg,
+      profiles,
+      aggregator,
+      authorRelays: () => null,
+      nodeCenter: () => ({ x: 100, y: 100 }),
+      markRelays: () => {},
+      pulseNode: () => {},
+      onCardsChanged: () => {},
+    });
+    const item = (id: string, pubkey: string, content: string): ShowItem => ({
+      event: {
+        id,
+        pubkey,
+        created_at: 1700000000,
+        kind: 1,
+        tags: [],
+        content,
+        sig: "sig",
+      },
+      relays: ["wss://relay.example.com"],
+    });
+    stage_.show(item("evt-keep", "pk-keep", "from someone I follow"));
+    stage_.show(item("evt-drop", "pk-drop", "from a stranger passing by"));
+    await waitFor(() => root.querySelectorAll(".card").length === 2);
+    stage_.retainAuthors(new Set(["pk-keep"]));
+    const bodies = () => [...root.querySelectorAll(".card .body")].map((b) => b.textContent ?? "");
+    await waitFor(() => root.querySelectorAll(".card").length === 1);
+    expect(bodies().join(" ")).toContain("from someone I follow");
+    expect(stage_.totalCount()).toBe(1);
+    stage_.retainAuthors(null);
+    expect(root.querySelectorAll(".card").length).toBe(1);
+  });
+});

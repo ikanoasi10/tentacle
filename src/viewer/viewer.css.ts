@@ -21,19 +21,19 @@ export const css = `
   --t-node-bg:#dae3e6; --t-node-border:#1d9bf0; --t-node-icon:#1d9bf0;
   --t-cw:#a86e14; --t-slash:#7e97a3; --t-brand:#7e97a3; --t-hint:#68808d;
   --t-shadow:#33505f26; --t-shadow-sm:#33505f1f; --t-label-shadow:#ffffffcc; --t-on-accent:#ffffff; --t-avatar-fallback:#7d94b8; --t-avatar-bg:#22345a; }
-.themepanel { display:none; background:var(--t-panel-bg); border:1px solid var(--t-border);
+.themepanel, .feedpanel { display:none; background:var(--t-panel-bg); border:1px solid var(--t-border);
   border-radius:12px; padding:8px; box-shadow:0 10px 30px var(--t-shadow); pointer-events:auto; }
-.themepanel[data-open] { display:block; }
-.themepanel ui-segmented-control { display:inline-flex; gap:2px; background:var(--t-input-bg);
+.themepanel[data-open], .feedpanel[data-open] { display:block; }
+.themepanel ui-segmented-control, .feedpanel ui-segmented-control { display:inline-flex; gap:2px; background:var(--t-input-bg);
   border:1px solid var(--t-border); border-radius:999px; padding:2px;
   --ui-border:var(--t-border); --ui-muted:var(--t-input-bg); --ui-muted-foreground:var(--t-muted);
   --ui-foreground:var(--t-text); --ui-background:var(--t-card-bg); --ui-input:var(--t-border);
   --ui-radius:999px; --ui-font-size:12.5px; }
-.themepanel ui-segmented-control-item { padding:5px 13px; font-size:12.5px; color:var(--t-muted);
+.themepanel ui-segmented-control-item, .feedpanel ui-segmented-control-item { padding:5px 13px; font-size:12.5px; color:var(--t-muted);
   border-radius:999px; cursor:pointer; user-select:none; white-space:nowrap; }
-.themepanel ui-segmented-control-item svg { display:block; }
-.themepanel ui-segmented-control-item[data-checked],
-.themepanel ui-segmented-control-item[aria-checked="true"] { background:var(--t-accent); color:var(--t-on-accent); }
+.themepanel ui-segmented-control-item svg, .feedpanel ui-segmented-control-item svg { display:block; }
+.themepanel ui-segmented-control-item[data-checked], .feedpanel ui-segmented-control-item[data-checked],
+.themepanel ui-segmented-control-item[aria-checked="true"], .feedpanel ui-segmented-control-item[aria-checked="true"] { background:var(--t-accent); color:var(--t-on-accent); }
 .customtheme { margin-top:8px; display:grid; gap:6px; }
 .customtheme[hidden] { display:none; }
 .customrow span { display:flex; align-items:center; }
@@ -51,6 +51,7 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
 svg.edges path { fill:none; stroke:var(--t-accent); stroke-width:1.2; opacity:.75; }
 svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
 .toolbar { position:absolute; top:10px; right:12px; display:flex; gap:8px; z-index:40; }
+.feedbar { position:absolute; top:10px; left:12px; z-index:40; }
 .toolbtn { width:34px; height:34px; border-radius:50%; background:var(--t-toolbtn-bg);
   border:1px solid var(--t-border); color:var(--t-accent-text); font-size:16px; cursor:pointer; opacity:.55;
   display:flex; align-items:center; justify-content:center; padding:0; }

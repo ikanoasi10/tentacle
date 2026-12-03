@@ -5,7 +5,7 @@ import "@ui-sdk/web/popover";
 import "@ui-sdk/web/segmented-control";
 import { Aggregator } from "../core/aggregator";
 import { RelayPool } from "../core/pool";
-import { fetchRelayListViaLookup } from "../core/query";
+import { fetchContactsViaLookup, fetchRelayListViaLookup } from "../core/query";
 import { AboutControl } from "./about";
 import { CardStage } from "./cards";
 import { createNodeElement, toolbarRelayIcon } from "./nodes.view";
@@ -15,7 +15,8 @@ import { shellHtml } from "./shell.view";
 import { loadSettings } from "./settings";
 import { defaultPos } from "./stage";
 import { ProfileStore, RelayListStore } from "../core/stores";
-import { normalizeRelayUrl, pubkeyFromBech32, readRelaysOf } from "../core/text";
+import { followeesOf, normalizeRelayUrl, pubkeyFromBech32, readRelaysOf } from "../core/text";
+import { FeedControl } from "./feed";
 import { ThemeControl } from "./theme";
 import { type NostrEvent } from "../types";
 
@@ -25,6 +26,7 @@ import {
   DRAG_MAX_Y,
   DRAG_MIN_X,
   DRAG_MIN_Y,
+  CONTACTS_FALLBACK_MS,
   MAX_CARDS,
   MISS_TTL_MS,
   NODE_ANCHOR_Y,
@@ -52,6 +54,7 @@ export class TentacleViewer extends HTMLElement {
     },
   });
   private theme: ThemeControl | null = null;
+  private feed: FeedControl | null = null;
   private about: AboutControl | null = null;
   private nodes = new Map<string, HTMLElement>();
   private cardStage!: CardStage;
@@ -65,6 +68,10 @@ export class TentacleViewer extends HTMLElement {
   private importManual = false;
   private loginManual = false;
   private lookupTried = false;
+  private contactsSeen = { createdAt: -1, id: "" };
+  private contactsTriedFor: string | null = null;
+  private feedSweepPending = false;
+  private contactsTimer: number | undefined;
 
   connectedCallback() {
     const attr = this.getAttribute("relays");
@@ -80,6 +87,12 @@ export class TentacleViewer extends HTMLElement {
       const pk = /^[0-9a-f]{64}$/.test(pkAttr) ? pkAttr : pubkeyFromBech32(pkAttr);
       if (pk) this.settings.pubkey = pk;
     }
+    this.feed = new FeedControl({
+      root: this.root,
+      settings: this.settings,
+      save: () => this.save(),
+      onChange: () => this.applyFeed(),
+    });
     this.theme = new ThemeControl({
       host: this,
       root: this.root,
@@ -94,7 +107,9 @@ export class TentacleViewer extends HTMLElement {
     this.render();
     this.wire();
     this.theme.wire();
+    this.feed?.wire();
     this.pool.setRelays(this.settings.relays);
+    this.applyFeed();
     if (this.settings.pubkey && !this.settings.relays.length) {
       void this.bootstrapFromLookup(this.settings.pubkey);
     }
@@ -107,6 +122,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   disconnectedCallback() {
+    window.clearTimeout(this.contactsTimer);
     this.cardStage?.stop();
     this.theme?.stop();
     document.removeEventListener("visibilitychange", this.onVisibility);
@@ -189,7 +205,10 @@ export class TentacleViewer extends HTMLElement {
 
   clearPubkey() {
     delete this.settings.pubkey;
+    delete this.settings.followees;
+    this.contactsSeen = { createdAt: -1, id: "" };
     this.save();
+    this.applyFeed();
   }
 
   addRelays(urls: string[]) {
@@ -238,9 +257,92 @@ export class TentacleViewer extends HTMLElement {
     }
   }
 
+  private applyFeed() {
+    this.aggregator.dropBacklog();
+    if (this.settings.feed !== "follow") {
+      this.feedSweepPending = false;
+      this.pool.setFeedAuthors(null);
+      return;
+    }
+    if (this.settings.followees) {
+      this.feedSweepPending = false;
+      const keep = new Set<string>(this.settings.followees);
+      if (this.settings.pubkey) keep.add(this.settings.pubkey);
+      this.cardStage.retainAuthors(keep);
+    } else if (this.settings.pubkey) {
+      this.feedSweepPending = true;
+    } else {
+      this.cardStage.retainAuthors(new Set());
+    }
+    const pk = this.settings.pubkey;
+    if (!pk) {
+      this.pool.setFeedAuthors([]);
+      return;
+    }
+    const cached = this.settings.followees;
+    this.pool.setFeedAuthors(cached ? [...new Set([...cached, pk])] : []);
+    this.ensureContacts(pk);
+  }
+
+  private ensureContacts(pk: string) {
+    this.pool.wantContacts(pk);
+    if (this.contactsTriedFor === pk) return;
+    if (!this.settings.relays.length) {
+      void this.contactsFromLookup(pk);
+      return;
+    }
+    window.clearTimeout(this.contactsTimer);
+    this.contactsTimer = window.setTimeout(() => {
+      if (this.settings.pubkey === pk && this.contactsSeen.createdAt < 0)
+        void this.contactsFromLookup(pk);
+    }, CONTACTS_FALLBACK_MS);
+  }
+
+  private async contactsFromLookup(pk: string) {
+    if (this.contactsTriedFor === pk) return;
+    this.contactsTriedFor = pk;
+    const ev = await fetchContactsViaLookup(pk);
+    if (ev) {
+      this.applyContacts(ev);
+      return;
+    }
+    if (this.settings.pubkey === pk && this.feedSweepPending && this.settings.feed === "follow") {
+      this.settings.followees = [];
+      this.save();
+      this.pool.setFeedAuthors([pk]);
+      this.feedSweepPending = false;
+      this.cardStage.retainAuthors(new Set([pk]));
+    }
+  }
+
+  private applyContacts(ev: NostrEvent) {
+    if (!this.settings.pubkey || ev.pubkey !== this.settings.pubkey) return;
+    if (
+      ev.created_at < this.contactsSeen.createdAt ||
+      (ev.created_at === this.contactsSeen.createdAt && ev.id >= this.contactsSeen.id)
+    )
+      return;
+    this.contactsSeen = { createdAt: ev.created_at, id: ev.id };
+    window.clearTimeout(this.contactsTimer);
+    this.settings.followees = followeesOf(ev);
+    this.save();
+    if (this.settings.feed === "follow") {
+      const pk = this.settings.pubkey;
+      this.pool.setFeedAuthors([...new Set([...this.settings.followees, pk])]);
+      if (this.feedSweepPending) {
+        this.feedSweepPending = false;
+        this.cardStage.retainAuthors(new Set([...this.settings.followees, pk]));
+      }
+    }
+  }
+
   private applyPubkey(pk: string) {
     this.settings.pubkey = pk;
+    delete this.settings.followees;
+    this.contactsSeen = { createdAt: -1, id: "" };
+    this.contactsTriedFor = null;
     this.save();
+    if (this.settings.feed === "follow") this.applyFeed();
     this.awaitingList = true;
     this.loginManual = this.importManual;
     this.pool.wantRelayList(pk);
@@ -269,6 +371,7 @@ export class TentacleViewer extends HTMLElement {
       }
     };
     this.pool.onRelayList = (ev) => this.applyRelayList(ev);
+    this.pool.onContacts = (ev) => this.applyContacts(ev);
     this.profiles.onUpdate = (pubkey, p) => this.cardStage.fillAuthor(pubkey, p.name, p.picture);
     this.pool.onEvent = (ev, relay) => {
       this.aggregator.push(ev, relay);

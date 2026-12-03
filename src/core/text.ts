@@ -113,6 +113,20 @@ const URI_RE =
 const TAG_RE = /#\[(\d+)\]/g;
 const URL_RE = /https?:\/\/[^\s]+/g;
 
+export function followeesOf(ev: NostrEvent): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const tag of ev.tags) {
+    if (tag[0] !== "p" || !tag[1]) continue;
+    const pk = /^[0-9a-f]{64}$/.test(tag[1]) ? tag[1] : null;
+    if (pk && !seen.has(pk)) {
+      seen.add(pk);
+      out.push(pk);
+    }
+  }
+  return out;
+}
+
 export function pubkeyFromBech32(bech: string): string | null {
   try {
     const d = decode(bech);
