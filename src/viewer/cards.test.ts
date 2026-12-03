@@ -180,8 +180,8 @@ describe("CardStage author-relay weakening", () => {
   });
 });
 
-describe("CardStage clearAll", () => {
-  it("exits visible cards immediately regardless of their hold time", async () => {
+describe("CardStage retainAuthors", () => {
+  it("exits only the cards whose author is not retained", async () => {
     const host = document.createElement("div");
     const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<div class="stage"><svg class="edges"></svg><div class="cards"></div></div>`;
@@ -216,22 +216,27 @@ describe("CardStage clearAll", () => {
       pulseNode: () => {},
       onCardsChanged: () => {},
     });
-    stage_.show({
+    const item = (id: string, pubkey: string, content: string): ShowItem => ({
       event: {
-        id: "evt-clear",
-        pubkey: "pk-clear",
+        id,
+        pubkey,
         created_at: 1700000000,
         kind: 1,
         tags: [],
-        content: "a long enough note to stay on screen for a while",
+        content,
         sig: "sig",
       },
       relays: ["wss://relay.example.com"],
     });
-    await waitFor(() => root.querySelector(".card") !== null);
-    stage_.clearAll();
-    expect(root.querySelector(".card")?.classList.contains("leaving")).toBe(true);
-    await waitFor(() => root.querySelector(".card") === null);
-    expect(stage_.totalCount()).toBe(0);
+    stage_.show(item("evt-keep", "pk-keep", "from someone I follow"));
+    stage_.show(item("evt-drop", "pk-drop", "from a stranger passing by"));
+    await waitFor(() => root.querySelectorAll(".card").length === 2);
+    stage_.retainAuthors(new Set(["pk-keep"]));
+    const bodies = () => [...root.querySelectorAll(".card .body")].map((b) => b.textContent ?? "");
+    await waitFor(() => root.querySelectorAll(".card").length === 1);
+    expect(bodies().join(" ")).toContain("from someone I follow");
+    expect(stage_.totalCount()).toBe(1);
+    stage_.retainAuthors(null);
+    expect(root.querySelectorAll(".card").length).toBe(1);
   });
 });

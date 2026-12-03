@@ -258,7 +258,11 @@ export class TentacleViewer extends HTMLElement {
 
   private applyFeed() {
     this.aggregator.dropBacklog();
-    this.cardStage.clearAll();
+    if (this.settings.feed === "follow") {
+      const keep = new Set<string>(this.settings.followees ?? []);
+      if (this.settings.pubkey) keep.add(this.settings.pubkey);
+      this.cardStage.retainAuthors(keep);
+    }
     if (this.settings.feed !== "follow") {
       this.pool.setFeedAuthors(null);
       return;
