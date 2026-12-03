@@ -137,6 +137,22 @@ function listEv(pubkey: string, id: string, createdAt: number, tags: string[][])
   return { id, pubkey, created_at: createdAt, kind: 10002, tags, content: "", sig: "s" };
 }
 
+describe("ProfileStore clear", () => {
+  it("empties profiles and misses from memory and IndexedDB", async () => {
+    const a = new ProfileStore();
+    a.put(profFor("clr-p", "ev-clr", 100, "erin"));
+    await a.putMiss("clr-m");
+    await sleep(30);
+    await a.clear();
+    await sleep(30);
+    expect(a.get("clr-p")).toBeUndefined();
+    expect(await a.missAt("clr-m")).toBeUndefined();
+    const b = new ProfileStore();
+    expect(await b.load("clr-p")).toBeUndefined();
+    expect(await b.missAt("clr-m")).toBeUndefined();
+  });
+});
+
 describe("RelayListStore IndexedDB round-trip", () => {
   it("loads the write relays of a stored list from a fresh instance", async () => {
     const a = new RelayListStore();
@@ -159,5 +175,18 @@ describe("RelayListStore IndexedDB round-trip", () => {
     const store = new RelayListStore();
     store.put({ ...listEv("rt-kind", "ev-k", 100, [["r", "wss://w1.example.com"]]), kind: 1 });
     expect(store.get("rt-kind")).toBeUndefined();
+  });
+});
+
+describe("RelayListStore clear", () => {
+  it("empties lists from memory and IndexedDB", async () => {
+    const a = new RelayListStore();
+    a.put(listEv("clr-l", "ev-cl", 100, [["r", "wss://w1.example.com"]]));
+    await sleep(30);
+    await a.clear();
+    await sleep(30);
+    expect(a.get("clr-l")).toBeUndefined();
+    const b = new RelayListStore();
+    expect(await b.load("clr-l")).toBeUndefined();
   });
 });

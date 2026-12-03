@@ -1,4 +1,4 @@
-import { FADE_MS, STAGE_CENTER_X, STAGE_CENTER_Y } from "../constants";
+import { CLEAR_DELAY_MS, FADE_MS, STAGE_CENTER_X, STAGE_CENTER_Y } from "../constants";
 
 export const css = `
 :host { --t-bg:radial-gradient(1200px 700px at 50% 42%, #101827 0%, #07090f 60%);
@@ -21,9 +21,9 @@ export const css = `
   --t-node-bg:#dae3e6; --t-node-border:#1d9bf0; --t-node-icon:#1d9bf0;
   --t-cw:#a86e14; --t-slash:#7e97a3; --t-brand:#7e97a3; --t-hint:#68808d;
   --t-shadow:#33505f26; --t-shadow-sm:#33505f1f; --t-label-shadow:#ffffffcc; --t-on-accent:#ffffff; --t-avatar-fallback:#7d94b8; --t-avatar-bg:#22345a; }
-.themepanel, .feedpanel { display:none; background:var(--t-panel-bg); border:1px solid var(--t-border);
+.themepanel, .feedpanel, .bombpanel { display:none; background:var(--t-panel-bg); border:1px solid var(--t-border);
   border-radius:12px; padding:8px; box-shadow:0 10px 30px var(--t-shadow); pointer-events:auto; }
-.themepanel[data-open], .feedpanel[data-open] { display:block; }
+.themepanel[data-open], .feedpanel[data-open], .bombpanel[data-open] { display:block; }
 .themepanel ui-segmented-control, .feedpanel ui-segmented-control { display:inline-flex; gap:2px; background:var(--t-input-bg);
   border:1px solid var(--t-border); border-radius:999px; padding:2px;
   --ui-border:var(--t-border); --ui-muted:var(--t-input-bg); --ui-muted-foreground:var(--t-muted);
@@ -65,6 +65,16 @@ svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
 .bar::-webkit-scrollbar { width:8px; }
 .bar::-webkit-scrollbar-thumb { background:var(--t-border-strong); border-radius:4px; }
 .bar::-webkit-scrollbar-track { background:transparent; }
+.bombpanel { padding:10px; }
+.armbtn { position:relative; overflow:hidden; display:inline-flex; align-items:center; gap:7px;
+  background:var(--t-btn-bg); color:var(--t-btn-text); border:1px solid var(--t-border-strong); border-radius:8px;
+  padding:7px 12px; font-size:12.5px; cursor:pointer; opacity:.55; }
+.armbtn .armfill { position:absolute; inset:0; background:var(--t-accent); opacity:.35; transform:scaleX(0);
+  transform-origin:left center; }
+.armbtn.arming .armfill { transform:scaleX(1); transition:transform ${CLEAR_DELAY_MS}ms linear; }
+.armbtn.armed { opacity:1; }
+.armbtn .armlabel { position:relative; }
+.armbtn svg { display:block; position:relative; }
 .chips { display:contents; }
 .import { flex-basis:100%; border-top:1px solid var(--t-border); padding-top:8px;
   display:flex; flex-direction:column; gap:6px; }
@@ -140,6 +150,7 @@ svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
   overflow:hidden; text-overflow:ellipsis; }
 .card footer { margin-top:8px; font-size:11px; color:var(--t-muted); display:flex; justify-content:space-between; }
 .aboutbar { position:absolute; right:12px; bottom:10px; z-index:40; }
+.bombbar { position:absolute; left:12px; bottom:10px; z-index:40; }
 .aboutlayer { position:absolute; inset:0; z-index:30; pointer-events:none; }
 .card.about { left:calc(${STAGE_CENTER_X} * 100%); top:calc(${STAGE_CENTER_Y} * 100%);
   pointer-events:auto; }

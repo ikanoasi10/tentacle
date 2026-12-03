@@ -11,6 +11,7 @@ export function shellHtml(): string {
         <div class="cards"></div>
         <div class="aboutlayer"></div>
         <div class="aboutbar"></div>
+        <div class="bombbar"></div>
         <div class="portal-anchor"></div>
         <div class="feedbar"></div>
         <div class="toolbar">

@@ -10,6 +10,11 @@ describe("viewer css", () => {
     expect(css).toContain("700ms");
   });
 
+  it("sweeps the bomb button's guard fill over the clear delay", () => {
+    const arming = css.match(/\.armbtn\.arming \.armfill \{[^}]*\}/)?.[0] ?? "";
+    expect(arming).toContain("transition:transform 1200ms linear");
+  });
+
   it("caps the relay panel height and scrolls it without layout shift", () => {
     const bar = css.match(/\.bar \{[^}]*\}/)?.[0] ?? "";
     expect(bar).toContain("max-height:min(75vh, 640px)");

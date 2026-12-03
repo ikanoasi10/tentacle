@@ -49,6 +49,10 @@ HTMLElement.prototype.attachInternals = function () {
   return internals as ElementInternals;
 };
 
+if (typeof Element.prototype.getAnimations !== "function") {
+  Element.prototype.getAnimations = () => [];
+}
+
 HTMLElement.prototype.getBoundingClientRect = function () {
   const stage = this.classList?.contains("stage");
   const w = stage ? 960 : 120;
@@ -404,4 +408,33 @@ describe("TentacleViewer follow feed", () => {
     };
     expect(seg.value ?? "public").toBe("public");
   });
+});
+
+describe("TentacleViewer cache clear", () => {
+  it("clears only Tentacle's own storage, once the guard delay has passed", async () => {
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({ relays: [], positions: {}, removed: [], theme: "dark" }),
+    );
+    localStorage.setItem("host-app-key", "keep-me");
+    const { el } = await mount(1);
+    const root = el.shadowRoot as ShadowRoot;
+    expect(root.querySelectorAll(".node")).toHaveLength(1);
+    expect(root.querySelectorAll(".chip")).toHaveLength(1);
+    const pop = root.querySelector(".bombbar ui-popover") as HTMLElement;
+    const armBtn = root.querySelector(".armbtn") as HTMLButtonElement;
+    expect(armBtn).not.toBeNull();
+    expect(armBtn.disabled).toBe(true);
+    pop.dispatchEvent(new CustomEvent("openchange", { detail: { value: true } }));
+    armBtn.click();
+    await sleep(200);
+    expect(localStorage.getItem("tentacle-settings")).not.toBeNull();
+    expect(root.querySelectorAll(".node")).toHaveLength(1);
+    await waitFor(() => !armBtn.disabled);
+    armBtn.click();
+    await waitFor(() => localStorage.getItem("tentacle-settings") === null);
+    expect(localStorage.getItem("host-app-key")).toBe("keep-me");
+    await waitFor(() => root.querySelectorAll(".node").length === 0);
+    expect(root.querySelectorAll(".chip")).toHaveLength(0);
+  }, 20000);
 });

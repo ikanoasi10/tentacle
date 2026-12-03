@@ -70,7 +70,7 @@ export class ThemeControl {
     this.resolve();
   }
 
-  private refresh() {
+  refresh() {
     if (this.customBox) {
       const want = this.deps.settings.theme ?? "default";
       this.customBox.hidden = want !== "custom";
