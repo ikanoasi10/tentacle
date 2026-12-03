@@ -107,6 +107,19 @@ describe("custom theme derivation", () => {
     expect(deriveCustomTokens(DEFAULT_CUSTOM_THEME)["--t-label-shadow"]).toBe("#ffffff8c");
   });
 
+  it("tints the drop shadows with the background hue", () => {
+    const warm: CustomTheme = { bg: "#f2e3c8", surface: "#e8d5ae", accent: "#d97b29" };
+    const t = deriveCustomTokens(warm);
+    expect(t["--t-shadow"].endsWith("26")).toBe(true);
+    expect(t["--t-shadow"].slice(0, 7)).not.toBe("#000000");
+    const dh = Math.abs(hexToOklch(t["--t-shadow"].slice(0, 7)).h - hexToOklch(warm.bg).h);
+    expect(Math.min(dh, 360 - dh)).toBeLessThan(20);
+    const d = deriveCustomTokens(DEFAULT_CUSTOM_THEME);
+    expect(d["--t-shadow"].endsWith("ab")).toBe(true);
+    expect(d["--t-shadow"].slice(0, 7)).not.toBe("#000000");
+    expect(d["--t-shadow-sm"].endsWith("99")).toBe(true);
+  });
+
   it("leaves already-readable palettes untouched", () => {
     expect(ensureContrast("#e6edf3", ["#07090f", "#0e1626"], 4.5)).toBe("#e6edf3");
     expect(ensureContrast("#57a7ff", ["#07090f"], 2.5)).toBe("#57a7ff");
