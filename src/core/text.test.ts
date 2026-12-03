@@ -271,3 +271,40 @@ describe("shortNpub", () => {
     expect(shortNpub("not-hex")).toBe("not-hex…");
   });
 });
+
+import { followeesOf } from "./text";
+
+describe("followeesOf (NIP-02)", () => {
+  const ev3 = (tags: string[][]): NostrEvent => ({ ...ev(tags), kind: 3 });
+  const A = "a".repeat(64);
+  const B = "b".repeat(64);
+
+  it("collects p tags in order, deduped", () => {
+    expect(
+      followeesOf(
+        ev3([
+          ["p", A, "wss://r.example.com", "alice"],
+          ["p", B],
+          ["p", A],
+        ]),
+      ),
+    ).toEqual([A, B]);
+  });
+
+  it("skips non-p tags and malformed pubkeys", () => {
+    expect(
+      followeesOf(
+        ev3([
+          ["e", A],
+          ["p", "not-a-pubkey"],
+          ["p", ""],
+          ["p", B],
+        ]),
+      ),
+    ).toEqual([B]);
+  });
+
+  it("returns an empty list when there are no p tags", () => {
+    expect(followeesOf(ev3([]))).toEqual([]);
+  });
+});

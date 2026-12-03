@@ -12,6 +12,7 @@ export function shellHtml(): string {
         <div class="aboutlayer"></div>
         <div class="aboutbar"></div>
         <div class="portal-anchor"></div>
+        <div class="feedbar"></div>
         <div class="toolbar">
           <ui-popover>
             <ui-popover-trigger>

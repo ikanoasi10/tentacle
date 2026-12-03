@@ -1,4 +1,6 @@
 export const PROFILE_CHUNK = 250;
+export const MAIN_AUTHORS_CHUNK = 500;
+export const CONTACTS_FALLBACK_MS = 6000;
 export const PROFILE_AUTHOR_CAP = 1000;
 export const RECONNECT_MS = 5000;
 export const PROFILE_DEBOUNCE_MS = 300;
