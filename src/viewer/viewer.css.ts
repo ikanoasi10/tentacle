@@ -57,10 +57,14 @@ svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
   display:flex; align-items:center; justify-content:center; padding:0; }
 .toolbtn:hover { opacity:1; }
 .portal-anchor { position:absolute; inset:0; z-index:39; pointer-events:none; }
-.bar { max-width:min(92vw, 560px); display:none; gap:8px; align-items:center; flex-wrap:wrap;
+.bar { max-width:min(92vw, 560px); max-height:min(75vh, 640px); display:none; gap:8px; align-items:center; flex-wrap:wrap;
   color:var(--t-text); background:var(--t-panel-bg); border:1px solid var(--t-border); border-radius:12px; padding:10px;
-  box-shadow:0 10px 30px var(--t-shadow); pointer-events:auto; }
+  box-shadow:0 10px 30px var(--t-shadow); pointer-events:auto; overflow-y:auto; scrollbar-gutter:stable;
+  scrollbar-width:thin; scrollbar-color:var(--t-border-strong) transparent; }
 .bar[data-open] { display:flex; }
+.bar::-webkit-scrollbar { width:8px; }
+.bar::-webkit-scrollbar-thumb { background:var(--t-border-strong); border-radius:4px; }
+.bar::-webkit-scrollbar-track { background:transparent; }
 .chips { display:contents; }
 .import { flex-basis:100%; border-top:1px solid var(--t-border); padding-top:8px;
   display:flex; flex-direction:column; gap:6px; }
