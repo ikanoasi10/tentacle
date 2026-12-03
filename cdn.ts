@@ -31,7 +31,9 @@ export function cdnGuard() {
     generateBundle(_options: unknown, bundle: Record<string, { type: string; code?: string }>) {
       for (const file of Object.values(bundle)) {
         if (file.type !== "chunk" || !file.code) continue;
-        for (const m of file.code.matchAll(/(?:import|export)[^"']*?["']([^"']+)["']/g)) {
+        for (const m of file.code.matchAll(
+          /(?<![\w"'=!])(?:import|export)\b[^"';]*?["']([^"'\s<>{}$`]+)["']/g,
+        )) {
           const spec = m[1];
           if (!/^(https?:|data:|\.|\/)/.test(spec)) {
             throw new Error(
