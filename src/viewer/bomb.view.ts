@@ -1,3 +1,5 @@
+import { withTooltip } from "./tooltip.view";
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const BOMB_PATH =
@@ -32,7 +34,7 @@ export function createBombControl(): {
   const trigger = document.createElement("ui-popover-trigger");
   const btn = document.createElement("button");
   btn.className = "toolbtn bombbtn";
-  btn.title = "キャッシュ消去";
+  btn.setAttribute("aria-label", "キャッシュ消去");
   btn.appendChild(bombButtonIcon());
   trigger.appendChild(btn);
   const content = document.createElement("ui-popover-content");
@@ -51,6 +53,6 @@ export function createBombControl(): {
   label.textContent = "設定とキャッシュを消す";
   armBtn.append(fill, bombIcon(15), label);
   content.append(armBtn);
-  pop.append(trigger, content);
+  pop.append(withTooltip(trigger, "キャッシュ消去", "top"), content);
   return { pop, btn, armBtn };
 }

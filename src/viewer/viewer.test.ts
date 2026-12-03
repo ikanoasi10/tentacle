@@ -456,3 +456,78 @@ describe("assembled controls against the SDK pattern checks", () => {
     host.remove();
   });
 });
+
+describe("icon button tooltips", () => {
+  it("every corner button carries a ui-tooltip with its label and no title", async () => {
+    const { el } = await mount();
+    const root = el.shadowRoot!;
+    const tips = [...root.querySelectorAll("ui-tooltip-content")].map((t) => t.textContent);
+    expect(tips).toEqual(
+      expect.arrayContaining([
+        "リレー設定",
+        "テーマ",
+        "フィード",
+        "キャッシュ消去",
+        "Tentacle について",
+      ]),
+    );
+    for (const btn of root.querySelectorAll<HTMLButtonElement>(".toolbtn")) {
+      expect(btn.getAttribute("aria-label")).toBeTruthy();
+      expect(btn.hasAttribute("title")).toBe(false);
+    }
+  });
+});
+
+describe("icon button tooltips", () => {
+  it("every corner button carries a ui-tooltip with its label and no title", async () => {
+    const { el } = await mount();
+    const root = el.shadowRoot!;
+    const tips = [...root.querySelectorAll("ui-tooltip-content")].map((t) => t.textContent);
+    expect(tips).toEqual(
+      expect.arrayContaining([
+        "リレー設定",
+        "テーマ",
+        "フィード",
+        "キャッシュ消去",
+        "Tentacle について",
+      ]),
+    );
+    for (const btn of root.querySelectorAll<HTMLButtonElement>(".toolbtn")) {
+      expect(btn.getAttribute("aria-label")).toBeTruthy();
+      expect(btn.hasAttribute("title")).toBe(false);
+    }
+  });
+});
+
+describe("debug tooltip structure", () => {
+  it("dumps chains", async () => {
+    const { el } = await mount();
+    const root = el.shadowRoot!;
+    console.log(
+      "CHAIN pops:",
+      root.querySelectorAll("ui-popover").length,
+      "tips:",
+      root.querySelectorAll("ui-tooltip").length,
+      "toolbar html:",
+      root.querySelector(".toolbar")!.innerHTML.slice(0, 300),
+    );
+    for (const sel of [".themebtn", ".feedbar .toolbtn", ".bombbtn", ".aboutbtn"]) {
+      const btn = root.querySelector(sel);
+      console.log(
+        "CHAIN",
+        sel,
+        btn
+          ? (() => {
+              const chain = [];
+              let n: Element | null = btn;
+              while (n && chain.length < 9) {
+                chain.push(n.tagName.toLowerCase());
+                n = n.parentElement;
+              }
+              return chain.join(" < ");
+            })()
+          : "NOT FOUND",
+      );
+    }
+  });
+});

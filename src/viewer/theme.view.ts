@@ -1,3 +1,5 @@
+import { withTooltip } from "./tooltip.view";
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 export function themeButtonIcon(): SVGElement {
@@ -103,7 +105,7 @@ export function createThemeControl(): {
   const trigger = document.createElement("ui-popover-trigger");
   const btn = document.createElement("button");
   btn.className = "toolbtn themebtn";
-  btn.title = "テーマ";
+  btn.setAttribute("aria-label", "テーマ");
   btn.appendChild(themeButtonIcon());
   trigger.appendChild(btn);
   const content = document.createElement("ui-popover-content");
@@ -146,7 +148,7 @@ export function createThemeControl(): {
   }
   content.appendChild(seg);
   content.appendChild(customBox);
-  pop.appendChild(trigger);
+  pop.appendChild(withTooltip(trigger, "テーマ", "bottom"));
   pop.appendChild(content);
   return { pop, btn, seg: seg as unknown as HTMLElement, customBox, inputs };
 }

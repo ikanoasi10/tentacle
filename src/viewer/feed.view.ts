@@ -1,3 +1,5 @@
+import { withTooltip } from "./tooltip.view";
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const GLOBE_PATH =
@@ -39,7 +41,7 @@ export function createFeedControl(): {
   const trigger = document.createElement("ui-popover-trigger");
   const btn = document.createElement("button");
   btn.className = "toolbtn feedbtn";
-  btn.title = "フィード";
+  btn.setAttribute("aria-label", "フィード");
   btn.appendChild(feedButtonIcon("public"));
   trigger.appendChild(btn);
   const content = document.createElement("ui-popover-content");
@@ -59,7 +61,7 @@ export function createFeedControl(): {
     seg.appendChild(item);
   }
   content.appendChild(seg);
-  pop.appendChild(trigger);
+  pop.appendChild(withTooltip(trigger, "フィード", "bottom"));
   pop.appendChild(content);
   return { pop, btn, seg: seg as unknown as HTMLElement };
 }
