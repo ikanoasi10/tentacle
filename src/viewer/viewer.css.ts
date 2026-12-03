@@ -65,8 +65,7 @@ svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
 .bar::-webkit-scrollbar { width:8px; }
 .bar::-webkit-scrollbar-thumb { background:var(--t-border-strong); border-radius:4px; }
 .bar::-webkit-scrollbar-track { background:transparent; }
-.bombpanel { padding:12px; max-width:280px; }
-.bombnote { font-size:12.5px; color:var(--t-text); line-height:1.5; margin-bottom:10px; }
+.bombpanel { padding:10px; }
 .holdbtn { position:relative; overflow:hidden; width:100%; background:var(--t-btn-bg); color:var(--t-btn-text);
   border:1px solid var(--t-border-strong); border-radius:8px; padding:7px 10px; font-size:12.5px; cursor:pointer;
   user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:none; }

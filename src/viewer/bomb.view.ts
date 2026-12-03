@@ -37,19 +37,15 @@ export function createBombControl(): {
   content.setAttribute("align", "start");
   content.setAttribute("side-offset", "8");
   content.setAttribute("container", ".portal-anchor");
-  const note = document.createElement("div");
-  note.className = "bombnote";
-  note.textContent =
-    "このサイトでの Tentacle のデータ（リレー設定・テーマ・プロフィールのキャッシュ）をすべて消します。サイト自体のデータは消えません。";
   const holdBtn = document.createElement("button");
   holdBtn.className = "holdbtn";
   const fill = document.createElement("span");
   fill.className = "holdfill";
   const label = document.createElement("span");
   label.className = "holdlabel";
-  label.textContent = "長押しで消去";
+  label.textContent = "長押しで全部消す";
   holdBtn.append(fill, label);
-  content.append(note, holdBtn);
+  content.append(holdBtn);
   pop.append(trigger, content);
   return { pop, btn, holdBtn };
 }
