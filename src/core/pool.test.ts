@@ -653,6 +653,39 @@ describe("RelayPool mutation-gap coverage", () => {
     expect(ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-contacts")).toBe(false);
   });
 
+  it("sends neither the relay-list nor the contacts request on open after clearWants", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    pool.wantRelayList(PK_A);
+    pool.wantContacts(PK_B);
+    pool.clearWants();
+    open(ws);
+    expect(ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-rlist")).toBe(false);
+    expect(ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-contacts")).toBe(false);
+  });
+
+  it("sends no wanted requests to connections opened after clearWants", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantRelayList(PK_A);
+    pool.wantContacts(PK_A);
+    const wanted = (s: FakeWS) =>
+      s.sent.filter(
+        (m) => m[0] === "REQ" && (m[1] === "tentacle-rlist" || m[1] === "tentacle-contacts"),
+      );
+    expect(wanted(ws)).toHaveLength(2);
+    pool.clearWants();
+    pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
+    const ws2 = FakeWS.instances[1];
+    open(ws2);
+    expect(wanted(ws2)).toHaveLength(0);
+  });
+
   it("routes events to the handler for their kind", () => {
     FakeWS.instances = [];
     const pool = new RelayPool();
