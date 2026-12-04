@@ -14,6 +14,7 @@ export default defineConfig({
       "src/viewer/about.test.ts",
       "src/viewer/hosted.test.ts",
       "src/napplet/flavor.test.ts",
+      "src/napplet/storage-bridge.test.ts",
     ],
   },
 });

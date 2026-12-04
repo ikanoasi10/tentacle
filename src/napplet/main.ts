@@ -1,21 +1,7 @@
 import { nappletFlavor } from "./flavor";
+import { installNappletStorage } from "./storage-bridge";
 
-function installMemoryStorage(): void {
-  const mem = new Map<string, string>();
-  const storage: Storage = {
-    getItem: (k: string) => mem.get(k) ?? null,
-    setItem: (k: string, v: string) => void mem.set(k, String(v)),
-    removeItem: (k: string) => void mem.delete(k),
-    clear: () => mem.clear(),
-    key: (i: number) => [...mem.keys()][i] ?? null,
-    get length() {
-      return mem.size;
-    },
-  };
-  Object.defineProperty(window, "localStorage", { value: storage, configurable: true });
-}
-
-installMemoryStorage();
+await installNappletStorage(window.napplet?.storage);
 Object.defineProperty(window, "indexedDB", {
   value: {
     open: () => {
