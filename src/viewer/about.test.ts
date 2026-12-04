@@ -73,4 +73,19 @@ describe("about card", () => {
     const el = createAboutCard({});
     expect(el.querySelector(".licrow")).toBeNull();
   });
+
+  it("routes link clicks through the opener when one is provided", () => {
+    const opened: [string, string | undefined][] = [];
+    const el = createAboutCard({
+      licenseUrl: "https://example.com/LICENSE",
+      openExternal: (url, label) => {
+        opened.push([url, label]);
+      },
+    });
+    const a = el.querySelector("a");
+    const ev = new MouseEvent("click", { cancelable: true });
+    a?.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(opened).toEqual([["https://example.com/LICENSE", "Licence"]]);
+  });
 });
