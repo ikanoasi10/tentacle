@@ -1,6 +1,6 @@
 import { LOGIN_WAIT_MS, PROFILE_TTL_MS, SPINNER_WAIT_MAX_FRAMES } from "../constants";
 import { t } from "../core/i18n";
-import { type RelayPool } from "../core/pool";
+import type { PoolLike } from "../core/pool";
 import { fetchProfilesViaOutbox } from "../core/query";
 import { type Settings } from "./settings";
 import { createAddBox, createChip } from "./panel.view";
@@ -9,7 +9,7 @@ import { type ProfileStore, type RelayListStore } from "../core/stores";
 interface PanelDeps {
   root: ShadowRoot;
   settings: Settings;
-  pool: RelayPool;
+  pool: PoolLike;
   profiles: ProfileStore;
   relayLists: RelayListStore;
   addRelay: (url: string, manual?: boolean) => void;
@@ -20,7 +20,7 @@ interface PanelDeps {
 export class SettingsPanel {
   private root: ShadowRoot;
   private settings: Settings;
-  private pool: RelayPool;
+  private pool: PoolLike;
   private profiles: ProfileStore;
   private relayLists: RelayListStore;
   private addRelayFn: (url: string, manual?: boolean) => void;

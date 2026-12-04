@@ -7,7 +7,7 @@ import "@ui-sdk/web/segmented-control";
 import "@ui-sdk/web/tooltip";
 import { Aggregator } from "../core/aggregator";
 import { locale, resolveLocale, setLocale, t } from "../core/i18n";
-import { RelayPool } from "../core/pool";
+import type { PoolLike } from "../core/pool";
 import { AboutControl } from "./about";
 import { CardStage } from "./cards";
 import { createNodeElement, toolbarRelayIcon } from "./nodes.view";
@@ -19,7 +19,9 @@ import { defaultPos } from "./stage";
 import { ProfileStore, RelayListStore } from "../core/stores";
 import { normalizeRelayUrl, pubkeyFromBech32 } from "../core/text";
 import { BombControl } from "./bomb";
-import { hostLicenses } from "./host";
+import { browserFlavor } from "./browser-flavor";
+import type { ViewerFlavor } from "./flavor";
+import { licenses } from "./licenses.generated";
 import { FeedControl } from "./feed";
 import { IdentityControl } from "./identity";
 import { ThemeControl } from "./theme";
@@ -44,30 +46,13 @@ let activeViewer: TentacleViewer | null = null;
 export class TentacleViewer extends HTMLElement {
   private root = this.attachShadow({ mode: "open" });
   private settings = loadSettings();
-  private pool = new RelayPool();
+  private flavor: ViewerFlavor;
+  private pool: PoolLike;
   private aggregator = new Aggregator(AGGREGATION_WINDOW_MS);
   private profiles = new ProfileStore();
   private relayLists = new RelayListStore();
-  private panel = new SettingsPanel({
-    root: this.root,
-    settings: this.settings,
-    pool: this.pool,
-    profiles: this.profiles,
-    relayLists: this.relayLists,
-    addRelay: (url, manual) => this.addRelay(url, manual),
-    removeRelay: (url) => this.removeRelay(url),
-    beginImport: () => this.identity.beginImport(),
-  });
-  private identity = new IdentityControl({
-    settings: this.settings,
-    pool: this.pool,
-    relayLists: this.relayLists,
-    save: () => this.save(),
-    addRelay: (url, manual) => this.addRelay(url, manual),
-    importNote: (text) => this.panel.importNote(text),
-    retainAuthors: (authors) => this.cardStage.retainAuthors(authors),
-    dropBacklog: () => this.aggregator.dropBacklog(),
-  });
+  private panel: SettingsPanel;
+  private identity: IdentityControl;
   private inert = false;
   private theme: ThemeControl | null = null;
   private feed: FeedControl | null = null;
@@ -86,6 +71,32 @@ export class TentacleViewer extends HTMLElement {
   private resizeObs: ResizeObserver | null = null;
   private live = false;
   private langObs: MutationObserver | null = null;
+
+  constructor(flavor: ViewerFlavor = browserFlavor) {
+    super();
+    this.flavor = flavor;
+    this.pool = flavor.createPool();
+    this.panel = new SettingsPanel({
+      root: this.root,
+      settings: this.settings,
+      pool: this.pool,
+      profiles: this.profiles,
+      relayLists: this.relayLists,
+      addRelay: (url, manual) => this.addRelay(url, manual),
+      removeRelay: (url) => this.removeRelay(url),
+      beginImport: () => this.identity.beginImport(),
+    });
+    this.identity = new IdentityControl({
+      settings: this.settings,
+      pool: this.pool,
+      relayLists: this.relayLists,
+      save: () => this.save(),
+      addRelay: (url, manual) => this.addRelay(url, manual),
+      importNote: (text) => this.panel.importNote(text),
+      retainAuthors: (authors) => this.cardStage.retainAuthors(authors),
+      dropBacklog: () => this.aggregator.dropBacklog(),
+    });
+  }
 
   connectedCallback() {
     if (activeViewer && activeViewer !== this) {
@@ -205,8 +216,9 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private render() {
-    this.root.innerHTML = shellHtml();
+    this.root.innerHTML = shellHtml(this.flavor.emptyHint ? t().emptyHint : "");
     this.stage = this.root.querySelector(".stage") as HTMLElement;
+    if (this.flavor.stageClass) this.stage.classList.add(this.flavor.stageClass);
     this.svg = this.root.querySelector("svg.edges") as unknown as SVGSVGElement;
     this.cardStage = new CardStage({
       root: this.root,
@@ -237,7 +249,8 @@ export class TentacleViewer extends HTMLElement {
       this.root,
       () => this.toggleEgg(),
       () => this.eggOn,
-      hostLicenses(),
+      licenses,
+      this.flavor.openExternal,
     );
     this.about.wire();
     const pop = this.root.querySelector("ui-popover") as HTMLElement;
@@ -302,6 +315,7 @@ export class TentacleViewer extends HTMLElement {
 
   private wire() {
     this.pool.onStatus = (url, s) => {
+      if (this.flavor.discoverNodes && !this.nodes.has(url) && s === "open") this.mountNode(url);
       const chip = this.root.querySelector(`.chip[data-url="${CSS.escape(url)}"]`);
       const dot = chip?.querySelector("[data-dot]") as HTMLElement | null;
       if (dot) dot.className = `dot ${s}`;
@@ -454,7 +468,7 @@ export class TentacleViewer extends HTMLElement {
       const hint = this.root.querySelector(".hint") as HTMLElement | null;
       if (hint) {
         hint.classList.remove("fading");
-        hint.textContent = t().emptyHint;
+        hint.textContent = this.flavor.emptyHint ? t().emptyHint : "";
       }
     }
     this.updateEmpty();
@@ -492,8 +506,14 @@ export class TentacleViewer extends HTMLElement {
 }
 
 // allow-comment
-// Guarded define: an embed page (or a dev HMR reload) may load this module
-// twice; redefining a custom element throws and breaks the whole module.
-if (!customElements.get("tentacle-viewer")) {
-  customElements.define("tentacle-viewer", TentacleViewer);
+// A tag must not be defined twice: customElements.define throws, so
+// registration always goes through this guard, never a bare define call.
+export function defineViewer(flavor: ViewerFlavor, tag = "tentacle-viewer"): void {
+  if (customElements.get(tag)) return;
+  class DefinedViewer extends TentacleViewer {
+    constructor() {
+      super(flavor);
+    }
+  }
+  customElements.define(tag, DefinedViewer);
 }

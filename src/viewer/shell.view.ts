@@ -3,10 +3,10 @@ import { toolbarRelayIcon } from "./nodes.view";
 import { panelContentHtml } from "./panel.view";
 import { css } from "./viewer.css";
 
-export function shellHtml(): string {
+export function shellHtml(hint: string): string {
   return `<style>${css}</style>
       <div class="stage">
-        <div class="empty"><div class="brand">Tentacle</div><div class="hint">${t().emptyHint}</div></div>
+        <div class="empty"><div class="brand">Tentacle</div><div class="hint">${hint}</div></div>
         <svg class="edges"></svg>
         <div class="nodes"></div>
         <div class="cards"></div>

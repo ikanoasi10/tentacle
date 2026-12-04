@@ -202,7 +202,24 @@ export function isMainSubId(subId: string): boolean {
   return subId === "tentacle-main" || subId.startsWith("tentacle-main-");
 }
 
-export class RelayPool {
+export interface PoolLike {
+  onEvent: (ev: NostrEvent, relay: string) => void;
+  onProfile: (ev: NostrEvent) => void;
+  onProfileSettled: () => void;
+  onRelayList: (ev: NostrEvent) => void;
+  onContacts: (ev: NostrEvent) => void;
+  onStatus: (url: string, s: RelayStatus) => void;
+  setRelays(urls: string[]): void;
+  statusOf(url: string): RelayStatus;
+  wantProfiles(pubkeys: string[], force?: boolean): void;
+  acceptsNote(pubkey: string): boolean;
+  setFeedAuthors(authors: string[] | null): void;
+  wantContacts(pubkey: string): void;
+  wantRelayList(pubkey: string): void;
+  clearWants(): void;
+}
+
+export class RelayPool implements PoolLike {
   readonly subId = "tentacle-main";
   readonly secretKey = generateSecretKey();
   readonly publicKey = getPublicKey(this.secretKey);

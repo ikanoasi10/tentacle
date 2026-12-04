@@ -6,7 +6,7 @@ import { defineConfig } from "vite-plus";
 export default defineConfig({
   build: {
     lib: {
-      entry: "src/viewer/viewer.ts",
+      entry: "src/viewer/entry.ts",
       formats: ["es"],
       fileName: () => "tentacle-viewer.js",
     },

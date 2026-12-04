@@ -1,4 +1,7 @@
-import "./viewer/viewer";
+import { browserFlavor } from "./viewer/browser-flavor";
+import { defineViewer } from "./viewer/viewer";
+
+defineViewer(browserFlavor);
 
 interface Nip07 {
   getPublicKey(): Promise<string>;

@@ -40,7 +40,7 @@ function visit(name) {
 for (const seed of seeds) visit(seed);
 
 const list = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
-const out = `import type { HostLicense } from "./host";
+const out = `import type { HostLicense } from "./flavor";
 
 export const licenses: HostLicense[] = ${JSON.stringify(list, null, 2)};
 `;
