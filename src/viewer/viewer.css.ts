@@ -24,6 +24,7 @@ export const css = `
 .themepanel, .feedpanel, .bombpanel { display:none; background:var(--t-panel-bg); border:1px solid var(--t-border);
   border-radius:12px; padding:8px; box-shadow:0 10px 30px var(--t-shadow); pointer-events:auto; }
 .themepanel[data-open], .feedpanel[data-open], .bombpanel[data-open] { display:block; }
+.tip[hidden] { display:none !important; }
 .tip { background:var(--t-panel); color:var(--t-text); border:1px solid var(--t-border); border-radius:10px; padding:5px 10px; font-size:12px; box-shadow:0 8px 24px var(--t-shadow); }
 .themepanel ui-segmented-control, .feedpanel ui-segmented-control { display:inline-flex; gap:2px; background:var(--t-input-bg);
   border:1px solid var(--t-border); border-radius:999px; padding:2px;
