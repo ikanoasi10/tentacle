@@ -2,6 +2,27 @@ import { DB_NAME, DB_VERSION } from "../constants";
 import { normalizeRelayUrl, writeRelaysOf } from "./text";
 import { type NostrEvent } from "../types";
 
+function openDatabase(): Promise<IDBDatabase | null> {
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains("profiles"))
+          db.createObjectStore("profiles", { keyPath: "pubkey" });
+        if (!db.objectStoreNames.contains("misses"))
+          db.createObjectStore("misses", { keyPath: "pubkey" });
+        if (!db.objectStoreNames.contains("lists"))
+          db.createObjectStore("lists", { keyPath: "pubkey" });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
 export function normalizedRelayUrls(urls: string[]): string[] {
   return [...new Set(urls.map((u) => normalizeRelayUrl(u)).filter((u): u is string => !!u))];
 }
@@ -16,7 +37,7 @@ export interface StoredRelayList {
 
 export class RelayListStore {
   private mem = new Map<string, StoredRelayList>();
-  private db: Promise<IDBDatabase> | null = null;
+  private db: Promise<IDBDatabase | null> | null = null;
 
   get(pubkey: string): StoredRelayList | undefined {
     return this.mem.get(pubkey);
@@ -71,26 +92,7 @@ export class RelayListStore {
   }
 
   private open(): Promise<IDBDatabase | null> {
-    if (!this.db) {
-      this.db = new Promise((resolve) => {
-        try {
-          const req = indexedDB.open(DB_NAME, DB_VERSION);
-          req.onupgradeneeded = () => {
-            const db = req.result;
-            if (!db.objectStoreNames.contains("profiles"))
-              db.createObjectStore("profiles", { keyPath: "pubkey" });
-            if (!db.objectStoreNames.contains("misses"))
-              db.createObjectStore("misses", { keyPath: "pubkey" });
-            if (!db.objectStoreNames.contains("lists"))
-              db.createObjectStore("lists", { keyPath: "pubkey" });
-          };
-          req.onsuccess = () => resolve(req.result);
-          req.onerror = () => resolve(null as unknown as IDBDatabase);
-        } catch {
-          resolve(null as unknown as IDBDatabase);
-        }
-      });
-    }
+    if (!this.db) this.db = openDatabase();
     return this.db;
   }
 }
@@ -119,7 +121,7 @@ export function isNewerProfile(
 export class ProfileStore {
   private mem = new Map<string, StoredProfile>();
   private missMem = new Map<string, number>();
-  private db: Promise<IDBDatabase> | null = null;
+  private db: Promise<IDBDatabase | null> | null = null;
   onUpdate: (pubkey: string, p: Profile) => void = () => {};
 
   get(pubkey: string): StoredProfile | undefined {
@@ -252,26 +254,7 @@ export class ProfileStore {
   }
 
   private open(): Promise<IDBDatabase | null> {
-    if (!this.db) {
-      this.db = new Promise((resolve) => {
-        try {
-          const req = indexedDB.open(DB_NAME, DB_VERSION);
-          req.onupgradeneeded = () => {
-            const db = req.result;
-            if (!db.objectStoreNames.contains("profiles"))
-              db.createObjectStore("profiles", { keyPath: "pubkey" });
-            if (!db.objectStoreNames.contains("misses"))
-              db.createObjectStore("misses", { keyPath: "pubkey" });
-            if (!db.objectStoreNames.contains("lists"))
-              db.createObjectStore("lists", { keyPath: "pubkey" });
-          };
-          req.onsuccess = () => resolve(req.result);
-          req.onerror = () => resolve(null as unknown as IDBDatabase);
-        } catch {
-          resolve(null as unknown as IDBDatabase);
-        }
-      });
-    }
+    if (!this.db) this.db = openDatabase();
     return this.db;
   }
 }
