@@ -8,6 +8,7 @@ import {
 } from "../constants";
 import { withTooltip } from "./tooltip.view";
 import { aboutIcon, createAboutCard } from "./about.view";
+import type { HostLicense } from "./host";
 import { createPacket } from "./cards.view";
 import { arcPath } from "./stage";
 
@@ -27,6 +28,7 @@ export class AboutControl {
     private root: ShadowRoot,
     private onAvatarTap: () => void = () => {},
     private isEggOn: () => boolean = () => false,
+    private licenses?: HostLicense[],
   ) {}
 
   wire() {
@@ -49,7 +51,7 @@ export class AboutControl {
   private open() {
     const layer = this.root.querySelector(".aboutlayer");
     if (!layer) return;
-    const card = createAboutCard();
+    const card = createAboutCard({ licenses: this.licenses });
     layer.appendChild(card);
     this.card = card;
     const av = card.querySelector("ui-avatar");

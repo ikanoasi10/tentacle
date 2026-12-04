@@ -5,8 +5,8 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "build": "vp build",
-    "build:lib": "vp build --config vite.lib.config.ts",
+    "build": "node gen-licenses.mjs && vp build",
+    "build:lib": "node gen-licenses.mjs && vp build --config vite.lib.config.ts",
     "dev": "vp dev",
     "preview": "vp preview"
   },
