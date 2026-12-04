@@ -128,9 +128,14 @@ svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
 .card.gone { opacity:0; transition:opacity .18s ease; }
 .card.about ui-avatar { cursor:pointer; }
 .card.about .licrow { cursor:pointer; text-decoration:underline; margin-top:2px; }
-.card.about .liclist { max-height:46vh; overflow:auto; margin-top:6px; }
-.card.about .liclist summary { cursor:pointer; margin-top:4px; }
-.card.about .liclist pre { white-space:pre-wrap; font-size:10px; line-height:1.5; margin:4px 0 8px; }
+.licpanel { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:30;
+  width:min(430px, 92vw); max-height:62vh; overflow-y:auto; scrollbar-gutter:stable;
+  scrollbar-width:thin; scrollbar-color:var(--t-border-strong) transparent;
+  color:var(--t-text); background:var(--t-panel-bg); border:1px solid var(--t-border); border-radius:12px;
+  padding:12px 16px; box-shadow:0 10px 30px var(--t-shadow); pointer-events:auto; }
+.licpanel[hidden] { display:none; }
+.licpanel summary { cursor:pointer; margin-top:4px; }
+.licpanel pre { white-space:pre-wrap; font-size:10px; line-height:1.5; margin:4px 0 8px; }
 .packet { position:absolute; width:3.5px; height:3.5px; border-radius:50%; z-index:5;
   background:var(--t-accent); box-shadow:0 0 4px var(--t-accent-glow); opacity:.85;
   pointer-events:none; transform:translate(-50%,-50%); }

@@ -38,7 +38,10 @@ export interface AboutBuildInfo {
   licenses?: HostLicense[];
 }
 
-export function createAboutCard(build: AboutBuildInfo = {}): HTMLElement {
+export function createAboutCard(
+  build: AboutBuildInfo = {},
+  onLicenses: () => void = () => {},
+): HTMLElement {
   const sha = build.sha ?? COMMIT_SHA;
   const url = build.url ?? COMMIT_URL;
   const licenseUrl = build.licenseUrl ?? LICENSE_URL;
@@ -56,22 +59,24 @@ export function createAboutCard(build: AboutBuildInfo = {}): HTMLElement {
     const row = document.createElement("div");
     row.className = "licrow";
     row.textContent = ABOUT_LICENSES_LABEL;
-    const list = document.createElement("div");
-    list.className = "liclist";
-    list.hidden = true;
-    for (const lic of build.licenses) {
-      const item = document.createElement("details");
-      const head = document.createElement("summary");
-      head.textContent = `${lic.name} ${lic.version} (${lic.license})`;
-      const text = document.createElement("pre");
-      text.textContent = lic.text;
-      item.append(head, text);
-      list.appendChild(item);
-    }
-    row.addEventListener("click", () => {
-      list.hidden = !list.hidden;
-    });
-    view.body.append(row, list);
+    row.addEventListener("click", () => onLicenses());
+    view.body.appendChild(row);
   }
   return view.el;
+}
+
+export function createLicensesPanel(licenses: HostLicense[]): HTMLElement {
+  const panel = document.createElement("div");
+  panel.className = "licpanel";
+  panel.hidden = true;
+  for (const lic of licenses) {
+    const item = document.createElement("details");
+    const head = document.createElement("summary");
+    head.textContent = `${lic.name} ${lic.version} (${lic.license})`;
+    const text = document.createElement("pre");
+    text.textContent = lic.text;
+    item.append(head, text);
+    panel.appendChild(item);
+  }
+  return panel;
 }

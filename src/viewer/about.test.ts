@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { createAboutCard } from "./about.view";
+import { createAboutCard, createLicensesPanel } from "./about.view";
 
 describe("about card", () => {
   it("shows the name and an unlinked licence without build info", () => {
@@ -29,25 +29,42 @@ describe("about card", () => {
     expect(links[1].getAttribute("href")).toBe("https://github.com/o/r/blob/main/LICENSE");
   });
 
-  it("shows the bundled licenses behind a toggle row when provided", () => {
-    const el = createAboutCard({
-      licenses: [
-        {
-          name: "some-lib",
-          version: "1.2.3",
-          license: "MIT",
-          text: "Permission is hereby granted",
-        },
-      ],
-    });
+  it("asks the host to open the licenses panel from its row", () => {
+    let calls = 0;
+    const el = createAboutCard(
+      {
+        licenses: [
+          {
+            name: "some-lib",
+            version: "1.2.3",
+            license: "MIT",
+            text: "Permission is hereby granted",
+          },
+        ],
+      },
+      () => {
+        calls++;
+      },
+    );
     const row = el.querySelector(".licrow");
     expect(row?.textContent).toBe("Third-party licenses");
-    const list = el.querySelector(".liclist") as HTMLElement;
-    expect(list.hidden).toBe(true);
-    expect(list.textContent).toContain("some-lib 1.2.3 (MIT)");
-    expect(list.textContent).toContain("Permission is hereby granted");
+    expect(el.querySelector(".licpanel")).toBeNull();
     row?.dispatchEvent(new Event("click"));
-    expect(list.hidden).toBe(false);
+    expect(calls).toBe(1);
+  });
+
+  it("builds a hidden licenses panel with one entry per package", () => {
+    const panel = createLicensesPanel([
+      {
+        name: "some-lib",
+        version: "1.2.3",
+        license: "MIT",
+        text: "Permission is hereby granted",
+      },
+    ]);
+    expect(panel.hidden).toBe(true);
+    expect(panel.textContent).toContain("some-lib 1.2.3 (MIT)");
+    expect(panel.textContent).toContain("Permission is hereby granted");
   });
 
   it("has no licenses row when no licenses are provided", () => {

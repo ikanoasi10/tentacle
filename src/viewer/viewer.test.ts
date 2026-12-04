@@ -151,6 +151,23 @@ describe("TentacleViewer card lifecycle (characterization)", () => {
     expect(el.shadowRoot?.querySelector("svg.edges path.aboutlink")).toBeNull();
   }, 20000);
 
+  it("opens the licenses panel from the about card and closes it with the card", async () => {
+    const { el } = await mount(0);
+    const btn = el.shadowRoot?.querySelector(".aboutbtn") as HTMLElement | null;
+    btn?.click();
+    const row = el.shadowRoot?.querySelector(".card.about .licrow") as HTMLElement | null;
+    expect(row).not.toBeNull();
+    expect(el.shadowRoot?.querySelector(".licpanel")).toBeNull();
+    row?.click();
+    const panel = el.shadowRoot?.querySelector(".licpanel") as HTMLElement | null;
+    expect(panel).not.toBeNull();
+    expect(panel?.hidden).toBe(false);
+    expect(panel?.textContent).toContain("nostr-tools");
+    btn?.click();
+    await waitFor(() => el.shadowRoot?.querySelector(".card.about") === null);
+    expect(el.shadowRoot?.querySelector(".licpanel")).toBeNull();
+  });
+
   it("recolors the lines and rotates hidden messages from the about avatar", async () => {
     const { el } = await mount(0);
     const btn = el.shadowRoot?.querySelector(".aboutbtn") as HTMLElement | null;
