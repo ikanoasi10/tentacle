@@ -7,7 +7,6 @@ import "@ui-sdk/web/tooltip";
 import { Aggregator } from "../core/aggregator";
 import { locale, resolveLocale, setLocale, t } from "../core/i18n";
 import { RelayPool } from "../core/pool";
-import { fetchContactsViaLookup, fetchRelayListViaLookup } from "../core/query";
 import { AboutControl } from "./about";
 import { CardStage } from "./cards";
 import { createNodeElement, toolbarRelayIcon } from "./nodes.view";
@@ -17,11 +16,11 @@ import { shellHtml } from "./shell.view";
 import { loadSettings } from "./settings";
 import { defaultPos } from "./stage";
 import { ProfileStore, RelayListStore } from "../core/stores";
-import { followeesOf, normalizeRelayUrl, pubkeyFromBech32, readRelaysOf } from "../core/text";
+import { normalizeRelayUrl, pubkeyFromBech32 } from "../core/text";
 import { BombControl } from "./bomb";
 import { FeedControl } from "./feed";
+import { IdentityControl } from "./identity";
 import { ThemeControl } from "./theme";
-import { type NostrEvent } from "../types";
 
 import {
   AGGREGATION_WINDOW_MS,
@@ -29,7 +28,6 @@ import {
   DRAG_MAX_Y,
   DRAG_MIN_X,
   DRAG_MIN_Y,
-  CONTACTS_FALLBACK_MS,
   EGG_FADE_MS,
   EGG_MESSAGE_MS,
   MAX_CARDS,
@@ -56,9 +54,17 @@ export class TentacleViewer extends HTMLElement {
     relayLists: this.relayLists,
     addRelay: (url, manual) => this.addRelay(url, manual),
     removeRelay: (url) => this.removeRelay(url),
-    beginImport: () => {
-      this.importManual = true;
-    },
+    beginImport: () => this.identity.beginImport(),
+  });
+  private identity = new IdentityControl({
+    settings: this.settings,
+    pool: this.pool,
+    relayLists: this.relayLists,
+    save: () => this.save(),
+    addRelay: (url, manual) => this.addRelay(url, manual),
+    importNote: (text) => this.panel.importNote(text),
+    retainAuthors: (authors) => this.cardStage.retainAuthors(authors),
+    dropBacklog: () => this.aggregator.dropBacklog(),
   });
   private inert = false;
   private theme: ThemeControl | null = null;
@@ -76,15 +82,6 @@ export class TentacleViewer extends HTMLElement {
   private nodeFrac = new Map<string, { x: number; y: number }>();
   private dragging = new Set<string>();
   private resizeObs: ResizeObserver | null = null;
-  private rlistSeen = { createdAt: -1, id: "" };
-  private awaitingList = false;
-  private importManual = false;
-  private loginManual = false;
-  private lookupTried = false;
-  private contactsSeen = { createdAt: -1, id: "" };
-  private contactsTriedFor: string | null = null;
-  private feedSweepPending = false;
-  private contactsTimer: number | undefined;
   private live = false;
   private langObs: MutationObserver | null = null;
 
@@ -118,7 +115,7 @@ export class TentacleViewer extends HTMLElement {
       root: this.root,
       settings: this.settings,
       save: () => this.save(),
-      onChange: () => this.applyFeed(),
+      onChange: () => this.identity.applyFeed(),
     });
     this.theme = new ThemeControl({
       host: this,
@@ -137,9 +134,9 @@ export class TentacleViewer extends HTMLElement {
     this.feed?.wire();
     this.bomb?.wire();
     this.pool.setRelays(this.settings.relays);
-    this.applyFeed();
+    this.identity.applyFeed();
     if (this.settings.pubkey && !this.settings.relays.length) {
-      void this.bootstrapFromLookup(this.settings.pubkey);
+      void this.identity.bootstrapFromLookup(this.settings.pubkey);
     }
     this.updateEmpty();
     this.cardStage.start();
@@ -176,7 +173,7 @@ export class TentacleViewer extends HTMLElement {
     this.live = false;
     this.langObs?.disconnect();
     this.langObs = null;
-    window.clearTimeout(this.contactsTimer);
+    this.identity.stop();
     if (this.eggTimer !== null) window.clearInterval(this.eggTimer);
     this.eggTimer = null;
     if (this.eggSwapTimer !== null) window.clearTimeout(this.eggSwapTimer);
@@ -254,33 +251,24 @@ export class TentacleViewer extends HTMLElement {
     this.panel.showLogin();
   }
 
-  setPubkey(value: string): boolean {
-    if (this.inert) return false;
-    const v = value.trim();
-    const pk = /^[0-9a-f]{64}$/.test(v) ? v : pubkeyFromBech32(v);
-    if (!pk) return false;
-    this.applyPubkey(pk);
-    return true;
-  }
-
-  clearPubkey() {
-    if (this.inert) return;
-    delete this.settings.pubkey;
-    delete this.settings.followees;
-    this.contactsSeen = { createdAt: -1, id: "" };
-    this.save();
-    this.applyFeed();
-  }
-
   addRelays(urls: string[]) {
     if (this.inert) return;
     for (const u of urls) this.addRelay(u);
   }
 
+  setPubkey(value: string): boolean {
+    if (this.inert) return false;
+    return this.identity.setPubkey(value);
+  }
+
+  clearPubkey() {
+    if (this.inert) return;
+    this.identity.clearPubkey();
+  }
+
   addRelaysFromLogin(urls: string[]) {
-    if (this.inert || !this.loginManual) return;
-    this.loginManual = false;
-    for (const u of urls) this.addRelay(u, true);
+    if (this.inert) return;
+    this.identity.addRelaysFromLogin(urls);
   }
 
   private async clearLocalData() {
@@ -295,145 +283,14 @@ export class TentacleViewer extends HTMLElement {
     const bag = this.settings as unknown as Record<string, unknown>;
     for (const k of Object.keys(bag)) delete bag[k];
     Object.assign(this.settings, fresh);
-    this.contactsSeen = { createdAt: -1, id: "" };
-    this.rlistSeen = { createdAt: -1, id: "" };
-    this.contactsTriedFor = null;
-    this.lookupTried = false;
-    this.awaitingList = false;
-    this.feedSweepPending = false;
-    window.clearTimeout(this.contactsTimer);
+    this.identity.reset();
     this.cardStage.retainAuthors(new Set());
-    this.applyFeed();
+    this.identity.applyFeed();
     this.theme?.resolve();
     this.theme?.refresh();
     this.feed?.refresh();
     this.panel.renderChips();
     this.updateEmpty();
-  }
-
-  private applyRelayList(ev: NostrEvent) {
-    this.relayLists.put(ev);
-    if (!this.settings.pubkey || ev.pubkey !== this.settings.pubkey) return;
-    if (
-      ev.created_at < this.rlistSeen.createdAt ||
-      (ev.created_at === this.rlistSeen.createdAt && ev.id >= this.rlistSeen.id)
-    )
-      return;
-    this.rlistSeen = { createdAt: ev.created_at, id: ev.id };
-    const before = this.settings.relays.length;
-    const manual = this.importManual;
-    this.importManual = false;
-    for (const url of readRelaysOf(ev)) this.addRelay(url, manual);
-    const added = this.settings.relays.length - before;
-    if (this.awaitingList) {
-      this.awaitingList = false;
-      this.panel.importNote(added ? t().imported : t().noNewRelays);
-    }
-  }
-
-  private async bootstrapFromLookup(pk: string) {
-    if (this.lookupTried) return;
-    this.lookupTried = true;
-    const ev = await fetchRelayListViaLookup(pk);
-    if (ev) {
-      this.applyRelayList(ev);
-    } else if (this.awaitingList) {
-      this.awaitingList = false;
-      this.panel.importNote(t().noRelayList);
-    }
-  }
-
-  private applyFeed() {
-    this.aggregator.dropBacklog();
-    if (this.settings.feed !== "follow") {
-      this.feedSweepPending = false;
-      this.pool.setFeedAuthors(null);
-      return;
-    }
-    if (this.settings.followees) {
-      this.feedSweepPending = false;
-      const keep = new Set<string>(this.settings.followees);
-      if (this.settings.pubkey) keep.add(this.settings.pubkey);
-      this.cardStage.retainAuthors(keep);
-    } else if (this.settings.pubkey) {
-      this.feedSweepPending = true;
-    } else {
-      this.cardStage.retainAuthors(new Set());
-    }
-    const pk = this.settings.pubkey;
-    if (!pk) {
-      this.pool.setFeedAuthors([]);
-      return;
-    }
-    const cached = this.settings.followees;
-    this.pool.setFeedAuthors(cached ? [...new Set([...cached, pk])] : []);
-    this.ensureContacts(pk);
-  }
-
-  private ensureContacts(pk: string) {
-    this.pool.wantContacts(pk);
-    if (this.contactsTriedFor === pk) return;
-    if (!this.settings.relays.length) {
-      void this.contactsFromLookup(pk);
-      return;
-    }
-    window.clearTimeout(this.contactsTimer);
-    this.contactsTimer = window.setTimeout(() => {
-      if (this.settings.pubkey === pk && this.contactsSeen.createdAt < 0)
-        void this.contactsFromLookup(pk);
-    }, CONTACTS_FALLBACK_MS);
-  }
-
-  private async contactsFromLookup(pk: string) {
-    if (this.contactsTriedFor === pk) return;
-    this.contactsTriedFor = pk;
-    const ev = await fetchContactsViaLookup(pk);
-    if (ev) {
-      this.applyContacts(ev);
-      return;
-    }
-    if (this.settings.pubkey === pk && this.feedSweepPending && this.settings.feed === "follow") {
-      this.settings.followees = [];
-      this.save();
-      this.pool.setFeedAuthors([pk]);
-      this.feedSweepPending = false;
-      this.cardStage.retainAuthors(new Set([pk]));
-    }
-  }
-
-  private applyContacts(ev: NostrEvent) {
-    if (!this.settings.pubkey || ev.pubkey !== this.settings.pubkey) return;
-    if (
-      ev.created_at < this.contactsSeen.createdAt ||
-      (ev.created_at === this.contactsSeen.createdAt && ev.id >= this.contactsSeen.id)
-    )
-      return;
-    this.contactsSeen = { createdAt: ev.created_at, id: ev.id };
-    window.clearTimeout(this.contactsTimer);
-    this.settings.followees = followeesOf(ev);
-    this.save();
-    if (this.settings.feed === "follow") {
-      const pk = this.settings.pubkey;
-      this.pool.setFeedAuthors([...new Set([...this.settings.followees, pk])]);
-      if (this.feedSweepPending) {
-        this.feedSweepPending = false;
-        this.cardStage.retainAuthors(new Set([...this.settings.followees, pk]));
-      }
-    }
-  }
-
-  private applyPubkey(pk: string) {
-    this.settings.pubkey = pk;
-    delete this.settings.followees;
-    this.contactsSeen = { createdAt: -1, id: "" };
-    this.contactsTriedFor = null;
-    this.save();
-    if (this.settings.feed === "follow") this.applyFeed();
-    this.awaitingList = true;
-    this.loginManual = this.importManual;
-    this.pool.wantRelayList(pk);
-    if (!this.settings.relays.length) void this.bootstrapFromLookup(pk);
-    this.panel.importNote(this.settings.relays.length ? t().pubkeyFetching : t().pubkeySearching);
   }
 
   private wire() {
@@ -452,8 +309,8 @@ export class TentacleViewer extends HTMLElement {
         if (!this.profiles.get(pk)) void this.profiles.putMiss(pk);
       }
     };
-    this.pool.onRelayList = (ev) => this.applyRelayList(ev);
-    this.pool.onContacts = (ev) => this.applyContacts(ev);
+    this.pool.onRelayList = (ev) => this.identity.applyRelayList(ev);
+    this.pool.onContacts = (ev) => this.identity.applyContacts(ev);
     this.profiles.onUpdate = (pubkey, p) => this.cardStage.fillAuthor(pubkey, p.name, p.picture);
     this.pool.onEvent = (ev, relay) => {
       this.aggregator.push(ev, relay);
