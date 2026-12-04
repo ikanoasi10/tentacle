@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -39,10 +40,13 @@ function visit(name) {
 
 for (const seed of seeds) visit(seed);
 
-const list = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+const list = [...seen.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 const out = `import type { HostLicense } from "./host";
 
 export const licenses: HostLicense[] = ${JSON.stringify(list, null, 2)};
 `;
-writeFileSync(join(root, "src/viewer/licenses.generated.ts"), out);
+const outPath = join(root, "src/viewer/licenses.generated.ts");
+writeFileSync(outPath, out);
 console.log(`licenses: ${list.length} packages`);
+const vp = join(root, "node_modules", ".bin", "vp");
+if (existsSync(vp)) execFileSync(vp, ["check", "--fix", outPath], { stdio: "inherit" });
