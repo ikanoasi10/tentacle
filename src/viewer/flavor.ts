@@ -12,6 +12,7 @@ export interface ViewerFlavor {
   openExternal?: (url: string, label?: string) => void;
   stageClass?: string;
   buildLabel?: string;
+  resolveImage?: (url: string) => Promise<string>;
   emptyHint: boolean;
   discoverNodes: boolean;
 }

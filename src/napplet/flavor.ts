@@ -3,12 +3,16 @@ import { NapPool } from "./nap-pool";
 
 export function nappletFlavor(): ViewerFlavor {
   const link = window.napplet?.link;
+  const resource = window.napplet?.resource;
   return {
     createPool: () => new NapPool(window.napplet?.relay),
     openExternal: link
       ? (url, label) => {
           void link.open(url, { label });
         }
+      : undefined,
+    resolveImage: resource
+      ? async (url) => URL.createObjectURL(await resource.bytes(url))
       : undefined,
     stageClass: "hosted",
     buildLabel: "napplet",

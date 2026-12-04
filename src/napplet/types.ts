@@ -28,10 +28,15 @@ export interface NappletLink {
   open(url: string, options?: { label?: string }): Promise<unknown>;
 }
 
+export interface NappletResource {
+  bytes(url: string): Promise<Blob>;
+}
+
 export interface NappletHost {
   relay?: NappletRelay;
   identity?: NappletIdentity;
   link?: NappletLink;
+  resource?: NappletResource;
 }
 
 declare global {

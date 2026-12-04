@@ -244,6 +244,7 @@ export class TentacleViewer extends HTMLElement {
         db.classList.add("pulse");
       },
       onCardsChanged: () => this.updateEmpty(),
+      resolveImage: this.flavor.resolveImage,
     });
     this.about = new AboutControl(
       this.root,
