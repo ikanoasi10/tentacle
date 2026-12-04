@@ -1,6 +1,7 @@
 import {
   ABOUT_LICENCE_LABEL,
   ABOUT_LICENCE_NAME,
+  ABOUT_LICENSES_LABEL,
   ABOUT_NAME,
   ABOUT_VERSION_LABEL,
   COMMIT_SHA,
@@ -10,6 +11,7 @@ import {
 } from "../constants";
 import iconUrl from "../assets/icon.webp";
 import { createCardElement, ensureAvatarImage } from "./cards.view";
+import type { HostLicense } from "./host";
 
 export const aboutIcon = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><path d="M12 7.8h.01" stroke-width="2.4"/></svg>`;
 
@@ -33,22 +35,61 @@ export interface AboutBuildInfo {
   sha?: string;
   url?: string;
   licenseUrl?: string;
+  licenses?: HostLicense[];
 }
 
 export function createAboutCard(
-  build: AboutBuildInfo = { sha: COMMIT_SHA, url: COMMIT_URL, licenseUrl: LICENSE_URL },
+  build: AboutBuildInfo = {},
+  onLicenses: () => void = () => {},
 ): HTMLElement {
+  const sha = build.sha ?? COMMIT_SHA;
+  const url = build.url ?? COMMIT_URL;
+  const licenseUrl = build.licenseUrl ?? LICENSE_URL;
   const view = createCardElement("");
   view.el.classList.add("about");
   const av = view.el.querySelector("ui-avatar");
   if (av) ensureAvatarImage(av as HTMLElement).src = iconUrl;
   view.name.textContent = ABOUT_NAME;
   view.npub.remove();
-  if (build.sha) {
-    view.body.appendChild(
-      aboutLine(ABOUT_VERSION_LABEL, build.sha.slice(0, COMMIT_SHORT_LEN), build.url),
-    );
+  if (sha) {
+    view.body.appendChild(aboutLine(ABOUT_VERSION_LABEL, sha.slice(0, COMMIT_SHORT_LEN), url));
   }
-  view.body.appendChild(aboutLine(ABOUT_LICENCE_LABEL, ABOUT_LICENCE_NAME, build.licenseUrl));
+  view.body.appendChild(aboutLine(ABOUT_LICENCE_LABEL, ABOUT_LICENCE_NAME, licenseUrl));
+  if (build.licenses && build.licenses.length > 0) {
+    const row = document.createElement("div");
+    row.className = "licrow";
+    row.textContent = ABOUT_LICENSES_LABEL;
+    row.addEventListener("click", () => onLicenses());
+    view.body.appendChild(row);
+  }
   return view.el;
+}
+
+export function createLicensesPanel(licenses: HostLicense[]): HTMLElement {
+  const panel = document.createElement("div");
+  panel.className = "licpanel";
+  panel.hidden = true;
+  const title = document.createElement("div");
+  title.className = "lictitle";
+  title.textContent = ABOUT_LICENSES_LABEL;
+  panel.appendChild(title);
+  const list = document.createElement("ui-accordion");
+  for (const lic of licenses) {
+    const item = document.createElement("ui-accordion-item");
+    item.setAttribute("value", lic.name);
+    const head = document.createElement("ui-accordion-header");
+    const trigger = document.createElement("ui-accordion-trigger");
+    const btn = document.createElement("button");
+    btn.textContent = `${lic.name} ${lic.version} (${lic.license})`;
+    trigger.appendChild(btn);
+    head.appendChild(trigger);
+    const body = document.createElement("ui-accordion-panel");
+    const text = document.createElement("pre");
+    text.textContent = lic.text;
+    body.appendChild(text);
+    item.append(head, body);
+    list.appendChild(item);
+  }
+  panel.appendChild(list);
+  return panel;
 }

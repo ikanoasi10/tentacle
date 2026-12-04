@@ -7,19 +7,22 @@ import {
   PACKET_MS,
 } from "../constants";
 import { withTooltip } from "./tooltip.view";
-import { aboutIcon, createAboutCard } from "./about.view";
+import { aboutIcon, createAboutCard, createLicensesPanel } from "./about.view";
+import type { HostLicense } from "./host";
 import { createPacket } from "./cards.view";
 import { arcPath } from "./stage";
 
 export class AboutControl {
   private card: HTMLElement | null = null;
+  private licPanel: HTMLElement | null = null;
   private line: SVGPathElement | null = null;
   private btn: HTMLElement | null = null;
   private closing = false;
   private onResize = () => this.drawLine();
   private onOutside = (e: PointerEvent) => {
     const t = e.target as Node | null;
-    if (t && (this.card?.contains(t) || this.btn?.contains(t))) return;
+    if (t && (this.card?.contains(t) || this.btn?.contains(t) || this.licPanel?.contains(t)))
+      return;
     this.close();
   };
 
@@ -27,6 +30,7 @@ export class AboutControl {
     private root: ShadowRoot,
     private onAvatarTap: () => void = () => {},
     private isEggOn: () => boolean = () => false,
+    private licenses?: HostLicense[],
   ) {}
 
   wire() {
@@ -49,7 +53,7 @@ export class AboutControl {
   private open() {
     const layer = this.root.querySelector(".aboutlayer");
     if (!layer) return;
-    const card = createAboutCard();
+    const card = createAboutCard({ licenses: this.licenses }, () => this.toggleLicenses());
     layer.appendChild(card);
     this.card = card;
     const av = card.querySelector("ui-avatar");
@@ -98,10 +102,23 @@ export class AboutControl {
     this.line.setAttribute("d", arcPath(cx, cy, bx, by));
   }
 
+  private toggleLicenses() {
+    if (!this.licenses || this.licenses.length === 0) return;
+    if (!this.licPanel) {
+      const stage = this.root.querySelector(".stage");
+      if (!stage) return;
+      this.licPanel = createLicensesPanel(this.licenses);
+      stage.appendChild(this.licPanel);
+    }
+    this.licPanel.hidden = !this.licPanel.hidden;
+  }
+
   private close() {
     const card = this.card;
     if (!card || this.closing) return;
     this.closing = true;
+    this.licPanel?.remove();
+    this.licPanel = null;
     window.removeEventListener("resize", this.onResize);
     this.root.removeEventListener("pointerdown", this.onOutside);
     const line = this.line;

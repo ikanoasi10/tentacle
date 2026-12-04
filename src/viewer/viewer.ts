@@ -1,3 +1,4 @@
+import "@ui-sdk/web/accordion";
 import "@ui-sdk/web/avatar";
 import "@ui-sdk/web/button";
 import "@ui-sdk/web/input";
@@ -18,6 +19,7 @@ import { defaultPos } from "./stage";
 import { ProfileStore, RelayListStore } from "../core/stores";
 import { normalizeRelayUrl, pubkeyFromBech32 } from "../core/text";
 import { BombControl } from "./bomb";
+import { hostLicenses } from "./host";
 import { FeedControl } from "./feed";
 import { IdentityControl } from "./identity";
 import { ThemeControl } from "./theme";
@@ -235,6 +237,7 @@ export class TentacleViewer extends HTMLElement {
       this.root,
       () => this.toggleEgg(),
       () => this.eggOn,
+      hostLicenses(),
     );
     this.about.wire();
     const pop = this.root.querySelector("ui-popover") as HTMLElement;

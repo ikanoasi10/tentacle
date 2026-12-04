@@ -1,6 +1,12 @@
+import { readFileSync } from "node:fs";
 import process from "node:process";
 import { defineConfig } from "vite-plus";
-import { cdnGuard, cdnPath, nostrLoginVersion } from "./cdn";
+
+const nostrLoginVersion = (
+  JSON.parse(readFileSync("node_modules/nostr-login/package.json", "utf-8")) as {
+    version: string;
+  }
+).version;
 
 export default defineConfig({
   // The site is served from a subpath (GitHub Pages), so asset URLs
@@ -10,7 +16,6 @@ export default defineConfig({
   // stamp the installed version in, so the version is written only
   // in package.json.
   plugins: [
-    cdnGuard(),
     {
       name: "nostr-login-version",
       transformIndexHtml(html: string): string {
@@ -24,11 +29,5 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     allowedHosts: true,
-  },
-  build: {
-    rollupOptions: {
-      external: [/^nostr-tools\//, /^@ui-sdk\/web\//, /^@ui-sdk\/core$/],
-      output: { paths: cdnPath },
-    },
   },
 });

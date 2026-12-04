@@ -127,6 +127,18 @@ svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
   transition:transform .32s cubic-bezier(.55,0,.2,1), opacity .32s ease; }
 .card.gone { opacity:0; transition:opacity .18s ease; }
 .card.about ui-avatar { cursor:pointer; }
+.card.about .licrow { cursor:pointer; text-decoration:underline; margin-top:2px; }
+.licpanel { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:30;
+  width:min(430px, 92vw); max-height:62vh; overflow-y:auto; scrollbar-gutter:stable;
+  scrollbar-width:thin; scrollbar-color:var(--t-border-strong) transparent;
+  color:var(--t-text); background:var(--t-panel-bg); border:1px solid var(--t-border); border-radius:12px;
+  padding:12px 16px; box-shadow:0 10px 30px var(--t-shadow); pointer-events:auto; }
+.licpanel[hidden] { display:none; }
+.licpanel .lictitle { font-size:14px; font-weight:700; margin-bottom:8px; }
+.licpanel ui-accordion-item { border-top:1px solid var(--t-border); }
+.licpanel ui-accordion-trigger button { background:none; border:none; width:100%; text-align:left;
+  padding:8px 0; color:var(--t-text); font:inherit; font-size:12px; cursor:pointer; }
+.licpanel pre { white-space:pre-wrap; font-size:10px; line-height:1.5; margin:4px 0 8px; }
 .packet { position:absolute; width:3.5px; height:3.5px; border-radius:50%; z-index:5;
   background:var(--t-accent); box-shadow:0 0 4px var(--t-accent-glow); opacity:.85;
   pointer-events:none; transform:translate(-50%,-50%); }
