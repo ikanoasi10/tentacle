@@ -47,7 +47,7 @@ describe("about card", () => {
       },
     );
     const row = el.querySelector(".licrow");
-    expect(row?.textContent).toBe("Third-party licenses");
+    expect(row?.textContent).toBe("3rd-party licenses");
     expect(el.querySelector(".licpanel")).toBeNull();
     row?.dispatchEvent(new Event("click"));
     expect(calls).toBe(1);

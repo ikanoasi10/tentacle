@@ -4,7 +4,7 @@ import { hostLicenses } from "./host";
 
 describe("bundled licenses", () => {
   it("labels the About licenses row", () => {
-    expect(ABOUT_LICENSES_LABEL).toBe("Third-party licenses");
+    expect(ABOUT_LICENSES_LABEL).toBe("3rd-party licenses");
   });
 
   it("carries name, version, license and text for every bundled package", () => {
