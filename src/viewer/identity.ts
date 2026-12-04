@@ -1,6 +1,6 @@
 import { CONTACTS_FALLBACK_MS } from "../constants";
 import { t } from "../core/i18n";
-import type { RelayPool } from "../core/pool";
+import type { PoolLike } from "../core/pool";
 import { fetchContactsViaLookup, fetchRelayListViaLookup } from "../core/query";
 import type { RelayListStore } from "../core/stores";
 import { followeesOf, pubkeyFromBech32, readRelaysOf } from "../core/text";
@@ -9,7 +9,7 @@ import type { Settings } from "./settings";
 
 export interface IdentityDeps {
   settings: Settings;
-  pool: RelayPool;
+  pool: PoolLike;
   relayLists: RelayListStore;
   save: () => void;
   addRelay: (url: string, manual?: boolean) => void;
@@ -20,7 +20,7 @@ export interface IdentityDeps {
 
 export class IdentityControl {
   private settings: Settings;
-  private pool: RelayPool;
+  private pool: PoolLike;
   private relayLists: RelayListStore;
   private rlistSeen = { createdAt: -1, id: "" };
   private awaitingList = false;

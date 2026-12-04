@@ -130,7 +130,10 @@ import { installJsdomStubs } from "./test-stubs";
 
 installJsdomStubs();
 
-import "./viewer";
+import { browserFlavor } from "./browser-flavor";
+import { defineViewer } from "./viewer";
+
+defineViewer(browserFlavor);
 
 describe("TentacleViewer card lifecycle (characterization)", () => {
   it("opens and closes the about card from its button", async () => {

@@ -11,11 +11,16 @@ import {
 } from "../constants";
 import iconUrl from "../assets/icon.webp";
 import { createCardElement, ensureAvatarImage } from "./cards.view";
-import type { HostLicense } from "./host";
+import type { HostLicense } from "./flavor";
 
 export const aboutIcon = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><path d="M12 7.8h.01" stroke-width="2.4"/></svg>`;
 
-function aboutLine(label: string, value: string, href: string | undefined): HTMLElement {
+function aboutLine(
+  label: string,
+  value: string,
+  href: string | undefined,
+  openExternal?: (url: string, label?: string) => void,
+): HTMLElement {
   const el = document.createElement("div");
   el.append(`${label}: `);
   if (href) {
@@ -24,6 +29,12 @@ function aboutLine(label: string, value: string, href: string | undefined): HTML
     a.textContent = value;
     a.target = "_blank";
     a.rel = "noreferrer";
+    if (openExternal) {
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        openExternal(href, label);
+      });
+    }
     el.appendChild(a);
   } else {
     el.append(value);
@@ -36,6 +47,7 @@ export interface AboutBuildInfo {
   url?: string;
   licenseUrl?: string;
   licenses?: HostLicense[];
+  openExternal?: (url: string, label?: string) => void;
 }
 
 export function createAboutCard(
@@ -52,9 +64,13 @@ export function createAboutCard(
   view.name.textContent = ABOUT_NAME;
   view.npub.remove();
   if (sha) {
-    view.body.appendChild(aboutLine(ABOUT_VERSION_LABEL, sha.slice(0, COMMIT_SHORT_LEN), url));
+    view.body.appendChild(
+      aboutLine(ABOUT_VERSION_LABEL, sha.slice(0, COMMIT_SHORT_LEN), url, build.openExternal),
+    );
   }
-  view.body.appendChild(aboutLine(ABOUT_LICENCE_LABEL, ABOUT_LICENCE_NAME, licenseUrl));
+  view.body.appendChild(
+    aboutLine(ABOUT_LICENCE_LABEL, ABOUT_LICENCE_NAME, licenseUrl, build.openExternal),
+  );
   if (build.licenses && build.licenses.length > 0) {
     const row = document.createElement("div");
     row.className = "licrow";
