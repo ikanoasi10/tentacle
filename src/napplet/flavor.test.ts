@@ -21,6 +21,32 @@ describe("napplet flavor", () => {
     expect(nappletFlavor().openExternal).toBeUndefined();
   });
 
+  it("resolves images through the resource domain when offered", async () => {
+    const fetched: string[] = [];
+    (window as { napplet?: unknown }).napplet = {
+      resource: {
+        bytes: (url: string) => {
+          fetched.push(url);
+          return Promise.resolve(new Blob(["x"]));
+        },
+      },
+    };
+    const origCreate = URL.createObjectURL;
+    URL.createObjectURL = () => "blob:stub";
+    try {
+      await expect(nappletFlavor().resolveImage?.("https://example.com/a.png")).resolves.toBe(
+        "blob:stub",
+      );
+      expect(fetched).toEqual(["https://example.com/a.png"]);
+    } finally {
+      URL.createObjectURL = origCreate;
+    }
+  });
+
+  it("has no image resolver without a resource domain", () => {
+    expect(nappletFlavor().resolveImage).toBeUndefined();
+  });
+
   it("routes external opens through the shell link domain", async () => {
     const opened: [string, unknown][] = [];
     (window as { napplet?: unknown }).napplet = {

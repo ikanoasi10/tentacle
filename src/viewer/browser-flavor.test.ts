@@ -9,6 +9,7 @@ describe("browser flavor", () => {
     expect(browserFlavor.emptyHint).toBe(true);
     expect(browserFlavor.discoverNodes).toBe(false);
     expect(browserFlavor.openExternal).toBeUndefined();
+    expect(browserFlavor.resolveImage).toBeUndefined();
     expect(browserFlavor.createPool()).toBeInstanceOf(RelayPool);
   });
 });

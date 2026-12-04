@@ -23,15 +23,31 @@ export function defaultPos(i: number, n: number): { x: number; y: number } {
   };
 }
 
-export function imageBlock(url: string): HTMLElement {
+export function imageBlock(
+  url: string,
+  resolveImage?: (url: string) => Promise<string>,
+  track?: (objectUrl: string) => boolean,
+): HTMLElement {
   const wrap = document.createElement("span");
   wrap.className = "imgwrap";
   const img = document.createElement("img");
   img.className = "imgthumb";
-  img.src = url;
   img.alt = "";
   img.loading = "lazy";
   img.onerror = () => img.remove();
+  if (resolveImage) {
+    resolveImage(url)
+      .then((src) => {
+        if (src.startsWith("blob:") && track && !track(src)) {
+          URL.revokeObjectURL(src);
+          return;
+        }
+        img.src = src;
+      })
+      .catch(() => img.remove());
+  } else {
+    img.src = url;
+  }
   const label = document.createElement("span");
   label.className = "imgurl";
   label.textContent = url;
