@@ -251,6 +251,7 @@ export class TentacleViewer extends HTMLElement {
       () => this.eggOn,
       licenses,
       this.flavor.openExternal,
+      this.flavor.buildLabel,
     );
     this.about.wire();
     const pop = this.root.querySelector("ui-popover") as HTMLElement;

@@ -8,7 +8,8 @@
     "build": "node gen-licenses.mjs && vp build",
     "build:lib": "node gen-licenses.mjs && vp build --config vite.lib.config.ts",
     "dev": "vp dev",
-    "preview": "vp preview"
+    "preview": "vp preview",
+    "build:napplet": "node gen-licenses.mjs && vp build --config vite.napplet.config.ts && node src/napplet/inline-build.mjs"
   },
   "devDependencies": {
     "@ui-sdk/core": "0.1.0-beta.24",

@@ -22,6 +22,7 @@ import {
   STAGE_IN_FALLBACK_MS,
 } from "../constants";
 import { type Aggregator } from "../core/aggregator";
+import { UNKNOWN_RELAY } from "../core/pool";
 import { type ProfileStore } from "../core/stores";
 import {
   contentWarning,
@@ -42,6 +43,11 @@ import {
   ensureAvatarImage,
   relayCountText,
 } from "./cards.view";
+
+function foundText(relays: ReadonlySet<string>): string {
+  const n = relays.size - (relays.has(UNKNOWN_RELAY) ? 1 : 0);
+  return n > 0 ? relayCountText(n) : "";
+}
 
 const FAN: Array<[number, number]> = [
   [0, 0],
@@ -141,7 +147,7 @@ export class CardStage {
       this.drawEdgesFor(card, true);
       if (this.focusCard === card) this.syncMarks();
       const f = card.el.querySelector("footer span");
-      if (f) f.textContent = relayCountText(card.relays.size);
+      if (f) f.textContent = foundText(card.relays);
     }
   }
 
@@ -151,7 +157,7 @@ export class CardStage {
       card.flowReady.delete(url);
       this.svg.querySelector(`[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`)?.remove();
       const f = card.el.querySelector("footer span");
-      if (f) f.textContent = relayCountText(card.relays.size);
+      if (f) f.textContent = foundText(card.relays);
       if (this.focusCard === card) this.syncMarks();
       if (card.relays.size === 0 && card.phase !== "out") void this.exitCard(card);
     }
@@ -175,7 +181,7 @@ export class CardStage {
         cy += (n.y - cy) * SINGLE_RELAY_LEAN;
       }
     }
-    const view = createCardElement(relayCountText(item.relays.length));
+    const view = createCardElement(foundText(new Set(item.relays)));
     const el = view.el;
     const bodyEl = view.body;
     const cw = contentWarning(item.event);

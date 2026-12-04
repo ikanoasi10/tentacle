@@ -38,5 +38,9 @@
   "uajqizag6y": {
     "reason": "lookup relay endpoints are configuration data, not behavior",
     "where": "src/core/query.ts:14:30 [ \"wss://purplepag.es\", \"wss://user.kindpag.es\", \"wss://ind… -> []"
+  },
+  "iciejnko6p": {
+    "reason": "the sentinel is an internal key only ever compared against itself and never displayed, so its exact value is not behavior",
+    "where": "src/core/pool.ts:205:30 \"unknown\" -> \"\""
   }
 }

@@ -1,0 +1,128 @@
+import { buildMainReqs, UNKNOWN_RELAY, type PoolLike, type RelayStatus } from "../core/pool";
+import type { NostrEvent } from "../types";
+import type { NappletFilter, NappletRelay, NappletRelayResult, NappletSubscription } from "./types";
+
+const PROFILE_CHUNK = 500;
+
+export class NapPool implements PoolLike {
+  onEvent: (ev: NostrEvent, relay: string) => void = () => {};
+  onProfile: (ev: NostrEvent) => void = () => {};
+  onProfileSettled: () => void = () => {};
+  onRelayList: (ev: NostrEvent) => void = () => {};
+  onContacts: (ev: NostrEvent) => void = () => {};
+  onStatus: (url: string, s: RelayStatus) => void = () => {};
+
+  private authors: string[] | null = null;
+  private authorSet: Set<string> | null = null;
+  private since = Math.floor(Date.now() / 1000);
+  private sub: NappletSubscription | null = null;
+  private started = false;
+  private known = new Set<string>();
+  private wantedProfiles = new Set<string>();
+  private generation = 0;
+
+  constructor(private relay: NappletRelay | undefined) {}
+
+  setRelays(_urls: string[]): void {
+    this.start();
+  }
+
+  statusOf(url: string): RelayStatus {
+    return url === UNKNOWN_RELAY || this.known.has(url) ? "open" : "closed";
+  }
+
+  acceptsNote(pubkey: string): boolean {
+    return this.authorSet === null || this.authorSet.has(pubkey);
+  }
+
+  setFeedAuthors(authors: string[] | null): void {
+    const cur = this.authors;
+    if (cur === authors) return;
+    if (cur && authors && cur.length === authors.length && cur.every((a, i) => a === authors[i]))
+      return;
+    this.authors = authors ? [...authors] : null;
+    this.authorSet = authors ? new Set(authors) : null;
+    if (this.started) this.subscribeMain();
+  }
+
+  wantProfiles(pubkeys: string[], force = false): void {
+    if (!this.relay) return;
+    const fresh = pubkeys.filter((pk) => {
+      if (force) return true;
+      if (this.wantedProfiles.has(pk)) return false;
+      this.wantedProfiles.add(pk);
+      return true;
+    });
+    if (fresh.length === 0) return;
+    const gen = this.generation;
+    const chunks: string[][] = [];
+    for (let i = 0; i < fresh.length; i += PROFILE_CHUNK)
+      chunks.push(fresh.slice(i, i + PROFILE_CHUNK));
+    void (async () => {
+      for (const chunk of chunks) {
+        const results = await this.relay!.query([{ kinds: [0], authors: chunk }]);
+        if (gen !== this.generation) return;
+        for (const r of results) this.onProfile(r.event);
+      }
+      if (gen === this.generation) this.onProfileSettled();
+    })();
+  }
+
+  wantContacts(pubkey: string): void {
+    void this.queryLatest(3, pubkey).then((ev) => {
+      if (ev) this.onContacts(ev);
+    });
+  }
+
+  wantRelayList(pubkey: string): void {
+    void this.queryLatest(10002, pubkey).then((ev) => {
+      if (ev) this.onRelayList(ev);
+    });
+  }
+
+  clearWants(): void {
+    this.generation++;
+    this.wantedProfiles.clear();
+  }
+
+  private async queryLatest(kind: number, pubkey: string): Promise<NostrEvent | null> {
+    if (!this.relay) return null;
+    const gen = this.generation;
+    const results = await this.relay.query([{ kinds: [kind], authors: [pubkey], limit: 1 }]);
+    if (gen !== this.generation) return null;
+    let best: NostrEvent | null = null;
+    for (const r of results) if (!best || r.event.created_at > best.created_at) best = r.event;
+    return best;
+  }
+
+  private start(): void {
+    if (this.started) return;
+    this.started = true;
+    this.subscribeMain();
+  }
+
+  private subscribeMain(): void {
+    this.sub?.close();
+    this.sub = null;
+    if (!this.relay) return;
+    const filters = buildMainReqs(this.authors, this.since).map((r) => r.filter) as NappletFilter[];
+    this.sub = this.relay.subscribe(filters, (result) => this.deliver(result));
+  }
+
+  private deliver(result: NappletRelayResult): void {
+    const ev = result.event;
+    if (ev.kind !== 1) return;
+    const hints = [...new Set(result.sidecar?.relayHints ?? [])];
+    if (hints.length === 0) {
+      this.onEvent(ev, UNKNOWN_RELAY);
+      return;
+    }
+    for (const url of hints) {
+      if (!this.known.has(url)) {
+        this.known.add(url);
+        this.onStatus(url, "open");
+      }
+      this.onEvent(ev, url);
+    }
+  }
+}
