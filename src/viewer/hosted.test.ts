@@ -24,6 +24,7 @@ describe("hosted mode", () => {
     await sleep(50);
     const stage = el.shadowRoot?.querySelector(".stage");
     expect(stage?.classList.contains("hosted")).toBe(true);
+    expect(el.shadowRoot?.querySelector(".themebar ui-popover")).not.toBeNull();
     expect(el.shadowRoot?.querySelector(".hint")?.textContent).toBe("");
     el.remove();
   });

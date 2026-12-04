@@ -15,6 +15,7 @@ export function shellHtml(hint: string): string {
         <div class="bombbar"></div>
         <div class="portal-anchor"></div>
         <div class="feedbar"></div>
+        <div class="themebar"></div>
         <div class="toolbar">
           <ui-popover>
             <ui-tooltip>

@@ -53,7 +53,8 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
 svg.edges path { fill:none; stroke:var(--t-accent); stroke-width:1.2; opacity:.75; }
 svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
 .stage.egg svg.edges path.aboutlink { stroke:var(--t-muted); }
-.toolbar { position:absolute; top:10px; right:12px; display:flex; gap:8px; z-index:40; }
+.toolbar { position:absolute; top:10px; right:54px; display:flex; gap:8px; z-index:40; }
+.themebar { position:absolute; top:10px; right:12px; display:flex; gap:8px; z-index:40; }
 .feedbar { position:absolute; top:10px; left:12px; z-index:40; }
 .toolbtn { width:34px; height:34px; border-radius:50%; background:var(--t-toolbtn-bg);
   border:1px solid var(--t-border); color:var(--t-accent-text); font-size:16px; cursor:pointer; opacity:.55;

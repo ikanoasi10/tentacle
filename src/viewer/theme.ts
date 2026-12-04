@@ -88,7 +88,7 @@ export class ThemeControl {
   }
 
   wire() {
-    const bar = this.deps.root.querySelector(".toolbar");
+    const bar = this.deps.root.querySelector(".themebar");
     if (!bar) return;
     if (this.deps.override) return;
     const { pop, btn, seg, customBox, inputs } = createThemeControl();
