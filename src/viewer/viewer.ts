@@ -231,7 +231,11 @@ export class TentacleViewer extends HTMLElement {
       },
       onCardsChanged: () => this.updateEmpty(),
     });
-    this.about = new AboutControl(this.root, () => this.toggleEgg());
+    this.about = new AboutControl(
+      this.root,
+      () => this.toggleEgg(),
+      () => this.eggOn,
+    );
     this.about.wire();
     const pop = this.root.querySelector("ui-popover") as HTMLElement;
     pop.addEventListener("openchange", (e) => {

@@ -26,6 +26,7 @@ export class AboutControl {
   constructor(
     private root: ShadowRoot,
     private onAvatarTap: () => void = () => {},
+    private isEggOn: () => boolean = () => false,
   ) {}
 
   wire() {
@@ -121,7 +122,7 @@ export class AboutControl {
       this.finishClose(card, line);
       return;
     }
-    const packet = createPacket();
+    const packet = createPacket(this.isEggOn());
     stage.appendChild(packet);
     const start = performance.now();
     const step = (now: number) => {
