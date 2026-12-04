@@ -130,9 +130,11 @@ svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
   background:var(--t-accent); box-shadow:0 0 4px var(--t-accent-glow); opacity:.85;
   pointer-events:none; transform:translate(-50%,-50%); }
 .packet.weak { width:2.2px; height:2.2px; background:var(--t-muted); box-shadow:none; opacity:.55; }
-.node .db.pulse { animation:nodepulse .55s ease-out; }
-@keyframes nodepulse { 0% { box-shadow:0 0 0 0 var(--t-accent-fade); }
-  100% { box-shadow:0 0 0 18px var(--t-accent-clear); } }
+.node .db::before { content:""; position:absolute; inset:-1.5px; border-radius:14px;
+  border:1.5px solid var(--t-accent-clear); pointer-events:none; }
+.node .db.pulse::before { animation:nodepulse .55s ease-out; }
+@keyframes nodepulse { 0% { border-color:var(--t-accent-fade); transform:scale(1); }
+  100% { border-color:var(--t-accent-clear); transform:scale(1.6); } }
 .card .inner { opacity:0; transform:translateY(5px);
   transition:opacity .45s ease, transform .45s ease; }
 .card.reveal .inner { opacity:1; transform:none; }
