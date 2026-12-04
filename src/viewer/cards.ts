@@ -70,6 +70,7 @@ interface CardState {
   flowReady: Map<string, number>;
   nextFlowAt: number;
   authorSet: ReadonlySet<string> | null;
+  objectUrls: Set<string>;
 }
 interface CardStageDeps {
   root: ShadowRoot;
@@ -82,6 +83,7 @@ interface CardStageDeps {
   markRelays: (relays: ReadonlySet<string> | null) => void;
   pulseNode: (url: string) => void;
   onCardsChanged: () => void;
+  resolveImage?: (url: string) => Promise<string>;
 }
 
 export class CardStage {
@@ -195,7 +197,13 @@ export class CardStage {
             if (part.type === "text") {
               bodyEl.appendChild(document.createTextNode(part.text));
             } else {
-              bodyEl.appendChild(imageBlock(part.url));
+              bodyEl.appendChild(
+                imageBlock(part.url, this.deps.resolveImage, (u) => {
+                  if (!this.cards.has(card.id)) return false;
+                  card.objectUrls.add(u);
+                  return true;
+                }),
+              );
             }
           }
         } else {
@@ -251,6 +259,7 @@ export class CardStage {
       flowReady: new Map(),
       nextFlowAt: 0,
       authorSet: this.deps.authorRelays(item.event.pubkey),
+      objectUrls: new Set(),
     };
     this.cards.set(card.id, card);
     this.deps.onCardsChanged();
@@ -298,7 +307,22 @@ export class CardStage {
     if (name) nameEl.textContent = name;
     if (picture) {
       const av = card.el.querySelector("ui-avatar") as HTMLElement;
-      ensureAvatarImage(av).src = picture;
+      const img = ensureAvatarImage(av);
+      const resolve = this.deps.resolveImage;
+      if (!resolve) {
+        img.src = picture;
+        return;
+      }
+      resolve(picture)
+        .then((src) => {
+          if (!this.cards.has(card.id)) {
+            if (src.startsWith("blob:")) URL.revokeObjectURL(src);
+            return;
+          }
+          if (src.startsWith("blob:")) card.objectUrls.add(src);
+          img.src = src;
+        })
+        .catch(() => {});
     }
   }
 
@@ -402,6 +426,8 @@ export class CardStage {
 
   private removeCard(card: CardState) {
     cancelAnimationFrame(card.raf);
+    for (const u of card.objectUrls) URL.revokeObjectURL(u);
+    card.objectUrls.clear();
     card.el.remove();
     this.svg.querySelectorAll(`[data-card="${card.id}"]`).forEach((p) => p.remove());
     this.cards.delete(card.id);
