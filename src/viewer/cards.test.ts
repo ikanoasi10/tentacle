@@ -240,3 +240,111 @@ describe("CardStage retainAuthors", () => {
     expect(root.querySelectorAll(".card").length).toBe(1);
   });
 });
+
+describe("CardStage unknown relay", () => {
+  function setup() {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<div class="stage"><svg class="edges"></svg><div class="cards"></div></div>`;
+    const stage = root.querySelector(".stage") as HTMLElement;
+    const svg = root.querySelector("svg.edges") as unknown as SVGSVGElement;
+    stage.getBoundingClientRect = () =>
+      ({
+        width: 960,
+        height: 540,
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 960,
+        bottom: 540,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const origRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      return {
+        width: 220,
+        height: 120,
+        x: 300,
+        y: 200,
+        top: 200,
+        left: 300,
+        right: 520,
+        bottom: 320,
+        toJSON: () => ({}),
+      } as DOMRect;
+    };
+    const sp = Object.getPrototypeOf(
+      document.createElementNS("http://www.w3.org/2000/svg", "path"),
+    ) as Record<string, unknown>;
+    sp.getBBox = () => ({ x: 0, y: 0, width: 10, height: 10 });
+    sp.getTotalLength = () => 100;
+    sp.getPointAtLength = () => ({ x: 0, y: 0 });
+    const profiles = {
+      get: () => undefined,
+      load: async () => null,
+    } as unknown as ProfileStore;
+    const aggregator = { drain: () => {} } as unknown as Aggregator;
+    const stage_ = new CardStage({
+      root,
+      stage,
+      svg,
+      profiles,
+      aggregator,
+      authorRelays: () => null,
+      nodeCenter: (url: string) => (url === "unknown" ? null : { x: 100, y: 100 }),
+      markRelays: () => {},
+      pulseNode: () => {},
+      onCardsChanged: () => {},
+    });
+    return {
+      root,
+      svg,
+      stage_,
+      restore: () => {
+        HTMLElement.prototype.getBoundingClientRect = origRect;
+      },
+    };
+  }
+
+  function item(id: string, relays: string[]): ShowItem {
+    return {
+      event: {
+        id,
+        pubkey: "pk-" + id,
+        created_at: 1700000000,
+        kind: 1,
+        tags: [],
+        content: "hello " + id,
+        sig: "sig",
+      },
+      relays,
+    };
+  }
+
+  it("shows a card with no edge and no count for an unknown-only delivery", async () => {
+    const { root, svg, stage_, restore } = setup();
+    try {
+      stage_.show(item("evt-unknown", ["unknown"]));
+      await waitFor(() => root.querySelector(".card") !== null);
+      await sleep(800);
+      expect(root.querySelector(".card footer span")?.textContent).toBe("");
+      expect(svg.querySelectorAll("path").length).toBe(0);
+    } finally {
+      restore();
+    }
+  });
+
+  it("counts and draws only the known relays of a mixed delivery", async () => {
+    const { root, svg, stage_, restore } = setup();
+    try {
+      stage_.show(item("evt-mixed", ["unknown", "wss://r.example.com"]));
+      await waitFor(() => root.querySelector(".card") !== null);
+      await waitFor(() => svg.querySelectorAll("path").length === 1);
+      expect(root.querySelector(".card footer span")?.textContent).toBe("found on 1 relay");
+      expect(svg.querySelector("path")?.getAttribute("data-relay")).toBe("wss://r.example.com");
+    } finally {
+      restore();
+    }
+  }, 20000);
+});

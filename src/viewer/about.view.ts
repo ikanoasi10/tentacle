@@ -48,6 +48,7 @@ export interface AboutBuildInfo {
   licenseUrl?: string;
   licenses?: HostLicense[];
   openExternal?: (url: string, label?: string) => void;
+  buildLabel?: string;
 }
 
 export function createAboutCard(
@@ -64,9 +65,16 @@ export function createAboutCard(
   view.name.textContent = ABOUT_NAME;
   view.npub.remove();
   if (sha) {
-    view.body.appendChild(
-      aboutLine(ABOUT_VERSION_LABEL, sha.slice(0, COMMIT_SHORT_LEN), url, build.openExternal),
+    const line = aboutLine(
+      ABOUT_VERSION_LABEL,
+      sha.slice(0, COMMIT_SHORT_LEN),
+      url,
+      build.openExternal,
     );
+    if (build.buildLabel) line.append(`\u00A0(${build.buildLabel})`);
+    view.body.appendChild(line);
+  } else if (build.buildLabel) {
+    view.body.appendChild(aboutLine(ABOUT_VERSION_LABEL, build.buildLabel, undefined));
   }
   view.body.appendChild(
     aboutLine(ABOUT_LICENCE_LABEL, ABOUT_LICENCE_NAME, licenseUrl, build.openExternal),

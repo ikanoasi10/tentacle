@@ -11,6 +11,7 @@ export interface ViewerFlavor {
   createPool(): PoolLike;
   openExternal?: (url: string, label?: string) => void;
   stageClass?: string;
+  buildLabel?: string;
   emptyHint: boolean;
   discoverNodes: boolean;
 }

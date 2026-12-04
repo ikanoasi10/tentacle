@@ -127,6 +127,7 @@ svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
   transition:transform .32s cubic-bezier(.55,0,.2,1), opacity .32s ease; }
 .card.gone { opacity:0; transition:opacity .18s ease; }
 .card.about ui-avatar { cursor:pointer; }
+.stage.hosted .toolbar, .stage.hosted .bombbar { display:none; }
 .card.about .licrow { cursor:pointer; text-decoration:underline; margin-top:2px; }
 .licpanel { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:30;
   width:min(430px, 92vw); max-height:62vh; overflow-y:auto; scrollbar-gutter:stable;
