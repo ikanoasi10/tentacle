@@ -69,14 +69,27 @@ export function createLicensesPanel(licenses: HostLicense[]): HTMLElement {
   const panel = document.createElement("div");
   panel.className = "licpanel";
   panel.hidden = true;
+  const title = document.createElement("div");
+  title.className = "lictitle";
+  title.textContent = ABOUT_LICENSES_LABEL;
+  panel.appendChild(title);
+  const list = document.createElement("ui-accordion");
   for (const lic of licenses) {
-    const item = document.createElement("details");
-    const head = document.createElement("summary");
-    head.textContent = `${lic.name} ${lic.version} (${lic.license})`;
+    const item = document.createElement("ui-accordion-item");
+    item.setAttribute("value", lic.name);
+    const head = document.createElement("ui-accordion-header");
+    const trigger = document.createElement("ui-accordion-trigger");
+    const btn = document.createElement("button");
+    btn.textContent = `${lic.name} ${lic.version} (${lic.license})`;
+    trigger.appendChild(btn);
+    head.appendChild(trigger);
+    const body = document.createElement("ui-accordion-panel");
     const text = document.createElement("pre");
     text.textContent = lic.text;
-    item.append(head, text);
-    panel.appendChild(item);
+    body.appendChild(text);
+    item.append(head, body);
+    list.appendChild(item);
   }
+  panel.appendChild(list);
   return panel;
 }

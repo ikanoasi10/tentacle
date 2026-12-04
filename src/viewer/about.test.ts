@@ -63,6 +63,8 @@ describe("about card", () => {
       },
     ]);
     expect(panel.hidden).toBe(true);
+    expect(panel.querySelector(".lictitle")?.textContent).toBe("3rd-party licenses");
+    expect(panel.querySelectorAll("ui-accordion-item").length).toBe(1);
     expect(panel.textContent).toContain("some-lib 1.2.3 (MIT)");
     expect(panel.textContent).toContain("Permission is hereby granted");
   });

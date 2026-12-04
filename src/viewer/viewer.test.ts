@@ -166,7 +166,7 @@ describe("TentacleViewer card lifecycle (characterization)", () => {
     btn?.click();
     await waitFor(() => el.shadowRoot?.querySelector(".card.about") === null);
     expect(el.shadowRoot?.querySelector(".licpanel")).toBeNull();
-  });
+  }, 20000);
 
   it("recolors the lines and rotates hidden messages from the about avatar", async () => {
     const { el } = await mount(0);

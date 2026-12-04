@@ -1,3 +1,4 @@
+import "@ui-sdk/web/accordion";
 import "@ui-sdk/web/avatar";
 import "@ui-sdk/web/button";
 import "@ui-sdk/web/input";
