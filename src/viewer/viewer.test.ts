@@ -500,6 +500,20 @@ describe("icon button tooltips", () => {
       expect(btn.hasAttribute("title")).toBe(false);
     }
   });
+
+  it("tips stay hidden even when another rule sets display on them", async () => {
+    const { el } = await mount();
+    const root = el.shadowRoot!;
+    root.adoptedStyleSheets = [];
+    const style = document.createElement("style");
+    style.textContent = ".tip { display:block }";
+    root.appendChild(style);
+    for (const tip of root.querySelectorAll("ui-tooltip-content")) {
+      expect((tip as HTMLElement).hidden).toBe(true);
+      expect(getComputedStyle(tip as HTMLElement).display).toBe("none");
+    }
+    style.remove();
+  });
 });
 
 describe("icon button tooltips", () => {
