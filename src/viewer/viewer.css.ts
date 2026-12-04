@@ -136,7 +136,8 @@ svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
 .licpanel[hidden] { display:none; }
 .licpanel .lictitle { font-size:14px; font-weight:700; margin-bottom:8px; }
 .licpanel ui-accordion-item { border-top:1px solid var(--t-border); }
-.licpanel ui-accordion-trigger button { font-size:12px; }
+.licpanel ui-accordion-trigger button { background:none; border:none; width:100%; text-align:left;
+  padding:8px 0; color:var(--t-text); font:inherit; font-size:12px; cursor:pointer; }
 .licpanel pre { white-space:pre-wrap; font-size:10px; line-height:1.5; margin:4px 0 8px; }
 .packet { position:absolute; width:3.5px; height:3.5px; border-radius:50%; z-index:5;
   background:var(--t-accent); box-shadow:0 0 4px var(--t-accent-glow); opacity:.85;
