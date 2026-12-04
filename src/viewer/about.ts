@@ -32,6 +32,7 @@ export class AboutControl {
     private isEggOn: () => boolean = () => false,
     private licenses?: HostLicense[],
     private openExternal?: (url: string, label?: string) => void,
+    private buildLabel?: string,
   ) {}
 
   wire() {
@@ -54,8 +55,9 @@ export class AboutControl {
   private open() {
     const layer = this.root.querySelector(".aboutlayer");
     if (!layer) return;
-    const card = createAboutCard({ licenses: this.licenses, openExternal: this.openExternal }, () =>
-      this.toggleLicenses(),
+    const card = createAboutCard(
+      { licenses: this.licenses, openExternal: this.openExternal, buildLabel: this.buildLabel },
+      () => this.toggleLicenses(),
     );
     layer.appendChild(card);
     this.card = card;

@@ -202,6 +202,8 @@ export function isMainSubId(subId: string): boolean {
   return subId === "tentacle-main" || subId.startsWith("tentacle-main-");
 }
 
+export const UNKNOWN_RELAY = "unknown";
+
 export interface PoolLike {
   onEvent: (ev: NostrEvent, relay: string) => void;
   onProfile: (ev: NostrEvent) => void;

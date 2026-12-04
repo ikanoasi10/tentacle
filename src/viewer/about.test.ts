@@ -74,6 +74,21 @@ describe("about card", () => {
     expect(el.querySelector(".licrow")).toBeNull();
   });
 
+  it("marks the version line with the build label", () => {
+    const el = createAboutCard({
+      sha: "0123456789abcdef",
+      url: "https://example.com/commit/0123456789abcdef",
+      buildLabel: "napplet",
+    });
+    expect(el.textContent).toContain("\u00A0(napplet)");
+  });
+
+  it("shows the build label as the version when no commit is baked in", () => {
+    const el = createAboutCard({ buildLabel: "napplet" });
+    expect(el.textContent).toContain("napplet");
+    expect(el.querySelector("a")).toBeNull();
+  });
+
   it("routes link clicks through the opener when one is provided", () => {
     const opened: [string, string | undefined][] = [];
     const el = createAboutCard({
