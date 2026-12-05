@@ -55,4 +55,4 @@ mise run test  # tests
 
 ## Napplet
 
-NIP-5D napplet としても公開しています（kind 35129、d は `tentacle`）。著者鍵は専用鍵で、本人アカウントからの告知ノートで確認できます（リンクは決まり次第ここに書きます）。公開は GitHub Actions で自動化されていて、手元からは `mise run deploy` でもできます。
+NIP-5D napplet としても公開しています（kind 35129、d は `tentacle`）。
