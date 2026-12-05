@@ -66,7 +66,6 @@ export function imageBlock(
   img.alt = "";
   img.loading = "lazy";
   img.onload = () => img.classList.add("ready");
-  img.onerror = () => frame.remove();
   frame.append(img);
   if (resolveImage) {
     resolveImage(url)
@@ -77,7 +76,7 @@ export function imageBlock(
         }
         img.src = src;
       })
-      .catch(() => frame.remove());
+      .catch(() => {});
   } else {
     img.src = url;
   }

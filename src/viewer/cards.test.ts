@@ -683,20 +683,20 @@ describe("imageBlock placeholder frame", () => {
     expect(img.classList.contains("ready")).toBe(true);
   });
 
-  it("drops the frame when the image fails", () => {
+  it("keeps the frame when the image fails", () => {
     const block = imageBlock("https://example.com/pic.png");
     expect(block.querySelector(".imgframe")).not.toBeNull();
     const img = block.querySelector("img.imgthumb") as HTMLImageElement;
     img.dispatchEvent(new Event("error"));
-    expect(block.querySelector(".imgframe")).toBeNull();
+    expect(block.querySelector(".imgframe")).not.toBeNull();
     expect(block.querySelector(".imgurl")).not.toBeNull();
   });
 
-  it("drops the frame when the resolver rejects", async () => {
+  it("keeps the frame when the resolver rejects", async () => {
     const block = imageBlock("https://example.com/pic.png", () => Promise.reject(new Error("no")));
     expect(block.querySelector(".imgframe")).not.toBeNull();
     await sleep(0);
-    expect(block.querySelector(".imgframe")).toBeNull();
+    expect(block.querySelector(".imgframe")).not.toBeNull();
     expect(block.querySelector(".imgurl")).not.toBeNull();
   });
 });
