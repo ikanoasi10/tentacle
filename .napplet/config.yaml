@@ -1,11 +1,5 @@
 version: 1
 sourceDir: dist-napplet
-relays:
-  - wss://relay.damus.io
-  - wss://nos.lol
-  - wss://relay.nostr.band
-blossomServers:
-  - https://blossom.nostr.build
 defaultTarget: named
 named:
   - tentacle

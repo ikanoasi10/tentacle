@@ -47,10 +47,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: jdx/mise-action@v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: napplet-dist
           path: dist-napplet
       - name: Publish the napplet
         if: env.NAPPLET_SEC != ''
-        run: printf '%s' "$NAPPLET_SEC" | napplet deploy -i --prompt-sec --no-screenshot --json
+        run: |
+          printf '%s' "$NAPPLET_SEC" | scripts/deploy-napplet.sh -i --prompt-sec --no-screenshot --json || test $? -eq 3
