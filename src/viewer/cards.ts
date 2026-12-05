@@ -34,7 +34,7 @@ import {
   splitBodyText,
 } from "../core/text";
 import { type ShowItem } from "../types";
-import { arcPath, imageBlock } from "./stage";
+import { arcPath, arcPathTo, imageBlock } from "./stage";
 import {
   createCardElement,
   createEdgePath,
@@ -420,6 +420,7 @@ export class CardStage {
       const n = this.deps.nodeCenter(url);
       if (!n) continue;
       const path = createEdgePath(arcPath(cx, cy, n.x, n.y), card.id, url, false, true);
+      path.dataset.born = String(performance.now());
       this.svg.appendChild(path);
       card.declared.add(url);
     }
@@ -540,10 +541,22 @@ export class CardStage {
       const cx = cr.left - sr.left + cr.width / 2;
       const cy = cr.top - sr.top + cr.height / 2;
       this.svg.querySelectorAll(`[data-card="${card.id}"]`).forEach((p) => {
-        const url = (p as SVGPathElement).dataset.relay as string;
+        const el = p as SVGPathElement;
+        const url = el.dataset.relay as string;
         const n = this.deps.nodeCenter(url);
         if (!n) return;
-        p.setAttribute("d", arcPath(cx, cy, n.x, n.y));
+        const born = el.dataset.born;
+        if (born !== undefined) {
+          const age = performance.now() - Number(born);
+          if (age < EDGE_DRAW_MS) {
+            const k = age / EDGE_DRAW_MS;
+            const eased = 1 - (1 - k) * (1 - k) * (1 - k);
+            el.setAttribute("d", arcPathTo(cx, cy, n.x, n.y, eased));
+            return;
+          }
+          delete el.dataset.born;
+        }
+        el.setAttribute("d", arcPath(cx, cy, n.x, n.y));
       });
     }
   }

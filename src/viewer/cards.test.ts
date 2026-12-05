@@ -4,6 +4,7 @@ import { type Aggregator } from "../core/aggregator";
 import { type ProfileStore } from "../core/stores";
 import { type ShowItem } from "../types";
 import { CardStage } from "./cards";
+import { arcPath } from "./stage";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -593,6 +594,24 @@ describe("CardStage declared (dotted) edges", () => {
         () => root.querySelector(`path[data-relay="${C}"]`)?.classList.contains("dotted") === false,
       );
       expect(root.querySelectorAll(`path[data-relay="${C}"]`).length).toBe(1);
+    } finally {
+      restore();
+    }
+  });
+
+  it("grows a dotted edge from the card before it settles", async () => {
+    const { root, stage_, restore } = setup(
+      () => new Set([A, C]),
+      () => new Set([A, C]),
+    );
+    try {
+      stage_.start();
+      stage_.show(item("evt-grow", "pk-author", [A]));
+      await waitFor(() => root.querySelectorAll("svg.edges path.dotted").length === 1);
+      const path = root.querySelector("path.dotted") as unknown as SVGPathElement;
+      const full = arcPath(410, 260, 100, 100);
+      expect(path.getAttribute("d")).not.toBe(full);
+      await waitFor(() => path.getAttribute("d") === full);
     } finally {
       restore();
     }

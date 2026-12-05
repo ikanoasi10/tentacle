@@ -7,12 +7,29 @@ import {
   STAGE_CENTER_Y,
 } from "../constants";
 
-export function arcPath(x1: number, y1: number, x2: number, y2: number): string {
+function arcControl(x1: number, y1: number, x2: number, y2: number): { qx: number; qy: number } {
   const mx = (x1 + x2) / 2;
   const my = (y1 + y2) / 2;
   const dist = Math.hypot(x2 - x1, y2 - y1);
   const lift = Math.min(ARC_LIFT_MAX, dist * ARC_LIFT_RATIO);
-  return `M ${x1} ${y1} Q ${mx} ${my - lift}, ${x2} ${y2}`;
+  return { qx: mx, qy: my - lift };
+}
+
+export function arcPath(x1: number, y1: number, x2: number, y2: number): string {
+  const { qx, qy } = arcControl(x1, y1, x2, y2);
+  return `M ${x1} ${y1} Q ${qx} ${qy}, ${x2} ${y2}`;
+}
+
+export function arcPathTo(x1: number, y1: number, x2: number, y2: number, t: number): string {
+  if (t >= 1) return arcPath(x1, y1, x2, y2);
+  const { qx, qy } = arcControl(x1, y1, x2, y2);
+  const ax = x1 + (qx - x1) * t;
+  const ay = y1 + (qy - y1) * t;
+  const bx = qx + (x2 - qx) * t;
+  const by = qy + (y2 - qy) * t;
+  const px = ax + (bx - ax) * t;
+  const py = ay + (by - ay) * t;
+  return `M ${x1} ${y1} Q ${ax} ${ay}, ${px} ${py}`;
 }
 
 export function defaultPos(i: number, n: number): { x: number; y: number } {
