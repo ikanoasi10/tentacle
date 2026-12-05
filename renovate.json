@@ -7,7 +7,7 @@
   "semanticCommits": "enabled",
   "packageRules": [
     {
-      "matchFilePaths": [".github/workflows/deploy.yml"],
+      "matchFileNames": [".github/workflows/deploy.yml"],
       "automerge": false
     }
   ]
