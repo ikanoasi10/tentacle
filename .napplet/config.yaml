@@ -17,4 +17,10 @@ metadata:
   name: tentacle
   title: Tentacle
   description: "A Nostr kind:1 viewer: posts arrive as cards, connected by lines to every relay that delivered them."
+  requires:
+    - outbox
+  optional:
+    - storage
+    - identity
+    - resource
   archetypes: []
