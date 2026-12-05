@@ -168,7 +168,11 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
 .card .body.cw { color:var(--t-cw); font-size:13.5px; letter-spacing:.02em; }
 .card .body .mention { color:var(--t-accent); }
 .card .imgwrap { display:block; margin:5px 0; }
-.card .imgthumb { display:block; max-width:190px; max-height:115px; border-radius:8px; }
+.card .imgframe { display:block; width:190px; max-width:100%; height:115px; border-radius:8px;
+  background:var(--t-chip-bg); overflow:hidden; }
+.card .imgthumb { display:block; width:100%; height:100%; object-fit:contain; opacity:0;
+  transition:opacity .25s ease; }
+.card .imgthumb.ready { opacity:1; }
 .card .imgurl { display:block; font-size:11px; color:var(--t-muted); white-space:nowrap;
   overflow:hidden; text-overflow:ellipsis; }
 .card footer { margin-top:8px; font-size:11px; color:var(--t-muted); display:flex; justify-content:space-between; }
