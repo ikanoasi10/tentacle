@@ -1,0 +1,37 @@
+name: deploy-napplet
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "dist-napplet/**"
+      - ".napplet/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-napplet
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: napplet-deploy
+    env:
+      NAPPLET_SEC: ${{ secrets.NAPPLET_SEC }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install the napplet CLI
+        env:
+          NAPPLET_SHA256: 8b117a62d88e29ec7e865343b7a5fd62e4ddc3d910c227534ec9c7da61a0722a
+        run: |
+          curl -fsSL https://github.com/napplet/web/releases/download/napplet-cli/napplet-linux-x86_64 -o /tmp/napplet
+          echo "$NAPPLET_SHA256  /tmp/napplet" | sha256sum -c -
+          sudo install -m 755 /tmp/napplet /usr/local/bin/napplet
+          napplet --version
+      - name: Publish the napplet
+        if: env.NAPPLET_SEC != ''
+        run: printf '%s' "$NAPPLET_SEC" | napplet deploy -i --prompt-sec --no-screenshot --json

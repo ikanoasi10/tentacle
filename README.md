@@ -52,3 +52,16 @@ npm run build:lib # library build in dist-lib/
 mise run check # lint + format check
 mise run test  # tests
 ```
+
+## Napplet
+
+NIP-5D napplet としても公開しています。マニフェストは kind 35129 で、d タグは `tentacle` です。
+
+- 著者鍵: 専用鍵を使います（npub は決まり次第ここに書きます）
+- 告知: 本人アカウントからの告知ノートへのリンクをここに書きます
+
+### 公開の仕組み
+
+- `dist-napplet/` か `.napplet/` が main で変わると、GitHub Actions が自動で公開します。Actions の画面から手動で流すこともできます
+- 署名鍵はデプロイ専用の Environment シークレットにだけあり、他のワークフローからは見えません。デプロイのジョブは依存パッケージを実行せず、コミット済みの成果物をそのまま公開します
+- 手元から公開するときは `mise run deploy`（成果物のビルドから行い、鍵はその場で入力します）。計画だけ確認するなら `mise run deploy-dry-run`

@@ -8,3 +8,11 @@ run = "./node_modules/.bin/vp check --fix"
 [tasks.test]
 description = "Run tests via Vite+ (Vitest)"
 run = "./node_modules/.bin/vp test run --passWithNoTests"
+
+[tasks.deploy]
+description = "Build and publish the napplet from this machine (asks for the signing key)"
+run = "npm run build:napplet && napplet deploy --prompt-sec"
+
+[tasks.deploy-dry-run]
+description = "Preview the napplet deployment plan without publishing"
+run = "napplet deploy --dry-run --no-screenshot"

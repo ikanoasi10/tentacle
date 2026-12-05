@@ -1,0 +1,26 @@
+version: 1
+sourceDir: dist-napplet
+relays:
+  - wss://relay.damus.io
+  - wss://nos.lol
+  - wss://relay.nostr.band
+blossomServers:
+  - https://blossom.nostr.build
+defaultTarget: named
+named:
+  - tentacle
+discover:
+  enabled: true
+  roots:
+    - .
+signing:
+  mode: interactive
+conformance:
+  command: napplet-conformance
+paja:
+  command: kehto
+metadata:
+  name: tentacle
+  title: Tentacle
+  description: "A Nostr kind:1 viewer: posts arrive as cards, connected by lines to every relay that delivered them."
+  archetypes: []

@@ -4,5 +4,11 @@
   "dependencyDashboard": false,
   "extends": ["config:recommended"],
   "platformAutomerge": true,
-  "semanticCommits": "enabled"
+  "semanticCommits": "enabled",
+  "packageRules": [
+    {
+      "matchFilePaths": [".github/workflows/deploy.yml"],
+      "automerge": false
+    }
+  ]
 }
