@@ -1,6 +1,11 @@
 import { buildMainReqs, UNKNOWN_RELAY, type PoolLike, type RelayStatus } from "../core/pool";
 import type { NostrEvent } from "../types";
-import type { NappletFilter, NappletRelay, NappletRelayResult, NappletSubscription } from "./types";
+import type {
+  NappletFilter,
+  NappletOutbox,
+  NappletOutboxSubscription,
+  NappletRelayResult,
+} from "./types";
 
 const PROFILE_CHUNK = 500;
 
@@ -15,13 +20,13 @@ export class NapPool implements PoolLike {
   private authors: string[] | null = null;
   private authorSet: Set<string> | null = null;
   private since = Math.floor(Date.now() / 1000);
-  private sub: NappletSubscription | null = null;
+  private sub: NappletOutboxSubscription | null = null;
   private started = false;
   private known = new Set<string>();
   private wantedProfiles = new Set<string>();
   private generation = 0;
 
-  constructor(private relay: NappletRelay | undefined) {}
+  constructor(private outbox: NappletOutbox | undefined) {}
 
   setRelays(_urls: string[]): void {
     this.start();
@@ -46,7 +51,7 @@ export class NapPool implements PoolLike {
   }
 
   wantProfiles(pubkeys: string[], force = false): void {
-    if (!this.relay) return;
+    if (!this.outbox) return;
     const fresh = pubkeys.filter((pk) => {
       if (force) return true;
       if (this.wantedProfiles.has(pk)) return false;
@@ -60,9 +65,11 @@ export class NapPool implements PoolLike {
       chunks.push(fresh.slice(i, i + PROFILE_CHUNK));
     void (async () => {
       for (const chunk of chunks) {
-        const results = await this.relay!.query([{ kinds: [0], authors: chunk }]);
+        const result = await this.outbox!.query([{ kinds: [0], authors: chunk }], {
+          authors: chunk,
+        });
         if (gen !== this.generation) return;
-        for (const r of results) this.onProfile(r.event);
+        for (const r of result.events) this.onProfile(r.event);
       }
       if (gen === this.generation) this.onProfileSettled();
     })();
@@ -86,12 +93,15 @@ export class NapPool implements PoolLike {
   }
 
   private async queryLatest(kind: number, pubkey: string): Promise<NostrEvent | null> {
-    if (!this.relay) return null;
+    if (!this.outbox) return null;
     const gen = this.generation;
-    const results = await this.relay.query([{ kinds: [kind], authors: [pubkey], limit: 1 }]);
+    const result = await this.outbox.query([{ kinds: [kind], authors: [pubkey], limit: 1 }], {
+      authors: [pubkey],
+    });
     if (gen !== this.generation) return null;
     let best: NostrEvent | null = null;
-    for (const r of results) if (!best || r.event.created_at > best.created_at) best = r.event;
+    for (const r of result.events)
+      if (!best || r.event.created_at > best.created_at) best = r.event;
     return best;
   }
 
@@ -104,13 +114,14 @@ export class NapPool implements PoolLike {
   private subscribeMain(): void {
     this.sub?.close();
     this.sub = null;
-    if (!this.relay) return;
+    if (!this.outbox) return;
     const filters = buildMainReqs(this.authors, this.since).map((r) => r.filter) as NappletFilter[];
-    this.sub = this.relay.subscribe(
+    const sub = this.outbox.subscribe(
       filters,
-      (result) => this.deliver(result),
-      () => {},
+      this.authors?.length ? { authors: this.authors } : undefined,
     );
+    sub.on("event", (result) => this.deliver(result));
+    this.sub = sub;
   }
 
   private deliver(result: NappletRelayResult): void {
