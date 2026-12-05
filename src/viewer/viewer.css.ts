@@ -52,6 +52,8 @@ export const css = `
 svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:2; }
 svg.edges path { fill:none; stroke:var(--t-accent); stroke-width:1.2; opacity:.75; }
 svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
+svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:edgefade .7s ease-out; }
+@keyframes edgefade { from { opacity:0; } to { opacity:.75; } }
 .stage.egg svg.edges path.aboutlink { stroke:var(--t-muted); }
 .toolbar { position:absolute; top:10px; right:54px; display:flex; gap:8px; z-index:40; }
 .themebar { position:absolute; top:10px; right:12px; display:flex; gap:8px; z-index:40; }

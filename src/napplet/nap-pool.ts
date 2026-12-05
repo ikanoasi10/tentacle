@@ -1,4 +1,5 @@
 import { buildMainReqs, UNKNOWN_RELAY, type PoolLike, type RelayStatus } from "../core/pool";
+import { normalizeRelayUrl } from "../core/text";
 import type { NostrEvent } from "../types";
 import type {
   NappletFilter,
@@ -23,12 +24,14 @@ export class NapPool implements PoolLike {
   private sub: NappletOutboxSubscription | null = null;
   private started = false;
   private known = new Set<string>();
+  private own = new Map<string, string>();
   private wantedProfiles = new Set<string>();
   private generation = 0;
 
   constructor(private outbox: NappletOutbox | undefined) {}
 
-  setRelays(_urls: string[]): void {
+  setRelays(urls: string[]): void {
+    this.own = new Map(urls.map((u) => [normalizeRelayUrl(u) ?? u, u] as [string, string]));
     this.start();
   }
 
@@ -65,11 +68,14 @@ export class NapPool implements PoolLike {
       chunks.push(fresh.slice(i, i + PROFILE_CHUNK));
     void (async () => {
       for (const chunk of chunks) {
-        const result = await this.outbox!.query([{ kinds: [0], authors: chunk }], {
+        const result = await this.outbox!.query([{ kinds: [0, 10002], authors: chunk }], {
           authors: chunk,
         });
         if (gen !== this.generation) return;
-        for (const r of result.events) this.onProfile(r.event);
+        for (const r of result.events) {
+          if (r.event.kind === 0) this.onProfile(r.event);
+          else if (r.event.kind === 10002) this.onRelayList(r.event);
+        }
       }
       if (gen === this.generation) this.onProfileSettled();
     })();
@@ -128,11 +134,14 @@ export class NapPool implements PoolLike {
     const ev = result.event;
     if (ev.kind !== 1) return;
     const hints = [...new Set(result.sidecar?.relayHints ?? [])];
-    if (hints.length === 0) {
+    const mine = hints
+      .map((u) => this.own.get(normalizeRelayUrl(u) ?? u))
+      .filter((u): u is string => u !== undefined);
+    if (mine.length === 0) {
       this.onEvent(ev, UNKNOWN_RELAY);
       return;
     }
-    for (const url of hints) {
+    for (const url of mine) {
       if (!this.known.has(url)) {
         this.known.add(url);
         this.onStatus(url, "open");

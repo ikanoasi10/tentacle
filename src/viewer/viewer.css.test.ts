@@ -6,6 +6,12 @@ describe("viewer css", () => {
     expect(css).not.toContain("${");
   });
 
+  it("fades dotted edges in as a whole", () => {
+    const dotted = css.match(/svg\.edges path\.dotted \{[^}]*\}/)?.[0] ?? "";
+    expect(dotted).toContain("animation:edgefade .7s ease-out");
+    expect(css).toContain("@keyframes edgefade");
+  });
+
   it("interpolates the fade duration", () => {
     expect(css).toContain("700ms");
   });

@@ -4,6 +4,7 @@ import { type Aggregator } from "../core/aggregator";
 import { type ProfileStore } from "../core/stores";
 import { type ShowItem } from "../types";
 import { CardStage } from "./cards";
+import { arcPath } from "./stage";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -47,6 +48,7 @@ describe("CardStage show retry", () => {
       profiles,
       aggregator,
       authorRelays: () => null,
+      ownRelays: () => new Set<string>(),
       nodeCenter: () => ({ x: 100, y: 100 }),
       markRelays: () => {},
       pulseNode: () => {},
@@ -125,6 +127,7 @@ describe("CardStage author-relay weakening", () => {
       profiles,
       aggregator,
       authorRelays,
+      ownRelays: () => new Set<string>(),
       nodeCenter: () => ({ x: 100, y: 100 }),
       markRelays: () => {},
       pulseNode: () => {},
@@ -211,6 +214,7 @@ describe("CardStage retainAuthors", () => {
       profiles,
       aggregator,
       authorRelays: () => null,
+      ownRelays: () => new Set<string>(),
       nodeCenter: () => ({ x: 100, y: 100 }),
       markRelays: () => {},
       pulseNode: () => {},
@@ -292,6 +296,7 @@ describe("CardStage unknown relay", () => {
       profiles,
       aggregator,
       authorRelays: () => null,
+      ownRelays: () => new Set<string>(),
       nodeCenter: (url: string) => (url === "unknown" ? null : { x: 100, y: 100 }),
       markRelays: () => {},
       pulseNode: () => {},
@@ -402,6 +407,7 @@ describe("CardStage resolved images", () => {
         profiles,
         aggregator,
         authorRelays: () => null,
+        ownRelays: () => new Set<string>(),
         nodeCenter: () => ({ x: 100, y: 100 }),
         markRelays: () => {},
         pulseNode: () => {},
@@ -433,4 +439,230 @@ describe("CardStage resolved images", () => {
       HTMLElement.prototype.getBoundingClientRect = origRect;
     }
   }, 20000);
+});
+
+describe("CardStage declared (dotted) edges", () => {
+  function setup(
+    authorRelays: (pubkey: string) => ReadonlySet<string> | null,
+    ownRelays: () => ReadonlySet<string>,
+  ) {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<div class="stage"><svg class="edges"></svg><div class="cards"></div></div>`;
+    const stage = root.querySelector(".stage") as HTMLElement;
+    const svg = root.querySelector("svg.edges") as unknown as SVGSVGElement;
+    stage.getBoundingClientRect = () =>
+      ({
+        width: 960,
+        height: 540,
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 960,
+        bottom: 540,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const origRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      return {
+        width: 220,
+        height: 120,
+        x: 300,
+        y: 200,
+        top: 200,
+        left: 300,
+        right: 520,
+        bottom: 320,
+        toJSON: () => ({}),
+      } as DOMRect;
+    };
+    const sp = Object.getPrototypeOf(
+      document.createElementNS("http://www.w3.org/2000/svg", "path"),
+    ) as Record<string, unknown>;
+    sp.getBBox = () => ({ x: 0, y: 0, width: 10, height: 10 });
+    sp.getTotalLength = () => 100;
+    sp.getPointAtLength = () => ({ x: 0, y: 0 });
+    const profiles = {
+      get: () => undefined,
+      load: async () => null,
+    } as unknown as ProfileStore;
+    const aggregator = { drain: () => {} } as unknown as Aggregator;
+    const stage_ = new CardStage({
+      root,
+      stage,
+      svg,
+      profiles,
+      aggregator,
+      authorRelays,
+      ownRelays,
+      nodeCenter: () => ({ x: 100, y: 100 }),
+      markRelays: () => {},
+      pulseNode: () => {},
+      onCardsChanged: () => {},
+    });
+    return {
+      root,
+      stage_,
+      restore: () => {
+        HTMLElement.prototype.getBoundingClientRect = origRect;
+      },
+    };
+  }
+
+  const item = (id: string, pubkey: string, relays: string[]): ShowItem => ({
+    event: {
+      id,
+      pubkey,
+      created_at: 1700000000,
+      kind: 1,
+      tags: [],
+      content: "hello",
+      sig: "sig",
+    },
+    relays,
+  });
+
+  const A = "wss://a.example.com";
+  const B = "wss://b.example.com";
+  const C = "wss://c.example.com";
+
+  it("draws a dotted edge to an author's own-set relay that did not deliver", async () => {
+    const { root, stage_, restore } = setup(
+      () => new Set([A, C]),
+      () => new Set([A, B, C]),
+    );
+    try {
+      stage_.show(item("evt-dotted", "pk-author", [A, B]));
+      await waitFor(() => root.querySelectorAll("svg.edges path").length === 3);
+      const a = root.querySelector(`path[data-relay="${A}"]`);
+      const b = root.querySelector(`path[data-relay="${B}"]`);
+      const c = root.querySelector(`path[data-relay="${C}"]`);
+      expect(a?.classList.contains("dotted")).toBe(false);
+      expect(b?.classList.contains("dotted")).toBe(false);
+      expect(b?.classList.contains("weak")).toBe(true);
+      expect(c?.classList.contains("dotted")).toBe(true);
+    } finally {
+      restore();
+    }
+  });
+
+  it("draws no dotted edges when the author's list is unknown", async () => {
+    const { root, stage_, restore } = setup(
+      () => null,
+      () => new Set([A, B, C]),
+    );
+    try {
+      stage_.show(item("evt-nodotted", "pk-stranger", [A, B]));
+      await waitFor(() => root.querySelectorAll("svg.edges path").length === 2);
+      expect(root.querySelectorAll("svg.edges path.dotted").length).toBe(0);
+    } finally {
+      restore();
+    }
+  });
+
+  it("adds dotted edges when the author's list arrives after the card", async () => {
+    let list: ReadonlySet<string> | null = null;
+    const { root, stage_, restore } = setup(
+      () => list,
+      () => new Set([A, C]),
+    );
+    try {
+      stage_.show(item("evt-late", "pk-author", [A]));
+      await waitFor(() => root.querySelectorAll("svg.edges path").length === 1);
+      list = new Set([A, C]);
+      stage_.authorListUpdated("pk-author");
+      await waitFor(() => root.querySelectorAll("svg.edges path.dotted").length === 1);
+      expect(root.querySelector(`path[data-relay="${C}"]`)?.classList.contains("dotted")).toBe(
+        true,
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  it("upgrades a dotted edge to solid when the relay delivers late", async () => {
+    const { root, stage_, restore } = setup(
+      () => new Set([A, C]),
+      () => new Set([A, C]),
+    );
+    try {
+      stage_.show(item("evt-upgrade", "pk-author", [A]));
+      await waitFor(() => root.querySelectorAll("svg.edges path.dotted").length === 1);
+      stage_.extraCopy("evt-upgrade", C);
+      await waitFor(
+        () => root.querySelector(`path[data-relay="${C}"]`)?.classList.contains("dotted") === false,
+      );
+      expect(root.querySelectorAll(`path[data-relay="${C}"]`).length).toBe(1);
+    } finally {
+      restore();
+    }
+  });
+
+  it("grows a dotted edge from the card before it settles", async () => {
+    const { root, stage_, restore } = setup(
+      () => new Set([A, C]),
+      () => new Set([A, C]),
+    );
+    try {
+      stage_.start();
+      stage_.show(item("evt-grow", "pk-author", [A]));
+      await waitFor(() => root.querySelectorAll("svg.edges path.dotted").length === 1);
+      const path = root.querySelector("path.dotted") as unknown as SVGPathElement;
+      const full = arcPath(410, 260, 100, 100);
+      expect(path.getAttribute("d")).not.toBe(full);
+      await waitFor(() => path.getAttribute("d") === full);
+    } finally {
+      stage_.stop();
+      restore();
+    }
+  });
+
+  it("retracts a dotted edge toward the relay when the card exits", async () => {
+    const { root, stage_, restore } = setup(
+      () => new Set([A, C]),
+      () => new Set([A, C]),
+    );
+    try {
+      stage_.start();
+      stage_.show(item("evt-retract", "pk-author", [A]));
+      const full = arcPath(410, 260, 100, 100);
+      await waitFor(() => {
+        const p = root.querySelector("path.dotted");
+        return p !== null && p.getAttribute("d") === full;
+      });
+      stage_.retainAuthors(new Set(["pk-other"]));
+      const seen = new Set<string>();
+      for (let i = 0; i < 60; i++) {
+        const p = root.querySelector("path.dotted");
+        if (!p) break;
+        const d = p.getAttribute("d");
+        if (d) seen.add(d);
+        await sleep(50);
+      }
+      expect([...seen].some((d) => d !== full)).toBe(true);
+      await waitFor(() => root.querySelectorAll("path.dotted").length === 0);
+    } finally {
+      stage_.stop();
+      restore();
+    }
+  }, 20000);
+
+  it("drops dotted edges when the relay leaves the viewer's own set", async () => {
+    let own: ReadonlySet<string> = new Set([A, C]);
+    const { root, stage_, restore } = setup(
+      () => new Set([A, C]),
+      () => own,
+    );
+    try {
+      stage_.show(item("evt-shrink", "pk-author", [A]));
+      await waitFor(() => root.querySelectorAll("svg.edges path.dotted").length === 1);
+      own = new Set([A]);
+      stage_.ownRelaysChanged();
+      await waitFor(() => root.querySelectorAll("svg.edges path").length === 1);
+      expect(root.querySelector(`path[data-relay="${C}"]`)).toBeNull();
+    } finally {
+      restore();
+    }
+  });
 });

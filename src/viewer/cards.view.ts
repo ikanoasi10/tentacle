@@ -62,11 +62,13 @@ export function createEdgePath(
   cardId: string,
   relay: string,
   weak = false,
+  dotted = false,
 ): SVGPathElement {
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   path.setAttribute("d", d);
   path.dataset.card = cardId;
   path.dataset.relay = relay;
   if (weak) path.classList.add("weak");
+  if (dotted) path.classList.add("dotted");
   return path;
 }
