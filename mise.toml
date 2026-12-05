@@ -1,6 +1,25 @@
 [tools]
 hk = "latest"
 
+[tools."http:napplet"]
+version = "0.16.0"
+
+[tools."http:napplet".platforms.linux-x64]
+url = "https://github.com/napplet/web/releases/download/napplet-cli/napplet-linux-x86_64"
+checksum = "sha256:8b117a62d88e29ec7e865343b7a5fd62e4ddc3d910c227534ec9c7da61a0722a"
+
+[tools."http:napplet".platforms.linux-arm64]
+url = "https://github.com/napplet/web/releases/download/napplet-cli/napplet-linux-aarch64"
+checksum = "sha256:21a5aa9f685c153d7b9f517ab465f9509eb04656cf667f55eb9cc0846cce72a1"
+
+[tools."http:napplet".platforms.macos-arm64]
+url = "https://github.com/napplet/web/releases/download/napplet-cli/napplet-darwin-aarch64"
+checksum = "sha256:835227626bf89eb3d008e5f7dbb0f5de73986f864dfece26d4b02a74bc413395"
+
+[tools."http:napplet".platforms.macos-x64]
+url = "https://github.com/napplet/web/releases/download/napplet-cli/napplet-darwin-x86_64"
+checksum = "sha256:61813b67b9158ed1fd555102c191e7b59ebb44546e0a7d7906674637c845d3a2"
+
 [tasks.check]
 description = "Lint + format + typecheck via Vite+"
 run = "./node_modules/.bin/vp check --fix"
