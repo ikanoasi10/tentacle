@@ -69,7 +69,7 @@ describe("NapPool", () => {
     const statuses: string[] = [];
     pool.onEvent = (e, r) => seen.push([e.id, r]);
     pool.onStatus = (url) => statuses.push(url);
-    pool.setRelays([]);
+    pool.setRelays(["wss://a.example.com", "wss://b.example.com"]);
     outbox.push({
       event: ev(1, "n1"),
       sidecar: { relayHints: ["wss://a.example.com", "wss://b.example.com"] },
@@ -107,6 +107,26 @@ describe("NapPool", () => {
     expect(outbox.subs[1].filters[0]).toMatchObject({ kinds: [1], authors: ["b".repeat(64)] });
     expect(pool.acceptsNote("b".repeat(64))).toBe(true);
     expect(pool.acceptsNote("c".repeat(64))).toBe(false);
+  });
+
+  it("keeps nodes and lines within the own relay set", () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    const seen: string[] = [];
+    const statuses: string[] = [];
+    pool.onEvent = (_e, r) => seen.push(r);
+    pool.onStatus = (url) => statuses.push(url);
+    pool.setRelays(["wss://a.example.com"]);
+    outbox.push({
+      event: ev(1, "n1"),
+      sidecar: { relayHints: ["wss://a.example.com", "wss://x.example.com"] },
+    });
+    expect(seen).toEqual(["wss://a.example.com"]);
+    expect(statuses).toEqual(["wss://a.example.com"]);
+    outbox.push({ event: ev(1, "n2"), sidecar: { relayHints: ["wss://x.example.com"] } });
+    expect(seen).toEqual(["wss://a.example.com", UNKNOWN_RELAY]);
+    expect(statuses).toEqual(["wss://a.example.com"]);
+    expect(pool.statusOf("wss://x.example.com")).toBe("closed");
   });
 
   it("passes the feed authors as subscribe options", () => {
