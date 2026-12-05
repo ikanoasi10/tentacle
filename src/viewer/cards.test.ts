@@ -4,7 +4,7 @@ import { type Aggregator } from "../core/aggregator";
 import { type ProfileStore } from "../core/stores";
 import { type ShowItem } from "../types";
 import { CardStage } from "./cards";
-import { arcPath } from "./stage";
+import { arcPath, imageBlock } from "./stage";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -664,5 +664,39 @@ describe("CardStage declared (dotted) edges", () => {
     } finally {
       restore();
     }
+  });
+});
+
+describe("imageBlock placeholder frame", () => {
+  it("reserves the frame around the image from the start", () => {
+    const block = imageBlock("https://example.com/pic.png");
+    const frame = block.querySelector(".imgframe");
+    expect(frame).not.toBeNull();
+    expect(frame?.querySelector("img.imgthumb")).not.toBeNull();
+    expect(block.querySelector(".imgurl")?.textContent).toBe("https://example.com/pic.png");
+  });
+
+  it("marks the image ready when it loads", () => {
+    const block = imageBlock("https://example.com/pic.png");
+    const img = block.querySelector("img.imgthumb") as HTMLImageElement;
+    img.dispatchEvent(new Event("load"));
+    expect(img.classList.contains("ready")).toBe(true);
+  });
+
+  it("drops the frame when the image fails", () => {
+    const block = imageBlock("https://example.com/pic.png");
+    expect(block.querySelector(".imgframe")).not.toBeNull();
+    const img = block.querySelector("img.imgthumb") as HTMLImageElement;
+    img.dispatchEvent(new Event("error"));
+    expect(block.querySelector(".imgframe")).toBeNull();
+    expect(block.querySelector(".imgurl")).not.toBeNull();
+  });
+
+  it("drops the frame when the resolver rejects", async () => {
+    const block = imageBlock("https://example.com/pic.png", () => Promise.reject(new Error("no")));
+    expect(block.querySelector(".imgframe")).not.toBeNull();
+    await sleep(0);
+    expect(block.querySelector(".imgframe")).toBeNull();
+    expect(block.querySelector(".imgurl")).not.toBeNull();
   });
 });

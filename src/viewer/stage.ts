@@ -59,11 +59,15 @@ export function imageBlock(
 ): HTMLElement {
   const wrap = document.createElement("span");
   wrap.className = "imgwrap";
+  const frame = document.createElement("span");
+  frame.className = "imgframe";
   const img = document.createElement("img");
   img.className = "imgthumb";
   img.alt = "";
   img.loading = "lazy";
-  img.onerror = () => img.remove();
+  img.onload = () => img.classList.add("ready");
+  img.onerror = () => frame.remove();
+  frame.append(img);
   if (resolveImage) {
     resolveImage(url)
       .then((src) => {
@@ -73,13 +77,13 @@ export function imageBlock(
         }
         img.src = src;
       })
-      .catch(() => img.remove());
+      .catch(() => frame.remove());
   } else {
     img.src = url;
   }
   const label = document.createElement("span");
   label.className = "imgurl";
   label.textContent = url;
-  wrap.append(img, label);
+  wrap.append(frame, label);
   return wrap;
 }
