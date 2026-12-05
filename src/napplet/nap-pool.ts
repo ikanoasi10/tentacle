@@ -106,7 +106,11 @@ export class NapPool implements PoolLike {
     this.sub = null;
     if (!this.relay) return;
     const filters = buildMainReqs(this.authors, this.since).map((r) => r.filter) as NappletFilter[];
-    this.sub = this.relay.subscribe(filters, (result) => this.deliver(result));
+    this.sub = this.relay.subscribe(
+      filters,
+      (result) => this.deliver(result),
+      () => {},
+    );
   }
 
   private deliver(result: NappletRelayResult): void {

@@ -20,12 +20,17 @@ class FakeRelay implements NappletRelay {
   subs: {
     filters: NappletFilter[];
     onEvent: (r: NappletRelayResult) => void;
+    onEose?: () => void;
     closed: boolean;
   }[] = [];
   queryImpl: (filters: NappletFilter[]) => NappletRelayResult[] = () => [];
 
-  subscribe(filters: NappletFilter[], onEvent: (r: NappletRelayResult) => void): { close(): void } {
-    const rec = { filters, onEvent, closed: false };
+  subscribe(
+    filters: NappletFilter[],
+    onEvent: (r: NappletRelayResult) => void,
+    onEose?: () => void,
+  ): { close(): void } {
+    const rec = { filters, onEvent, onEose, closed: false };
     this.subs.push(rec);
     return {
       close: () => {
@@ -121,5 +126,11 @@ describe("NapPool", () => {
     pool.wantRelayList("a".repeat(64));
     await new Promise((r) => setTimeout(r, 0));
     expect(got.sort()).toEqual(["k10002", "k3"]);
+  });
+  it("passes an eose callback when subscribing", () => {
+    const relay = new FakeRelay();
+    const pool = new NapPool(relay);
+    pool.setRelays([]);
+    expect(typeof relay.subs[0].onEose).toBe("function");
   });
 });
