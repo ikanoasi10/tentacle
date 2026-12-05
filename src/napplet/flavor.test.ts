@@ -21,6 +21,22 @@ describe("napplet flavor", () => {
     expect(nappletFlavor().openExternal).toBeUndefined();
   });
 
+  it("marks the stage as stored when the shell offers storage", () => {
+    (window as { napplet?: unknown }).napplet = {
+      storage: {
+        getItem: () => Promise.resolve(null),
+        setItem: () => Promise.resolve(),
+        removeItem: () => Promise.resolve(),
+        keys: () => Promise.resolve([]),
+      },
+    };
+    expect(nappletFlavor().stageClass).toBe("hosted stored");
+  });
+
+  it("marks the stage as plain hosted without a storage domain", () => {
+    expect(nappletFlavor().stageClass).toBe("hosted");
+  });
+
   it("resolves images through the resource domain when offered", async () => {
     const fetched: string[] = [];
     (window as { napplet?: unknown }).napplet = {

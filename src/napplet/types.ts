@@ -32,11 +32,19 @@ export interface NappletResource {
   bytes(url: string): Promise<Blob>;
 }
 
+export interface NappletStorage {
+  getItem(key: string): Promise<string | null>;
+  setItem(key: string, value: string): Promise<void>;
+  removeItem(key: string): Promise<void>;
+  keys(): Promise<string[]>;
+}
+
 export interface NappletHost {
   relay?: NappletRelay;
   identity?: NappletIdentity;
   link?: NappletLink;
   resource?: NappletResource;
+  storage?: NappletStorage;
 }
 
 declare global {

@@ -27,4 +27,29 @@ describe("hosted mode", () => {
     expect(el.shadowRoot?.querySelector(".hint")?.textContent).toBe("");
     el.remove();
   });
+
+  it("connects with a multi-word stage class when the shell offers storage", async () => {
+    (window as { napplet?: unknown }).napplet = {
+      relay: {
+        subscribe: () => ({ close() {} }),
+        query: () => Promise.resolve([]),
+      },
+      storage: {
+        getItem: () => Promise.resolve(null),
+        setItem: () => Promise.resolve(),
+        removeItem: () => Promise.resolve(),
+        keys: () => Promise.resolve([]),
+      },
+    };
+    defineViewer(nappletFlavor(), "tentacle-viewer-stored");
+    const el = document.createElement("tentacle-viewer-stored");
+    document.body.appendChild(el);
+    await sleep(50);
+    const stage = el.shadowRoot?.querySelector(".stage");
+    expect(stage?.classList.contains("hosted")).toBe(true);
+    expect(stage?.classList.contains("stored")).toBe(true);
+    expect(el.shadowRoot?.querySelector(".bombbar")).not.toBeNull();
+    el.remove();
+    delete (window as { napplet?: unknown }).napplet;
+  });
 });
