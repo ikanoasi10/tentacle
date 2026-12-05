@@ -30,8 +30,8 @@ run = "./node_modules/.bin/vp test run --passWithNoTests"
 
 [tasks.deploy]
 description = "Build and publish the napplet from this machine (asks for the signing key)"
-run = "npm run build:napplet && scripts/deploy-napplet.sh --prompt-sec"
+run = "npm run build:napplet && node scripts/deploy-napplet.mjs --prompt-sec"
 
 [tasks.deploy-dry-run]
 description = "Preview the napplet deployment plan without publishing"
-run = "scripts/deploy-napplet.sh --dry-run --no-screenshot"
+run = "node scripts/deploy-napplet.mjs --dry-run --no-screenshot"

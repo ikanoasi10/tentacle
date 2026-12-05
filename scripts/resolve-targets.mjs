@@ -7,11 +7,10 @@ const LOOKUP_RELAYS = [
 ];
 const CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 
-function decodeNpub(npub) {
-  const data = npub
-    .split("1", 2)[1]
-    .slice(0, -6)
-    .map((c) => CHARSET.indexOf(c));
+export function decodeBech32(str, hrp) {
+  const [h, payload] = str.split("1", 2);
+  if (h !== hrp) throw new Error(`expected ${hrp}1...`);
+  const data = payload.slice(0, -6).map((c) => CHARSET.indexOf(c));
   const out = [];
   let acc = 0;
   let bits = 0;
@@ -23,7 +22,13 @@ function decodeNpub(npub) {
       out.push((acc >> bits) & 0xff);
     }
   }
-  return out.map((b) => b.toString(16).padStart(2, "0")).join("");
+  return out;
+}
+
+export function decodeNpub(npub) {
+  return decodeBech32(npub, "npub")
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 function query(relay, pubkey, found) {
@@ -63,32 +68,37 @@ function query(relay, pubkey, found) {
   });
 }
 
-const npub = process.argv[2];
-if (!npub || !npub.startsWith("npub1")) {
-  console.error("usage: resolve-targets.mjs <npub>");
-  process.exit(2);
+export async function resolveTargets(npub) {
+  const found = new Map();
+  await Promise.all(LOOKUP_RELAYS.map((r) => query(r, decodeNpub(npub), found)));
+  const relayList = found.get(10002);
+  const relays = relayList
+    ? [
+        ...new Set(
+          relayList.tags
+            .filter((t) => t[0] === "r" && (t[2] === undefined || t[2] === "write"))
+            .map((t) => t[1].replace(/\/$/, "")),
+        ),
+      ]
+    : [];
+  const serverList = found.get(10063);
+  const servers = serverList
+    ? [...new Set(serverList.tags.filter((t) => t[0] === "server").map((t) => t[1]))]
+    : [];
+  return { relays, servers };
 }
-const found = new Map();
-await Promise.all(LOOKUP_RELAYS.map((r) => query(r, decodeNpub(npub), found)));
 
-const relayList = found.get(10002);
-const relays = relayList
-  ? [
-      ...new Set(
-        relayList.tags
-          .filter((t) => t[0] === "r" && (t[2] === undefined || t[2] === "write"))
-          .map((t) => t[1].replace(/\/$/, "")),
-      ),
-    ]
-  : [];
-const serverList = found.get(10063);
-const servers = serverList
-  ? [...new Set(serverList.tags.filter((t) => t[0] === "server").map((t) => t[1]))]
-  : [];
-
-if (relays.length === 0 || servers.length === 0) {
-  console.error("resolve-targets: the author key has no usable kind:10002 / kind:10063 yet");
-  process.exit(3);
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const npub = process.argv[2];
+  if (!npub || !npub.startsWith("npub1")) {
+    console.error("usage: resolve-targets.mjs <npub>");
+    process.exit(2);
+  }
+  const { relays, servers } = await resolveTargets(npub);
+  if (relays.length === 0 || servers.length === 0) {
+    console.error("resolve-targets: the author key has no usable kind:10002 / kind:10063 yet");
+    process.exit(3);
+  }
+  console.log(`RELAYS=${relays.join(" ")}`);
+  console.log(`SERVERS=${servers.join(" ")}`);
 }
-console.log(`RELAYS=${relays.join(" ")}`);
-console.log(`SERVERS=${servers.join(" ")}`);

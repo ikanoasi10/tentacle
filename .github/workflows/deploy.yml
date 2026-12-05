@@ -57,4 +57,4 @@ jobs:
       - name: Publish the napplet
         if: env.NAPPLET_SEC != ''
         run: |
-          printf '%s' "$NAPPLET_SEC" | scripts/deploy-napplet.sh -i --prompt-sec --no-screenshot --json || test $? -eq 3
+          printf '%s' "$NAPPLET_SEC" | node scripts/deploy-napplet.mjs -i --prompt-sec --no-screenshot --json || test $? -eq 3
