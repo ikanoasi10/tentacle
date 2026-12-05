@@ -230,6 +230,7 @@ export class TentacleViewer extends HTMLElement {
         const rec = this.relayLists.get(pubkey);
         return rec ? new Set(rec.relays) : null;
       },
+      ownRelays: () => new Set(this.settings.relays),
       nodeCenter: (url) => this.nodeCenter(url),
       markRelays: (relays) => {
         for (const el of this.nodes.values()) el.classList.remove("marked");
@@ -332,7 +333,10 @@ export class TentacleViewer extends HTMLElement {
         if (!this.profiles.get(pk)) void this.profiles.putMiss(pk);
       }
     };
-    this.pool.onRelayList = (ev) => this.identity.applyRelayList(ev);
+    this.pool.onRelayList = (ev) => {
+      this.identity.applyRelayList(ev);
+      this.cardStage.authorListUpdated(ev.pubkey);
+    };
     this.pool.onContacts = (ev) => this.identity.applyContacts(ev);
     this.profiles.onUpdate = (pubkey, p) => this.cardStage.fillAuthor(pubkey, p.name, p.picture);
     this.pool.onEvent = (ev, relay) => {
@@ -425,6 +429,7 @@ export class TentacleViewer extends HTMLElement {
     this.save();
     this.panel.renderChips();
     this.mountNode(url);
+    this.cardStage.ownRelaysChanged();
     this.pool.setRelays(this.settings.relays);
     this.updateEmpty();
   }

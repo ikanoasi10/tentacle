@@ -65,11 +65,14 @@ export class NapPool implements PoolLike {
       chunks.push(fresh.slice(i, i + PROFILE_CHUNK));
     void (async () => {
       for (const chunk of chunks) {
-        const result = await this.outbox!.query([{ kinds: [0], authors: chunk }], {
+        const result = await this.outbox!.query([{ kinds: [0, 10002], authors: chunk }], {
           authors: chunk,
         });
         if (gen !== this.generation) return;
-        for (const r of result.events) this.onProfile(r.event);
+        for (const r of result.events) {
+          if (r.event.kind === 0) this.onProfile(r.event);
+          else if (r.event.kind === 10002) this.onRelayList(r.event);
+        }
       }
       if (gen === this.generation) this.onProfileSettled();
     })();

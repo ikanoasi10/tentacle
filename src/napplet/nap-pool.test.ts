@@ -150,4 +150,19 @@ describe("NapPool", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(got.sort()).toEqual(["k10002", "k3"]);
   });
+
+  it("routes relay lists from profile wants to onRelayList", async () => {
+    const outbox = new FakeOutbox();
+    outbox.queryImpl = () => [{ event: ev(0, "p1") }, { event: ev(10002, "r1") }];
+    const pool = new NapPool(outbox);
+    const profiles: string[] = [];
+    const lists: string[] = [];
+    pool.onProfile = (e) => profiles.push(e.id);
+    pool.onRelayList = (e) => lists.push(e.id);
+    pool.wantProfiles(["a".repeat(64)]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(profiles).toEqual(["p1"]);
+    expect(lists).toEqual(["r1"]);
+    expect(outbox.queries[0].filters[0].kinds).toEqual([0, 10002]);
+  });
 });
