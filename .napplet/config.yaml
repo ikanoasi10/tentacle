@@ -1,0 +1,20 @@
+version: 1
+sourceDir: dist-napplet
+defaultTarget: named
+named:
+  - tentacle
+discover:
+  enabled: true
+  roots:
+    - .
+signing:
+  mode: interactive
+conformance:
+  command: napplet-conformance
+paja:
+  command: kehto
+metadata:
+  name: tentacle
+  title: Tentacle
+  description: "A Nostr kind:1 viewer: posts arrive as cards, connected by lines to every relay that delivered them."
+  archetypes: []

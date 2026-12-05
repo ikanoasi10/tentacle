@@ -1,5 +1,6 @@
 [tools]
 hk = "latest"
+"github:napplet/web" = "@napplet/cli@0.16.0"
 
 [tasks.check]
 description = "Lint + format + typecheck via Vite+"
@@ -8,3 +9,7 @@ run = "./node_modules/.bin/vp check --fix"
 [tasks.test]
 description = "Run tests via Vite+ (Vitest)"
 run = "./node_modules/.bin/vp test run --passWithNoTests"
+
+[tasks.deploy-check]
+description = "Preview the napplet deployment plan without publishing"
+run = "npm run build:napplet && node scripts/deploy-napplet.mjs --dry-run --no-screenshot"

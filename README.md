@@ -52,3 +52,7 @@ npm run build:lib # library build in dist-lib/
 mise run check # lint + format check
 mise run test  # tests
 ```
+
+## Napplet
+
+NIP-5D napplet としても公開しています（kind 35129、d は `tentacle`）。
