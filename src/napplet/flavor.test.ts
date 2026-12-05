@@ -76,4 +76,20 @@ describe("napplet flavor", () => {
     nappletFlavor().openExternal?.("https://example.com/", "Licence");
     expect(opened).toEqual([["https://example.com/", { label: "Licence" }]]);
   });
+  it("creates a pool that subscribes through an outbox-only shell", () => {
+    let subscribes = 0;
+    (window as { napplet?: unknown }).napplet = {
+      outbox: {
+        subscribe: () => {
+          subscribes++;
+          return { on: () => {}, close: () => {} };
+        },
+        query: () => Promise.resolve({ events: [] }),
+      },
+    };
+    const pool = nappletFlavor().createPool();
+    expect(pool).toBeInstanceOf(NapPool);
+    pool.setRelays([]);
+    expect(subscribes).toBe(1);
+  });
 });

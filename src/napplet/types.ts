@@ -5,20 +5,7 @@ export interface NappletRelayResult {
   sidecar?: { relayHints?: string[] };
 }
 
-export interface NappletSubscription {
-  close(): void;
-}
-
 export type NappletFilter = Record<string, unknown>;
-
-export interface NappletRelay {
-  subscribe(
-    filters: NappletFilter[],
-    onEvent: (result: NappletRelayResult) => void,
-    onEose?: () => void,
-  ): NappletSubscription;
-  query(filters: NappletFilter[]): Promise<NappletRelayResult[]>;
-}
 
 export interface NappletIdentity {
   getPublicKey(): Promise<string>;
@@ -39,8 +26,30 @@ export interface NappletStorage {
   keys(): Promise<string[]>;
 }
 
+export interface NappletOutboxOptions {
+  authors?: string[];
+  timeoutMs?: number;
+}
+
+export interface NappletOutboxSubscription {
+  on(event: "event", cb: (result: NappletRelayResult) => void): void;
+  on(event: "closed", cb: (reason?: string) => void): void;
+  close(): void;
+}
+
+export interface NappletOutboxResult {
+  events: NappletRelayResult[];
+  incomplete?: boolean;
+  error?: string;
+}
+
+export interface NappletOutbox {
+  subscribe(filters: NappletFilter[], options?: NappletOutboxOptions): NappletOutboxSubscription;
+  query(filters: NappletFilter[], options?: NappletOutboxOptions): Promise<NappletOutboxResult>;
+}
+
 export interface NappletHost {
-  relay?: NappletRelay;
+  outbox?: NappletOutbox;
   identity?: NappletIdentity;
   link?: NappletLink;
   resource?: NappletResource;

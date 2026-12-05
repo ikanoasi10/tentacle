@@ -5,7 +5,7 @@ export function nappletFlavor(): ViewerFlavor {
   const link = window.napplet?.link;
   const resource = window.napplet?.resource;
   return {
-    createPool: () => new NapPool(window.napplet?.relay),
+    createPool: () => new NapPool(window.napplet?.outbox),
     openExternal: link
       ? (url, label) => {
           void link.open(url, { label });
