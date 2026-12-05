@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arcPath, arcPathTo } from "./stage";
+import { arcPath, arcPathFrom, arcPathTo } from "./stage";
 
 function parse(d: string) {
   const m = d.match(/^M ([\d.-]+) ([\d.-]+) Q ([\d.-]+) ([\d.-]+), ([\d.-]+) ([\d.-]+)$/);
@@ -18,6 +18,29 @@ describe("arcPathTo", () => {
     expect(p.qy).toBe(20);
     expect(p.x2).toBe(10);
     expect(p.y2).toBe(20);
+  });
+
+  it("arcPathFrom equals the full arc at t=0", () => {
+    expect(arcPathFrom(10, 20, 300, 200, 0)).toBe(arcPath(10, 20, 300, 200));
+  });
+
+  it("arcPathFrom collapses to the end point at t=1", () => {
+    const p = parse(arcPathFrom(10, 20, 300, 200, 1));
+    expect(p.x1).toBe(300);
+    expect(p.y1).toBe(200);
+    expect(p.qx).toBe(300);
+    expect(p.qy).toBe(200);
+  });
+
+  it("arcPathFrom starts on the curve at t=0.5", () => {
+    const full = parse(arcPath(10, 20, 300, 200));
+    const half = parse(arcPathFrom(10, 20, 300, 200, 0.5));
+    expect(half.x1).toBeCloseTo(0.25 * 10 + 0.5 * full.qx + 0.25 * 300);
+    expect(half.y1).toBeCloseTo(0.25 * 20 + 0.5 * full.qy + 0.25 * 200);
+    expect(half.qx).toBeCloseTo((full.qx + 300) / 2);
+    expect(half.qy).toBeCloseTo((full.qy + 200) / 2);
+    expect(half.x2).toBe(300);
+    expect(half.y2).toBe(200);
   });
 
   it("ends on the curve at t=0.5", () => {

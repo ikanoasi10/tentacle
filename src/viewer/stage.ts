@@ -20,6 +20,18 @@ export function arcPath(x1: number, y1: number, x2: number, y2: number): string 
   return `M ${x1} ${y1} Q ${qx} ${qy}, ${x2} ${y2}`;
 }
 
+export function arcPathFrom(x1: number, y1: number, x2: number, y2: number, t: number): string {
+  if (t <= 0) return arcPath(x1, y1, x2, y2);
+  const { qx, qy } = arcControl(x1, y1, x2, y2);
+  const ax = x1 + (qx - x1) * t;
+  const ay = y1 + (qy - y1) * t;
+  const bx = qx + (x2 - qx) * t;
+  const by = qy + (y2 - qy) * t;
+  const px = ax + (bx - ax) * t;
+  const py = ay + (by - ay) * t;
+  return `M ${px} ${py} Q ${bx} ${by}, ${x2} ${y2}`;
+}
+
 export function arcPathTo(x1: number, y1: number, x2: number, y2: number, t: number): string {
   if (t >= 1) return arcPath(x1, y1, x2, y2);
   const { qx, qy } = arcControl(x1, y1, x2, y2);

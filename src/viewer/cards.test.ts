@@ -613,9 +613,40 @@ describe("CardStage declared (dotted) edges", () => {
       expect(path.getAttribute("d")).not.toBe(full);
       await waitFor(() => path.getAttribute("d") === full);
     } finally {
+      stage_.stop();
       restore();
     }
   });
+
+  it("retracts a dotted edge toward the relay when the card exits", async () => {
+    const { root, stage_, restore } = setup(
+      () => new Set([A, C]),
+      () => new Set([A, C]),
+    );
+    try {
+      stage_.start();
+      stage_.show(item("evt-retract", "pk-author", [A]));
+      const full = arcPath(410, 260, 100, 100);
+      await waitFor(() => {
+        const p = root.querySelector("path.dotted");
+        return p !== null && p.getAttribute("d") === full;
+      });
+      stage_.retainAuthors(new Set(["pk-other"]));
+      const seen = new Set<string>();
+      for (let i = 0; i < 60; i++) {
+        const p = root.querySelector("path.dotted");
+        if (!p) break;
+        const d = p.getAttribute("d");
+        if (d) seen.add(d);
+        await sleep(50);
+      }
+      expect([...seen].some((d) => d !== full)).toBe(true);
+      await waitFor(() => root.querySelectorAll("path.dotted").length === 0);
+    } finally {
+      stage_.stop();
+      restore();
+    }
+  }, 20000);
 
   it("drops dotted edges when the relay leaves the viewer's own set", async () => {
     let own: ReadonlySet<string> = new Set([A, C]);

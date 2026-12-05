@@ -34,7 +34,7 @@ import {
   splitBodyText,
 } from "../core/text";
 import { type ShowItem } from "../types";
-import { arcPath, arcPathTo, imageBlock } from "./stage";
+import { arcPath, arcPathFrom, arcPathTo, imageBlock } from "./stage";
 import {
   createCardElement,
   createEdgePath,
@@ -373,6 +373,13 @@ export class CardStage {
       flights.push(this.flyPacket(card, url, i * EXIT_STAGGER_MS));
       i++;
     }
+    let retractWait = 0;
+    this.svg.querySelectorAll(`[data-card="${card.id}"].dotted`).forEach((p) => {
+      (p as SVGPathElement).dataset.retract = String(performance.now() + i * EXIT_STAGGER_MS);
+      retractWait = i * EXIT_STAGGER_MS + PACKET_MS;
+      i++;
+    });
+    if (retractWait > 0) flights.push(sleep(retractWait));
     card.el.classList.add("gone");
     this.aggregator.drain();
     await Promise.all(flights);
@@ -545,6 +552,12 @@ export class CardStage {
         const url = el.dataset.relay as string;
         const n = this.deps.nodeCenter(url);
         if (!n) return;
+        const retract = el.dataset.retract;
+        if (retract !== undefined) {
+          const t = Math.min(1, Math.max(0, (performance.now() - Number(retract)) / PACKET_MS));
+          el.setAttribute("d", arcPathFrom(cx, cy, n.x, n.y, t));
+          return;
+        }
         const born = el.dataset.born;
         if (born !== undefined) {
           const age = performance.now() - Number(born);
