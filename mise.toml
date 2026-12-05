@@ -16,4 +16,4 @@ run = "npm run build:napplet && node scripts/deploy-napplet.mjs --prompt-sec"
 
 [tasks.deploy-dry-run]
 description = "Preview the napplet deployment plan without publishing"
-run = "node scripts/deploy-napplet.mjs --dry-run --no-screenshot"
+run = "npm run build:napplet && node scripts/deploy-napplet.mjs --dry-run --no-screenshot"
