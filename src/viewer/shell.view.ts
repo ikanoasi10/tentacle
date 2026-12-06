@@ -3,7 +3,8 @@ import { toolbarRelayIcon } from "./nodes.view";
 import { panelContentHtml } from "./panel.view";
 import { css } from "./viewer.css";
 
-export function shellHtml(hint: string): string {
+export function shellHtml(hint: string, relayListOnly = false): string {
+  const relayLabel = relayListOnly ? t().relayList : t().relaySettings;
   return `<style>${css}</style>
       <div class="stage">
         <div class="empty"><div class="brand">Tentacle</div><div class="hint">${hint}</div></div>
@@ -21,10 +22,10 @@ export function shellHtml(hint: string): string {
             <ui-tooltip>
               <ui-tooltip-trigger>
                 <ui-popover-trigger>
-                  <button class="toolbtn" aria-label="${t().relaySettings}">${toolbarRelayIcon}</button>
+                  <button class="toolbtn" aria-label="${relayLabel}">${toolbarRelayIcon}</button>
                 </ui-popover-trigger>
               </ui-tooltip-trigger>
-              <ui-tooltip-content class="tip" side="bottom" container=".portal-anchor">${t().relaySettings}</ui-tooltip-content>
+              <ui-tooltip-content class="tip" side="bottom" container=".portal-anchor">${relayLabel}</ui-tooltip-content>
             </ui-tooltip>
             <ui-popover-content class="bar" side="bottom" align="end" side-offset="8" container=".portal-anchor">
               ${panelContentHtml()}

@@ -18,5 +18,6 @@ export function nappletFlavor(): ViewerFlavor {
     buildLabel: "napplet",
     emptyHint: false,
     discoverNodes: true,
+    relayListOnly: true,
   };
 }

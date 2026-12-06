@@ -15,4 +15,5 @@ export interface ViewerFlavor {
   resolveImage?: (url: string) => Promise<string>;
   emptyHint: boolean;
   discoverNodes: boolean;
+  relayListOnly: boolean;
 }

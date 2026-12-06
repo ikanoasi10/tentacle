@@ -26,6 +26,9 @@ describe("hosted mode", () => {
     expect(stage?.classList.contains("hosted")).toBe(true);
     expect(el.shadowRoot?.querySelector(".themebar ui-popover")).not.toBeNull();
     expect(el.shadowRoot?.querySelector(".hint")?.textContent).toBe("");
+    expect(el.shadowRoot?.querySelector(".toolbar .toolbtn")?.getAttribute("aria-label")).toBe(
+      "Relay list",
+    );
     el.remove();
   });
 
