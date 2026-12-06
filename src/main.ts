@@ -1,7 +1,9 @@
+import { registerServiceWorker } from "./pwa";
 import { browserFlavor } from "./viewer/browser-flavor";
 import { defineViewer } from "./viewer/viewer";
 
 defineViewer(browserFlavor);
+registerServiceWorker(import.meta.env.PROD);
 
 interface Nip07 {
   getPublicKey(): Promise<string>;
