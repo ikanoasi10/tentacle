@@ -25,6 +25,7 @@ import { licenses } from "./licenses.generated";
 import { FeedControl } from "./feed";
 import { IdentityControl } from "./identity";
 import { ThemeControl } from "./theme";
+import { keepScreenAwake } from "./wake-lock";
 
 import {
   AGGREGATION_WINDOW_MS,
@@ -70,6 +71,7 @@ export class TentacleViewer extends HTMLElement {
   private dragging = new Set<string>();
   private resizeObs: ResizeObserver | null = null;
   private live = false;
+  private stopWakeLock: (() => void) | null = null;
   private langObs: MutationObserver | null = null;
 
   constructor(flavor: ViewerFlavor = browserFlavor) {
@@ -138,6 +140,7 @@ export class TentacleViewer extends HTMLElement {
       override: this.getAttribute("theme") ?? undefined,
     });
     this.theme.start();
+    this.stopWakeLock = keepScreenAwake();
     document.addEventListener("visibilitychange", this.onVisibility);
     if (document.hidden) this.hiddenAt = Date.now();
     this.theme.resolve();
@@ -193,6 +196,8 @@ export class TentacleViewer extends HTMLElement {
     this.eggSwapTimer = null;
     this.cardStage?.stop();
     this.theme?.stop();
+    this.stopWakeLock?.();
+    this.stopWakeLock = null;
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.resizeObs?.disconnect();
     this.pool.setRelays([]);
