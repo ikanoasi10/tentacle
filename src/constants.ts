@@ -87,3 +87,4 @@ export const LICENSE_URL: string | undefined = REPO_URL
   ? `${REPO_URL}${ABOUT_LICENSE_PATH}`
   : undefined;
 export const SETTINGS_KEY = "tentacle-settings";
+export const NAP_PROFILE_CHUNK = 500;
