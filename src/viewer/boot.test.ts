@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { t } from "../core/i18n";
+import { startBootScreen } from "./boot";
 import { installJsdomStubs } from "./test-stubs";
 import { defineViewer } from "./viewer";
 
@@ -25,14 +26,21 @@ async function waitFor(cond: () => boolean, timeout = 6000): Promise<void> {
   }
 }
 
+function bootFixture(): ShadowRoot {
+  const host = document.createElement("div");
+  const root = host.attachShadow({ mode: "open" });
+  root.innerHTML = `<div class="boot"><img alt="" /><div class="bootmsg"></div></div>`;
+  return root;
+}
+
 describe("boot screen", () => {
-  it("shows the icon and an egg message, then goes away", async () => {
+  it("shows the icon without a message, then goes away", async () => {
     const el = document.createElement("tentacle-viewer");
     document.body.appendChild(el);
     const boot = el.shadowRoot?.querySelector(".boot");
     expect(boot).not.toBeNull();
     expect(boot?.querySelector("img")).not.toBeNull();
-    expect(t().eggMessages).toContain(boot?.querySelector(".bootmsg")?.textContent);
+    expect(boot?.querySelector(".bootmsg")?.textContent).toBe("");
     await waitFor(() => !el.shadowRoot?.querySelector(".boot"));
     el.remove();
   });
@@ -46,5 +54,24 @@ describe("boot screen", () => {
     await sleep(150);
     expect(el.shadowRoot?.querySelector(".boot")).toBeNull();
     el.remove();
+  });
+
+  it("reveals a message only when the boot drags on", async () => {
+    const root = bootFixture();
+    const boot = startBootScreen(root);
+    boot.finish(new Promise(() => {}));
+    const msg = () => root.querySelector(".bootmsg")?.textContent;
+    await sleep(1000);
+    expect(msg()).toBe("");
+    await sleep(1300);
+    expect(t().eggMessages).toContain(msg());
+    boot.stop();
+  });
+
+  it("goes away at the cap even if readiness never settles", async () => {
+    const root = bootFixture();
+    const boot = startBootScreen(root);
+    boot.finish(new Promise(() => {}));
+    await waitFor(() => !root.querySelector(".boot"));
   });
 });

@@ -16,4 +16,5 @@ export interface ViewerFlavor {
   emptyHint: boolean;
   discoverNodes: boolean;
   relayListOnly: boolean;
+  bootReady?: Promise<unknown>;
 }

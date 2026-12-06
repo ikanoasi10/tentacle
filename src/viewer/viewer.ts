@@ -165,7 +165,13 @@ export class TentacleViewer extends HTMLElement {
     }
     this.updateEmpty();
     this.cardStage.start();
-    this.boot?.finish(Promise.all([this.profiles.ready(), this.relayLists.ready()]));
+    this.boot?.finish(
+      Promise.all([
+        this.profiles.ready(),
+        this.relayLists.ready(),
+        this.flavor.bootReady ?? Promise.resolve(),
+      ]),
+    );
     this.resizeObs = new ResizeObserver(() => {
       for (const url of this.nodes.keys()) this.placeNode(url);
     });

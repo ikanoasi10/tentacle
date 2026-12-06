@@ -19,6 +19,7 @@ export default defineConfig({
       "src/pwa.test.ts",
       "src/viewer/wake-lock.test.ts",
       "src/viewer/boot.test.ts",
+      "src/viewer/boot-ready.test.ts",
     ],
   },
 });
