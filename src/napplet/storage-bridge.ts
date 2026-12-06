@@ -1,6 +1,6 @@
+import { SETTINGS_KEY } from "../constants";
 import type { NappletStorage } from "./types";
 
-const SETTINGS_KEY = "tentacle-settings";
 const PERSIST_DELAY_MS = 250;
 
 export async function installNappletStorage(storage: NappletStorage | undefined): Promise<void> {

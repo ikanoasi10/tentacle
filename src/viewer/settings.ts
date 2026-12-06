@@ -1,3 +1,4 @@
+import { SETTINGS_KEY } from "../constants";
 import { normalizeRelayUrl } from "../core/text";
 import { isValidCustomTheme, type CustomTheme } from "./custom-theme";
 
@@ -14,7 +15,7 @@ export interface Settings {
 
 export function loadSettings(): Settings {
   try {
-    const raw = localStorage.getItem("tentacle-settings");
+    const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
       const p = JSON.parse(raw) as Settings;
       if (Array.isArray(p.relays))
