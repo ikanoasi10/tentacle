@@ -88,3 +88,4 @@ export const LICENSE_URL: string | undefined = REPO_URL
   : undefined;
 export const SETTINGS_KEY = "tentacle-settings";
 export const NAP_PROFILE_CHUNK = 500;
+export const PERSIST_DELAY_MS = 250;

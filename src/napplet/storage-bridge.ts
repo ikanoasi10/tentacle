@@ -1,7 +1,5 @@
-import { SETTINGS_KEY } from "../constants";
+import { PERSIST_DELAY_MS, SETTINGS_KEY } from "../constants";
 import type { NappletStorage } from "./types";
-
-const PERSIST_DELAY_MS = 250;
 
 export async function installNappletStorage(storage: NappletStorage | undefined): Promise<void> {
   const mem = new Map<string, string>();
