@@ -1,3 +1,4 @@
+import { NAP_PROFILE_CHUNK } from "../constants";
 import { buildMainReqs, UNKNOWN_RELAY, type PoolLike, type RelayStatus } from "../core/pool";
 import { normalizeRelayUrl } from "../core/text";
 import type { NostrEvent } from "../types";
@@ -7,8 +8,6 @@ import type {
   NappletOutboxSubscription,
   NappletRelayResult,
 } from "./types";
-
-const PROFILE_CHUNK = 500;
 
 export class NapPool implements PoolLike {
   onEvent: (ev: NostrEvent, relay: string) => void = () => {};
@@ -64,8 +63,8 @@ export class NapPool implements PoolLike {
     if (fresh.length === 0) return;
     const gen = this.generation;
     const chunks: string[][] = [];
-    for (let i = 0; i < fresh.length; i += PROFILE_CHUNK)
-      chunks.push(fresh.slice(i, i + PROFILE_CHUNK));
+    for (let i = 0; i < fresh.length; i += NAP_PROFILE_CHUNK)
+      chunks.push(fresh.slice(i, i + NAP_PROFILE_CHUNK));
     void (async () => {
       for (const chunk of chunks) {
         const result = await this.outbox!.query([{ kinds: [0, 10002], authors: chunk }], {
