@@ -53,6 +53,8 @@ mise run check # lint + format check
 mise run test  # tests
 ```
 
-## Napplet
+## Napplet（Experimental）
 
-NIP-5D napplet としても公開しています（kind 35129、d は `tentacle`）。
+NIP-5D napplet としても公開しています（kind 35129、d は `tentacle`）。実験的な公開のため、シェルの対応状況によっては動作しないことがあります。
+
+`naddr1qqy8getww3skxmr9qythwumn8ghj7un9d3shjtnwv9c8qmr9wsh8xmmeqyxhwumn8ghj7mn0wvhxcmmvqgsznvar8m4x8qszf0sp86aj4v838a8gtfsf26c2dqsw29erkq9pc0srqsqqpzfeaafv4x`
