@@ -130,6 +130,13 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
   transition:transform .32s cubic-bezier(.55,0,.2,1), opacity .32s ease; }
 .card.gone { opacity:0; transition:opacity .18s ease; }
 .card.about ui-avatar { cursor:pointer; }
+.boot { position:absolute; inset:0; z-index:60; display:flex; flex-direction:column; align-items:center;
+  justify-content:center; gap:14px; background:var(--t-bg); transition:opacity .35s ease; }
+.boot.done { opacity:0; pointer-events:none; }
+.boot img { width:84px; height:84px; border-radius:18px; }
+.bootmsg { color:var(--t-hint); font-size:13px; letter-spacing:.08em; height:20px; opacity:0;
+  transition:opacity .45s ease; }
+.bootmsg.on { opacity:1; }
 .stage.hosted .chip .dot { display:none; }
 .stage.hosted .chip ui-button { display:none; }
 .stage.hosted .chip.down { opacity:1; }

@@ -183,14 +183,14 @@ describe("TentacleViewer card lifecycle (characterization)", () => {
     await waitFor(() => el.shadowRoot?.querySelector(".card.about") === null);
     const hint = el.shadowRoot?.querySelector(".hint") as HTMLElement | null;
     expect(hint?.hidden).toBe(false);
-    expect(t().eggMessages).toContain(hint?.textContent);
+    expect(t().loadingMessages).toContain(hint?.textContent);
     expect(localStorage.getItem("tentacle-settings") ?? "").not.toContain("egg");
     btn?.click();
     (el.shadowRoot?.querySelector(".card.about ui-avatar") as HTMLElement | null)?.click();
     btn?.click();
     await waitFor(() => el.shadowRoot?.querySelector(".card.about") === null);
     expect(el.shadowRoot?.querySelector(".stage")?.classList.contains("egg")).toBe(false);
-    expect(t().eggMessages).not.toContain(hint?.textContent);
+    expect(t().loadingMessages).not.toContain(hint?.textContent);
   }, 20000);
 
   it("closes the about card on an outside tap, not on a card tap", async () => {

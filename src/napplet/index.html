@@ -16,9 +16,20 @@
         width: 100%;
         height: 100%;
       }
+      #boot {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #3d5a85;
+        font: 200 19px sans-serif;
+        letter-spacing: 0.3em;
+      }
     </style>
   </head>
   <body>
+    <div id="boot">Tentacle</div>
     <tentacle-viewer></tentacle-viewer>
     <script type="module" src="./main.ts"></script>
   </body>

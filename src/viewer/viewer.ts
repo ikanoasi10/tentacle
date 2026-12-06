@@ -12,6 +12,7 @@ import { AboutControl } from "./about";
 import { CardStage } from "./cards";
 import { createNodeElement, toolbarRelayIcon } from "./nodes.view";
 import { SettingsPanel } from "./panel";
+import { type BootScreen, startBootScreen } from "./boot";
 import { shellHtml } from "./shell.view";
 
 import { loadSettings } from "./settings";
@@ -73,6 +74,8 @@ export class TentacleViewer extends HTMLElement {
   private live = false;
   private stopWakeLock: (() => void) | null = null;
   private langObs: MutationObserver | null = null;
+  private boot: BootScreen | null = null;
+  private bootShown = false;
 
   constructor(flavor: ViewerFlavor = browserFlavor) {
     super();
@@ -145,6 +148,12 @@ export class TentacleViewer extends HTMLElement {
     if (document.hidden) this.hiddenAt = Date.now();
     this.theme.resolve();
     this.render();
+    if (this.bootShown) {
+      this.root.querySelector(".boot")?.remove();
+    } else {
+      this.bootShown = true;
+      this.boot = startBootScreen(this.root);
+    }
     this.wire();
     this.theme.wire();
     this.feed?.wire();
@@ -156,6 +165,13 @@ export class TentacleViewer extends HTMLElement {
     }
     this.updateEmpty();
     this.cardStage.start();
+    this.boot?.finish(
+      Promise.all([
+        this.profiles.ready(),
+        this.relayLists.ready(),
+        this.flavor.bootReady ?? Promise.resolve(),
+      ]),
+    );
     this.resizeObs = new ResizeObserver(() => {
       for (const url of this.nodes.keys()) this.placeNode(url);
     });
@@ -189,6 +205,8 @@ export class TentacleViewer extends HTMLElement {
     this.live = false;
     this.langObs?.disconnect();
     this.langObs = null;
+    this.boot?.stop();
+    this.boot = null;
     this.identity.stop();
     if (this.eggTimer !== null) window.clearInterval(this.eggTimer);
     this.eggTimer = null;
@@ -492,7 +510,7 @@ export class TentacleViewer extends HTMLElement {
   private rotateEggMessage(immediate = false) {
     const hint = this.root.querySelector(".hint") as HTMLElement | null;
     if (!hint) return;
-    const msgs = t().eggMessages;
+    const msgs = t().loadingMessages;
     let next = Math.floor(Math.random() * msgs.length);
     if (msgs.length > 1) {
       while (next === this.eggIndex) next = Math.floor(Math.random() * msgs.length);

@@ -32,6 +32,20 @@ describe("viewer css", () => {
     expect(rule(".stage.hosted .chip.down")).toContain("opacity:1");
   });
 
+  it("fades the boot screen out over the stage", () => {
+    const boot = css.match(/\.boot \{[^}]*\}/)?.[0] ?? "";
+    expect(boot).toContain("position:absolute");
+    expect(boot).toContain("transition:opacity");
+    const done = css.match(/\.boot\.done \{[^}]*\}/)?.[0] ?? "";
+    expect(done).toContain("opacity:0");
+    const msg = css.match(/\.bootmsg \{[^}]*\}/)?.[0] ?? "";
+    expect(msg).toContain("height:");
+    expect(msg).toContain("opacity:0");
+    expect(msg).toContain("transition:opacity");
+    const on = css.match(/\.bootmsg\.on \{[^}]*\}/)?.[0] ?? "";
+    expect(on).toContain("opacity:1");
+  });
+
   it("caps the relay panel height and scrolls it without layout shift", () => {
     const bar = css.match(/\.bar \{[^}]*\}/)?.[0] ?? "";
     expect(bar).toContain("max-height:min(75vh, 640px)");

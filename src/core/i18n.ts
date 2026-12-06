@@ -31,7 +31,7 @@ export interface Strings {
   profNone: string;
   profFetching: (n: number) => string;
   profRefetched: (lists: number, profiles: number) => string;
-  eggMessages: string[];
+  loadingMessages: string[];
 }
 
 const ja: Strings = {
@@ -64,7 +64,7 @@ const ja: Strings = {
   profFetching: (n) => `${n} 人のリレーリストを取得中…`,
   profRefetched: (lists, profiles) =>
     `再取得しました（リスト ${lists} 人・プロフィール ${profiles} 件）`,
-  eggMessages: [
+  loadingMessages: [
     "網状スプラインを処理しています…",
     "触手をほどいています…",
     "いかを説得しています…",
@@ -103,7 +103,7 @@ const en: Strings = {
   profNone: "No cached profiles",
   profFetching: (n) => `Fetching relay lists for ${n} ${n === 1 ? "person" : "people"}…`,
   profRefetched: (lists, profiles) => `Refetched (${lists} lists, ${profiles} profiles)`,
-  eggMessages: [
+  loadingMessages: [
     "Reticulating splines…",
     "Untangling tentacles…",
     "Persuading the squid…",

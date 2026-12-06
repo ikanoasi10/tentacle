@@ -190,3 +190,46 @@ describe("RelayListStore clear", () => {
     expect(await b.load("clr-l")).toBeUndefined();
   });
 });
+
+describe("store ready", () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  async function expectReadyToWait(ready: () => Promise<void>) {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const req = {
+      onupgradeneeded: null as (() => void) | null,
+      onsuccess: null as (() => void) | null,
+      onerror: null as (() => void) | null,
+      result: null,
+    };
+    const original = globalThis.indexedDB;
+    globalThis.indexedDB = {
+      open: () => {
+        void gate.then(() => req.onsuccess?.());
+        return req;
+      },
+    } as unknown as IDBFactory;
+    try {
+      let settled = false;
+      const p = ready().then(() => {
+        settled = true;
+      });
+      await sleep(50);
+      expect(settled).toBe(false);
+      release();
+      await p;
+      expect(settled).toBe(true);
+    } finally {
+      globalThis.indexedDB = original;
+    }
+  }
+
+  it("ProfileStore.ready resolves only after the database opens", async () => {
+    await expectReadyToWait(() => new ProfileStore().ready());
+  });
+
+  it("RelayListStore.ready resolves only after the database opens", async () => {
+    await expectReadyToWait(() => new RelayListStore().ready());
+  });
+});

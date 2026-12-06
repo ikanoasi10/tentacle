@@ -1,3 +1,4 @@
+import iconUrl from "../assets/icon.webp";
 import { t } from "../core/i18n";
 import { toolbarRelayIcon } from "./nodes.view";
 import { panelContentHtml } from "./panel.view";
@@ -15,6 +16,7 @@ export function shellHtml(hint: string, relayListOnly = false): string {
         <div class="aboutbar"></div>
         <div class="bombbar"></div>
         <div class="portal-anchor"></div>
+        <div class="boot"><img src="${iconUrl}" alt="" /><div class="bootmsg"></div></div>
         <div class="feedbar"></div>
         <div class="themebar"></div>
         <div class="toolbar">

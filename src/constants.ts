@@ -64,6 +64,13 @@ export const EDGE_SETTLE_MS = 50;
 export const ARC_LIFT_MAX = 130;
 export const ARC_LIFT_RATIO = 0.22;
 export const LOGIN_WAIT_MS = 12000;
+export const BOOT_MIN_MS = 700;
+export const BOOT_MAX_MS = 3000;
+export const BOOT_MESSAGE_DELAY_MS = 1500;
+export const BOOT_ROTATE_MS = 1400;
+export const BOOT_SWAP_MS = 240;
+export const BOOT_FADE_MS = 350;
+export const BOOT_AUTH_WAIT_MS = 2000;
 export const SPINNER_WAIT_MAX_FRAMES = 120;
 
 export const ABOUT_NAME = "Tentacle";
