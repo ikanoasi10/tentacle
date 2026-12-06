@@ -12,6 +12,7 @@ import {
   LICENSE_URL,
   MISS_TTL_MS,
   PROFILE_TTL_MS,
+  SETTINGS_KEY,
 } from "./constants";
 
 describe("constants", () => {
@@ -21,6 +22,10 @@ describe("constants", () => {
 
   it("sets the profile miss TTL to 6 hours", () => {
     expect(MISS_TTL_MS).toBe(21_600_000);
+  });
+
+  it("fixes the settings storage key", () => {
+    expect(SETTINGS_KEY).toBe("tentacle-settings");
   });
 
   it("fixes the about card identity and labels", () => {

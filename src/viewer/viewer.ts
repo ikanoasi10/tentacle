@@ -41,6 +41,7 @@ import {
   NODE_ANCHOR_Y,
   PROFILE_TTL_MS,
   RESUME_DROP_AFTER_MS,
+  SETTINGS_KEY,
 } from "../constants";
 
 let activeViewer: TentacleViewer | null = null;
@@ -234,7 +235,7 @@ export class TentacleViewer extends HTMLElement {
 
   private save() {
     try {
-      localStorage.setItem("tentacle-settings", JSON.stringify(this.settings));
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
     } catch {}
   }
 
@@ -326,7 +327,7 @@ export class TentacleViewer extends HTMLElement {
     await this.relayLists.clear();
     this.pool.clearWants();
     try {
-      localStorage.removeItem("tentacle-settings");
+      localStorage.removeItem(SETTINGS_KEY);
     } catch {}
     const fresh = loadSettings();
     const bag = this.settings as unknown as Record<string, unknown>;
