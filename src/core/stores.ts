@@ -35,9 +35,21 @@ export interface StoredRelayList {
   fetchedAt: number;
 }
 
-export class RelayListStore {
-  private mem = new Map<string, StoredRelayList>();
+abstract class BaseStore {
   private db: Promise<IDBDatabase | null> | null = null;
+
+  async ready(): Promise<void> {
+    await this.open();
+  }
+
+  protected open(): Promise<IDBDatabase | null> {
+    if (!this.db) this.db = openDatabase();
+    return this.db;
+  }
+}
+
+export class RelayListStore extends BaseStore {
+  private mem = new Map<string, StoredRelayList>();
 
   get(pubkey: string): StoredRelayList | undefined {
     return this.mem.get(pubkey);
@@ -90,15 +102,6 @@ export class RelayListStore {
       db.transaction("lists", "readwrite").objectStore("lists").clear();
     } catch {}
   }
-
-  async ready(): Promise<void> {
-    await this.open();
-  }
-
-  private open(): Promise<IDBDatabase | null> {
-    if (!this.db) this.db = openDatabase();
-    return this.db;
-  }
 }
 
 export interface Profile {
@@ -122,10 +125,9 @@ export function isNewerProfile(
   return ev.id < cur.eventId;
 }
 
-export class ProfileStore {
+export class ProfileStore extends BaseStore {
   private mem = new Map<string, StoredProfile>();
   private missMem = new Map<string, number>();
-  private db: Promise<IDBDatabase | null> | null = null;
   onUpdate: (pubkey: string, p: Profile) => void = () => {};
 
   get(pubkey: string): StoredProfile | undefined {
@@ -255,14 +257,5 @@ export class ProfileStore {
       const store = db.transaction("misses", "readwrite").objectStore("misses");
       for (const pk of pubkeys) store.delete(pk);
     } catch {}
-  }
-
-  async ready(): Promise<void> {
-    await this.open();
-  }
-
-  private open(): Promise<IDBDatabase | null> {
-    if (!this.db) this.db = openDatabase();
-    return this.db;
   }
 }
