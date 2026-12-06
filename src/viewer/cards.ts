@@ -66,6 +66,7 @@ interface CardState {
   deadline: number;
   remaining: number;
   hovering: boolean;
+  tapHeld: boolean;
   raf: number;
   flowReady: Map<string, number>;
   nextFlowAt: number;
@@ -259,6 +260,7 @@ export class CardStage {
       deadline: performance.now() + LINES_MS + holdMs,
       remaining: LINES_MS + holdMs,
       hovering: false,
+      tapHeld: false,
       raf: 0,
       flowReady: new Map(),
       nextFlowAt: 0,
@@ -301,10 +303,18 @@ export class CardStage {
       card.deadline = performance.now() + card.remaining;
     });
     el.style.zIndex = String(++this.cardZ);
-    el.addEventListener("pointerdown", () => {
+    el.addEventListener("pointerdown", (e) => {
       el.style.zIndex = String(++this.cardZ);
       this.focusCard = card;
       this.syncMarks();
+      if (e.pointerType === "touch" && card.phase !== "out") {
+        card.tapHeld = !card.tapHeld;
+        if (card.tapHeld) {
+          card.remaining = Math.max(0, card.deadline - performance.now());
+        } else {
+          card.deadline = performance.now() + card.remaining;
+        }
+      }
     });
     this.tickCard(card);
   }
@@ -349,7 +359,7 @@ export class CardStage {
           }
         }
       }
-      if (!card.hovering && performance.now() >= card.deadline) {
+      if (!card.hovering && !card.tapHeld && performance.now() >= card.deadline) {
         if (card.phase !== "out") void this.exitCard(card);
         return;
       }

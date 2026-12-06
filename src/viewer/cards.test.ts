@@ -679,6 +679,142 @@ describe("CardStage declared (dotted) edges", () => {
   });
 });
 
+describe("CardStage tap to pause", () => {
+  function setup() {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<div class="stage"><svg class="edges"></svg><div class="cards"></div></div>`;
+    const stage = root.querySelector(".stage") as HTMLElement;
+    const svg = root.querySelector("svg.edges") as unknown as SVGSVGElement;
+    stage.getBoundingClientRect = () =>
+      ({
+        width: 960,
+        height: 540,
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 960,
+        bottom: 540,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const origRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      return {
+        width: 220,
+        height: 120,
+        x: 300,
+        y: 200,
+        top: 200,
+        left: 300,
+        right: 520,
+        bottom: 320,
+        toJSON: () => ({}),
+      } as DOMRect;
+    };
+    const sp = Object.getPrototypeOf(
+      document.createElementNS("http://www.w3.org/2000/svg", "path"),
+    ) as Record<string, unknown>;
+    sp.getBBox = () => ({ x: 0, y: 0, width: 10, height: 10 });
+    sp.getTotalLength = () => 100;
+    sp.getPointAtLength = () => ({ x: 0, y: 0 });
+    const profiles = {
+      get: () => undefined,
+      load: async () => null,
+    } as unknown as ProfileStore;
+    const aggregator = { drain: () => {} } as unknown as Aggregator;
+    const stage_ = new CardStage({
+      root,
+      stage,
+      svg,
+      profiles,
+      aggregator,
+      authorRelays: () => null,
+      ownRelays: () => new Set<string>(),
+      nodeCenter: () => ({ x: 100, y: 100 }),
+      markRelays: () => {},
+      pulseNode: () => {},
+      onCardsChanged: () => {},
+    });
+    return {
+      root,
+      stage_,
+      restore: () => {
+        HTMLElement.prototype.getBoundingClientRect = origRect;
+      },
+    };
+  }
+
+  const item = (id: string): ShowItem => ({
+    event: {
+      id,
+      pubkey: "pk-author",
+      created_at: 1700000000,
+      kind: 1,
+      tags: [],
+      content: "hello",
+      sig: "sig",
+    },
+    relays: ["wss://a.example.com"],
+  });
+
+  function tap(el: Element, pointerType: string) {
+    const e = new Event("pointerdown");
+    Object.defineProperty(e, "pointerType", { value: pointerType });
+    el.dispatchEvent(e);
+  }
+
+  it("holds the card while tap-held and resumes on a second tap", async () => {
+    const { root, stage_, restore } = setup();
+    const realNow = performance.now.bind(performance);
+    let now = realNow();
+    performance.now = () => now;
+    try {
+      stage_.start();
+      stage_.show(item("evt-tap"));
+      await waitFor(() => root.querySelector(".card") !== null);
+      const el = root.querySelector(".card") as Element;
+      tap(el, "touch");
+      for (let i = 0; i < 25; i++) {
+        now += 1000;
+        await sleep(100);
+        expect(root.querySelectorAll(".card").length).toBe(1);
+      }
+      tap(el, "touch");
+      await waitFor(() => {
+        now += 1000;
+        return root.querySelectorAll(".card").length === 0;
+      });
+    } finally {
+      performance.now = realNow;
+      stage_.stop();
+      restore();
+    }
+  }, 20000);
+
+  it("does not hold the card for a mouse press", async () => {
+    const { root, stage_, restore } = setup();
+    const realNow = performance.now.bind(performance);
+    let now = realNow();
+    performance.now = () => now;
+    try {
+      stage_.start();
+      stage_.show(item("evt-click"));
+      await waitFor(() => root.querySelector(".card") !== null);
+      tap(root.querySelector(".card") as Element, "mouse");
+      now += 120000;
+      await waitFor(() => {
+        now += 1000;
+        return root.querySelectorAll(".card").length === 0;
+      });
+    } finally {
+      performance.now = realNow;
+      stage_.stop();
+      restore();
+    }
+  }, 20000);
+});
+
 describe("imageBlock placeholder frame", () => {
   it("reserves the frame around the image from the start", () => {
     const block = imageBlock("https://example.com/pic.png");
