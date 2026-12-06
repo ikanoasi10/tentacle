@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { type Aggregator } from "../core/aggregator";
 import { type ProfileStore } from "../core/stores";
+import { EDGE_DRAW_MS, PACKET_MS } from "../constants";
 import { type ShowItem } from "../types";
 import { CardStage } from "./cards";
 import { arcPath, imageBlock } from "./stage";
@@ -604,15 +605,20 @@ describe("CardStage declared (dotted) edges", () => {
       () => new Set([A, C]),
       () => new Set([A, C]),
     );
+    const realNow = performance.now.bind(performance);
+    let now = realNow();
+    performance.now = () => now;
     try {
       stage_.start();
       stage_.show(item("evt-grow", "pk-author", [A]));
       await waitFor(() => root.querySelectorAll("svg.edges path.dotted").length === 1);
       const path = root.querySelector("path.dotted") as unknown as SVGPathElement;
       const full = arcPath(410, 260, 100, 100);
-      expect(path.getAttribute("d")).not.toBe(full);
+      await waitFor(() => path.getAttribute("d") !== full);
+      now += EDGE_DRAW_MS + 1;
       await waitFor(() => path.getAttribute("d") === full);
     } finally {
+      performance.now = realNow;
       stage_.stop();
       restore();
     }
@@ -623,26 +629,32 @@ describe("CardStage declared (dotted) edges", () => {
       () => new Set([A, C]),
       () => new Set([A, C]),
     );
+    const realNow = performance.now.bind(performance);
+    let now = realNow();
+    performance.now = () => now;
     try {
       stage_.start();
       stage_.show(item("evt-retract", "pk-author", [A]));
       const full = arcPath(410, 260, 100, 100);
+      await waitFor(() => root.querySelector("path.dotted") !== null);
+      now += EDGE_DRAW_MS + 1;
+      await waitFor(() => root.querySelector("path.dotted")?.getAttribute("d") === full);
+      stage_.retainAuthors(new Set(["pk-other"]));
+      await waitFor(() => {
+        const p = root.querySelector("path.dotted") as unknown as SVGPathElement | null;
+        return p !== null && p.dataset.retract !== undefined;
+      });
+      now += PACKET_MS / 2;
       await waitFor(() => {
         const p = root.querySelector("path.dotted");
-        return p !== null && p.getAttribute("d") === full;
+        return p !== null && p.getAttribute("d") !== full;
       });
-      stage_.retainAuthors(new Set(["pk-other"]));
-      const seen = new Set<string>();
-      for (let i = 0; i < 60; i++) {
-        const p = root.querySelector("path.dotted");
-        if (!p) break;
-        const d = p.getAttribute("d");
-        if (d) seen.add(d);
-        await sleep(50);
-      }
-      expect([...seen].some((d) => d !== full)).toBe(true);
-      await waitFor(() => root.querySelectorAll("path.dotted").length === 0);
+      await waitFor(() => {
+        now += PACKET_MS;
+        return root.querySelectorAll("path.dotted").length === 0;
+      });
     } finally {
+      performance.now = realNow;
       stage_.stop();
       restore();
     }
