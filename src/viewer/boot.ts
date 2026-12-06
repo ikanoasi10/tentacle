@@ -4,6 +4,7 @@ const MIN_MS = 700;
 const MAX_MS = 3000;
 const MESSAGE_DELAY_MS = 1500;
 const ROTATE_MS = 1400;
+const SWAP_MS = 240;
 const FADE_MS = 350;
 
 export interface BootScreen {
@@ -21,15 +22,20 @@ export function startBootScreen(root: ShadowRoot): BootScreen {
   let index = Math.floor(Math.random() * t().eggMessages.length);
   const paint = () => {
     msg.textContent = t().eggMessages[index];
+    msg.classList.add("on");
   };
   let rotate: number | undefined;
+  let swapTimer: number | undefined;
   const messageTimer = window.setTimeout(() => {
     paint();
     rotate = window.setInterval(() => {
-      let next = Math.floor(Math.random() * t().eggMessages.length);
-      if (next === index) next = (next + 1) % t().eggMessages.length;
-      index = next;
-      paint();
+      msg.classList.remove("on");
+      swapTimer = window.setTimeout(() => {
+        let next = Math.floor(Math.random() * t().eggMessages.length);
+        if (next === index) next = (next + 1) % t().eggMessages.length;
+        index = next;
+        paint();
+      }, SWAP_MS);
     }, ROTATE_MS);
   }, MESSAGE_DELAY_MS);
   let done = false;
@@ -37,6 +43,7 @@ export function startBootScreen(root: ShadowRoot): BootScreen {
   const clearTimers = () => {
     window.clearTimeout(messageTimer);
     if (rotate !== undefined) window.clearInterval(rotate);
+    if (swapTimer !== undefined) window.clearTimeout(swapTimer);
     window.clearTimeout(maxTimer);
   };
   const hide = () => {

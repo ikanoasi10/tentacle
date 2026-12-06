@@ -65,6 +65,7 @@ describe("boot screen", () => {
     expect(msg()).toBe("");
     await sleep(1300);
     expect(t().eggMessages).toContain(msg());
+    expect(root.querySelector(".bootmsg")?.classList.contains("on")).toBe(true);
     boot.stop();
   });
 

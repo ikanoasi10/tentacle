@@ -38,6 +38,12 @@ describe("viewer css", () => {
     expect(boot).toContain("transition:opacity");
     const done = css.match(/\.boot\.done \{[^}]*\}/)?.[0] ?? "";
     expect(done).toContain("opacity:0");
+    const msg = css.match(/\.bootmsg \{[^}]*\}/)?.[0] ?? "";
+    expect(msg).toContain("height:");
+    expect(msg).toContain("opacity:0");
+    expect(msg).toContain("transition:opacity");
+    const on = css.match(/\.bootmsg\.on \{[^}]*\}/)?.[0] ?? "";
+    expect(on).toContain("opacity:1");
   });
 
   it("caps the relay panel height and scrolls it without layout shift", () => {
