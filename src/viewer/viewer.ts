@@ -510,7 +510,7 @@ export class TentacleViewer extends HTMLElement {
   private rotateEggMessage(immediate = false) {
     const hint = this.root.querySelector(".hint") as HTMLElement | null;
     if (!hint) return;
-    const msgs = t().eggMessages;
+    const msgs = t().loadingMessages;
     let next = Math.floor(Math.random() * msgs.length);
     if (msgs.length > 1) {
       while (next === this.eggIndex) next = Math.floor(Math.random() * msgs.length);

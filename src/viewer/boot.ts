@@ -19,9 +19,9 @@ export function startBootScreen(root: ShadowRoot): BootScreen {
   const msg = root.querySelector(".bootmsg");
   if (!el || !msg) return NOOP;
   const started = performance.now();
-  let index = Math.floor(Math.random() * t().eggMessages.length);
+  let index = Math.floor(Math.random() * t().loadingMessages.length);
   const paint = () => {
-    msg.textContent = t().eggMessages[index];
+    msg.textContent = t().loadingMessages[index];
     msg.classList.add("on");
   };
   let rotate: number | undefined;
@@ -31,8 +31,8 @@ export function startBootScreen(root: ShadowRoot): BootScreen {
     rotate = window.setInterval(() => {
       msg.classList.remove("on");
       swapTimer = window.setTimeout(() => {
-        let next = Math.floor(Math.random() * t().eggMessages.length);
-        if (next === index) next = (next + 1) % t().eggMessages.length;
+        let next = Math.floor(Math.random() * t().loadingMessages.length);
+        if (next === index) next = (next + 1) % t().loadingMessages.length;
         index = next;
         paint();
       }, SWAP_MS);
