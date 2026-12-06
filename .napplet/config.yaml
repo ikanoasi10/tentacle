@@ -16,7 +16,7 @@ paja:
 metadata:
   name: tentacle
   title: Tentacle
-  description: "A Nostr kind:1 viewer: posts arrive as cards, connected by lines to every relay that delivered them."
+  description: "An Ephemeral Viewer of Notes Transmitted by Relays"
   requires:
     - outbox
   optional:
