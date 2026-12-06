@@ -1,11 +1,12 @@
+import {
+  BOOT_FADE_MS,
+  BOOT_MAX_MS,
+  BOOT_MESSAGE_DELAY_MS,
+  BOOT_MIN_MS,
+  BOOT_ROTATE_MS,
+  BOOT_SWAP_MS,
+} from "../constants";
 import { t } from "../core/i18n";
-
-const MIN_MS = 700;
-const MAX_MS = 3000;
-const MESSAGE_DELAY_MS = 1500;
-const ROTATE_MS = 1400;
-const SWAP_MS = 240;
-const FADE_MS = 350;
 
 export interface BootScreen {
   finish(ready: Promise<unknown>): void;
@@ -35,9 +36,9 @@ export function startBootScreen(root: ShadowRoot): BootScreen {
         if (next === index) next = (next + 1) % t().loadingMessages.length;
         index = next;
         paint();
-      }, SWAP_MS);
-    }, ROTATE_MS);
-  }, MESSAGE_DELAY_MS);
+      }, BOOT_SWAP_MS);
+    }, BOOT_ROTATE_MS);
+  }, BOOT_MESSAGE_DELAY_MS);
   let done = false;
   let removeTimer: number | undefined;
   const clearTimers = () => {
@@ -51,15 +52,15 @@ export function startBootScreen(root: ShadowRoot): BootScreen {
     done = true;
     clearTimers();
     el.classList.add("done");
-    removeTimer = window.setTimeout(() => el.remove(), FADE_MS);
+    removeTimer = window.setTimeout(() => el.remove(), BOOT_FADE_MS);
   };
-  const maxTimer = window.setTimeout(hide, MAX_MS);
+  const maxTimer = window.setTimeout(hide, BOOT_MAX_MS);
   return {
     finish(ready) {
       void Promise.resolve(ready)
         .catch(() => {})
         .then(() => {
-          const wait = Math.max(0, MIN_MS - (performance.now() - started));
+          const wait = Math.max(0, BOOT_MIN_MS - (performance.now() - started));
           window.setTimeout(hide, wait);
         });
     },

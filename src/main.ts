@@ -1,12 +1,12 @@
+import { BOOT_AUTH_WAIT_MS } from "./constants";
 import { registerServiceWorker } from "./pwa";
 import { browserFlavor } from "./viewer/browser-flavor";
 import { defineViewer } from "./viewer/viewer";
 
-const AUTH_WAIT_MS = 2000;
 const initialAuth = new Promise<void>((resolve) => {
   const done = () => resolve();
   document.addEventListener("nlAuth", done, { once: true });
-  window.setTimeout(done, AUTH_WAIT_MS);
+  window.setTimeout(done, BOOT_AUTH_WAIT_MS);
 });
 defineViewer({ ...browserFlavor, bootReady: initialAuth });
 registerServiceWorker(import.meta.env.PROD);
