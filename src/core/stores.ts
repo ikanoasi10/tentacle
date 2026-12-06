@@ -91,6 +91,10 @@ export class RelayListStore {
     } catch {}
   }
 
+  async ready(): Promise<void> {
+    await this.open();
+  }
+
   private open(): Promise<IDBDatabase | null> {
     if (!this.db) this.db = openDatabase();
     return this.db;
@@ -251,6 +255,10 @@ export class ProfileStore {
       const store = db.transaction("misses", "readwrite").objectStore("misses");
       for (const pk of pubkeys) store.delete(pk);
     } catch {}
+  }
+
+  async ready(): Promise<void> {
+    await this.open();
   }
 
   private open(): Promise<IDBDatabase | null> {

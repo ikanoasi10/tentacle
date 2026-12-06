@@ -13,6 +13,7 @@ Object.defineProperty(window, "indexedDB", {
 
 const { defineViewer } = await import("../viewer/viewer");
 defineViewer(nappletFlavor());
+document.getElementById("boot")?.remove();
 
 interface NappletViewerEl extends HTMLElement {
   setPubkey?: (v: string) => boolean;

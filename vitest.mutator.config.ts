@@ -18,6 +18,7 @@ export default defineConfig({
       "src/napplet/storage-bridge.test.ts",
       "src/pwa.test.ts",
       "src/viewer/wake-lock.test.ts",
+      "src/viewer/boot.test.ts",
     ],
   },
 });
