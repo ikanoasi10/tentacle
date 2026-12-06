@@ -221,7 +221,10 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private render() {
-    this.root.innerHTML = shellHtml(this.flavor.emptyHint ? t().emptyHint : "");
+    this.root.innerHTML = shellHtml(
+      this.flavor.emptyHint ? t().emptyHint : "",
+      this.flavor.relayListOnly,
+    );
     this.stage = this.root.querySelector(".stage") as HTMLElement;
     if (this.flavor.stageClass) this.stage.classList.add(...this.flavor.stageClass.split(" "));
     this.svg = this.root.querySelector("svg.edges") as unknown as SVGSVGElement;

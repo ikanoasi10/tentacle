@@ -4,6 +4,7 @@ export type Locale = "ja" | "en";
 
 export interface Strings {
   relaySettings: string;
+  relayList: string;
   emptyHint: string;
   loginButton: string;
   refetchProfiles: string;
@@ -35,6 +36,7 @@ export interface Strings {
 
 const ja: Strings = {
   relaySettings: "リレー設定",
+  relayList: "リレー一覧",
   emptyHint: "右上のリレー設定からリレーを追加してください",
   loginButton: "リレーリストから追加",
   refetchProfiles: "みんなのプロフィールを取り直す",
@@ -74,6 +76,7 @@ const ja: Strings = {
 
 const en: Strings = {
   relaySettings: "Relay settings",
+  relayList: "Relay list",
   emptyHint: "Add relays from the relay settings at the top right",
   loginButton: "Add from your relay list",
   refetchProfiles: "Refetch all profiles",

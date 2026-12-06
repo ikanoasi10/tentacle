@@ -21,6 +21,17 @@ describe("viewer css", () => {
     expect(arming).toContain("transition:transform 1200ms linear");
   });
 
+  it("shows the relay list read-only in hosted mode", () => {
+    expect(css).not.toMatch(/\.stage\.hosted \.toolbar \{[^}]*display:none/);
+    const rule = (sel: string) =>
+      css.match(new RegExp(sel.replace(/[.]/g, "\\.") + " \\{[^}]*\\}"))?.[0] ?? "";
+    expect(rule(".stage.hosted .chip .dot")).toContain("display:none");
+    expect(rule(".stage.hosted .chip ui-button")).toContain("display:none");
+    expect(rule(".stage.hosted .addbox")).toContain("display:none");
+    expect(rule(".stage.hosted .profbox")).toContain("display:none");
+    expect(rule(".stage.hosted .chip.down")).toContain("opacity:1");
+  });
+
   it("caps the relay panel height and scrolls it without layout shift", () => {
     const bar = css.match(/\.bar \{[^}]*\}/)?.[0] ?? "";
     expect(bar).toContain("max-height:min(75vh, 640px)");

@@ -130,7 +130,12 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
   transition:transform .32s cubic-bezier(.55,0,.2,1), opacity .32s ease; }
 .card.gone { opacity:0; transition:opacity .18s ease; }
 .card.about ui-avatar { cursor:pointer; }
-.stage.hosted .toolbar { display:none; }
+.stage.hosted .chip .dot { display:none; }
+.stage.hosted .chip ui-button { display:none; }
+.stage.hosted .chip.down { opacity:1; }
+.stage.hosted .addbox { display:none; }
+.stage.hosted .import { display:none; }
+.stage.hosted .profbox { display:none; }
 .stage.hosted:not(.stored) .bombbar { display:none; }
 .card.about .licrow { cursor:pointer; text-decoration:underline; margin-top:2px; }
 .licpanel { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:30;
