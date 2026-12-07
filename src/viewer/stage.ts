@@ -57,6 +57,7 @@ export function imageBlock(
   resolveImage?: (url: string) => Promise<string>,
   track?: (objectUrl: string) => boolean,
   badge?: string,
+  onSettled?: () => void,
 ): HTMLElement {
   const wrap = document.createElement("span");
   wrap.className = "imgwrap";
@@ -66,7 +67,17 @@ export function imageBlock(
   img.className = "imgthumb";
   img.alt = "";
   img.loading = "lazy";
-  img.onload = () => img.classList.add("ready");
+  let settled = false;
+  const settle = () => {
+    if (settled) return;
+    settled = true;
+    onSettled?.();
+  };
+  img.onload = () => {
+    img.classList.add("ready");
+    settle();
+  };
+  img.onerror = () => settle();
   frame.append(img);
   if (badge) {
     const b = document.createElement("span");
@@ -79,11 +90,12 @@ export function imageBlock(
       .then((src) => {
         if (src.startsWith("blob:") && track && !track(src)) {
           URL.revokeObjectURL(src);
+          settle();
           return;
         }
         img.src = src;
       })
-      .catch(() => {});
+      .catch(() => settle());
   } else {
     img.src = url;
   }
@@ -99,21 +111,31 @@ export function emojiImage(
   url: string,
   resolveImage?: (url: string) => Promise<string>,
   track?: (objectUrl: string) => boolean,
+  onSettled?: () => void,
 ): HTMLElement {
   const img = document.createElement("img");
   img.className = "emoji";
   img.alt = `:${shortcode}:`;
   img.loading = "lazy";
+  let settled = false;
+  const settle = () => {
+    if (settled) return;
+    settled = true;
+    onSettled?.();
+  };
+  img.onload = () => settle();
+  img.onerror = () => settle();
   if (resolveImage) {
     resolveImage(url)
       .then((src) => {
         if (src.startsWith("blob:") && track && !track(src)) {
           URL.revokeObjectURL(src);
+          settle();
           return;
         }
         img.src = src;
       })
-      .catch(() => {});
+      .catch(() => settle());
   } else {
     img.src = url;
   }
