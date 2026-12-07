@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { css } from "./viewer.css";
+import { contrastRatio } from "./custom-theme";
 
 describe("viewer css", () => {
   it("has no unresolved interpolations", () => {
@@ -28,7 +29,7 @@ describe("viewer css", () => {
 
   it("tints the selection with the theme accent", () => {
     const rule = css.match(/::selection \{[^}]*\}/)?.[0] ?? "";
-    expect(rule).toContain("background:var(--t-accent)");
+    expect(rule).toContain("background:var(--t-accent-bg)");
   });
 
   it("interpolates the fade duration", () => {
@@ -78,5 +79,50 @@ describe("viewer css", () => {
     expect(bar).toContain("max-height:min(75vh, 640px)");
     expect(bar).toContain("overflow-y:auto");
     expect(bar).toContain("scrollbar-gutter:stable");
+  });
+});
+
+describe("built-in theme contrast", () => {
+  const tokens = (block: string) =>
+    new Map([...block.matchAll(/(--t-[a-z0-9-]+):([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  const darkBlock = /:host \{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
+  const lightBlock = /:host\(\[data-theme="light"\]\) \{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
+  it("keeps text tokens at AA contrast in both built-in themes", () => {
+    for (const block of [darkBlock, lightBlock]) {
+      const t = tokens(block);
+      const bgStops = [...(t.get("--t-bg") ?? "").matchAll(/#[0-9a-f]{6}/gi)].map((m) => m[0]);
+      const pairs: [string, string[]][] = [
+        ["--t-text", ["--t-card-bg", "--t-panel-bg"]],
+        ["--t-muted", ["--t-card-bg", "--t-panel-bg", "--t-chip-bg"]],
+        ["--t-faint", ["--t-card-bg"]],
+        ["--t-hint", ["--t-panel-bg"]],
+        ["--t-cw", ["--t-card-bg"]],
+        ["--t-chip-text", ["--t-chip-bg"]],
+        ["--t-chip-btn", ["--t-chip-bg"]],
+        ["--t-btn-text", ["--t-btn-bg"]],
+        ["--t-on-accent", ["--t-accent-bg"]],
+      ];
+      for (const [fg, bgs] of pairs) {
+        for (const bg of bgs) {
+          expect(
+            contrastRatio(t.get(fg) ?? "", t.get(bg) ?? ""),
+            fg + " on " + bg,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+      expect(contrastRatio(t.get("--t-hint") ?? "", bgStops[0] ?? "")).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(t.get("--t-accent-text") ?? "", bgStops[0] ?? ""),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(t.get("--t-accent-text") ?? "", t.get("--t-toolbtn-bg") ?? ""),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(t.get("--t-node-icon") ?? "", t.get("--t-node-bg") ?? ""),
+      ).toBeGreaterThanOrEqual(3);
+      expect(
+        contrastRatio(t.get("--t-node-border") ?? "", bgStops[0] ?? ""),
+      ).toBeGreaterThanOrEqual(3);
+    }
   });
 });
