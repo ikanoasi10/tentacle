@@ -69,9 +69,9 @@ svg.edges path.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
 svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:edgefade .7s ease-out; }
 @keyframes edgefade { from { opacity:0; } to { opacity:.75; } }
 .stage.egg svg.edges path.aboutlink { stroke:var(--t-muted); }
-.toolbar { position:absolute; top:var(--sp-8); right:54px; display:flex; gap:var(--sp-8); z-index:40; }
-.themebar { position:absolute; top:var(--sp-8); right:var(--sp-12); display:flex; gap:var(--sp-8); z-index:40; }
-.feedbar { position:absolute; top:var(--sp-8); left:var(--sp-12); z-index:40; }
+.toolbar { position:absolute; top:max(var(--sp-8), env(safe-area-inset-top)); right:max(54px, env(safe-area-inset-right)); display:flex; gap:var(--sp-8); z-index:40; }
+.themebar { position:absolute; top:max(var(--sp-8), env(safe-area-inset-top)); right:max(var(--sp-12), env(safe-area-inset-right)); display:flex; gap:var(--sp-8); z-index:40; }
+.feedbar { position:absolute; top:max(var(--sp-8), env(safe-area-inset-top)); left:max(var(--sp-12), env(safe-area-inset-left)); z-index:40; }
 .toolbtn { width:var(--ctl); height:var(--ctl); border-radius:50%; background:var(--t-toolbtn-bg);
   border:1px solid var(--t-border); color:var(--t-accent-text); font-size:var(--fs-16); cursor:pointer; opacity:.55;
   display:flex; align-items:center; justify-content:center; padding:0; }
@@ -214,8 +214,8 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
 .card .imgbadge { position:absolute; right:var(--sp-6); bottom:var(--sp-6); padding:0 var(--sp-6); border-radius:var(--r-pill);
   background:rgba(0,0,0,.55); color:#fff; font-size:var(--fs-11); line-height:1.6; }
 .card footer { margin-top:var(--sp-8); font-size:var(--fs-11); color:var(--t-muted); display:flex; justify-content:space-between; }
-.aboutbar { position:absolute; right:var(--sp-12); bottom:var(--sp-8); z-index:40; }
-.bombbar { position:absolute; left:var(--sp-12); bottom:var(--sp-8); z-index:40; }
+.aboutbar { position:absolute; right:max(var(--sp-12), env(safe-area-inset-right)); bottom:max(var(--sp-8), env(safe-area-inset-bottom)); z-index:40; }
+.bombbar { position:absolute; left:max(var(--sp-12), env(safe-area-inset-left)); bottom:max(var(--sp-8), env(safe-area-inset-bottom)); z-index:40; }
 .aboutlayer { position:absolute; inset:0; z-index:30; pointer-events:none; }
 .card.about { left:calc(${STAGE_CENTER_X} * 100%); top:calc(${STAGE_CENTER_Y} * 100%);
   pointer-events:auto; }

@@ -27,6 +27,18 @@ describe("viewer css", () => {
     expect(css).toContain("border-color:var(--t-accent)");
   });
 
+  it("keeps the corner bars clear of device safe areas", () => {
+    for (const cls of ["toolbar", "themebar", "feedbar", "aboutbar", "bombbar"]) {
+      const rule =
+        css.match(new RegExp("\\." + cls + " \\{[^}]*position:absolute[^}]*\\}"))?.[0] ?? "";
+      expect(rule, cls).toContain("env(safe-area-inset-");
+    }
+    const about = css.match(/\.aboutbar \{[^}]*position:absolute[^}]*\}/)?.[0] ?? "";
+    expect(about).toContain("env(safe-area-inset-bottom)");
+    const bomb = css.match(/\.bombbar \{[^}]*position:absolute[^}]*\}/)?.[0] ?? "";
+    expect(bomb).toContain("env(safe-area-inset-bottom)");
+  });
+
   it("tints the selection with the theme accent", () => {
     const rule = css.match(/::selection \{[^}]*\}/)?.[0] ?? "";
     expect(rule).toContain("background:var(--t-accent-bg)");
