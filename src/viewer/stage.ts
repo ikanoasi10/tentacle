@@ -86,3 +86,29 @@ export function imageBlock(
   wrap.append(frame, label);
   return wrap;
 }
+
+export function emojiImage(
+  shortcode: string,
+  url: string,
+  resolveImage?: (url: string) => Promise<string>,
+  track?: (objectUrl: string) => boolean,
+): HTMLElement {
+  const img = document.createElement("img");
+  img.className = "emoji";
+  img.alt = `:${shortcode}:`;
+  img.loading = "lazy";
+  if (resolveImage) {
+    resolveImage(url)
+      .then((src) => {
+        if (src.startsWith("blob:") && track && !track(src)) {
+          URL.revokeObjectURL(src);
+          return;
+        }
+        img.src = src;
+      })
+      .catch(() => {});
+  } else {
+    img.src = url;
+  }
+  return img;
+}

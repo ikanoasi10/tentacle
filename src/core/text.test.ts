@@ -321,3 +321,59 @@ describe("followeesOf (NIP-02)", () => {
     expect(followeesOf(ev3([]))).toEqual([]);
   });
 });
+
+import { emojiUrls } from "./text";
+
+describe("custom emoji (NIP-30)", () => {
+  const tags = [["emoji", "yabu", "https://example.com/yabu.png"]];
+
+  it("turns a tagged shortcode into an emoji segment", () => {
+    expect(parseMentions("hi :yabu: !", tags)).toEqual([
+      { type: "text", text: "hi " },
+      { type: "emoji", shortcode: "yabu", url: "https://example.com/yabu.png" },
+      { type: "text", text: " !" },
+    ]);
+  });
+
+  it("leaves an untagged shortcode as text", () => {
+    expect(parseMentions("hi :yabu: !", [])).toEqual([{ type: "text", text: "hi :yabu: !" }]);
+  });
+
+  it("leaves a shortcode for a different tag as text", () => {
+    expect(parseMentions("hi :other: !", tags)).toEqual([{ type: "text", text: "hi :other: !" }]);
+  });
+
+  it("does not tokenize a time like 12:30:45", () => {
+    expect(parseMentions("at 12:30:45 ok", tags)).toEqual([
+      { type: "text", text: "at 12:30:45 ok" },
+    ]);
+  });
+
+  it("does not tokenize a shortcode inside a URL", () => {
+    const content = "see https://example.com/:yabu:/x";
+    expect(parseMentions(content, tags)).toEqual([{ type: "text", text: content }]);
+  });
+
+  it("counts an emoji as one character of readable length", () => {
+    expect(readableLength("a :yabu: b", tags, () => null)).toBe(5);
+    expect(readableLength("a :yabu: b", [], () => null)).toBe(10);
+  });
+
+  it("collects only emoji tags with an http(s) url", () => {
+    const map = emojiUrls([
+      ["emoji", "ok", "https://example.com/ok.png"],
+      ["emoji", "no-scheme", "example.com/x.png"],
+      ["emoji", "missing"],
+      ["t", "yabu"],
+    ]);
+    expect([...map.entries()]).toEqual([["ok", "https://example.com/ok.png"]]);
+  });
+
+  it("keeps the first url when a shortcode repeats", () => {
+    const map = emojiUrls([
+      ["emoji", "yabu", "https://example.com/first.png"],
+      ["emoji", "yabu", "https://example.com/second.png"],
+    ]);
+    expect(map.get("yabu")).toBe("https://example.com/first.png");
+  });
+});
