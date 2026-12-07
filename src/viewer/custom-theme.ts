@@ -56,7 +56,9 @@ function luminance(hex: string): number {
 }
 
 export function onAccentFor(accent: string): string {
-  return luminance(accent) > 0.55 ? "#101418" : "#ffffff";
+  return contrastRatio("#101418", accent) >= contrastRatio("#ffffff", accent)
+    ? "#101418"
+    : "#ffffff";
 }
 
 export function customColorScheme(c: CustomTheme): string {
@@ -214,19 +216,19 @@ export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
     "--t-accent-fade": alpha(accent, 0.4),
     "--t-accent-clear": alpha(accent, 0),
     "--t-accent-text": accentText,
-    "--t-muted": rampHex(0.62),
-    "--t-faint": rampHex(0.5),
-    "--t-chip-btn": rampHex(0.55),
+    "--t-muted": ensureContrast(rampHex(0.62), [c.bg, c.surface], 4.5),
+    "--t-faint": ensureContrast(rampHex(0.5), [c.bg, c.surface], 4.5),
+    "--t-chip-btn": ensureContrast(rampHex(0.55), [c.bg, c.surface], 4.5),
     "--t-dot-off": rampHex(0.4),
     "--t-dot-dead": rampHex(0.3),
     "--t-input-bg": oklchToHex(ramp(sfO, bgO, 0.5)),
     "--t-node-bg": c.surface,
     "--t-node-border": accent,
     "--t-node-icon": accent,
-    "--t-cw": dark ? "#c9a35f" : "#a86e14",
+    "--t-cw": ensureContrast(dark ? "#c9a35f" : "#a86e14", [c.bg, c.surface], 4.5),
     "--t-slash": rampHex(0.45),
     "--t-brand": oklchToHex(ramp(bgO, accentO, 0.5)),
-    "--t-hint": rampHex(0.55),
+    "--t-hint": ensureContrast(rampHex(0.55), [c.bg, c.surface], 4.5),
     "--t-shadow": alpha(shadow, dark ? 0.67 : 0.15),
     "--t-shadow-sm": alpha(shadow, dark ? 0.6 : 0.12),
     "--t-label-shadow": luminance(accentText) < luminance(c.bg) ? "#0000008c" : "#ffffff8c",

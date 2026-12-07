@@ -46,8 +46,8 @@ describe("custom theme derivation", () => {
   });
 
   it("picks on-accent text by accent luminance", () => {
-    expect(onAccentFor("#57a7ff")).toBe("#ffffff");
-    expect(onAccentFor("#1d9bf0")).toBe("#ffffff");
+    expect(onAccentFor("#57a7ff")).toBe("#101418");
+    expect(onAccentFor("#1d9bf0")).toBe("#101418");
     expect(onAccentFor("#ffd400")).toBe("#101418");
   });
 
@@ -80,7 +80,8 @@ describe("custom theme derivation", () => {
   it("derives a light scheme from a light palette", () => {
     const t = deriveCustomTokens(LIGHT);
     expect(customColorScheme(LIGHT)).toBe("light");
-    expect(t["--t-cw"]).toBe("#a86e14");
+    expect(contrastRatio(t["--t-cw"], LIGHT.bg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(t["--t-cw"], LIGHT.surface)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(t["--t-accent"], LIGHT.bg)).toBeGreaterThanOrEqual(2.5);
     expect(t["--t-label-shadow"]).toBe("#0000008c");
   });
@@ -131,5 +132,26 @@ describe("custom theme derivation", () => {
     expect(isValidCustomTheme({ bg: "#07090f" })).toBe(false);
     expect(isValidCustomTheme(null)).toBe(false);
     expect(isValidCustomTheme("#07090f")).toBe(false);
+  });
+});
+
+describe("custom theme auxiliary contrast", () => {
+  it("keeps auxiliary text tokens at AA contrast on bg and surface", () => {
+    const palettes: CustomTheme[] = [
+      DEFAULT_CUSTOM_THEME,
+      LIGHT,
+      { bg: "#1a0533", surface: "#2a0a4a", accent: "#ff7847" },
+      { bg: "#808080", surface: "#808080", accent: "#808080" },
+      { bg: "#f2e3c8", surface: "#e8d5ae", accent: "#d97b29" },
+    ];
+    for (const palette of palettes) {
+      const t = deriveCustomTokens(palette);
+      for (const key of ["--t-muted", "--t-faint", "--t-hint", "--t-chip-btn", "--t-cw"] as const) {
+        expect(contrastRatio(t[key], palette.bg), key).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(t[key], palette.surface), key).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(contrastRatio(t["--t-on-accent"], t["--t-accent"])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(t["--t-btn-text"], t["--t-btn-bg"])).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });
