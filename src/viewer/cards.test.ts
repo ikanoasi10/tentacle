@@ -685,7 +685,7 @@ describe("imageBlock placeholder frame", () => {
     const frame = block.querySelector(".imgframe");
     expect(frame).not.toBeNull();
     expect(frame?.querySelector("img.imgthumb")).not.toBeNull();
-    expect(block.querySelector(".imgurl")?.textContent).toBe("https://example.com/pic.png");
+    expect(block.querySelector(".imgurl")).toBeNull();
   });
 
   it("marks the image ready when it loads", () => {
@@ -701,7 +701,6 @@ describe("imageBlock placeholder frame", () => {
     const img = block.querySelector("img.imgthumb") as HTMLImageElement;
     img.dispatchEvent(new Event("error"));
     expect(block.querySelector(".imgframe")).not.toBeNull();
-    expect(block.querySelector(".imgurl")).not.toBeNull();
   });
 
   it("keeps the frame when the resolver rejects", async () => {
@@ -709,7 +708,6 @@ describe("imageBlock placeholder frame", () => {
     expect(block.querySelector(".imgframe")).not.toBeNull();
     await sleep(0);
     expect(block.querySelector(".imgframe")).not.toBeNull();
-    expect(block.querySelector(".imgurl")).not.toBeNull();
   });
 });
 
@@ -922,7 +920,7 @@ describe("CardStage multi-image badge", () => {
       ]);
       await waitFor(() => root.querySelector(".imgwrap") !== null);
       expect(root.querySelectorAll(".imgwrap")).toHaveLength(1);
-      expect(root.querySelector(".imgurl")?.textContent).toBe("https://example.com/1.png");
+      expect(root.querySelector(".imgurl")).toBeNull();
       expect(root.querySelector(".imgbadge")?.textContent).toBe("+2");
     } finally {
       restore();

@@ -127,10 +127,7 @@ export function imageBlock(
   };
   img.onerror = () => fail();
   tryLoad();
-  const label = document.createElement("span");
-  label.className = "imgurl";
-  label.textContent = url;
-  wrap.append(frame, label);
+  wrap.append(frame);
   return wrap;
 }
 
