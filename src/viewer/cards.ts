@@ -29,6 +29,7 @@ import {
   contentWarning,
   holdMsForLength,
   normalizeRelayUrl,
+  parseImeta,
   parseMentions,
   readableLength,
   shortNpub,
@@ -206,6 +207,7 @@ export class CardStage {
       bodyEl.classList.add("cw");
     } else {
       const segs = parseMentions(item.event.content, item.event.tags);
+      const imeta = parseImeta(item.event.tags);
       let imageTotal = 0;
       for (const seg of segs) {
         if (seg.type !== "text") continue;
@@ -232,6 +234,7 @@ export class CardStage {
                 },
                 imageTotal > 1 ? extraImagesLabel(imageTotal - 1) : undefined,
                 onImageSettled,
+                imeta.get(part.url),
               );
             }
           }

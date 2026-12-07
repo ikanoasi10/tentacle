@@ -1103,3 +1103,90 @@ describe("CardStage image wait", () => {
     await waitFor(() => root.querySelector(".card.leaving") !== null);
   });
 });
+
+describe("CardStage imeta", () => {
+  const makeStage = () => {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<div class="stage"><svg class="edges"></svg><div class="cards"></div></div>`;
+    const stage = root.querySelector(".stage") as HTMLElement;
+    const svg = root.querySelector("svg.edges") as unknown as SVGSVGElement;
+    stage.getBoundingClientRect = () =>
+      ({
+        width: 960,
+        height: 540,
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 960,
+        bottom: 540,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const profiles = {
+      get: () => undefined,
+      load: async () => null,
+    } as unknown as ProfileStore;
+    const aggregator = { drain: () => {} } as unknown as Aggregator;
+    const cardStage = new CardStage({
+      root,
+      stage,
+      svg,
+      profiles,
+      aggregator,
+      authorRelays: () => null,
+      ownRelays: () => new Set<string>(),
+      nodeCenter: () => ({ x: 100, y: 100 }),
+      markRelays: () => {},
+      pulseNode: () => {},
+      onCardsChanged: () => {},
+    });
+    return { root, cardStage };
+  };
+  const item = (id: string, tags: string[][]): ShowItem => ({
+    event: {
+      id,
+      pubkey: `pk-${id}`,
+      created_at: 1700000000,
+      kind: 1,
+      tags,
+      content: "pic https://example.com/a.png",
+      sig: "sig",
+    },
+    relays: ["wss://relay.example.com"],
+  });
+
+  it("sizes the frame from the imeta dim", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(
+      item("evt-imeta-dim", [["imeta", "url https://example.com/a.png", "dim 300x500"]]),
+    );
+    await waitFor(() => root.querySelector(".imgframe") !== null);
+    const frame = root.querySelector(".imgframe") as HTMLElement;
+    expect(frame.style.width).toBe("69px");
+    expect(frame.style.height).toBe("115px");
+  });
+
+  it("sets the imeta alt text", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(
+      item("evt-imeta-alt", [["imeta", "url https://example.com/a.png", "alt a cat"]]),
+    );
+    await waitFor(() => root.querySelector("img.imgthumb") !== null);
+    expect((root.querySelector("img.imgthumb") as HTMLImageElement).alt).toBe("a cat");
+  });
+
+  it("falls back to the imeta fallback url when the image fails", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(
+      item("evt-imeta-fallback", [
+        ["imeta", "url https://example.com/a.png", "fallback https://example.com/b.png"],
+      ]),
+    );
+    await waitFor(() => root.querySelector("img.imgthumb") !== null);
+    const img = root.querySelector("img.imgthumb") as HTMLImageElement;
+    expect(img.src).toBe("https://example.com/a.png");
+    img.dispatchEvent(new Event("error"));
+    expect(img.src).toBe("https://example.com/b.png");
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arcPath, arcPathFrom, arcPathTo } from "./stage";
+import { arcPath, arcPathFrom, arcPathTo, frameSizeFor } from "./stage";
 
 function parse(d: string) {
   const m = d.match(/^M ([\d.-]+) ([\d.-]+) Q ([\d.-]+) ([\d.-]+), ([\d.-]+) ([\d.-]+)$/);
@@ -50,5 +50,23 @@ describe("arcPathTo", () => {
     expect(half.qy).toBeCloseTo((20 + full.qy) / 2);
     expect(half.x2).toBeCloseTo(0.25 * 10 + 0.5 * full.qx + 0.25 * 300);
     expect(half.y2).toBeCloseTo(0.25 * 20 + 0.5 * full.qy + 0.25 * 200);
+  });
+});
+
+describe("frameSizeFor", () => {
+  it("fits a landscape image within the frame bounds", () => {
+    expect(frameSizeFor(400, 300)).toEqual({ width: 153, height: 115 });
+  });
+
+  it("fits a portrait image by height", () => {
+    expect(frameSizeFor(300, 500)).toEqual({ width: 69, height: 115 });
+  });
+
+  it("keeps an exact-fit image as is", () => {
+    expect(frameSizeFor(190, 115)).toEqual({ width: 190, height: 115 });
+  });
+
+  it("never shrinks a side below a pixel", () => {
+    expect(frameSizeFor(10000, 10)).toEqual({ width: 190, height: 1 });
   });
 });
