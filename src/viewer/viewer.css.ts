@@ -15,7 +15,7 @@ export const css = `
   --t-accent:#57a7ff; --t-accent-bg:#1f6fd6; --t-accent-glow:#57a7ff44; --t-accent-fade:#57a7ff77; --t-accent-clear:#57a7ff00;
   --t-accent-text:#a9c6f5; --t-muted:#6f87ad; --t-faint:#7d8aa0; --t-chip-btn:#8b98ad;
   --t-dot-off:#666; --t-dot-dead:#41506a; --t-input-bg:#0d1320;
-  --t-node-bg:#12203a; --t-node-border:#2f5da8; --t-node-icon:#7db4ff;
+  --t-node-bg:#12203a; --t-node-border:#386ec0; --t-node-icon:#7db4ff;
   --t-cw:#c9a35f; --t-slash:#62738c; --t-brand:#3d5a85; --t-hint:#6a82a6;
   --t-shadow:#000a; --t-shadow-sm:#0009; --t-label-shadow:#000; --t-on-accent:#ffffff; --t-avatar-fallback:#7d94b8; --t-avatar-bg:#22345a; }
 :host([data-theme="light"]) { --t-bg:radial-gradient(1200px 700px at 50% 42%, #e9eff2 0%, #dae3e6 60%);

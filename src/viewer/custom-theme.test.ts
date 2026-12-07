@@ -143,6 +143,7 @@ describe("custom theme auxiliary contrast", () => {
       { bg: "#1a0533", surface: "#2a0a4a", accent: "#ff7847" },
       { bg: "#808080", surface: "#808080", accent: "#808080" },
       { bg: "#f2e3c8", surface: "#e8d5ae", accent: "#d97b29" },
+      { bg: "#ffffff", surface: "#ffffff", accent: "#b486ff" },
     ];
     for (const palette of palettes) {
       const t = deriveCustomTokens(palette);
@@ -151,6 +152,8 @@ describe("custom theme auxiliary contrast", () => {
         expect(contrastRatio(t[key], palette.surface), key).toBeGreaterThanOrEqual(4.5);
       }
       expect(contrastRatio(t["--t-on-accent"], t["--t-accent-bg"])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(t["--t-node-icon"], t["--t-node-bg"])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(t["--t-node-border"], palette.bg)).toBeGreaterThanOrEqual(3);
       expect(contrastRatio(t["--t-btn-text"], t["--t-btn-bg"])).toBeGreaterThanOrEqual(4.5);
     }
   });

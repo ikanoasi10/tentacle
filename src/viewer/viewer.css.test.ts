@@ -117,6 +117,12 @@ describe("built-in theme contrast", () => {
       expect(
         contrastRatio(t.get("--t-accent-text") ?? "", t.get("--t-toolbtn-bg") ?? ""),
       ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(t.get("--t-node-icon") ?? "", t.get("--t-node-bg") ?? ""),
+      ).toBeGreaterThanOrEqual(3);
+      expect(
+        contrastRatio(t.get("--t-node-border") ?? "", bgStops[0] ?? ""),
+      ).toBeGreaterThanOrEqual(3);
     }
   });
 });
