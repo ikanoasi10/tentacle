@@ -1322,6 +1322,18 @@ describe("CardStage quote badge", () => {
     const badge = root.querySelector(".card .quotebadge");
     expect(badge).not.toBeNull();
     expect(badge?.textContent).toContain("引用あり");
+    const nodes = [...(body?.childNodes ?? [])];
+    const at = nodes.findIndex((n) => (n as HTMLElement).classList?.contains("quotebadge"));
+    expect(at).toBeGreaterThan(0);
+    expect(nodes[at - 1]?.textContent).toContain("look");
+    expect(nodes[at + 1]?.textContent).toContain("this");
+  });
+
+  it("places one badge only when a q tag accompanies the URI", async () => {
+    const { root, stage_ } = setup();
+    stage_.show(item(`look nostr:${noteEncode("a".repeat(64))} this`, [["q", "c".repeat(64)]]));
+    await waitFor(() => root.querySelector(".card") !== null);
+    expect(root.querySelectorAll(".card .quotebadge")).toHaveLength(1);
   });
 
   it("shows the badge for a q tag without any URI in the text", async () => {

@@ -225,7 +225,7 @@ export class CardStage {
       bodyEl.classList.add("cw");
     } else {
       const segs = parseMentions(item.event.content, item.event.tags);
-      let quoted = hasQuoteTag(item.event.tags);
+      let badgePlaced = false;
       const imeta = parseImeta(item.event.tags);
       let imageTotal = 0;
       for (const seg of segs) {
@@ -258,7 +258,10 @@ export class CardStage {
             }
           }
         } else if (seg.type === "quote") {
-          quoted = true;
+          if (!badgePlaced) {
+            badgePlaced = true;
+            bodyEl.appendChild(createQuoteBadge(t().quote));
+          }
         } else if (seg.type === "mention") {
           const prof = this.profiles.get(seg.pubkey);
           const span = createMentionSpan(`@${prof?.name ?? shortNpub(seg.pubkey)}`);
@@ -286,7 +289,8 @@ export class CardStage {
           );
         }
       }
-      if (quoted) bodyEl.appendChild(createQuoteBadge(t().quote));
+      if (!badgePlaced && hasQuoteTag(item.event.tags))
+        bodyEl.appendChild(createQuoteBadge(t().quote));
       if (firstImage) {
         const row = document.createElement("div");
         row.className = "bodyrow";
