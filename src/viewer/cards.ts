@@ -206,6 +206,7 @@ export class CardStage {
         for (const part of splitBodyText(seg.text)) if (part.type === "image") imageTotal++;
       }
       let imagesShown = 0;
+      let firstImage: HTMLElement | null = null;
       for (const seg of segs) {
         if (seg.type === "text") {
           for (const part of splitBodyText(seg.text)) {
@@ -214,17 +215,15 @@ export class CardStage {
             } else {
               imagesShown++;
               if (imagesShown > 1) continue;
-              bodyEl.appendChild(
-                imageBlock(
-                  part.url,
-                  this.deps.resolveImage,
-                  (u) => {
-                    if (!this.cards.has(card.id)) return false;
-                    card.objectUrls.add(u);
-                    return true;
-                  },
-                  imageTotal > 1 ? extraImagesLabel(imageTotal - 1) : undefined,
-                ),
+              firstImage = imageBlock(
+                part.url,
+                this.deps.resolveImage,
+                (u) => {
+                  if (!this.cards.has(card.id)) return false;
+                  card.objectUrls.add(u);
+                  return true;
+                },
+                imageTotal > 1 ? extraImagesLabel(imageTotal - 1) : undefined,
               );
             }
           }
@@ -247,6 +246,12 @@ export class CardStage {
             }),
           );
         }
+      }
+      if (firstImage) {
+        const row = document.createElement("div");
+        row.className = "bodyrow";
+        bodyEl.replaceWith(row);
+        row.append(bodyEl, firstImage);
       }
     }
     view.npub.textContent = shortNpub(item.event.pubkey);

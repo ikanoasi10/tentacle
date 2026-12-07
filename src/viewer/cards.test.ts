@@ -956,3 +956,64 @@ describe("CardStage multi-image badge", () => {
     }
   }, 20000);
 });
+
+describe("CardStage image zone", () => {
+  it("puts the image beside the body text, outside the clamped text", async () => {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<div class="stage"><svg class="edges"></svg><div class="cards"></div></div>`;
+    const stage = root.querySelector(".stage") as HTMLElement;
+    const svg = root.querySelector("svg.edges") as unknown as SVGSVGElement;
+    stage.getBoundingClientRect = () =>
+      ({
+        width: 960,
+        height: 540,
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 960,
+        bottom: 540,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const profiles = {
+      get: () => undefined,
+      load: async () => null,
+    } as unknown as ProfileStore;
+    const aggregator = { drain: () => {} } as unknown as Aggregator;
+    const stage_ = new CardStage({
+      root,
+      stage,
+      svg,
+      profiles,
+      aggregator,
+      authorRelays: () => null,
+      ownRelays: () => new Set<string>(),
+      nodeCenter: () => ({ x: 100, y: 100 }),
+      markRelays: () => {},
+      pulseNode: () => {},
+      onCardsChanged: () => {},
+    });
+    stage_.show({
+      event: {
+        id: "evt-img-zone",
+        pubkey: "pk-evt-img-zone",
+        created_at: 1700000000,
+        kind: 1,
+        tags: [],
+        content:
+          "長い文章の後ろに画像がある投稿です。本文が何行あっても、画像は本文の下に確保したエリアに出ます。" +
+          "これはその確認のための文章です。 https://example.com/1.png https://example.com/2.png",
+        sig: "sig",
+      },
+      relays: ["wss://relay.example.com"],
+    });
+    await waitFor(() => root.querySelector(".imgwrap") !== null);
+    expect(root.querySelector(".body .imgwrap")).toBeNull();
+    const body = root.querySelector(".body") as HTMLElement;
+    const wrap = root.querySelector(".imgwrap") as HTMLElement;
+    expect(body.parentElement?.classList.contains("bodyrow")).toBe(true);
+    expect(wrap.parentElement).toBe(body.parentElement);
+    expect(root.querySelector(".imgbadge")?.textContent).toBe("+1");
+  });
+});

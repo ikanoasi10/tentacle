@@ -184,6 +184,9 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
 .card .body .mention { color:var(--t-accent); }
 .card .body img.emoji { height:1.3em; max-width:4em; object-fit:contain; vertical-align:-0.28em; }
 .card .imgwrap { display:block; margin:5px 0; }
+.card .bodyrow { display:flex; gap:10px; align-items:flex-start; }
+.card .bodyrow .body { flex:1 1 auto; min-width:0; }
+.card .bodyrow .imgwrap { flex:0 1 auto; min-width:0; margin:0; }
 .card .imgframe { display:block; width:190px; max-width:100%; height:115px; border-radius:8px;
   background:var(--t-chip-bg); overflow:hidden; position:relative; }
 .card .imgthumb { display:block; width:100%; height:100%; object-fit:contain; opacity:0;
