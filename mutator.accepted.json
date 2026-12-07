@@ -50,5 +50,25 @@
   "bbw9t3oo90": {
     "reason": "evaluated only when REPO_URL is set, which no mutator-runnable test does; the suites covering it are jsdom-based and excluded from the mutator scope",
     "where": "src/constants.ts:87:5 `${REPO_URL}${ABOUT_LICENSE_PATH}` -> ``"
+  },
+  "87vnzdshls": {
+    "reason": "a URL span that overlaps the token always starts at least 7 characters before it (the scheme), so an end moved before the token start cannot change the in-url result",
+    "where": "src/core/text.ts:221:54 m.index + m[0].length -> m.index - m[0].length"
+  },
+  "yhqcljqpf6": {
+    "reason": "a token cannot start exactly at a URL span's end because the URL pattern consumes every non-space character, so the boundary is unreachable and < and <= coincide",
+    "where": "src/core/text.ts:207:69 s < b -> s <= b"
+  },
+  "1fg7nhyymgz": {
+    "reason": "with an empty emoji map the scan can match no shortcode, so running it under a forced-true guard produces the same segments",
+    "where": "src/core/text.ts:229:7 emojis.size -> true"
+  },
+  "21dy3jj4hcf": {
+    "reason": "a URL span that overlaps the token always starts at least 7 characters before it (the scheme), so an end moved before the token start cannot change the in-url result",
+    "where": "src/core/text.ts:232:34 m.index + m[0].length -> m.index - m[0].length"
+  },
+  "1g3510iy08c": {
+    "reason": "a socket reports close only once and a fired retry timer is already spent, so no reachable state has a pending retry for this clearTimeout to cancel",
+    "where": "src/core/pool.ts:116:5 window.clearTimeout(this.retry); -> ;"
   }
 }
