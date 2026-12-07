@@ -192,6 +192,9 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
 .card .body { font-size:14.5px; line-height:1.55; white-space:pre-wrap; word-break:break-word;
   display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden; }
 .card .body.cw { color:var(--t-cw); font-size:13.5px; letter-spacing:.02em; }
+.card .body.splat { display:flex; align-items:center; gap:6px; color:var(--t-muted); }
+.card .splaticon { display:inline-flex; flex:none; }
+.card .splaticon svg { fill:var(--t-muted); }
 .card .body .mention { color:var(--t-accent); }
 .card .body img.emoji { height:1.3em; max-width:4em; object-fit:contain; vertical-align:-0.28em; }
 .card .imgwrap { display:block; margin:5px 0; }

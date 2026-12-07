@@ -11,6 +11,7 @@ import type {
 
 export class NapPool implements PoolLike {
   onEvent: (ev: NostrEvent, relay: string) => void = () => {};
+  onDelete: (eventId: string, pubkey: string) => void = () => {};
   onProfile: (ev: NostrEvent) => void = () => {};
   onProfileSettled: () => void = () => {};
   onRelayList: (ev: NostrEvent) => void = () => {};
@@ -131,6 +132,12 @@ export class NapPool implements PoolLike {
 
   private deliver(result: NappletRelayResult): void {
     const ev = result.event;
+    if (ev.kind === 5) {
+      for (const t of ev.tags) {
+        if (t[0] === "e" && t[1]) this.onDelete(t[1], ev.pubkey);
+      }
+      return;
+    }
     if (ev.kind !== 1) return;
     const hints = [...new Set(result.sidecar?.relayHints ?? [])];
     const mine = hints

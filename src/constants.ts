@@ -19,6 +19,7 @@ export const PROFILE_TIMEOUT_MS = 8000;
 export const OUTBOX_TOP_RELAYS = 30;
 export const AGGREGATION_WINDOW_MS = 400;
 export const SHOWN_CAP = 500;
+export const TOMBSTONE_CAP = 1000;
 export const SHOWN_EVICT_BATCH = 200;
 export const QUEUE_MAX = 30;
 export const RESUME_DROP_AFTER_MS = 30000;

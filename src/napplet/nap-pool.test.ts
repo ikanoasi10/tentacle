@@ -104,7 +104,7 @@ describe("NapPool", () => {
     pool.setFeedAuthors(["b".repeat(64)]);
     expect(outbox.subs.length).toBe(2);
     expect(outbox.subs[0].closed).toBe(true);
-    expect(outbox.subs[1].filters[0]).toMatchObject({ kinds: [1], authors: ["b".repeat(64)] });
+    expect(outbox.subs[1].filters[0]).toMatchObject({ kinds: [1, 5], authors: ["b".repeat(64)] });
     expect(pool.acceptsNote("b".repeat(64))).toBe(true);
     expect(pool.acceptsNote("c".repeat(64))).toBe(false);
   });
@@ -184,5 +184,26 @@ describe("NapPool", () => {
     expect(profiles).toEqual(["p1"]);
     expect(lists).toEqual(["r1"]);
     expect(outbox.queries[0].filters[0].kinds).toEqual([0, 10002]);
+  });
+});
+
+describe("NapPool deletions", () => {
+  it("routes kind:5 e-tags to onDelete with the deleter pubkey", () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    const deleted: [string, string][] = [];
+    pool.onDelete = (id, pk) => deleted.push([id, pk]);
+    pool.setRelays(["wss://r.example.com"]);
+    const del = ev(5, "del-1");
+    del.tags = [
+      ["e", "target-1"],
+      ["e", "target-2"],
+      ["a", "30023:xyz"],
+    ];
+    outbox.push({ event: del });
+    expect(deleted).toEqual([
+      ["target-1", "a".repeat(64)],
+      ["target-2", "a".repeat(64)],
+    ]);
   });
 });

@@ -137,6 +137,10 @@ class RelayConnection {
       }
       if (ev.kind === 1) {
         if (this.pool.acceptsNote(ev.pubkey)) this.pool.onEvent(ev, this.url);
+      } else if (ev.kind === 5) {
+        for (const t of ev.tags) {
+          if (t[0] === "e" && t[1]) this.pool.onDelete(t[1], ev.pubkey);
+        }
       } else if (ev.kind === 0) this.pool.onProfile(ev);
       else if (ev.kind === 3) this.pool.onContacts(ev);
       else if (ev.kind === 10002) this.pool.onRelayList(ev);
@@ -192,12 +196,12 @@ export interface MainReq {
 }
 
 export function buildMainReqs(authors: string[] | null, since: number): MainReq[] {
-  if (authors === null) return [{ id: "tentacle-main", filter: { kinds: [1], since } }];
+  if (authors === null) return [{ id: "tentacle-main", filter: { kinds: [1, 5], since } }];
   const reqs: MainReq[] = [];
   for (let i = 0; i < authors.length; i += MAIN_AUTHORS_CHUNK) {
     reqs.push({
       id: `tentacle-main-${i / MAIN_AUTHORS_CHUNK}`,
-      filter: { kinds: [1], authors: authors.slice(i, i + MAIN_AUTHORS_CHUNK), since },
+      filter: { kinds: [1, 5], authors: authors.slice(i, i + MAIN_AUTHORS_CHUNK), since },
     });
   }
   return reqs;
@@ -211,6 +215,7 @@ export const UNKNOWN_RELAY = "unknown";
 
 export interface PoolLike {
   onEvent: (ev: NostrEvent, relay: string) => void;
+  onDelete: (eventId: string, pubkey: string) => void;
   onProfile: (ev: NostrEvent) => void;
   onProfileSettled: () => void;
   onRelayList: (ev: NostrEvent) => void;
@@ -237,6 +242,7 @@ export class RelayPool implements PoolLike {
   private profileTimer: number | undefined;
 
   onEvent: (ev: NostrEvent, relay: string) => void = () => {};
+  onDelete: (eventId: string, pubkey: string) => void = () => {};
   onProfile: (ev: NostrEvent) => void = () => {};
   onProfileSettled: () => void = () => {};
   onRelayList: (ev: NostrEvent) => void = () => {};

@@ -35,6 +35,7 @@ import {
   shortNpub,
   splitBodyText,
 } from "../core/text";
+import { t } from "../core/i18n";
 import { type ShowItem } from "../types";
 import { arcPath, arcPathFrom, arcPathTo, emojiImage, imageBlock } from "./stage";
 import {
@@ -42,6 +43,7 @@ import {
   createEdgePath,
   createMentionSpan,
   createPacket,
+  createSplatIcon,
   ensureAvatarImage,
   relayCountText,
 } from "./cards.view";
@@ -78,6 +80,7 @@ interface CardState {
   authorSet: ReadonlySet<string> | null;
   declared: Set<string>;
   objectUrls: Set<string>;
+  splatted: boolean;
 }
 interface CardStageDeps {
   root: ShadowRoot;
@@ -160,6 +163,19 @@ export class CardStage {
       const f = card.el.querySelector("footer span");
       if (f) f.textContent = foundText(card.relays);
     }
+  }
+
+  splat(id: string, pubkey: string) {
+    const card = this.cards.get(id);
+    if (!card || card.pubkey !== pubkey || card.phase === "out" || card.splatted) return;
+    card.splatted = true;
+    const body = card.el.querySelector(".body") as HTMLElement | null;
+    if (!body) return;
+    const row = card.el.querySelector(".bodyrow");
+    if (row) row.replaceWith(body);
+    body.replaceChildren();
+    body.classList.add("cw", "splat");
+    body.append(createSplatIcon(), document.createTextNode(t().splattedByAuthor));
   }
 
   removeRelay(url: string) {
@@ -314,6 +330,7 @@ export class CardStage {
       authorSet: this.deps.authorRelays(item.event.pubkey),
       declared: new Set(),
       objectUrls: new Set(),
+      splatted: false,
     };
     this.cards.set(card.id, card);
     this.deps.onCardsChanged();
@@ -321,7 +338,7 @@ export class CardStage {
       const finishWait = () => {
         if (imageWait.done) return;
         imageWait.done = true;
-        if (!this.cards.has(card.id) || card.phase !== "in") return;
+        if (!this.cards.has(card.id) || card.phase !== "in" || card.splatted) return;
         const waited = Math.min(performance.now() - imageWait.shownAt, IMAGE_WAIT_MS);
         card.deadline += waited;
         card.remaining += waited;
