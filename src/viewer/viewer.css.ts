@@ -22,10 +22,10 @@ export const css = `
   --t-text:#14171a; --t-panel-bg:#e8eff1; --t-border:#b9cbd4; --t-border-strong:#8fa9b8;
   --t-toolbtn-bg:#e8eef0; --t-chip-bg:#ebf1f2; --t-chip-text:#14171a; --t-card-bg:#dae3e6;
   --t-btn-bg:#0d6fc4; --t-btn-text:#ffffff; --t-btn2-bg:#eef3f5; --t-btn2-border:#b9cbd4;
-  --t-accent:#1d9bf0; --t-accent-bg:#0d6fc4; --t-accent-glow:#1d9bf033; --t-accent-fade:#1d9bf055; --t-accent-clear:#1d9bf000;
+  --t-accent:#0d6fc4; --t-accent-bg:#0d6fc4; --t-accent-glow:#0d6fc433; --t-accent-fade:#0d6fc455; --t-accent-clear:#0d6fc400;
   --t-accent-text:#2f6b8a; --t-muted:#536471; --t-faint:#52667a; --t-chip-btn:#536471;
   --t-dot-off:#a8bec9; --t-dot-dead:#b7c9d2; --t-input-bg:#e7edef;
-  --t-node-bg:#dae3e6; --t-node-border:#1d9bf0; --t-node-icon:#1d9bf0;
+  --t-node-bg:#dae3e6; --t-node-border:#0d6fc4; --t-node-icon:#0d6fc4;
   --t-cw:#855a0a; --t-slash:#7e97a3; --t-brand:#7e97a3; --t-hint:#52667a;
   --t-shadow:#33505f26; --t-shadow-sm:#33505f1f; --t-label-shadow:#ffffffcc; --t-on-accent:#ffffff; --t-avatar-fallback:#7d94b8; --t-avatar-bg:#22345a; }
 :host { --sp-2:2px; --sp-4:4px; --sp-6:6px; --sp-8:8px; --sp-12:12px; --sp-16:16px; --sp-24:24px; --sp-32:32px;
