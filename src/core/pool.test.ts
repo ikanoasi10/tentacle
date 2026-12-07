@@ -269,7 +269,7 @@ describe("RelayPool profile author cap and chunking", () => {
   });
 });
 
-import { closedAction, resubDelayMs } from "./pool";
+import { closedAction, reconnectDelay, resubDelayMs } from "./pool";
 
 describe("closedAction", () => {
   it("waits for auth on auth-required", () => {
@@ -338,6 +338,34 @@ describe("RelayPool connection lifecycle", () => {
       vi.advanceTimersByTime(60000);
       expect(FakeWS.instances).toHaveLength(2);
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("backs off reconnects exponentially and resets after a successful open", () => {
+    vi.useFakeTimers();
+    const rand = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      FakeWS.instances = [];
+      const pool = new RelayPool();
+      pool.setRelays(["wss://r1.example.com"]);
+      FakeWS.instances[0].onclose?.();
+      vi.advanceTimersByTime(999);
+      expect(FakeWS.instances).toHaveLength(1);
+      vi.advanceTimersByTime(1);
+      expect(FakeWS.instances).toHaveLength(2);
+      FakeWS.instances[1].onclose?.();
+      vi.advanceTimersByTime(1999);
+      expect(FakeWS.instances).toHaveLength(2);
+      vi.advanceTimersByTime(1);
+      expect(FakeWS.instances).toHaveLength(3);
+      open(FakeWS.instances[2]);
+      FakeWS.instances[2].onclose?.();
+      vi.advanceTimersByTime(1000);
+      expect(FakeWS.instances).toHaveLength(4);
+      pool.setRelays([]);
+    } finally {
+      rand.mockRestore();
       vi.useRealTimers();
     }
   });
@@ -776,5 +804,24 @@ describe("RelayPool mutation-gap coverage", () => {
     expect(conn.mainAttempts).toBe(1);
     expect(conn.authResub).toBe(false);
     expect(delays).toEqual([5000]);
+  });
+});
+
+describe("reconnectDelay", () => {
+  it("starts at half to full base delay", () => {
+    expect(reconnectDelay(0, 0)).toBe(1000);
+    expect(reconnectDelay(0, 1)).toBe(2000);
+  });
+
+  it("doubles with each attempt", () => {
+    expect(reconnectDelay(1, 0)).toBe(2000);
+    expect(reconnectDelay(2, 0)).toBe(4000);
+    expect(reconnectDelay(3, 0)).toBe(8000);
+  });
+
+  it("caps at the max delay", () => {
+    expect(reconnectDelay(5, 0)).toBe(30000);
+    expect(reconnectDelay(5, 1)).toBe(60000);
+    expect(reconnectDelay(20, 0)).toBe(30000);
   });
 });
