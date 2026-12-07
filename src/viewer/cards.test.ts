@@ -830,3 +830,129 @@ describe("CardStage custom emoji", () => {
     }
   }, 20000);
 });
+
+describe("CardStage multi-image badge", () => {
+  function setup() {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<div class="stage"><svg class="edges"></svg><div class="cards"></div></div>`;
+    const stage = root.querySelector(".stage") as HTMLElement;
+    const svg = root.querySelector("svg.edges") as unknown as SVGSVGElement;
+    stage.getBoundingClientRect = () =>
+      ({
+        width: 960,
+        height: 540,
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 960,
+        bottom: 540,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const origRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      return {
+        width: 220,
+        height: 120,
+        x: 300,
+        y: 200,
+        top: 200,
+        left: 300,
+        right: 520,
+        bottom: 320,
+        toJSON: () => ({}),
+      } as DOMRect;
+    };
+    const sp = Object.getPrototypeOf(
+      document.createElementNS("http://www.w3.org/2000/svg", "path"),
+    ) as Record<string, unknown>;
+    sp.getBBox = () => ({ x: 0, y: 0, width: 10, height: 10 });
+    sp.getTotalLength = () => 100;
+    sp.getPointAtLength = () => ({ x: 0, y: 0 });
+    const profiles = {
+      get: () => undefined,
+      load: async () => null,
+    } as unknown as ProfileStore;
+    const aggregator = { drain: () => {} } as unknown as Aggregator;
+    const stage_ = new CardStage({
+      root,
+      stage,
+      svg,
+      profiles,
+      aggregator,
+      authorRelays: () => null,
+      ownRelays: () => new Set<string>(),
+      nodeCenter: () => ({ x: 100, y: 100 }),
+      markRelays: () => {},
+      pulseNode: () => {},
+      onCardsChanged: () => {},
+    });
+    return {
+      root,
+      stage_,
+      restore: () => {
+        HTMLElement.prototype.getBoundingClientRect = origRect;
+      },
+    };
+  }
+
+  function showWithImages(stage_: CardStage, id: string, urls: string[]) {
+    stage_.show({
+      event: {
+        id,
+        pubkey: `pk-${id}`,
+        created_at: 1700000000,
+        kind: 1,
+        tags: [],
+        content: urls.map((u) => `pic ${u}`).join(" "),
+        sig: "sig",
+      },
+      relays: ["wss://relay.example.com"],
+    });
+  }
+
+  it("shows only the first image with a +2 badge for three images", async () => {
+    const { root, stage_, restore } = setup();
+    try {
+      showWithImages(stage_, "evt-img3", [
+        "https://example.com/1.png",
+        "https://example.com/2.png",
+        "https://example.com/3.png",
+      ]);
+      await waitFor(() => root.querySelector(".imgwrap") !== null);
+      expect(root.querySelectorAll(".imgwrap")).toHaveLength(1);
+      expect(root.querySelector(".imgurl")?.textContent).toBe("https://example.com/1.png");
+      expect(root.querySelector(".imgbadge")?.textContent).toBe("+2");
+    } finally {
+      restore();
+    }
+  }, 20000);
+
+  it("caps the badge at +9↑ for eleven images", async () => {
+    const { root, stage_, restore } = setup();
+    try {
+      showWithImages(
+        stage_,
+        "evt-img11",
+        Array.from({ length: 11 }, (_, i) => `https://example.com/${i + 1}.png`),
+      );
+      await waitFor(() => root.querySelector(".imgwrap") !== null);
+      expect(root.querySelectorAll(".imgwrap")).toHaveLength(1);
+      expect(root.querySelector(".imgbadge")?.textContent).toBe("+9↑");
+    } finally {
+      restore();
+    }
+  }, 20000);
+
+  it("shows no badge for a single image", async () => {
+    const { root, stage_, restore } = setup();
+    try {
+      showWithImages(stage_, "evt-img1", ["https://example.com/1.png"]);
+      await waitFor(() => root.querySelector(".imgwrap") !== null);
+      expect(root.querySelector(".imgbadge")).toBeNull();
+    } finally {
+      restore();
+    }
+  }, 20000);
+});
