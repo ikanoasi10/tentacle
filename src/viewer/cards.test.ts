@@ -1336,6 +1336,15 @@ describe("CardStage quote badge", () => {
     expect(root.querySelectorAll(".card .quotebadge")).toHaveLength(1);
   });
 
+  it("places a badge at each quoted URI", async () => {
+    const { root, stage_ } = setup();
+    stage_.show(
+      item(`one nostr:${noteEncode("a".repeat(64))} two nostr:${noteEncode("b".repeat(64))} three`),
+    );
+    await waitFor(() => root.querySelector(".card") !== null);
+    expect(root.querySelectorAll(".card .quotebadge")).toHaveLength(2);
+  });
+
   it("shows the badge for a q tag without any URI in the text", async () => {
     const { root, stage_ } = setup();
     stage_.show(item("plain words only", [["q", "c".repeat(64)]]));
