@@ -46,6 +46,12 @@ describe("viewer css", () => {
     expect(on).toContain("opacity:1");
   });
 
+  it("rings the attended tool button with the accent color", () => {
+    const rule = css.match(/\.toolbtn\.attention \{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toContain("box-shadow");
+    expect(rule).toContain("var(--t-accent)");
+  });
+
   it("caps the relay panel height and scrolls it without layout shift", () => {
     const bar = css.match(/\.bar \{[^}]*\}/)?.[0] ?? "";
     expect(bar).toContain("max-height:min(75vh, 640px)");

@@ -536,6 +536,12 @@ export class TentacleViewer extends HTMLElement {
     this.stage?.classList.toggle("egg", this.eggOn);
     const hint = el.querySelector(".hint") as HTMLElement | null;
     if (hint) hint.hidden = this.eggOn ? false : this.settings.relays.length > 0;
+    this.root
+      .querySelector(".toolbar .toolbtn")
+      ?.classList.toggle(
+        "attention",
+        !this.flavor.relayListOnly && this.settings.relays.length === 0,
+      );
   }
 }
 

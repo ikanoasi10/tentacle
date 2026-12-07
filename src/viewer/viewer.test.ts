@@ -610,3 +610,22 @@ describe("ui language", () => {
     expect(root.querySelector(".toolbar .toolbtn")?.getAttribute("aria-label")).toBe("リレー設定");
   });
 });
+
+describe("TentacleViewer relay button attention", () => {
+  function relayButton(el: ViewerEl) {
+    return el.shadowRoot?.querySelector(".toolbar .toolbtn");
+  }
+
+  it("rings the relay button while no relay is configured", async () => {
+    const { el } = await mount(0);
+    expect(relayButton(el)?.classList.contains("attention")).toBe(true);
+  });
+
+  it("drops the ring once a relay is added and restores it when all are removed", async () => {
+    const { el } = await mount(0);
+    el.addRelays(["wss://r0.example.com"]);
+    expect(relayButton(el)?.classList.contains("attention")).toBe(false);
+    el.removeRelay("wss://r0.example.com");
+    expect(relayButton(el)?.classList.contains("attention")).toBe(true);
+  });
+});
