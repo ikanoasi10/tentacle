@@ -62,7 +62,9 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
   border:1px solid var(--t-border); color:var(--t-accent-text); font-size:16px; cursor:pointer; opacity:.55;
   display:flex; align-items:center; justify-content:center; padding:0; }
 .toolbtn:hover { opacity:1; }
-.toolbtn.attention { box-shadow:0 0 0 2px var(--t-accent); opacity:1; }
+.toolbtn.attention { border-color:var(--t-accent); opacity:1; position:relative; }
+.toolbtn.attention::after { content:""; position:absolute; inset:-2px; border-radius:50%;
+  border:1.5px solid var(--t-accent-clear); pointer-events:none; animation:nodepulse 1.6s ease-out infinite; }
 .portal-anchor { position:absolute; inset:0; z-index:39; pointer-events:none; }
 .bar { max-width:min(92vw, 560px); max-height:min(75vh, 640px); display:none; gap:8px; align-items:center; flex-wrap:wrap;
   color:var(--t-text); background:var(--t-panel-bg); border:1px solid var(--t-border); border-radius:12px; padding:10px;
