@@ -423,3 +423,43 @@ describe("Aggregator deletions", () => {
     expect(extra).toEqual([]);
   });
 });
+
+describe("Aggregator deletion guards", () => {
+  it("keeps other queued items when one is retracted", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    agg.canShow = () => false;
+    agg.push(noteEv("a"), "wss://r1.example.com");
+    agg.push(noteEv("b"), "wss://r1.example.com");
+    await sleep(40);
+    expect(agg.retract("a", "pk-a")).toBe(false);
+    agg.canShow = () => true;
+    agg.drain();
+    expect(shownItems.map((i) => i.event.id)).toEqual(["b"]);
+  });
+
+  it("does not retract a queued item for a non-author and says so", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    agg.canShow = () => false;
+    agg.push(noteEv("a"), "wss://r1.example.com");
+    await sleep(40);
+    expect(agg.retract("a", "pk-other")).toBe(false);
+    agg.canShow = () => true;
+    agg.drain();
+    expect(shownItems.map((i) => i.event.id)).toEqual(["a"]);
+  });
+
+  it("keeps suppressing a retracted pending item when a copy arrives later", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    agg.push(noteEv("a"), "wss://r1.example.com");
+    expect(agg.retract("a", "pk-a")).toBe(false);
+    agg.push(noteEv("a"), "wss://r2.example.com");
+    await sleep(40);
+    expect(shownItems).toHaveLength(0);
+  });
+});
