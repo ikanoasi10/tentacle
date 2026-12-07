@@ -32,6 +32,16 @@ describe("hosted mode", () => {
     el.remove();
   });
 
+  it("never rings the relay button in hosted mode", async () => {
+    const el = document.createElement("tentacle-viewer");
+    document.body.appendChild(el);
+    await sleep(50);
+    expect(el.shadowRoot?.querySelector(".toolbar .toolbtn")?.classList.contains("attention")).toBe(
+      false,
+    );
+    el.remove();
+  });
+
   it("connects with a multi-word stage class when the shell offers storage", async () => {
     (window as { napplet?: unknown }).napplet = {
       relay: {

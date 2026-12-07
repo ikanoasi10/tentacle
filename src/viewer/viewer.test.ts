@@ -610,3 +610,35 @@ describe("ui language", () => {
     expect(root.querySelector(".toolbar .toolbtn")?.getAttribute("aria-label")).toBe("リレー設定");
   });
 });
+
+describe("TentacleViewer relay button attention", () => {
+  function relayButton(el: ViewerEl) {
+    return el.shadowRoot?.querySelector(".toolbar .toolbtn");
+  }
+
+  it("rings the relay button while no relay is configured", async () => {
+    const { el } = await mount(0);
+    expect(relayButton(el)?.classList.contains("attention")).toBe(true);
+  });
+
+  it("hides the ring while the relay popover is open", async () => {
+    const { el } = await mount(0);
+    const root = el.shadowRoot as ShadowRoot;
+    const btn = root.querySelector(".toolbar .toolbtn") as HTMLElement;
+    const pop = btn.closest("ui-popover") as HTMLElement;
+    expect(btn.classList.contains("attention")).toBe(true);
+    pop.dispatchEvent(new CustomEvent("openchange", { detail: { value: true } }));
+    expect(btn.textContent).toBe("×");
+    expect(btn.classList.contains("attention")).toBe(false);
+    pop.dispatchEvent(new CustomEvent("openchange", { detail: { value: false } }));
+    expect(btn.classList.contains("attention")).toBe(true);
+  });
+
+  it("drops the ring once a relay is added and restores it when all are removed", async () => {
+    const { el } = await mount(0);
+    el.addRelays(["wss://r0.example.com"]);
+    expect(relayButton(el)?.classList.contains("attention")).toBe(false);
+    el.removeRelay("wss://r0.example.com");
+    expect(relayButton(el)?.classList.contains("attention")).toBe(true);
+  });
+});

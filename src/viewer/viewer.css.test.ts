@@ -46,6 +46,14 @@ describe("viewer css", () => {
     expect(on).toContain("opacity:1");
   });
 
+  it("rings the attended tool button with a pulsing accent ring", () => {
+    const rule = css.match(/\.toolbtn\.attention \{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toContain("border-color:var(--t-accent)");
+    const ring = css.match(/\.toolbtn\.attention::after \{[^}]*\}/)?.[0] ?? "";
+    expect(ring).toContain("border-radius:50%");
+    expect(ring).toContain("animation:nodepulse");
+  });
+
   it("caps the relay panel height and scrolls it without layout shift", () => {
     const bar = css.match(/\.bar \{[^}]*\}/)?.[0] ?? "";
     expect(bar).toContain("max-height:min(75vh, 640px)");
