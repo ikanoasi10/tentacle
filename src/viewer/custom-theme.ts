@@ -212,6 +212,7 @@ export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
     "--t-btn2-bg": oklchToHex(ramp(sfO, bgO, 0.4)),
     "--t-btn2-border": rampHex(0.24),
     "--t-accent": accent,
+    "--t-accent-bg": ensureContrast(accent, ["#ffffff"], 4.5),
     "--t-accent-glow": alpha(accent, 0.24),
     "--t-accent-fade": alpha(accent, 0.4),
     "--t-accent-clear": alpha(accent, 0),
@@ -232,7 +233,7 @@ export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
     "--t-shadow": alpha(shadow, dark ? 0.67 : 0.15),
     "--t-shadow-sm": alpha(shadow, dark ? 0.6 : 0.12),
     "--t-label-shadow": luminance(accentText) < luminance(c.bg) ? "#0000008c" : "#ffffff8c",
-    "--t-on-accent": onAccent,
+    "--t-on-accent": "#ffffff",
     "--t-avatar-fallback": "#7d94b8",
     "--t-avatar-bg": "#22345a",
   };

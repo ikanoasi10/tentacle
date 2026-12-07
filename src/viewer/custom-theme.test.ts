@@ -150,7 +150,7 @@ describe("custom theme auxiliary contrast", () => {
         expect(contrastRatio(t[key], palette.bg), key).toBeGreaterThanOrEqual(4.5);
         expect(contrastRatio(t[key], palette.surface), key).toBeGreaterThanOrEqual(4.5);
       }
-      expect(contrastRatio(t["--t-on-accent"], t["--t-accent"])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(t["--t-on-accent"], t["--t-accent-bg"])).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(t["--t-btn-text"], t["--t-btn-bg"])).toBeGreaterThanOrEqual(4.5);
     }
   });

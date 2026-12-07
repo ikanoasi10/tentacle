@@ -29,7 +29,7 @@ describe("viewer css", () => {
 
   it("tints the selection with the theme accent", () => {
     const rule = css.match(/::selection \{[^}]*\}/)?.[0] ?? "";
-    expect(rule).toContain("background:var(--t-accent)");
+    expect(rule).toContain("background:var(--t-accent-bg)");
   });
 
   it("interpolates the fade duration", () => {
@@ -100,7 +100,7 @@ describe("built-in theme contrast", () => {
         ["--t-chip-text", ["--t-chip-bg"]],
         ["--t-chip-btn", ["--t-chip-bg"]],
         ["--t-btn-text", ["--t-btn-bg"]],
-        ["--t-on-accent", ["--t-accent"]],
+        ["--t-on-accent", ["--t-accent-bg"]],
       ];
       for (const [fg, bgs] of pairs) {
         for (const bg of bgs) {
