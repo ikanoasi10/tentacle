@@ -34,6 +34,13 @@ export function createCardElement(footerText: string): CardView {
   };
 }
 
+export function createSplatIcon(): HTMLElement {
+  const span = document.createElement("span");
+  span.className = "splaticon";
+  span.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 2.7s6.5 7.1 6.5 11.4a6.5 6.5 0 1 1-13 0C5.5 9.8 12 2.7 12 2.7z"/></svg>`;
+  return span;
+}
+
 export function createMentionSpan(label: string): HTMLElement {
   const span = document.createElement("span");
   span.className = "mention";

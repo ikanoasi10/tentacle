@@ -373,6 +373,9 @@ export class TentacleViewer extends HTMLElement {
       this.aggregator.push(ev, relay);
       void this.ensureProfile(ev.pubkey);
     };
+    this.pool.onDelete = (id, pubkey) => {
+      if (this.aggregator.retract(id, pubkey)) this.cardStage.splat(id, pubkey);
+    };
     this.aggregator.canShow = () => this.cardStage.activeCount() < MAX_CARDS;
     this.aggregator.onShow = (item) => this.cardStage.show(item);
     this.aggregator.onExtraCopy = (id, relay) => this.cardStage.extraCopy(id, relay);

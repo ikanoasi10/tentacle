@@ -23,6 +23,7 @@ export interface Strings {
   bomb: string;
   bombButton: string;
   about: string;
+  splattedByAuthor: string;
   imported: string;
   noNewRelays: string;
   noRelayList: string;
@@ -55,6 +56,7 @@ const ja: Strings = {
   bomb: "キャッシュ消去",
   bombButton: "設定とキャッシュを消す",
   about: "Tentacle について",
+  splattedByAuthor: "本人が墨塗りしました",
   imported: "リレーリストから追加しました",
   noNewRelays: "新しいリレーは見つかりませんでした",
   noRelayList: "リレーリストが見つかりませんでした。右上のリレー設定から追加してください",
@@ -95,6 +97,7 @@ const en: Strings = {
   bomb: "Clear cache",
   bombButton: "Delete settings and cache",
   about: "About Tentacle",
+  splattedByAuthor: "Splatted by the author",
   imported: "Added from your relay list",
   noNewRelays: "No new relays were found",
   noRelayList: "No relay list found. Add relays from the relay settings at the top right",

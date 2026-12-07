@@ -362,3 +362,64 @@ describe("Aggregator stale boundary", () => {
     }
   });
 });
+
+describe("Aggregator deletions", () => {
+  it("drops a pending item when its author retracts it", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    agg.push(noteEv("a"), "wss://r1.example.com");
+    expect(agg.retract("a", "pk-a")).toBe(false);
+    await sleep(40);
+    expect(shownItems).toHaveLength(0);
+  });
+
+  it("ignores a retraction from someone other than the author", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    agg.push(noteEv("a"), "wss://r1.example.com");
+    expect(agg.retract("a", "pk-other")).toBe(false);
+    await sleep(40);
+    expect(shownItems).toHaveLength(1);
+  });
+
+  it("drops a queued item when its author retracts it", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    agg.canShow = () => false;
+    agg.push(noteEv("a"), "wss://r1.example.com");
+    await sleep(40);
+    expect(agg.retract("a", "pk-a")).toBe(false);
+    agg.canShow = () => true;
+    agg.drain();
+    expect(shownItems).toHaveLength(0);
+  });
+
+  it("suppresses an event whose deletion arrived first, for the author only", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    expect(agg.retract("a", "pk-a")).toBe(false);
+    agg.push(noteEv("a"), "wss://r1.example.com");
+    await sleep(40);
+    expect(shownItems).toHaveLength(0);
+    expect(agg.retract("b", "pk-other")).toBe(false);
+    agg.push(noteEv("b"), "wss://r1.example.com");
+    await sleep(40);
+    expect(shownItems.map((i) => i.event.id)).toEqual(["b"]);
+  });
+
+  it("reports a displayed item and suppresses its later copies", async () => {
+    const agg = new Aggregator(10);
+    const extra: [string, string][] = [];
+    agg.onShow = () => {};
+    agg.onExtraCopy = (id, relay) => extra.push([id, relay]);
+    agg.push(noteEv("a"), "wss://r1.example.com");
+    await sleep(40);
+    expect(agg.retract("a", "pk-a")).toBe(true);
+    agg.push(noteEv("a"), "wss://r2.example.com");
+    expect(extra).toEqual([]);
+  });
+});

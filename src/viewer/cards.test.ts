@@ -1188,3 +1188,68 @@ describe("CardStage imeta", () => {
     expect(img.src).toBe("https://example.com/b.png");
   });
 });
+
+describe("CardStage splat", () => {
+  it("replaces the body with the splat label and drops the image", async () => {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<div class="stage"><svg class="edges"></svg><div class="cards"></div></div>`;
+    const stage = root.querySelector(".stage") as HTMLElement;
+    const svg = root.querySelector("svg.edges") as unknown as SVGSVGElement;
+    stage.getBoundingClientRect = () =>
+      ({
+        width: 960,
+        height: 540,
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 960,
+        bottom: 540,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const profiles = {
+      get: () => undefined,
+      load: async () => null,
+    } as unknown as ProfileStore;
+    const aggregator = { drain: () => {} } as unknown as Aggregator;
+    const stage_ = new CardStage({
+      root,
+      stage,
+      svg,
+      profiles,
+      aggregator,
+      authorRelays: () => null,
+      ownRelays: () => new Set<string>(),
+      nodeCenter: () => ({ x: 100, y: 100 }),
+      markRelays: () => {},
+      pulseNode: () => {},
+      onCardsChanged: () => {},
+    });
+    const item: ShowItem = {
+      event: {
+        id: "evt-splat",
+        pubkey: "pk-splat",
+        created_at: 1700000000,
+        kind: 1,
+        tags: [],
+        content: "look https://example.com/a.png end",
+        sig: "sig",
+      },
+      relays: ["wss://relay.example.com"],
+    };
+    stage_.show(item);
+    await waitFor(() => root.querySelector(".card") !== null);
+    expect(root.querySelector(".card .bodyrow")).not.toBeNull();
+    stage_.splat("evt-splat", "pk-other");
+    expect(root.querySelector(".card .body")?.textContent).toContain("look");
+    stage_.splat("evt-splat", "pk-splat");
+    const body = root.querySelector(".card .body");
+    expect(body?.textContent).toContain("本人が墨塗りしました");
+    expect(body?.classList.contains("splat")).toBe(true);
+    expect(body?.querySelector(".splaticon")).not.toBeNull();
+    expect(root.querySelector(".card .bodyrow")).toBeNull();
+    stage_.splat("evt-splat", "pk-splat");
+    expect(root.querySelector(".card .body")?.textContent).toContain("本人が墨塗りしました");
+  });
+});

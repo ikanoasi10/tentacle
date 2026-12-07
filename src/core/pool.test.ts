@@ -184,7 +184,7 @@ describe("RelayPool main subscription CLOSED handling", () => {
 });
 
 describe("RelayPool main subscription frames", () => {
-  it("requests kind:1 with a since of now on the main subscription", () => {
+  it("requests kinds 1 and 5 with a since of now on the main subscription", () => {
     FakeWS.instances = [];
     const pool = new RelayPool();
     pool.setRelays(["wss://r1.example.com"]);
@@ -193,7 +193,7 @@ describe("RelayPool main subscription frames", () => {
     const req = ws.sent.find((m) => m[0] === "REQ" && m[1] === "tentacle-main");
     expect(req).toBeTruthy();
     const filter = req?.[2] as { kinds: number[]; since: number };
-    expect(filter.kinds).toEqual([1]);
+    expect(filter.kinds).toEqual([1, 5]);
     expect(Math.abs(filter.since - Math.floor(Date.now() / 1000))).toBeLessThan(10);
   });
 
@@ -218,6 +218,39 @@ describe("RelayPool main subscription frames", () => {
     const note = finalizeEvent({ kind: 1, created_at: 100, tags: [], content: "hi" }, sk);
     deliver(JSON.stringify(["EVENT", "tentacle-main", note]));
     expect(seen).toEqual([note.id]);
+  });
+});
+
+describe("RelayPool deletion routing", () => {
+  it("routes kind:5 e-tags to onDelete with the deleter pubkey", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const deleted: [string, string][] = [];
+    pool.onDelete = (id, pk) => deleted.push([id, pk]);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const sk = generateSecretKey();
+    const targetA = "a".repeat(64);
+    const targetB = "b".repeat(64);
+    const del = finalizeEvent(
+      {
+        kind: 5,
+        created_at: 100,
+        tags: [
+          ["e", targetA],
+          ["e", targetB],
+          ["a", "30023:xyz"],
+        ],
+        content: "",
+      },
+      sk,
+    );
+    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", del]) });
+    expect(deleted).toEqual([
+      [targetA, del.pubkey],
+      [targetB, del.pubkey],
+    ]);
   });
 });
 
@@ -564,7 +597,7 @@ describe("closedAction prefix parsing", () => {
 describe("buildMainReqs", () => {
   it("builds a single unfiltered req in public mode", () => {
     expect(buildMainReqs(null, 42)).toEqual([
-      { id: "tentacle-main", filter: { kinds: [1], since: 42 } },
+      { id: "tentacle-main", filter: { kinds: [1, 5], since: 42 } },
     ]);
   });
 
@@ -740,10 +773,10 @@ describe("RelayPool mutation-gap coverage", () => {
 
   it("buildMainReqs filters to kind 1 in both modes", () => {
     expect(buildMainReqs(null, 42)).toEqual([
-      { id: "tentacle-main", filter: { kinds: [1], since: 42 } },
+      { id: "tentacle-main", filter: { kinds: [1, 5], since: 42 } },
     ]);
     expect(buildMainReqs([PK_A], 42)).toEqual([
-      { id: "tentacle-main-0", filter: { kinds: [1], authors: [PK_A], since: 42 } },
+      { id: "tentacle-main-0", filter: { kinds: [1, 5], authors: [PK_A], since: 42 } },
     ]);
   });
 
