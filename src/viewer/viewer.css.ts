@@ -199,8 +199,6 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
 .card .imgthumb { display:block; width:100%; height:100%; object-fit:contain; opacity:0;
   transition:opacity .25s ease; }
 .card .imgthumb.ready { opacity:1; }
-.card .imgurl { display:block; font-size:11px; color:var(--t-muted); white-space:nowrap;
-  overflow:hidden; text-overflow:ellipsis; }
 .card .imgbadge { position:absolute; right:6px; bottom:6px; padding:0 6px; border-radius:999px;
   background:rgba(0,0,0,.55); color:#fff; font-size:11px; line-height:1.6; }
 .card footer { margin-top:8px; font-size:11px; color:var(--t-muted); display:flex; justify-content:space-between; }
