@@ -44,6 +44,10 @@ import {
   relayCountText,
 } from "./cards.view";
 
+function extraImagesLabel(extra: number): string {
+  return extra >= 10 ? "+9↑" : `+${extra}`;
+}
+
 function foundText(relays: ReadonlySet<string>): string {
   const n = relays.size - (relays.has(UNKNOWN_RELAY) ? 1 : 0);
   return n > 0 ? relayCountText(n) : "";
@@ -195,18 +199,31 @@ export class CardStage {
       bodyEl.textContent = cw ? `⚠ content-warning: ${cw}` : "⚠ content-warning";
       bodyEl.classList.add("cw");
     } else {
-      for (const seg of parseMentions(item.event.content, item.event.tags)) {
+      const segs = parseMentions(item.event.content, item.event.tags);
+      let imageTotal = 0;
+      for (const seg of segs) {
+        if (seg.type !== "text") continue;
+        for (const part of splitBodyText(seg.text)) if (part.type === "image") imageTotal++;
+      }
+      let imagesShown = 0;
+      let firstImage: HTMLElement | null = null;
+      for (const seg of segs) {
         if (seg.type === "text") {
           for (const part of splitBodyText(seg.text)) {
             if (part.type === "text") {
               bodyEl.appendChild(document.createTextNode(part.text));
             } else {
-              bodyEl.appendChild(
-                imageBlock(part.url, this.deps.resolveImage, (u) => {
+              imagesShown++;
+              if (imagesShown > 1) continue;
+              firstImage = imageBlock(
+                part.url,
+                this.deps.resolveImage,
+                (u) => {
                   if (!this.cards.has(card.id)) return false;
                   card.objectUrls.add(u);
                   return true;
-                }),
+                },
+                imageTotal > 1 ? extraImagesLabel(imageTotal - 1) : undefined,
               );
             }
           }
@@ -229,6 +246,12 @@ export class CardStage {
             }),
           );
         }
+      }
+      if (firstImage) {
+        const row = document.createElement("div");
+        row.className = "bodyrow";
+        bodyEl.replaceWith(row);
+        row.append(bodyEl, firstImage);
       }
     }
     view.npub.textContent = shortNpub(item.event.pubkey);

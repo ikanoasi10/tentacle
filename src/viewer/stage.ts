@@ -56,6 +56,7 @@ export function imageBlock(
   url: string,
   resolveImage?: (url: string) => Promise<string>,
   track?: (objectUrl: string) => boolean,
+  badge?: string,
 ): HTMLElement {
   const wrap = document.createElement("span");
   wrap.className = "imgwrap";
@@ -67,6 +68,12 @@ export function imageBlock(
   img.loading = "lazy";
   img.onload = () => img.classList.add("ready");
   frame.append(img);
+  if (badge) {
+    const b = document.createElement("span");
+    b.className = "imgbadge";
+    b.textContent = badge;
+    frame.append(b);
+  }
   if (resolveImage) {
     resolveImage(url)
       .then((src) => {
