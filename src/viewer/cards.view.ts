@@ -44,7 +44,7 @@ export function createSplatIcon(): HTMLElement {
 export function createQuoteBadge(label: string): HTMLElement {
   const span = document.createElement("span");
   span.className = "quotebadge";
-  span.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><rect x="3" y="4" width="3.5" height="16" rx="1.75"/><rect x="9.5" y="6" width="11" height="2.6" rx="1.3"/><rect x="9.5" y="10.7" width="8" height="2.6" rx="1.3"/><rect x="9.5" y="15.4" width="11" height="2.6" rx="1.3"/></svg>`;
+  span.innerHTML = `<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="3" y="4" width="3.5" height="16" rx="1.75"/><rect x="9.5" y="6" width="11" height="2.6" rx="1.3"/><rect x="9.5" y="10.7" width="8" height="2.6" rx="1.3"/><rect x="9.5" y="15.4" width="11" height="2.6" rx="1.3"/></svg>`;
   span.appendChild(document.createTextNode(label));
   return span;
 }

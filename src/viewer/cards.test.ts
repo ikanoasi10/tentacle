@@ -1319,9 +1319,8 @@ describe("CardStage quote badge", () => {
     const body = root.querySelector(".card .body");
     expect(body?.textContent).not.toContain("note1");
     expect(body?.textContent).toContain("look");
-    const badge = root.querySelector(".card footer .quotebadge");
+    const badge = root.querySelector(".card .quotebadge");
     expect(badge).not.toBeNull();
-    expect(root.querySelector(".card .body .quotebadge")).toBeNull();
     expect(badge?.textContent).toContain("引用あり");
   });
 
@@ -1329,7 +1328,7 @@ describe("CardStage quote badge", () => {
     const { root, stage_ } = setup();
     stage_.show(item("plain words only", [["q", "c".repeat(64)]]));
     await waitFor(() => root.querySelector(".card") !== null);
-    expect(root.querySelector(".card footer .quotebadge")).not.toBeNull();
+    expect(root.querySelector(".card .quotebadge")).not.toBeNull();
   });
 
   it("shows no badge when nothing is quoted", async () => {

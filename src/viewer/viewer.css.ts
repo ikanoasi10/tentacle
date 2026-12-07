@@ -195,7 +195,7 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
 .card .body.splat { display:flex; align-items:center; gap:6px; color:var(--t-muted); }
 .card .splaticon { display:inline-flex; flex:none; }
 .card .splaticon svg { fill:var(--t-muted); }
-.card .quotebadge { display:inline-flex; align-items:center; gap:4px; color:var(--t-muted); font-size:11px; white-space:nowrap; }
+.card .quotebadge { display:inline-flex; align-items:center; gap:4px; margin-left:8px; color:var(--t-muted); font-size:12px; white-space:nowrap; vertical-align:-2px; }
 .card .quotebadge svg { fill:var(--t-muted); flex:none; }
 .card .body .mention { color:var(--t-accent); }
 .card .body img.emoji { height:1.3em; max-width:4em; object-fit:contain; vertical-align:-0.28em; }
@@ -210,8 +210,7 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
 .card .imgthumb.ready { opacity:1; }
 .card .imgbadge { position:absolute; right:6px; bottom:6px; padding:0 6px; border-radius:999px;
   background:rgba(0,0,0,.55); color:#fff; font-size:11px; line-height:1.6; }
-.card footer { margin-top:8px; font-size:11px; color:var(--t-muted); display:flex; align-items:center; gap:10px; }
-.card footer .time { margin-left:auto; }
+.card footer { margin-top:8px; font-size:11px; color:var(--t-muted); display:flex; justify-content:space-between; }
 .aboutbar { position:absolute; right:12px; bottom:10px; z-index:40; }
 .bombbar { position:absolute; left:12px; bottom:10px; z-index:40; }
 .aboutlayer { position:absolute; inset:0; z-index:30; pointer-events:none; }

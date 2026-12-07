@@ -286,11 +286,7 @@ export class CardStage {
           );
         }
       }
-      if (quoted) {
-        const footer = el.querySelector("footer");
-        const time = footer?.querySelector(".time");
-        if (footer && time) footer.insertBefore(createQuoteBadge(t().quote), time);
-      }
+      if (quoted) bodyEl.appendChild(createQuoteBadge(t().quote));
       if (firstImage) {
         const row = document.createElement("div");
         row.className = "bodyrow";
