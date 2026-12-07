@@ -19,8 +19,10 @@ export function readableLength(
   for (const seg of parseMentions(content, tags)) {
     if (seg.type === "text") {
       n += [...seg.text.replace(URL_RE, "")].length;
-    } else {
+    } else if (seg.type === "mention") {
       n += 1 + (nameOf(seg.pubkey) ?? shortNpub(seg.pubkey)).length;
+    } else {
+      n += 1;
     }
   }
   return n;
@@ -106,11 +108,25 @@ export function contentWarning(ev: NostrEvent): string | null {
   return tag[1] ?? "";
 }
 
-export type Segment = { type: "text"; text: string } | { type: "mention"; pubkey: string };
+export type Segment =
+  | { type: "text"; text: string }
+  | { type: "mention"; pubkey: string }
+  | { type: "emoji"; shortcode: string; url: string };
+
+export function emojiUrls(tags: string[][]): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const t of tags) {
+    if (t[0] !== "emoji" || !t[1] || !t[2]) continue;
+    if (!t[2].startsWith("https://") && !t[2].startsWith("http://")) continue;
+    if (!map.has(t[1])) map.set(t[1], t[2]);
+  }
+  return map;
+}
 
 const URI_RE =
   /(?:nostr:)?(npub1[023456789acdefghjklmnpqrstuvwxyz]{58}|nprofile1[023456789acdefghjklmnpqrstuvwxyz]{50,})/g;
 const TAG_RE = /#\[(\d+)\]/g;
+const EMOJI_RE = /:([A-Za-z0-9_-]+):/g;
 const URL_RE = /https?:\/\/[^\s]+/g;
 
 export function followeesOf(ev: NostrEvent): string[] {
@@ -143,17 +159,37 @@ export function parseMentions(content: string, tags: string[][]): Segment[] {
     (m) => [m.index, m.index + m[0].length] as const,
   );
   const inUrl = (s: number, e: number) => urlSpans.some(([a, b]) => s < b && a < e);
-  type Hit = { start: number; end: number; pubkey: string };
+  type Hit = { start: number; end: number; seg: Segment };
   const hits: Hit[] = [];
   for (const m of content.matchAll(URI_RE)) {
     const pk = pubkeyFromBech32(m[1]);
     if (pk && !inUrl(m.index, m.index + m[0].length))
-      hits.push({ start: m.index, end: m.index + m[0].length, pubkey: pk });
+      hits.push({
+        start: m.index,
+        end: m.index + m[0].length,
+        seg: { type: "mention", pubkey: pk },
+      });
   }
   for (const m of content.matchAll(TAG_RE)) {
     const t = tags[Number(m[1])];
     if (t && t[0] === "p" && t[1] && !inUrl(m.index, m.index + m[0].length))
-      hits.push({ start: m.index, end: m.index + m[0].length, pubkey: t[1] });
+      hits.push({
+        start: m.index,
+        end: m.index + m[0].length,
+        seg: { type: "mention", pubkey: t[1] },
+      });
+  }
+  const emojis = emojiUrls(tags);
+  if (emojis.size) {
+    for (const m of content.matchAll(EMOJI_RE)) {
+      const url = emojis.get(m[1]);
+      if (url && !inUrl(m.index, m.index + m[0].length))
+        hits.push({
+          start: m.index,
+          end: m.index + m[0].length,
+          seg: { type: "emoji", shortcode: m[1], url },
+        });
+    }
   }
   hits.sort((a, b) => a.start - b.start);
   const segs: Segment[] = [];
@@ -161,7 +197,7 @@ export function parseMentions(content: string, tags: string[][]): Segment[] {
   for (const h of hits) {
     if (h.start < pos) continue;
     if (h.start > pos) segs.push({ type: "text", text: content.slice(pos, h.start) });
-    segs.push({ type: "mention", pubkey: h.pubkey });
+    segs.push(h.seg);
     pos = h.end;
   }
   if (pos < content.length) segs.push({ type: "text", text: content.slice(pos) });

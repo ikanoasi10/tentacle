@@ -34,7 +34,7 @@ import {
   splitBodyText,
 } from "../core/text";
 import { type ShowItem } from "../types";
-import { arcPath, arcPathFrom, arcPathTo, imageBlock } from "./stage";
+import { arcPath, arcPathFrom, arcPathTo, emojiImage, imageBlock } from "./stage";
 import {
   createCardElement,
   createEdgePath,
@@ -210,7 +210,7 @@ export class CardStage {
               );
             }
           }
-        } else {
+        } else if (seg.type === "mention") {
           const prof = this.profiles.get(seg.pubkey);
           const span = createMentionSpan(`@${prof?.name ?? shortNpub(seg.pubkey)}`);
           bodyEl.appendChild(span);
@@ -220,6 +220,14 @@ export class CardStage {
               if (p?.name && this.cards.has(item.event.id)) span.textContent = `@${p.name}`;
             });
           }
+        } else {
+          bodyEl.appendChild(
+            emojiImage(seg.shortcode, seg.url, this.deps.resolveImage, (u) => {
+              if (!this.cards.has(card.id)) return false;
+              card.objectUrls.add(u);
+              return true;
+            }),
+          );
         }
       }
     }

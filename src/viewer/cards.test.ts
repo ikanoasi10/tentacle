@@ -712,3 +712,121 @@ describe("imageBlock placeholder frame", () => {
     expect(block.querySelector(".imgurl")).not.toBeNull();
   });
 });
+
+describe("CardStage custom emoji", () => {
+  function setup(resolveImage?: (url: string) => Promise<string>) {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<div class="stage"><svg class="edges"></svg><div class="cards"></div></div>`;
+    const stage = root.querySelector(".stage") as HTMLElement;
+    const svg = root.querySelector("svg.edges") as unknown as SVGSVGElement;
+    stage.getBoundingClientRect = () =>
+      ({
+        width: 960,
+        height: 540,
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 960,
+        bottom: 540,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const origRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      return {
+        width: 220,
+        height: 120,
+        x: 300,
+        y: 200,
+        top: 200,
+        left: 300,
+        right: 520,
+        bottom: 320,
+        toJSON: () => ({}),
+      } as DOMRect;
+    };
+    const sp = Object.getPrototypeOf(
+      document.createElementNS("http://www.w3.org/2000/svg", "path"),
+    ) as Record<string, unknown>;
+    sp.getBBox = () => ({ x: 0, y: 0, width: 10, height: 10 });
+    sp.getTotalLength = () => 100;
+    sp.getPointAtLength = () => ({ x: 0, y: 0 });
+    const profiles = {
+      get: () => undefined,
+      load: async () => null,
+    } as unknown as ProfileStore;
+    const aggregator = { drain: () => {} } as unknown as Aggregator;
+    const stage_ = new CardStage({
+      root,
+      stage,
+      svg,
+      profiles,
+      aggregator,
+      authorRelays: () => null,
+      ownRelays: () => new Set<string>(),
+      nodeCenter: () => ({ x: 100, y: 100 }),
+      markRelays: () => {},
+      pulseNode: () => {},
+      onCardsChanged: () => {},
+      resolveImage,
+    });
+    return {
+      root,
+      stage_,
+      restore: () => {
+        HTMLElement.prototype.getBoundingClientRect = origRect;
+      },
+    };
+  }
+
+  it("renders a tagged shortcode as an inline image through the resolver", async () => {
+    const { root, stage_, restore } = setup((url: string) => {
+      expect(url).toBe("https://example.com/yabu.png");
+      return Promise.resolve("blob:resolved");
+    });
+    try {
+      stage_.show({
+        event: {
+          id: "evt-emoji",
+          pubkey: "pk-emoji",
+          created_at: 1700000000,
+          kind: 1,
+          tags: [["emoji", "yabu", "https://example.com/yabu.png"]],
+          content: "hi :yabu: !",
+          sig: "sig",
+        },
+        relays: ["wss://relay.example.com"],
+      });
+      await waitFor(() => root.querySelector("img.emoji")?.getAttribute("src") === "blob:resolved");
+      const img = root.querySelector("img.emoji") as HTMLImageElement;
+      expect(img.getAttribute("alt")).toBe(":yabu:");
+      expect(root.querySelector(".body")?.textContent).toContain("hi  !");
+    } finally {
+      restore();
+    }
+  }, 20000);
+
+  it("leaves an untagged shortcode as text", async () => {
+    const { root, stage_, restore } = setup();
+    try {
+      stage_.show({
+        event: {
+          id: "evt-emoji-none",
+          pubkey: "pk-emoji-none",
+          created_at: 1700000000,
+          kind: 1,
+          tags: [],
+          content: "hi :yabu: !",
+          sig: "sig",
+        },
+        relays: ["wss://relay.example.com"],
+      });
+      await waitFor(() => root.querySelector(".card") !== null);
+      expect(root.querySelector("img.emoji")).toBeNull();
+      expect(root.querySelector(".body")?.textContent).toContain("hi :yabu: !");
+    } finally {
+      restore();
+    }
+  }, 20000);
+});
