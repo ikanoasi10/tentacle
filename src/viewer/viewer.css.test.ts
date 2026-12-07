@@ -12,6 +12,25 @@ describe("viewer css", () => {
     expect(css).toContain("@keyframes edgefade");
   });
 
+  it("shows a themed ring on keyboard focus", () => {
+    const rule = css.match(/:focus-visible \{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toContain("outline:2px solid var(--t-accent)");
+  });
+
+  it("keeps taps free of highlight flashes and double-tap zoom", () => {
+    expect(css).toContain("touch-action:manipulation");
+    expect(css).toContain("-webkit-tap-highlight-color:transparent");
+  });
+
+  it("accents the focus border of text inputs", () => {
+    expect(css).toContain("border-color:var(--t-accent)");
+  });
+
+  it("tints the selection with the theme accent", () => {
+    const rule = css.match(/::selection \{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toContain("background:var(--t-accent)");
+  });
+
   it("interpolates the fade duration", () => {
     expect(css).toContain("700ms");
   });

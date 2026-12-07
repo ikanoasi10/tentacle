@@ -28,6 +28,10 @@ export const css = `
   --t-node-bg:#dae3e6; --t-node-border:#1d9bf0; --t-node-icon:#1d9bf0;
   --t-cw:#a86e14; --t-slash:#7e97a3; --t-brand:#7e97a3; --t-hint:#68808d;
   --t-shadow:#33505f26; --t-shadow-sm:#33505f1f; --t-label-shadow:#ffffffcc; --t-on-accent:#ffffff; --t-avatar-fallback:#7d94b8; --t-avatar-bg:#22345a; }
+:is(button, a, input, select, textarea, label, summary, [data-slot]) { touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+:is(a, button, input, select, summary, textarea, [data-slot]):focus-visible { outline:2px solid var(--t-accent); outline-offset:2px; }
+:is(input, textarea, select):focus-visible { border-color:var(--t-accent); }
+::selection { background:var(--t-accent); color:var(--t-on-accent); }
 .themepanel, .feedpanel, .bombpanel { display:none; background:var(--t-panel-bg); border:1px solid var(--t-border);
   border-radius:12px; padding:8px; box-shadow:0 10px 30px var(--t-shadow); pointer-events:auto; }
 .themepanel[data-open], .feedpanel[data-open], .bombpanel[data-open] { display:block; }
