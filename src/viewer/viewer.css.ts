@@ -182,7 +182,7 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
   display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden; }
 .card .body.cw { color:var(--t-cw); font-size:13.5px; letter-spacing:.02em; }
 .card .body .mention { color:var(--t-accent); }
-.card .body img.emoji { width:1.3em; height:1.3em; object-fit:contain; vertical-align:-0.28em; }
+.card .body img.emoji { height:1.3em; max-width:4em; object-fit:contain; vertical-align:-0.28em; }
 .card .imgwrap { display:block; margin:5px 0; }
 .card .imgframe { display:block; width:190px; max-width:100%; height:115px; border-radius:8px;
   background:var(--t-chip-bg); overflow:hidden; }
