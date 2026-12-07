@@ -4,7 +4,8 @@ import {
   PROFILE_AUTHOR_CAP,
   PROFILE_CHUNK,
   PROFILE_DEBOUNCE_MS,
-  RECONNECT_MS,
+  RECONNECT_BASE_MS,
+  RECONNECT_MAX_MS,
   RESUB_BASE_MS,
   RESUB_MAX_ATTEMPTS,
   RESUB_MAX_MS,
@@ -20,6 +21,7 @@ class RelayConnection {
   ws: WebSocket | null = null;
   status: RelayStatus = "closed";
   private retry: number | undefined;
+  private retryCount = 0;
   private closedByUs = false;
   lastAuthId = "";
   mainAttempts = 0;
@@ -43,6 +45,7 @@ class RelayConnection {
     }
     this.ws.onopen = () => {
       this.setStatus("open");
+      this.retryCount = 0;
       this.mainAttempts = 0;
       this.authResub = false;
       window.clearTimeout(this.resubTimer);
@@ -111,7 +114,9 @@ class RelayConnection {
 
   private scheduleRetry() {
     window.clearTimeout(this.retry);
-    this.retry = window.setTimeout(() => this.connect(), RECONNECT_MS);
+    const delay = reconnectDelay(this.retryCount, Math.random());
+    this.retryCount++;
+    this.retry = window.setTimeout(() => this.connect(), delay);
   }
 
   private onMessage(data: string) {
@@ -401,4 +406,9 @@ export class RelayPool implements PoolLike {
       { kinds: [3], authors: [this.contactsAuthor], limit: 1 },
     ]);
   }
+}
+
+export function reconnectDelay(attempt: number, rand: number): number {
+  const cap = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** attempt);
+  return Math.round(cap * (0.5 + rand * 0.5));
 }
