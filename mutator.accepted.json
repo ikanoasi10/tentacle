@@ -42,5 +42,13 @@
   "iciejnko6p": {
     "reason": "the sentinel is an internal key only ever compared against itself and never displayed, so its exact value is not behavior",
     "where": "src/core/pool.ts:205:30 \"unknown\" -> \"\""
+  },
+  "220wtrb07e5": {
+    "reason": "REPO_URL is unset in every environment the mutator runs in, so the condition is always falsy there and forcing it false is indistinguishable",
+    "where": "src/constants.ts:86:48 REPO_URL -> false"
+  },
+  "bbw9t3oo90": {
+    "reason": "evaluated only when REPO_URL is set, which no mutator-runnable test does; the suites covering it are jsdom-based and excluded from the mutator scope",
+    "where": "src/constants.ts:87:5 `${REPO_URL}${ABOUT_LICENSE_PATH}` -> ``"
   }
 }
