@@ -70,5 +70,33 @@
   "1g3510iy08c": {
     "reason": "a socket reports close only once and a fired retry timer is already spent, so no reachable state has a pending retry for this clearTimeout to cancel",
     "where": "src/core/pool.ts:116:5 window.clearTimeout(this.retry); -> ;"
+  },
+  "1hk4if18dx9": {
+    "reason": "with no tombstone stored, the guarded body still falls through harmlessly: undefined never equals the pubkey and deleting an absent key is a no-op",
+    "where": "src/core/aggregator.ts:36:9 tomb !== undefined -> true"
+  },
+  "3inon2f87n": {
+    "reason": "a mismatched tombstone is inert: every later push rechecks it and falls through identically, and a retract by the author overwrites it via addTombstone",
+    "where": "src/core/aggregator.ts:38:7 this.tombstones.delete(ev.id); -> ;"
+  },
+  "1ldeiv5jti7": {
+    "reason": "the pending entry is deleted on the next line, so if the timer still fires, release finds no entry and returns at once",
+    "where": "src/core/aggregator.ts:94:7 window.clearTimeout(entry.timer); -> ;"
+  },
+  "1igfapybdd3": {
+    "reason": "the tombstone added on the same path blocks any later push of this id before the pending lookup, and the cleared timer cannot release it, so the stale entry is unreachable",
+    "where": "src/core/aggregator.ts:95:7 this.pending.delete(id); -> ;"
+  },
+  "2g2qsp0zuk1": {
+    "reason": "the item is already out of the queue array and later pushes are tombstone-blocked; only the return value of a duplicate retract changes, and its sole caller spends that on a splat lookup for a card that was never displayed",
+    "where": "src/core/aggregator.ts:103:7 this.queued.delete(id); -> ;"
+  },
+  "2eh215cta1r": {
+    "reason": "QUOTE_RE matches only note1 and nevent1 strings, so a successful decode always yields one of the two types",
+    "where": "src/core/text.ts:185:12 d.type === \"note\" || d.type === \"nevent\" -> true"
+  },
+  "23hfz1wk56m": {
+    "reason": "the only caller uses the result as a boolean condition, so falling through to undefined on a decode failure is indistinguishable from returning false",
+    "where": "src/core/text.ts:186:11 { return false; } -> {}"
   }
 }
