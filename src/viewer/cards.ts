@@ -11,6 +11,7 @@ import {
   FLOW_INTERVAL_MS,
   FLOW_PACKET_MS,
   FLOW_STAGGER_MS,
+  IMAGE_WAIT_MS,
   LINES_MS,
   PACKET_MS,
   REVEAL_MS,
@@ -194,6 +195,11 @@ export class CardStage {
     const view = createCardElement(foundText(new Set(item.relays)));
     const el = view.el;
     const bodyEl = view.body;
+    const imageWait = { pending: 0, done: false, shownAt: performance.now(), finish: () => {} };
+    const onImageSettled = () => {
+      imageWait.pending--;
+      imageWait.finish();
+    };
     const cw = contentWarning(item.event);
     if (cw !== null) {
       bodyEl.textContent = cw ? `⚠ content-warning: ${cw}` : "⚠ content-warning";
@@ -215,6 +221,7 @@ export class CardStage {
             } else {
               imagesShown++;
               if (imagesShown > 1) continue;
+              imageWait.pending++;
               firstImage = imageBlock(
                 part.url,
                 this.deps.resolveImage,
@@ -224,6 +231,7 @@ export class CardStage {
                   return true;
                 },
                 imageTotal > 1 ? extraImagesLabel(imageTotal - 1) : undefined,
+                onImageSettled,
               );
             }
           }
@@ -238,12 +246,19 @@ export class CardStage {
             });
           }
         } else {
+          imageWait.pending++;
           bodyEl.appendChild(
-            emojiImage(seg.shortcode, seg.url, this.deps.resolveImage, (u) => {
-              if (!this.cards.has(card.id)) return false;
-              card.objectUrls.add(u);
-              return true;
-            }),
+            emojiImage(
+              seg.shortcode,
+              seg.url,
+              this.deps.resolveImage,
+              (u) => {
+                if (!this.cards.has(card.id)) return false;
+                card.objectUrls.add(u);
+                return true;
+              },
+              onImageSettled,
+            ),
           );
         }
       }
@@ -299,6 +314,21 @@ export class CardStage {
     };
     this.cards.set(card.id, card);
     this.deps.onCardsChanged();
+    if (imageWait.pending > 0) {
+      const finishWait = () => {
+        if (imageWait.done) return;
+        imageWait.done = true;
+        if (!this.cards.has(card.id) || card.phase !== "in") return;
+        const waited = Math.min(performance.now() - imageWait.shownAt, IMAGE_WAIT_MS);
+        card.deadline += waited;
+        card.remaining += waited;
+      };
+      imageWait.finish = () => {
+        if (imageWait.pending <= 0) finishWait();
+      };
+      window.setTimeout(finishWait, IMAGE_WAIT_MS);
+      imageWait.finish();
+    }
     const prof = this.profiles.get(item.event.pubkey);
     if (prof) this.applyAuthor(card, prof.name, prof.picture);
     else

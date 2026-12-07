@@ -10,6 +10,7 @@ export const HOLD_BASE_MS = 1200;
 export const HOLD_PER_CHAR_MS = 40;
 export const HOLD_MIN_MS = 1500;
 export const HOLD_MAX_MS = 6000;
+export const IMAGE_WAIT_MS = 1500;
 export const LOOKUP_CONCURRENCY = 3;
 export const OUTBOX_CONCURRENCY = 8;
 export const RELAY_LIST_TIMEOUT_MS = 6000;

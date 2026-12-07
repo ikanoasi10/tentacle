@@ -1017,3 +1017,89 @@ describe("CardStage image zone", () => {
     expect(root.querySelector(".imgbadge")?.textContent).toBe("+1");
   });
 });
+
+describe("CardStage image wait", () => {
+  const makeStage = () => {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<div class="stage"><svg class="edges"></svg><div class="cards"></div></div>`;
+    const stage = root.querySelector(".stage") as HTMLElement;
+    const svg = root.querySelector("svg.edges") as unknown as SVGSVGElement;
+    stage.getBoundingClientRect = () =>
+      ({
+        width: 960,
+        height: 540,
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 960,
+        bottom: 540,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const profiles = {
+      get: () => undefined,
+      load: async () => null,
+    } as unknown as ProfileStore;
+    const aggregator = { drain: () => {} } as unknown as Aggregator;
+    const cardStage = new CardStage({
+      root,
+      stage,
+      svg,
+      profiles,
+      aggregator,
+      authorRelays: () => null,
+      ownRelays: () => new Set<string>(),
+      nodeCenter: () => ({ x: 100, y: 100 }),
+      markRelays: () => {},
+      pulseNode: () => {},
+      onCardsChanged: () => {},
+    });
+    return { root, cardStage };
+  };
+  const item = (id: string, content: string, tags: string[][] = []): ShowItem => ({
+    event: {
+      id,
+      pubkey: `pk-${id}`,
+      created_at: 1700000000,
+      kind: 1,
+      tags,
+      content,
+      sig: "sig",
+    },
+    relays: ["wss://relay.example.com"],
+  });
+
+  it("extends the hold by the time the image took to load", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(item("evt-img-wait", "x https://example.com/a.png"));
+    await waitFor(() => root.querySelector(".card") !== null);
+    await sleep(700);
+    root.querySelector("img.imgthumb")!.dispatchEvent(new Event("load"));
+    await sleep(1800);
+    expect(root.querySelector(".card.leaving")).toBeNull();
+    await waitFor(() => root.querySelector(".card.leaving") !== null);
+  });
+
+  it("stops waiting at the cap when the image never loads", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(item("evt-img-cap", "x https://example.com/a.png"));
+    await waitFor(() => root.querySelector(".card") !== null);
+    await sleep(2500);
+    expect(root.querySelector(".card.leaving")).toBeNull();
+    await waitFor(() => root.querySelector(".card.leaving") !== null);
+  });
+
+  it("extends the hold while a custom emoji loads", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(
+      item("evt-emoji-wait", "hi :yabu:", [["emoji", "yabu", "https://example.com/yabu.png"]]),
+    );
+    await waitFor(() => root.querySelector(".card") !== null);
+    await sleep(700);
+    root.querySelector("img.emoji")!.dispatchEvent(new Event("load"));
+    await sleep(1800);
+    expect(root.querySelector(".card.leaving")).toBeNull();
+    await waitFor(() => root.querySelector(".card.leaving") !== null);
+  });
+});
