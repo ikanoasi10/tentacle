@@ -113,6 +113,52 @@ export type Segment =
   | { type: "mention"; pubkey: string }
   | { type: "emoji"; shortcode: string; url: string };
 
+export interface Imeta {
+  width?: number;
+  height?: number;
+  alt?: string;
+  fallbacks: string[];
+}
+
+export function parseImeta(tags: string[][]): Map<string, Imeta> {
+  const map = new Map<string, Imeta>();
+  for (const t of tags) {
+    if (t[0] !== "imeta") continue;
+    let url: string | undefined;
+    const entry: Imeta = { fallbacks: [] };
+    for (const field of t.slice(1)) {
+      const sp = field.indexOf(" ");
+      if (sp <= 0) continue;
+      const key = field.slice(0, sp);
+      const value = field.slice(sp + 1).trim();
+      if (!value) continue;
+      if (key === "url") {
+        url = value;
+      } else if (key === "dim") {
+        const m = /^(\d+)x(\d+)$/.exec(value);
+        if (m) {
+          const w = Number(m[1]);
+          const h = Number(m[2]);
+          if (w > 0 && h > 0) {
+            entry.width = w;
+            entry.height = h;
+          }
+        }
+      } else if (key === "alt") {
+        entry.alt = value;
+      } else if (
+        key === "fallback" &&
+        (value.startsWith("https://") || value.startsWith("http://"))
+      ) {
+        entry.fallbacks.push(value);
+      }
+    }
+    if (url && (url.startsWith("https://") || url.startsWith("http://")) && !map.has(url))
+      map.set(url, entry);
+  }
+  return map;
+}
+
 export function emojiUrls(tags: string[][]): Map<string, string> {
   const map = new Map<string, string>();
   for (const t of tags) {

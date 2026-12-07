@@ -1,11 +1,14 @@
 import {
   ARC_LIFT_MAX,
   ARC_LIFT_RATIO,
+  IMAGE_FRAME_MAX_H_PX,
+  IMAGE_FRAME_MAX_W_PX,
   NODE_RING_RX,
   NODE_RING_RY,
   STAGE_CENTER_X,
   STAGE_CENTER_Y,
 } from "../constants";
+import { type Imeta } from "../core/text";
 
 function arcControl(x1: number, y1: number, x2: number, y2: number): { qx: number; qy: number } {
   const mx = (x1 + x2) / 2;
@@ -52,20 +55,34 @@ export function defaultPos(i: number, n: number): { x: number; y: number } {
   };
 }
 
+export function frameSizeFor(w: number, h: number): { width: number; height: number } {
+  const scale = Math.min(IMAGE_FRAME_MAX_W_PX / w, IMAGE_FRAME_MAX_H_PX / h);
+  return {
+    width: Math.max(1, Math.round(w * scale)),
+    height: Math.max(1, Math.round(h * scale)),
+  };
+}
+
 export function imageBlock(
   url: string,
   resolveImage?: (url: string) => Promise<string>,
   track?: (objectUrl: string) => boolean,
   badge?: string,
   onSettled?: () => void,
+  meta?: Imeta,
 ): HTMLElement {
   const wrap = document.createElement("span");
   wrap.className = "imgwrap";
   const frame = document.createElement("span");
   frame.className = "imgframe";
+  if (meta?.width && meta?.height) {
+    const size = frameSizeFor(meta.width, meta.height);
+    frame.style.width = `${size.width}px`;
+    frame.style.height = `${size.height}px`;
+  }
   const img = document.createElement("img");
   img.className = "imgthumb";
-  img.alt = "";
+  img.alt = meta?.alt ?? "";
   img.loading = "lazy";
   let settled = false;
   const settle = () => {
@@ -77,7 +94,6 @@ export function imageBlock(
     img.classList.add("ready");
     settle();
   };
-  img.onerror = () => settle();
   frame.append(img);
   if (badge) {
     const b = document.createElement("span");
@@ -85,20 +101,32 @@ export function imageBlock(
     b.textContent = badge;
     frame.append(b);
   }
-  if (resolveImage) {
-    resolveImage(url)
-      .then((src) => {
-        if (src.startsWith("blob:") && track && !track(src)) {
-          URL.revokeObjectURL(src);
-          settle();
-          return;
-        }
-        img.src = src;
-      })
-      .catch(() => settle());
-  } else {
-    img.src = url;
-  }
+  const attempts = [url, ...(meta?.fallbacks ?? [])];
+  let attempt = 0;
+  const tryLoad = (): void => {
+    const current = attempts[attempt] ?? url;
+    if (resolveImage) {
+      resolveImage(current)
+        .then((src) => {
+          if (src.startsWith("blob:") && track && !track(src)) {
+            URL.revokeObjectURL(src);
+            settle();
+            return;
+          }
+          img.src = src;
+        })
+        .catch(() => fail());
+    } else {
+      img.src = current;
+    }
+  };
+  const fail = () => {
+    attempt++;
+    if (attempt < attempts.length) tryLoad();
+    else settle();
+  };
+  img.onerror = () => fail();
+  tryLoad();
   const label = document.createElement("span");
   label.className = "imgurl";
   label.textContent = url;

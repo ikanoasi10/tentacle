@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { contentWarning } from "./text";
+import { contentWarning, parseImeta } from "./text";
 
 import { type NostrEvent } from "../types";
 
@@ -395,5 +395,55 @@ describe("custom emoji (NIP-30)", () => {
       ["emoji", "yabu", "https://example.com/second.png"],
     ]);
     expect(map.get("yabu")).toBe("https://example.com/first.png");
+  });
+});
+
+describe("parseImeta (NIP-92)", () => {
+  it("reads url, dim, alt and fallbacks", () => {
+    const map = parseImeta([
+      [
+        "imeta",
+        "url https://example.com/a.png",
+        "dim 400x300",
+        "alt a cat",
+        "fallback https://example.com/b.png",
+        "fallback https://example.com/c.png",
+      ],
+    ]);
+    expect(map.get("https://example.com/a.png")).toEqual({
+      width: 400,
+      height: 300,
+      alt: "a cat",
+      fallbacks: ["https://example.com/b.png", "https://example.com/c.png"],
+    });
+  });
+
+  it("ignores a tag without a usable url", () => {
+    expect(parseImeta([["imeta", "dim 400x300"]]).size).toBe(0);
+    expect(parseImeta([["imeta", "url ftp://example.com/a.png"]]).size).toBe(0);
+  });
+
+  it("ignores a malformed dim", () => {
+    for (const dim of ["400", "axb", "0x10", "-3x10"]) {
+      const map = parseImeta([["imeta", "url https://example.com/a.png", `dim ${dim}`]]);
+      expect(map.get("https://example.com/a.png")).toEqual({ fallbacks: [] });
+    }
+  });
+
+  it("keeps the first tag for a url", () => {
+    const map = parseImeta([
+      ["imeta", "url https://example.com/a.png", "dim 100x100"],
+      ["imeta", "url https://example.com/a.png", "dim 200x200"],
+    ]);
+    expect(map.get("https://example.com/a.png")?.width).toBe(100);
+  });
+
+  it("ignores non-http(s) fallbacks and unrelated tags", () => {
+    const map = parseImeta([
+      ["t", "nostr"],
+      ["imeta", "url https://example.com/a.png", "fallback ftp://example.com/b.png"],
+    ]);
+    expect(map.size).toBe(1);
+    expect(map.get("https://example.com/a.png")).toEqual({ fallbacks: [] });
   });
 });

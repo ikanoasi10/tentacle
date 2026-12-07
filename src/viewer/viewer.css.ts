@@ -1,4 +1,11 @@
-import { CLEAR_DELAY_MS, FADE_MS, STAGE_CENTER_X, STAGE_CENTER_Y } from "../constants";
+import {
+  CLEAR_DELAY_MS,
+  FADE_MS,
+  IMAGE_FRAME_MAX_H_PX,
+  IMAGE_FRAME_MAX_W_PX,
+  STAGE_CENTER_X,
+  STAGE_CENTER_Y,
+} from "../constants";
 
 export const css = `
 :host { --t-bg:radial-gradient(1200px 700px at 50% 42%, #101827 0%, #07090f 60%);
@@ -187,7 +194,7 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
 .card .bodyrow { display:flex; gap:10px; align-items:flex-start; }
 .card .bodyrow .body { flex:1 1 auto; min-width:0; }
 .card .bodyrow .imgwrap { flex:0 1 auto; min-width:0; margin:0; }
-.card .imgframe { display:block; width:190px; max-width:100%; height:115px; border-radius:8px;
+.card .imgframe { display:block; width:${IMAGE_FRAME_MAX_W_PX}px; max-width:100%; height:${IMAGE_FRAME_MAX_H_PX}px; border-radius:8px;
   background:var(--t-chip-bg); overflow:hidden; position:relative; }
 .card .imgthumb { display:block; width:100%; height:100%; object-fit:contain; opacity:0;
   transition:opacity .25s ease; }
