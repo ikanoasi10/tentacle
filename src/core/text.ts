@@ -21,7 +21,7 @@ export function readableLength(
       n += [...seg.text.replace(URL_RE, "")].length;
     } else if (seg.type === "mention") {
       n += 1 + (nameOf(seg.pubkey) ?? shortNpub(seg.pubkey)).length;
-    } else {
+    } else if (seg.type === "emoji") {
       n += 1;
     }
   }
@@ -111,7 +111,8 @@ export function contentWarning(ev: NostrEvent): string | null {
 export type Segment =
   | { type: "text"; text: string }
   | { type: "mention"; pubkey: string }
-  | { type: "emoji"; shortcode: string; url: string };
+  | { type: "emoji"; shortcode: string; url: string }
+  | { type: "quote" };
 
 export interface Imeta {
   width?: number;
@@ -171,6 +172,21 @@ export function emojiUrls(tags: string[][]): Map<string, string> {
 
 const URI_RE =
   /(?:nostr:)?(npub1[023456789acdefghjklmnpqrstuvwxyz]{58}|nprofile1[023456789acdefghjklmnpqrstuvwxyz]{50,})/g;
+const QUOTE_RE =
+  /(?:nostr:)?(note1[023456789acdefghjklmnpqrstuvwxyz]{58}|nevent1[023456789acdefghjklmnpqrstuvwxyz]{50,})/g;
+
+export function hasQuoteTag(tags: string[][]): boolean {
+  return tags.some((t) => t[0] === "q" && !!t[1]);
+}
+
+function isQuoteUri(bech: string): boolean {
+  try {
+    const d = decode(bech);
+    return d.type === "note" || d.type === "nevent";
+  } catch {
+    return false;
+  }
+}
 const TAG_RE = /#\[(\d+)\]/g;
 const EMOJI_RE = /:([A-Za-z0-9_-]+):/g;
 const URL_RE = /https?:\/\/[^\s]+/g;
@@ -224,6 +240,10 @@ export function parseMentions(content: string, tags: string[][]): Segment[] {
         end: m.index + m[0].length,
         seg: { type: "mention", pubkey: t[1] },
       });
+  }
+  for (const m of content.matchAll(QUOTE_RE)) {
+    if (isQuoteUri(m[1]) && !inUrl(m.index, m.index + m[0].length))
+      hits.push({ start: m.index, end: m.index + m[0].length, seg: { type: "quote" } });
   }
   const emojis = emojiUrls(tags);
   if (emojis.size) {
