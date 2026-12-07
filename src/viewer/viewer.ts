@@ -62,6 +62,7 @@ export class TentacleViewer extends HTMLElement {
   private bomb: BombControl | null = null;
   private about: AboutControl | null = null;
   private eggOn = false;
+  private relayPopOpen = false;
   private eggTimer: number | null = null;
   private eggSwapTimer: number | null = null;
   private eggIndex = -1;
@@ -288,6 +289,8 @@ export class TentacleViewer extends HTMLElement {
       const btn = pop.querySelector(".toolbtn") as HTMLElement;
       const open = (e as CustomEvent).detail.value as boolean;
       btn.innerHTML = open ? "×" : toolbarRelayIcon;
+      this.relayPopOpen = open;
+      this.updateEmpty();
       if (open) this.panel.syncProfileState(true);
     });
     this.panel.renderChips();
@@ -540,7 +543,7 @@ export class TentacleViewer extends HTMLElement {
       .querySelector(".toolbar .toolbtn")
       ?.classList.toggle(
         "attention",
-        !this.flavor.relayListOnly && this.settings.relays.length === 0,
+        !this.flavor.relayListOnly && !this.relayPopOpen && this.settings.relays.length === 0,
       );
   }
 }
