@@ -461,6 +461,11 @@ describe("quotes", () => {
     expect(segs[2]).toEqual({ type: "text", text: " this" });
   });
 
+  it("does not convert a note URI that is part of a URL", () => {
+    const url = `https://example.com/${note}`;
+    expect(parseMentions(`see ${url} ok`, [])).toEqual([{ type: "text", text: `see ${url} ok` }]);
+  });
+
   it("detects nevent URIs and bare note URIs", () => {
     expect(parseMentions(`x nostr:${nevent}`, []).some((x) => x.type === "quote")).toBe(true);
     expect(parseMentions(`x ${note}`, []).some((x) => x.type === "quote")).toBe(true);
