@@ -369,6 +369,26 @@ describe("custom emoji (NIP-30)", () => {
     expect([...map.entries()]).toEqual([["ok", "https://example.com/ok.png"]]);
   });
 
+  it("converts a shortcode directly before a URL", () => {
+    expect(parseMentions(":yabu:https://example.com/x", tags)).toEqual([
+      { type: "emoji", shortcode: "yabu", url: "https://example.com/yabu.png" },
+      { type: "text", text: "https://example.com/x" },
+    ]);
+  });
+
+  it("ignores non-emoji tags even when they carry a url", () => {
+    const map = emojiUrls([
+      ["r", "yabu", "https://example.com/yabu.png"],
+      ["p", "yabu", "https://example.com/p.png"],
+    ]);
+    expect(map.size).toBe(0);
+  });
+
+  it("collects an http url, not only https", () => {
+    const map = emojiUrls([["emoji", "plain", "http://example.com/p.png"]]);
+    expect(map.get("plain")).toBe("http://example.com/p.png");
+  });
+
   it("keeps the first url when a shortcode repeats", () => {
     const map = emojiUrls([
       ["emoji", "yabu", "https://example.com/first.png"],
