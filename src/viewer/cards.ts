@@ -27,6 +27,7 @@ import { UNKNOWN_RELAY } from "../core/pool";
 import { type ProfileStore } from "../core/stores";
 import {
   contentWarning,
+  hasQuoteTag,
   holdMsForLength,
   normalizeRelayUrl,
   parseImeta,
@@ -43,6 +44,7 @@ import {
   createEdgePath,
   createMentionSpan,
   createPacket,
+  createQuoteBadge,
   createSplatIcon,
   ensureAvatarImage,
   relayCountText,
@@ -223,6 +225,7 @@ export class CardStage {
       bodyEl.classList.add("cw");
     } else {
       const segs = parseMentions(item.event.content, item.event.tags);
+      let quoted = hasQuoteTag(item.event.tags);
       const imeta = parseImeta(item.event.tags);
       let imageTotal = 0;
       for (const seg of segs) {
@@ -254,6 +257,8 @@ export class CardStage {
               );
             }
           }
+        } else if (seg.type === "quote") {
+          quoted = true;
         } else if (seg.type === "mention") {
           const prof = this.profiles.get(seg.pubkey);
           const span = createMentionSpan(`@${prof?.name ?? shortNpub(seg.pubkey)}`);
@@ -281,6 +286,7 @@ export class CardStage {
           );
         }
       }
+      if (quoted) bodyEl.appendChild(createQuoteBadge(t().quote));
       if (firstImage) {
         const row = document.createElement("div");
         row.className = "bodyrow";

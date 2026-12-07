@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { contentWarning, parseImeta } from "./text";
+import { neventEncode, noteEncode } from "nostr-tools/nip19";
+
+import { contentWarning, hasQuoteTag, parseImeta } from "./text";
 
 import { type NostrEvent } from "../types";
 
@@ -445,5 +447,40 @@ describe("parseImeta (NIP-92)", () => {
     ]);
     expect(map.size).toBe(1);
     expect(map.get("https://example.com/a.png")).toEqual({ fallbacks: [] });
+  });
+});
+
+describe("quotes", () => {
+  const note = noteEncode("a".repeat(64));
+  const nevent = neventEncode({ id: "b".repeat(64) });
+
+  it("turns a nostr:note URI into a quote segment and strips it from the text", () => {
+    const segs = parseMentions(`look nostr:${note} this`, []);
+    expect(segs.map((x) => x.type)).toEqual(["text", "quote", "text"]);
+    expect(segs[0]).toEqual({ type: "text", text: "look " });
+    expect(segs[2]).toEqual({ type: "text", text: " this" });
+  });
+
+  it("detects nevent URIs and bare note URIs", () => {
+    expect(parseMentions(`x nostr:${nevent}`, []).some((x) => x.type === "quote")).toBe(true);
+    expect(parseMentions(`x ${note}`, []).some((x) => x.type === "quote")).toBe(true);
+  });
+
+  it("leaves a bech32-looking string with a bad checksum as text", () => {
+    const bad = note.slice(0, -1) + (note.endsWith("q") ? "p" : "q");
+    expect(parseMentions(`x nostr:${bad}`, []).some((x) => x.type === "quote")).toBe(false);
+  });
+
+  it("does not count quote URIs toward the readable length", () => {
+    expect(readableLength(`look nostr:${note} this`, [], () => null)).toBe(
+      readableLength("look  this", [], () => null),
+    );
+  });
+
+  it("detects q tags only when they carry an event id", () => {
+    expect(hasQuoteTag([["q", "abc"]])).toBe(true);
+    expect(hasQuoteTag([["q"]])).toBe(false);
+    expect(hasQuoteTag([["e", "abc"]])).toBe(false);
+    expect(hasQuoteTag([])).toBe(false);
   });
 });

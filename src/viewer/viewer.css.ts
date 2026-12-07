@@ -195,6 +195,8 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
 .card .body.splat { display:flex; align-items:center; gap:6px; color:var(--t-muted); }
 .card .splaticon { display:inline-flex; flex:none; }
 .card .splaticon svg { fill:var(--t-muted); }
+.card .quotebadge { display:inline-flex; align-items:center; gap:4px; margin-left:8px; color:var(--t-muted); font-size:12px; white-space:nowrap; vertical-align:-2px; }
+.card .quotebadge svg { fill:var(--t-muted); flex:none; }
 .card .body .mention { color:var(--t-accent); }
 .card .body img.emoji { height:1.3em; max-width:4em; object-fit:contain; vertical-align:-0.28em; }
 .card .imgwrap { display:block; margin:5px 0; }

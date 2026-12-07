@@ -4,6 +4,8 @@ import { type Aggregator } from "../core/aggregator";
 import { type ProfileStore } from "../core/stores";
 import { EDGE_DRAW_MS, PACKET_MS } from "../constants";
 import { type ShowItem } from "../types";
+import { noteEncode } from "nostr-tools/nip19";
+
 import { CardStage } from "./cards";
 import { arcPath, imageBlock } from "./stage";
 
@@ -1251,5 +1253,88 @@ describe("CardStage splat", () => {
     expect(root.querySelector(".card .bodyrow")).toBeNull();
     stage_.splat("evt-splat", "pk-splat");
     expect(root.querySelector(".card .body")?.textContent).toContain("本人が墨塗りしました");
+  });
+});
+
+describe("CardStage quote badge", () => {
+  function setup() {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<div class="stage"><svg class="edges"></svg><div class="cards"></div></div>`;
+    const stage = root.querySelector(".stage") as HTMLElement;
+    const svg = root.querySelector("svg.edges") as unknown as SVGSVGElement;
+    stage.getBoundingClientRect = () =>
+      ({
+        width: 960,
+        height: 540,
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 960,
+        bottom: 540,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const profiles = {
+      get: () => undefined,
+      load: async () => null,
+    } as unknown as ProfileStore;
+    const aggregator = { drain: () => {} } as unknown as Aggregator;
+    const stage_ = new CardStage({
+      root,
+      stage,
+      svg,
+      profiles,
+      aggregator,
+      authorRelays: () => null,
+      ownRelays: () => new Set<string>(),
+      nodeCenter: () => ({ x: 100, y: 100 }),
+      markRelays: () => {},
+      pulseNode: () => {},
+      onCardsChanged: () => {},
+    });
+    return { root, stage_ };
+  }
+  let seq = 0;
+  function item(content: string, tags: string[][] = []): ShowItem {
+    seq++;
+    return {
+      event: {
+        id: `evt-quote-${seq}`,
+        pubkey: "pk-quote",
+        created_at: 1700000000,
+        kind: 1,
+        tags,
+        content,
+        sig: "sig",
+      },
+      relays: ["wss://relay.example.com"],
+    };
+  }
+
+  it("shows a quote badge and strips the URI from the body", async () => {
+    const { root, stage_ } = setup();
+    stage_.show(item(`look nostr:${noteEncode("a".repeat(64))} this`));
+    await waitFor(() => root.querySelector(".card") !== null);
+    const body = root.querySelector(".card .body");
+    expect(body?.textContent).not.toContain("note1");
+    expect(body?.textContent).toContain("look");
+    const badge = root.querySelector(".card .quotebadge");
+    expect(badge).not.toBeNull();
+    expect(badge?.textContent).toContain("引用あり");
+  });
+
+  it("shows the badge for a q tag without any URI in the text", async () => {
+    const { root, stage_ } = setup();
+    stage_.show(item("plain words only", [["q", "c".repeat(64)]]));
+    await waitFor(() => root.querySelector(".card") !== null);
+    expect(root.querySelector(".card .quotebadge")).not.toBeNull();
+  });
+
+  it("shows no badge when nothing is quoted", async () => {
+    const { root, stage_ } = setup();
+    stage_.show(item("plain words only"));
+    await waitFor(() => root.querySelector(".card") !== null);
+    expect(root.querySelector(".card .quotebadge")).toBeNull();
   });
 });
