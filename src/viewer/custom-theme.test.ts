@@ -159,6 +159,11 @@ describe("custom theme auxiliary contrast", () => {
       expect(contrastRatio(t["--t-border-strong"], palette.bg)).toBeGreaterThanOrEqual(2);
       expect(contrastRatio(t["--t-slash"], palette.bg)).toBeGreaterThanOrEqual(3);
       expect(contrastRatio(t["--t-btn-text"], t["--t-btn-bg"])).toBeGreaterThanOrEqual(4.5);
+      if (customColorScheme(palette) === "dark") {
+        expect(t["--t-statusbar-bg"]).toBe("transparent");
+      } else {
+        expect(contrastRatio("#ffffff", t["--t-statusbar-bg"])).toBeGreaterThanOrEqual(4.5);
+      }
     }
   });
 });

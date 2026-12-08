@@ -39,6 +39,14 @@ describe("viewer css", () => {
     expect(bomb).toContain("env(safe-area-inset-bottom)");
   });
 
+  it("paints a dark strip behind the status bar only in light themes", () => {
+    const strip = css.match(/\.stage::before \{[^}]*\}/)?.[0] ?? "";
+    expect(strip).toContain("height:env(safe-area-inset-top)");
+    expect(strip).toContain("background:var(--t-statusbar-bg)");
+    expect(css).toMatch(/:host \{[^}]*--t-statusbar-bg:transparent/);
+    expect(css).toMatch(/data-theme="light"\]\) \{[^}]*--t-statusbar-bg:#07090f/);
+  });
+
   it("tints the selection with the theme accent", () => {
     const rule = css.match(/::selection \{[^}]*\}/)?.[0] ?? "";
     expect(rule).toContain("background:var(--t-accent-bg)");
