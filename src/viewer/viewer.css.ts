@@ -214,7 +214,7 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
 .chip .dot.open { background:var(--t-accent); } .chip .dot.connecting { background:var(--t-faint); }
 .chip .dot.error, .chip .dot.closed { background:var(--t-dot-dead); }
 .chip button { background:none; border:none; color:var(--t-chip-btn); cursor:pointer; font-size:var(--fs-13); padding:0; }
-.addbox { display:inline-flex; align-items:center; }
+.addbox { display:inline-flex; align-items:center; flex-basis:100%; }
 .addbox ui-input-group { display:inline-flex; }
 .addbox input { background:var(--t-input-bg); border:1px solid var(--t-border); color:var(--t-text);
   border-radius:var(--r-8) 0 0 var(--r-8); padding:var(--sp-4) var(--sp-8); font-size:var(--fs-12); width:210px; }
