@@ -24,7 +24,7 @@ describe("viewer css", () => {
   });
 
   it("fades dotted edges in as a whole", () => {
-    const dotted = css.match(/svg\.edges path\.dotted \{[^}]*\}/)?.[0] ?? "";
+    const dotted = css.match(/&\.dotted \{[^}]*\}/)?.[0] ?? "";
     expect(dotted).toContain("animation:edgefade .7s ease-out");
     expect(css).toContain("@keyframes edgefade");
   });
@@ -44,7 +44,7 @@ describe("viewer css", () => {
   });
 
   it("paints the relay input ring above the joined add button", () => {
-    const rule = css.match(/\.addbox input:focus-visible \{[^}]*\}/)?.[0] ?? "";
+    const rule = css.match(/input:focus-visible \{[^}]*\}/)?.[0] ?? "";
     expect(rule).toContain("position:relative");
     expect(rule).toContain("z-index:1");
   });
@@ -62,7 +62,7 @@ describe("viewer css", () => {
   });
 
   it("paints a dark strip behind the status bar only in light themes", () => {
-    const strip = css.match(/\.stage::before \{[^}]*\}/)?.[0] ?? "";
+    const strip = css.match(/\.stage \{[^}]*&::before \{[^}]*\}/)?.[0] ?? "";
     expect(strip).toContain("height:env(safe-area-inset-top)");
     expect(strip).toContain("background:var(--t-statusbar-bg)");
     expect(css).toMatch(/:host \{[^}]*--t-statusbar-bg:transparent/);
@@ -79,7 +79,7 @@ describe("viewer css", () => {
   });
 
   it("sweeps the bomb button's guard fill over the clear delay", () => {
-    const arming = css.match(/\.armbtn\.arming \.armfill \{[^}]*\}/)?.[0] ?? "";
+    const arming = css.match(/&\.arming \.armfill \{[^}]*\}/)?.[0] ?? "";
     expect(arming).toContain("transition:transform 1200ms linear");
   });
 
@@ -97,20 +97,20 @@ describe("viewer css", () => {
     const boot = css.match(/\.boot \{[^}]*\}/)?.[0] ?? "";
     expect(boot).toContain("position:absolute");
     expect(boot).toContain("transition:opacity");
-    const done = css.match(/\.boot\.done \{[^}]*\}/)?.[0] ?? "";
+    const done = css.match(/&\.done \{[^}]*\}/)?.[0] ?? "";
     expect(done).toContain("opacity:0");
     const msg = css.match(/\.bootmsg \{[^}]*\}/)?.[0] ?? "";
     expect(msg).toContain("height:");
     expect(msg).toContain("opacity:0");
     expect(msg).toContain("transition:opacity");
-    const on = css.match(/\.bootmsg\.on \{[^}]*\}/)?.[0] ?? "";
+    const on = css.match(/\.bootmsg \{[^}]*&\.on \{[^}]*\}/)?.[0] ?? "";
     expect(on).toContain("opacity:1");
   });
 
   it("rings the attended tool button with a pulsing accent ring", () => {
-    const rule = css.match(/\.toolbtn\.attention \{[^}]*\}/)?.[0] ?? "";
+    const rule = css.match(/&\.attention \{[^}]*\}/)?.[0] ?? "";
     expect(rule).toContain("border-color:var(--t-accent)");
-    const ring = css.match(/\.toolbtn\.attention::after \{[^}]*\}/)?.[0] ?? "";
+    const ring = css.match(/&::after \{[^}]*\}/)?.[0] ?? "";
     expect(ring).toContain("border-radius:50%");
     expect(ring).toContain("animation:nodepulse");
   });
