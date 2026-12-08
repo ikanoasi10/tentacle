@@ -1,5 +1,6 @@
 import {
   ARC_LIFT_MAX,
+  CARD_MARGIN_PX,
   ARC_LIFT_RATIO,
   IMAGE_FRAME_MAX_H_PX,
   IMAGE_FRAME_MAX_W_PX,
@@ -52,6 +53,27 @@ export function defaultPos(i: number, n: number): { x: number; y: number } {
   return {
     x: STAGE_CENTER_X + Math.cos(angle) * NODE_RING_RX,
     y: STAGE_CENTER_Y + Math.sin(angle) * NODE_RING_RY,
+  };
+}
+
+export function localCenter(
+  rect: { left: number; top: number; width: number; height: number },
+  stage: { left: number; top: number },
+): { x: number; y: number } {
+  return { x: rect.left - stage.left + rect.width / 2, y: rect.top - stage.top + rect.height / 2 };
+}
+
+export function clampCardCenter(
+  cx: number,
+  cy: number,
+  stageW: number,
+  stageH: number,
+  halfW: number,
+  halfH: number,
+): { cx: number; cy: number } {
+  return {
+    cx: Math.min(stageW - halfW - CARD_MARGIN_PX, Math.max(halfW + CARD_MARGIN_PX, cx)),
+    cy: Math.min(stageH - halfH - CARD_MARGIN_PX, Math.max(halfH + CARD_MARGIN_PX, cy)),
   };
 }
 

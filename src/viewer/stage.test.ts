@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { arcPath, arcPathFrom, arcPathTo, frameSizeFor } from "./stage";
+import {
+  arcPath,
+  arcPathFrom,
+  arcPathTo,
+  clampCardCenter,
+  frameSizeFor,
+  localCenter,
+} from "./stage";
 
 function parse(d: string) {
   const m = d.match(/^M ([\d.-]+) ([\d.-]+) Q ([\d.-]+) ([\d.-]+), ([\d.-]+) ([\d.-]+)$/);
@@ -68,5 +75,28 @@ describe("frameSizeFor", () => {
 
   it("never shrinks a side below a pixel", () => {
     expect(frameSizeFor(10000, 10)).toEqual({ width: 190, height: 1 });
+  });
+});
+
+describe("localCenter", () => {
+  it("returns the element centre relative to the stage origin", () => {
+    expect(
+      localCenter({ left: 130, top: 60, width: 200, height: 100 }, { left: 30, top: 10 }),
+    ).toEqual({
+      x: 200,
+      y: 100,
+    });
+  });
+});
+
+describe("clampCardCenter", () => {
+  it("keeps a centre that already fits", () => {
+    expect(clampCardCenter(400, 300, 800, 600, 100, 50)).toEqual({ cx: 400, cy: 300 });
+  });
+
+  it("pulls a centre back inside the margins", () => {
+    const { cx, cy } = clampCardCenter(5, 1000, 800, 600, 100, 50);
+    expect(cx).toBe(100 + 8);
+    expect(cy).toBe(600 - 50 - 8);
   });
 });
