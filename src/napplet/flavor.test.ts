@@ -15,6 +15,7 @@ describe("napplet flavor", () => {
     expect(f.emptyHint).toBe(false);
     expect(f.discoverNodes).toBe(true);
     expect(f.relayListOnly).toBe(true);
+    expect(f.directProfileFetch).toBe(false);
     expect(f.createPool()).toBeInstanceOf(NapPool);
   });
 

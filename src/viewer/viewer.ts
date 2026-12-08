@@ -39,10 +39,14 @@ import {
   MAX_CARDS,
   MISS_TTL_MS,
   NODE_ANCHOR_Y,
+  PROFILE_DEBOUNCE_MS,
   PROFILE_TTL_MS,
+  REVALIDATE_INTERVAL_MS,
+  REVALIDATE_SESSION_CAP,
   RESUME_DROP_AFTER_MS,
   SETTINGS_KEY,
 } from "../constants";
+import { fetchProfilesViaOutbox } from "../core/query";
 
 const activeViewer: { current: TentacleViewer | null } = { current: null };
 
@@ -87,8 +91,6 @@ export class TentacleViewer extends HTMLElement {
       root: this.root,
       settings: this.settings,
       pool: this.pool,
-      profiles: this.profiles,
-      relayLists: this.relayLists,
       addRelay: (url, manual) => this.addRelay(url, manual),
       removeRelay: (url) => this.removeRelay(url),
       beginImport: () => this.identity.beginImport(),
@@ -274,7 +276,6 @@ export class TentacleViewer extends HTMLElement {
     this.wireRelayPopover();
     this.panel.renderChips();
     this.panel.wireImport();
-    this.panel.wireProfile();
     this.panel.wireSaver();
     this.settings.relays.forEach((url) => this.mountNode(url));
   }
@@ -318,7 +319,6 @@ export class TentacleViewer extends HTMLElement {
       btn.innerHTML = open ? "×" : toolbarRelayIcon;
       this.relayPopOpen = open;
       this.updateEmpty();
-      if (open) this.panel.syncProfileState(true);
     });
   }
 
@@ -413,23 +413,87 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private awaitingProfiles = new Set<string>();
+  private sessionSeen = new Set<string>();
+  private revalidatePending = new Set<string>();
+  private revalidateTimer: number | undefined;
 
   private async ensureProfile(pubkey: string) {
     const stale = (fetchedAt: number) => Date.now() - fetchedAt > PROFILE_TTL_MS;
+    const firstSight = !this.sessionSeen.has(pubkey);
+    if (firstSight) this.sessionSeen.add(pubkey);
     const mem = this.profiles.get(pubkey);
     if (mem) {
-      if (stale(mem.fetchedAt)) this.pool.wantProfiles([pubkey], true);
+      const revalidated = firstSight && this.revalidate(pubkey);
+      if (!revalidated && stale(mem.fetchedAt)) this.pool.wantProfiles([pubkey], true);
       return;
     }
     const cached = await this.profiles.load(pubkey);
     if (cached) {
-      if (stale(cached.fetchedAt)) this.pool.wantProfiles([pubkey], true);
+      const revalidated = firstSight && this.revalidate(pubkey);
+      if (!revalidated && stale(cached.fetchedAt)) this.pool.wantProfiles([pubkey], true);
       return;
     }
     const miss = await this.profiles.missAt(pubkey);
-    if (miss && Date.now() - miss < MISS_TTL_MS) return;
+    if (miss && Date.now() - miss < MISS_TTL_MS) {
+      if (firstSight) this.revalidate(pubkey);
+      return;
+    }
     this.awaitingProfiles.add(pubkey);
     this.pool.wantProfiles([pubkey]);
+  }
+
+  private revalidateCount = 0;
+  private revalidateLastFlush = 0;
+
+  private revalidate(pubkey: string): boolean {
+    if (this.revalidateCount >= REVALIDATE_SESSION_CAP) return false;
+    this.revalidateCount++;
+    if (!this.flavor.directProfileFetch) {
+      this.pool.wantProfiles([pubkey], true);
+      return true;
+    }
+    this.revalidatePending.add(pubkey);
+    this.scheduleRevalidate();
+    return true;
+  }
+
+  private scheduleRevalidate() {
+    if (this.revalidateTimer !== undefined) return;
+    const wait = Math.max(
+      PROFILE_DEBOUNCE_MS,
+      this.revalidateLastFlush + REVALIDATE_INTERVAL_MS - Date.now(),
+    );
+    this.revalidateTimer = window.setTimeout(() => {
+      this.revalidateTimer = undefined;
+      this.revalidateLastFlush = Date.now();
+      void this.flushRevalidate();
+    }, wait);
+  }
+
+  private async flushRevalidate() {
+    const pubkeys = [...this.revalidatePending];
+    this.revalidatePending.clear();
+    if (!pubkeys.length) return;
+    const listMap = new Map<string, { relays: string[]; fresh: boolean }>();
+    const fill = async (pks: string[]): Promise<void> => {
+      const [pk, ...rest] = pks;
+      if (pk === undefined) return;
+      const rec = this.relayLists.get(pk) ?? (await this.relayLists.load(pk));
+      if (rec)
+        listMap.set(pk, {
+          relays: rec.relays,
+          fresh: Date.now() - rec.fetchedAt <= PROFILE_TTL_MS,
+        });
+      await fill(rest);
+    };
+    await fill(pubkeys);
+    await fetchProfilesViaOutbox(
+      this.settings.relays,
+      pubkeys,
+      (ev) => this.profiles.put(ev),
+      listMap,
+      (ev) => this.relayLists.put(ev),
+    );
   }
 
   private mountNode(url: string) {

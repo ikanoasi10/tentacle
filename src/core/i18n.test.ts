@@ -30,8 +30,6 @@ describe("t", () => {
     setLocale("en");
     expect(t().loginButton).toBe("Add from your relay list");
     expect(t().addRelay).toBe("Add relay");
-    expect(t().profFetching(1)).toContain("1 person");
-    expect(t().profFetching(2)).toContain("2 people");
     setLocale("ja");
   });
 

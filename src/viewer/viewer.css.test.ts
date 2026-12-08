@@ -68,7 +68,6 @@ describe("viewer css", () => {
     expect(rule(".stage.hosted .chip .dot")).toContain("display:none");
     expect(rule(".stage.hosted .chip ui-button")).toContain("display:none");
     expect(rule(".stage.hosted .addbox")).toContain("display:none");
-    expect(rule(".stage.hosted .profbox")).toContain("display:none");
     expect(rule(".stage.hosted .chip.down")).toContain("opacity:1");
   });
 

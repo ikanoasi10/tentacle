@@ -6,4 +6,5 @@ export const browserFlavor: ViewerFlavor = {
   emptyHint: true,
   discoverNodes: false,
   relayListOnly: false,
+  directProfileFetch: true,
 };

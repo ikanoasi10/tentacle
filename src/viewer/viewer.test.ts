@@ -307,6 +307,74 @@ describe("TentacleViewer card lifecycle (characterization)", () => {
   }, 20000);
 });
 
+describe("TentacleViewer profile revalidation", () => {
+  it("refetches a cached profile once per session on first sight", async () => {
+    const a = makeAuthor();
+    const first = await mount();
+    first.sockets[0].push(["EVENT", "tentacle-main", signed(a, 1, "first post")]);
+    first.sockets[0].push([
+      "EVENT",
+      "tentacle-prof-0",
+      signed(a, 0, JSON.stringify({ name: "Alice" })),
+    ]);
+    await waitFor(() => cards(first.el).length === 1);
+    const name1 = () => cards(first.el)[0].querySelector(".name")?.textContent ?? "";
+    await waitFor(() => name1() === "Alice");
+    first.el.remove();
+
+    const second = await mount();
+    second.sockets[0].push(["EVENT", "tentacle-main", signed(a, 1, "second post")]);
+    await waitFor(() => cards(second.el).length === 1);
+    const name2 = () => cards(second.el)[0].querySelector(".name")?.textContent ?? "";
+    await waitFor(() => name2() === "Alice");
+
+    const newerProfile = finalizeEvent(
+      {
+        kind: 0,
+        created_at: Math.floor(Date.now() / 1000) + 3600,
+        tags: [],
+        content: JSON.stringify({ name: "Alicia" }),
+      },
+      a.sk,
+    );
+    const responded = new Set<FakeWS>();
+    const oneShots = () =>
+      FakeWS.instances.filter((ws) =>
+        ws.sent.some((f) => f[0] === "REQ" && f[1] === "tentacle-oneshot"),
+      );
+    const driveOneShots = () => {
+      FakeWS.instances.forEach((ws) => {
+        if (responded.has(ws)) return;
+        if (ws.readyState === 0) ws.open();
+        const req = ws.sent.find((f) => f[0] === "REQ" && f[1] === "tentacle-oneshot");
+        if (!req) return;
+        responded.add(ws);
+        const filter = req[2] as { kinds?: number[] };
+        if (filter.kinds?.includes(10002)) {
+          ws.push([
+            "EVENT",
+            "tentacle-oneshot",
+            signed(a, 10002, "", [["r", "wss://r0.example.com"]]),
+          ]);
+        } else if (filter.kinds?.includes(0)) {
+          ws.push(["EVENT", "tentacle-oneshot", newerProfile]);
+        }
+        ws.push(["EOSE", "tentacle-oneshot"]);
+      });
+    };
+    await waitFor(() => {
+      driveOneShots();
+      return name2() === "Alicia";
+    });
+
+    const before = oneShots().length;
+    second.sockets[0].push(["EVENT", "tentacle-main", signed(a, 1, "third post")]);
+    await sleep(6000);
+    driveOneShots();
+    expect(oneShots().length).toBe(before);
+  }, 20000);
+});
+
 describe("TentacleViewer node dragging", () => {
   function nodeEls(el: ViewerEl) {
     return el.shadowRoot?.querySelectorAll(".node") ?? [];
