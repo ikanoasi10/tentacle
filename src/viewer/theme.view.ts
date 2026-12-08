@@ -16,18 +16,20 @@ export function themeButtonIcon(): SVGElement {
   circle.setAttribute("stroke", "currentColor");
   circle.setAttribute("stroke-width", "1.6");
   svg.appendChild(circle);
-  for (const [cx, cy] of [
-    [9, 9.3],
-    [14.8, 9],
-    [10, 14.8],
-  ] as const) {
+  (
+    [
+      [9, 9.3],
+      [14.8, 9],
+      [10, 14.8],
+    ] as const
+  ).forEach(([cx, cy]) => {
     const dot = document.createElementNS(SVG_NS, "circle");
     dot.setAttribute("cx", String(cx));
     dot.setAttribute("cy", String(cy));
     dot.setAttribute("r", "1.4");
     dot.setAttribute("fill", "currentColor");
     svg.appendChild(dot);
-  }
+  });
   return svg;
 }
 
@@ -58,11 +60,14 @@ function layerIcon(count: number): SVGElement {
   fill.setAttribute("d", sheet);
   fill.setAttribute("fill", "currentColor");
   el.appendChild(fill);
-  const outlines = [sheet];
-  for (let k = 1; k < count; k++) {
-    outlines.push(`M3.5 ${y0 + 5 + 3.5 * k}l8.5 5 8.5-5`);
-  }
-  for (const d of outlines) {
+  const outlines = [
+    sheet,
+    ...Array.from({ length: Math.max(0, count - 1) }, (_, i) => {
+      const k = i + 1;
+      return `M3.5 ${y0 + 5 + 3.5 * k}l8.5 5 8.5-5`;
+    }),
+  ];
+  outlines.forEach((d) => {
     const path = document.createElementNS(SVG_NS, "path");
     path.setAttribute("d", d);
     path.setAttribute("fill", "none");
@@ -71,7 +76,7 @@ function layerIcon(count: number): SVGElement {
     path.setAttribute("stroke-linecap", "round");
     path.setAttribute("stroke-linejoin", "round");
     el.appendChild(path);
-  }
+  });
   const num = document.createElementNS(SVG_NS, "text");
   num.setAttribute("x", "28");
   num.setAttribute("y", "12.5");
@@ -121,7 +126,7 @@ export function createThemeControl(): {
   content.setAttribute("container", ".portal-anchor");
   const seg = document.createElement("ui-segmented-control");
   seg.setAttribute("aria-label", t().theme);
-  for (const [value, labelKey, d] of SEGMENT_ITEMS) {
+  SEGMENT_ITEMS.forEach(([value, labelKey, d]) => {
     const label = t()[labelKey];
     const item = document.createElement("ui-segmented-control-item");
     item.setAttribute("value", value);
@@ -129,16 +134,18 @@ export function createThemeControl(): {
     item.title = label;
     item.appendChild(segmentIcon(d));
     seg.appendChild(item);
-  }
+  });
   const customBox = document.createElement("div");
   customBox.className = "customtheme";
   customBox.hidden = true;
   const inputs = {} as Record<"bg" | "surface" | "accent", HTMLInputElement>;
-  for (const [key, labelKey, count] of [
-    ["accent", "colorAccent", 3],
-    ["surface", "colorSurface", 2],
-    ["bg", "colorBg", 1],
-  ] as const) {
+  (
+    [
+      ["accent", "colorAccent", 3],
+      ["surface", "colorSurface", 2],
+      ["bg", "colorBg", 1],
+    ] as const
+  ).forEach(([key, labelKey, count]) => {
     const label = t()[labelKey];
     const row = document.createElement("label");
     row.className = "customrow";
@@ -152,7 +159,7 @@ export function createThemeControl(): {
     row.appendChild(span);
     row.appendChild(input);
     customBox.appendChild(row);
-  }
+  });
   content.appendChild(seg);
   content.appendChild(customBox);
   pop.appendChild(withTooltip(trigger, t().theme, "bottom"));

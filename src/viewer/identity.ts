@@ -57,7 +57,7 @@ export class IdentityControl {
   addRelaysFromLogin(urls: string[]) {
     if (!this.loginManual) return;
     this.loginManual = false;
-    for (const u of urls) this.deps.addRelay(u, true);
+    urls.forEach((u) => this.deps.addRelay(u, true));
   }
 
   beginImport() {
@@ -76,7 +76,7 @@ export class IdentityControl {
     const before = this.settings.relays.length;
     const manual = this.importManual;
     this.importManual = false;
-    for (const url of readRelaysOf(ev)) this.deps.addRelay(url, manual);
+    readRelaysOf(ev).forEach((url) => this.deps.addRelay(url, manual));
     const added = this.settings.relays.length - before;
     if (this.awaitingList) {
       this.awaitingList = false;

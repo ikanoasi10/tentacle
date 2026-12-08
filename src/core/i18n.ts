@@ -127,18 +127,18 @@ const en: Strings = {
 
 const TABLE: Record<Locale, Strings> = { ja, en };
 
-let current: Locale = "ja";
+const state: { current: Locale } = { current: "ja" };
 
 export function setLocale(next: Locale) {
-  current = next;
+  state.current = next;
 }
 
 export function locale(): Locale {
-  return current;
+  return state.current;
 }
 
 export function t(): Strings {
-  return TABLE[current];
+  return TABLE[state.current];
 }
 
 export function localeForTag(tag: string | null | undefined): Locale {

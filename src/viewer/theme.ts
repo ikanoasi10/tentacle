@@ -51,7 +51,7 @@ export class ThemeControl {
   private applyCustom() {
     const c = this.deps.settings.customTheme ?? DEFAULT_CUSTOM_THEME;
     const tokens = deriveCustomTokens(c);
-    for (const [k, v] of Object.entries(tokens)) this.deps.host.style.setProperty(k, v);
+    Object.entries(tokens).forEach(([k, v]) => this.deps.host.style.setProperty(k, v));
     this.deps.host.style.setProperty("color-scheme", customColorScheme(c));
     this.deps.host.removeAttribute("data-theme");
     this.appliedTokens = Object.keys(tokens);
@@ -59,7 +59,7 @@ export class ThemeControl {
 
   private clearCustom() {
     if (!this.appliedTokens.length) return;
-    for (const k of this.appliedTokens) this.deps.host.style.removeProperty(k);
+    this.appliedTokens.forEach((k) => this.deps.host.style.removeProperty(k));
     this.deps.host.style.removeProperty("color-scheme");
     this.appliedTokens = [];
   }
@@ -98,7 +98,7 @@ export class ThemeControl {
       const v = (seg as unknown as { value?: string }).value;
       if (v === "light" || v === "dark" || v === "default" || v === "custom") this.setSetting(v);
     };
-    for (const key of ["bg", "surface", "accent"] as const) {
+    (["bg", "surface", "accent"] as const).forEach((key) => {
       inputs[key].addEventListener("input", () => {
         const cur = { ...(this.deps.settings.customTheme ?? DEFAULT_CUSTOM_THEME) };
         cur[key] = inputs[key].value;
@@ -106,7 +106,7 @@ export class ThemeControl {
         this.deps.save();
         this.resolve();
       });
-    }
+    });
     pop.addEventListener("openchange", (e) => {
       const open = (e as CustomEvent).detail.value as boolean;
       if (open) btn.textContent = "×";

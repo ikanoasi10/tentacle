@@ -53,7 +53,7 @@ export function createFeedControl(): {
   content.setAttribute("container", ".portal-anchor");
   const seg = document.createElement("ui-segmented-control");
   seg.setAttribute("aria-label", t().feed);
-  for (const [value, labelKey, d] of SEGMENT_ITEMS) {
+  SEGMENT_ITEMS.forEach(([value, labelKey, d]) => {
     const label = t()[labelKey];
     const item = document.createElement("ui-segmented-control-item");
     item.setAttribute("value", value);
@@ -61,7 +61,7 @@ export function createFeedControl(): {
     item.title = label;
     item.appendChild(icon(d, 15));
     seg.appendChild(item);
-  }
+  });
   content.appendChild(seg);
   pop.appendChild(withTooltip(trigger, t().feed, "bottom"));
   pop.appendChild(content);

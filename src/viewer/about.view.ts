@@ -98,7 +98,7 @@ export function createLicensesPanel(licenses: HostLicense[]): HTMLElement {
   title.textContent = ABOUT_LICENSES_LABEL;
   panel.appendChild(title);
   const list = document.createElement("ui-accordion");
-  for (const lic of licenses) {
+  licenses.forEach((lic) => {
     const item = document.createElement("ui-accordion-item");
     item.setAttribute("value", lic.name);
     const head = document.createElement("ui-accordion-header");
@@ -113,7 +113,7 @@ export function createLicensesPanel(licenses: HostLicense[]): HTMLElement {
     body.appendChild(text);
     item.append(head, body);
     list.appendChild(item);
-  }
+  });
   panel.appendChild(list);
   return panel;
 }

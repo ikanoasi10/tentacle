@@ -11,19 +11,17 @@ const CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 export function decodeBech32(str, hrp) {
   const [h, payload] = str.split("1", 2);
   if (h !== hrp) throw new Error(`expected ${hrp}1...`);
-  const data = [];
-  for (const c of payload.slice(0, -6)) data.push(CHARSET.indexOf(c));
-  const out = [];
-  let acc = 0;
-  let bits = 0;
-  for (const v of data) {
-    acc = (acc << 5) | v;
-    bits += 5;
-    while (bits >= 8) {
-      bits -= 8;
-      out.push((acc >> bits) & 0xff);
-    }
-  }
+  const data = payload.slice(0, -6).map((c) => CHARSET.indexOf(c));
+  const { out } = data.reduce(
+    (st, v) => {
+      const acc = (st.acc << 5) | v;
+      const bits = st.bits + 5;
+      return bits >= 8
+        ? { acc, bits: bits - 8, out: [...st.out, (acc >> (bits - 8)) & 0xff] }
+        : { acc, bits, out: st.out };
+    },
+    { acc: 0, bits: 0, out: [] },
+  );
   return out;
 }
 
@@ -35,10 +33,10 @@ export function decodeNpub(npub) {
 
 function query(relay, pubkey, found) {
   return new Promise((resolve) => {
-    let done = false;
+    const state = { done: false };
     const finish = () => {
-      if (!done) {
-        done = true;
+      if (!state.done) {
+        state.done = true;
         try {
           ws.close();
         } catch {}

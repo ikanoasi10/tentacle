@@ -1,21 +1,23 @@
 export function keepScreenAwake(): () => void {
   if (!("wakeLock" in navigator)) return () => {};
-  let sentinel: WakeLockSentinel | null = null;
-  let stopped = false;
+  const state: { sentinel: WakeLockSentinel | null; stopped: boolean } = {
+    sentinel: null,
+    stopped: false,
+  };
   const acquire = async () => {
-    if (stopped || sentinel || document.visibilityState !== "visible") return;
+    if (state.stopped || state.sentinel || document.visibilityState !== "visible") return;
     try {
       const s = await navigator.wakeLock.request("screen");
-      if (stopped) {
+      if (state.stopped) {
         await s.release();
         return;
       }
-      sentinel = s;
+      state.sentinel = s;
       s.addEventListener("release", () => {
-        if (sentinel === s) sentinel = null;
+        if (state.sentinel === s) state.sentinel = null;
       });
     } catch {
-      sentinel = null;
+      state.sentinel = null;
     }
   };
   const onVisibility = () => {
@@ -24,10 +26,10 @@ export function keepScreenAwake(): () => void {
   document.addEventListener("visibilitychange", onVisibility);
   void acquire();
   return () => {
-    stopped = true;
+    state.stopped = true;
     document.removeEventListener("visibilitychange", onVisibility);
-    const s = sentinel;
-    sentinel = null;
+    const s = state.sentinel;
+    state.sentinel = null;
     if (s) void s.release();
   };
 }
