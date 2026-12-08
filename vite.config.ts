@@ -9,6 +9,13 @@ const nostrLoginVersion = (
 ).version;
 
 export default defineConfig({
+  lint: {
+    jsPlugins: [{ name: "functional", specifier: "eslint-plugin-functional" }],
+    rules: {
+      "functional/no-let": "warn",
+      "functional/no-loop-statements": "warn",
+    },
+  },
   // The site is served from a subpath (GitHub Pages), so asset URLs
   // in the build must be relative.
   base: "./",

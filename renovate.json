@@ -9,6 +9,10 @@
     {
       "matchFileNames": [".github/workflows/deploy.yml"],
       "automerge": false
+    },
+    {
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<6"
     }
   ]
 }
