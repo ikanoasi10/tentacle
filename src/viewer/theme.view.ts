@@ -6,6 +6,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 export function themeButtonIcon(): SVGElement {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("width", "17");
   svg.setAttribute("height", "17");
   const circle = document.createElementNS(SVG_NS, "circle");
@@ -36,6 +37,7 @@ export function themeButtonIcon(): SVGElement {
 function segmentIcon(d: string): SVGElement {
   const el = document.createElementNS(SVG_NS, "svg");
   el.setAttribute("viewBox", "0 0 24 24");
+  el.setAttribute("aria-hidden", "true");
   el.setAttribute("width", "15");
   el.setAttribute("height", "15");
   const path = document.createElementNS(SVG_NS, "path");
@@ -52,6 +54,7 @@ function segmentIcon(d: string): SVGElement {
 function layerIcon(count: number): SVGElement {
   const el = document.createElementNS(SVG_NS, "svg");
   el.setAttribute("viewBox", "0 0 36 24");
+  el.setAttribute("aria-hidden", "true");
   el.setAttribute("width", "22");
   el.setAttribute("height", "15");
   const y0 = 7 - 1.75 * (count - 1);

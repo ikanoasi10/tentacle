@@ -30,8 +30,12 @@ export function createChip(
 ): { el: HTMLElement; removeButton: HTMLElement } {
   const chip = document.createElement("span");
   chip.className = "chip";
-  chip.innerHTML = `<span class="dot" data-dot></span><span></span><ui-button><button title="remove">×</button></ui-button>`;
+  chip.innerHTML = `<span class="dot" data-dot></span><span></span><ui-button><button>×</button></ui-button>`;
   (chip.querySelector("span:nth-child(2)") as HTMLElement).textContent = url.replace("wss://", "");
+  const removeLabel = `${t().removeRelay}: ${url.replace("wss://", "")}`;
+  const removeBtn = chip.querySelector("button") as HTMLButtonElement;
+  removeBtn.setAttribute("aria-label", removeLabel);
+  removeBtn.title = removeLabel;
   chip.dataset.url = url;
   chip.classList.toggle("down", status === "closed" || status === "error");
   (chip.querySelector("[data-dot]") as HTMLElement).className = `dot ${status}`;
