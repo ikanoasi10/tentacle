@@ -1,25 +1,22 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { defineConfig } from "vitest/config";
 
-// Mutator-only vitest config: the jsdom suites (viewer.test.ts,
-// cards.test.ts, about.test.ts, hosted.test.ts, napplet/flavor.test.ts,
-// napplet/storage-bridge.test.ts, pwa.test.ts, viewer/wake-lock.test.ts)
-// break mutator-vitest's
-// setup resolution and cover no mutation target, so mutator runs without them.
+// Mutator-only vitest config: jsdom suites break mutator-vitest setup
+// resolution and cover no mutation target, so they are excluded. Which
+// suites are jsdom is declared by the environment pragma in each file;
+// the exclusion is derived from those pragmas, never listed by hand.
+function jsdomSuites(dir: string, base: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const rel = base ? `${base}/${e.name}` : e.name;
+    if (e.isDirectory()) return jsdomSuites(`${dir}/${e.name}`, rel);
+    if (!e.name.endsWith(".test.ts")) return [];
+    const head = readFileSync(`${dir}/${e.name}`, "utf8").slice(0, 200);
+    return head.includes("@vitest-environment jsdom") ? [rel] : [];
+  });
+}
+
 export default defineConfig({
   test: {
-    exclude: [
-      "**/node_modules/**",
-      "**/dist/**",
-      "src/viewer/viewer.test.ts",
-      "src/viewer/cards.test.ts",
-      "src/viewer/about.test.ts",
-      "src/viewer/hosted.test.ts",
-      "src/napplet/flavor.test.ts",
-      "src/napplet/storage-bridge.test.ts",
-      "src/pwa.test.ts",
-      "src/viewer/wake-lock.test.ts",
-      "src/viewer/boot.test.ts",
-      "src/viewer/boot-ready.test.ts",
-    ],
+    exclude: ["**/node_modules/**", "**/dist/**", ...jsdomSuites("src", "src")],
   },
 });
