@@ -114,40 +114,8 @@ export class TentacleViewer extends HTMLElement {
     activeViewer = this;
     this.inert = false;
     setLocale(resolveLocale(this));
-    const attr = this.getAttribute("relays");
-    if (attr) {
-      const urls = attr
-        .split(",")
-        .map((s) => normalizeRelayUrl(s))
-        .filter((u): u is string => !!u);
-      this.settings.relays = [...new Set(urls)];
-    }
-    const pkAttr = this.getAttribute("pubkey")?.trim();
-    if (pkAttr) {
-      const pk = /^[0-9a-f]{64}$/.test(pkAttr) ? pkAttr : pubkeyFromBech32(pkAttr);
-      if (pk) this.settings.pubkey = pk;
-    }
-    this.bomb = new BombControl({
-      root: this.root,
-      onClear: () => void this.clearLocalData(),
-    });
-    this.feed = new FeedControl({
-      root: this.root,
-      settings: this.settings,
-      save: () => this.save(),
-      onChange: () => this.identity.applyFeed(),
-    });
-    this.theme = new ThemeControl({
-      host: this,
-      root: this.root,
-      settings: this.settings,
-      save: () => this.save(),
-      override: this.getAttribute("theme") ?? undefined,
-    });
-    this.theme.start();
-    this.stopWakeLock = keepScreenAwake();
-    document.addEventListener("visibilitychange", this.onVisibility);
-    if (document.hidden) this.hiddenAt = Date.now();
+    this.readAttributes();
+    this.startControls();
     this.theme.resolve();
     this.render();
     if (this.bootShown) {
@@ -174,6 +142,51 @@ export class TentacleViewer extends HTMLElement {
         this.flavor.bootReady ?? Promise.resolve(),
       ]),
     );
+    this.startObservers();
+    this.live = true;
+  }
+
+  private readAttributes() {
+    const attr = this.getAttribute("relays");
+    if (attr) {
+      const urls = attr
+        .split(",")
+        .map((s) => normalizeRelayUrl(s))
+        .filter((u): u is string => !!u);
+      this.settings.relays = [...new Set(urls)];
+    }
+    const pkAttr = this.getAttribute("pubkey")?.trim();
+    if (pkAttr) {
+      const pk = /^[0-9a-f]{64}$/.test(pkAttr) ? pkAttr : pubkeyFromBech32(pkAttr);
+      if (pk) this.settings.pubkey = pk;
+    }
+  }
+
+  private startControls() {
+    this.bomb = new BombControl({
+      root: this.root,
+      onClear: () => void this.clearLocalData(),
+    });
+    this.feed = new FeedControl({
+      root: this.root,
+      settings: this.settings,
+      save: () => this.save(),
+      onChange: () => this.identity.applyFeed(),
+    });
+    this.theme = new ThemeControl({
+      host: this,
+      root: this.root,
+      settings: this.settings,
+      save: () => this.save(),
+      override: this.getAttribute("theme") ?? undefined,
+    });
+    this.theme.start();
+    this.stopWakeLock = keepScreenAwake();
+    document.addEventListener("visibilitychange", this.onVisibility);
+    if (document.hidden) this.hiddenAt = Date.now();
+  }
+
+  private startObservers() {
     this.resizeObs = new ResizeObserver(() => {
       for (const url of this.nodes.keys()) this.placeNode(url);
     });
@@ -183,7 +196,6 @@ export class TentacleViewer extends HTMLElement {
       attributes: true,
       attributeFilter: ["lang"],
     });
-    this.live = true;
   }
 
   static observedAttributes = ["lang"];
@@ -248,7 +260,25 @@ export class TentacleViewer extends HTMLElement {
     this.stage = this.root.querySelector(".stage") as HTMLElement;
     if (this.flavor.stageClass) this.stage.classList.add(...this.flavor.stageClass.split(" "));
     this.svg = this.root.querySelector("svg.edges") as unknown as SVGSVGElement;
-    this.cardStage = new CardStage({
+    this.cardStage = this.createCardStage();
+    this.about = new AboutControl(
+      this.root,
+      () => this.toggleEgg(),
+      () => this.eggOn,
+      licenses,
+      this.flavor.openExternal,
+      this.flavor.buildLabel,
+    );
+    this.about.wire();
+    this.wireRelayPopover();
+    this.panel.renderChips();
+    this.panel.wireImport();
+    this.panel.wireProfile();
+    for (const url of this.settings.relays) this.mountNode(url);
+  }
+
+  private createCardStage() {
+    return new CardStage({
       root: this.root,
       stage: this.stage,
       svg: this.svg,
@@ -275,15 +305,9 @@ export class TentacleViewer extends HTMLElement {
       onCardsChanged: () => this.updateEmpty(),
       resolveImage: this.flavor.resolveImage,
     });
-    this.about = new AboutControl(
-      this.root,
-      () => this.toggleEgg(),
-      () => this.eggOn,
-      licenses,
-      this.flavor.openExternal,
-      this.flavor.buildLabel,
-    );
-    this.about.wire();
+  }
+
+  private wireRelayPopover() {
     const pop = this.root.querySelector("ui-popover") as HTMLElement;
     pop.addEventListener("openchange", (e) => {
       const btn = pop.querySelector(".toolbtn") as HTMLElement;
@@ -293,10 +317,6 @@ export class TentacleViewer extends HTMLElement {
       this.updateEmpty();
       if (open) this.panel.syncProfileState(true);
     });
-    this.panel.renderChips();
-    this.panel.wireImport();
-    this.panel.wireProfile();
-    for (const url of this.settings.relays) this.mountNode(url);
   }
 
   enableLogin() {
@@ -347,6 +367,11 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private wire() {
+    this.wirePool();
+    this.wireAggregator();
+  }
+
+  private wirePool() {
     this.pool.onStatus = (url, s) => {
       if (this.flavor.discoverNodes && !this.nodes.has(url) && s === "open") this.mountNode(url);
       const chip = this.root.querySelector(`.chip[data-url="${CSS.escape(url)}"]`);
@@ -376,6 +401,9 @@ export class TentacleViewer extends HTMLElement {
     this.pool.onDelete = (id, pubkey) => {
       if (this.aggregator.retract(id, pubkey)) this.cardStage.splat(id, pubkey);
     };
+  }
+
+  private wireAggregator() {
     this.aggregator.canShow = () => this.cardStage.activeCount() < MAX_CARDS;
     this.aggregator.onShow = (item) => this.cardStage.show(item);
     this.aggregator.onExtraCopy = (id, relay) => this.cardStage.extraCopy(id, relay);
