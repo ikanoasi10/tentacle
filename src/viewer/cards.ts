@@ -67,6 +67,13 @@ const FAN: Array<[number, number]> = [
   [0.16, 0.17],
   [0, -0.22],
 ];
+interface ImageWait {
+  pending: number;
+  done: boolean;
+  shownAt: number;
+  finish: () => void;
+}
+
 interface CardState {
   id: string;
   el: HTMLElement;
@@ -201,119 +208,30 @@ export class CardStage {
       return;
     }
     if (r.width === 0 || r.height === 0) return;
-    const idx = this.cards.size % FAN.length;
-    let cx = r.width * (STAGE_CENTER_X + FAN[idx][0]);
-    let cy = r.height * (STAGE_CENTER_Y + FAN[idx][1]);
-    if (item.relays.length === 1) {
-      const n = this.deps.nodeCenter(item.relays[0]);
-      if (n) {
-        cx += (n.x - cx) * SINGLE_RELAY_LEAN;
-        cy += (n.y - cy) * SINGLE_RELAY_LEAN;
-      }
-    }
+    const { cx, cy } = this.cardPosition(item, r);
     const view = createCardElement(foundText(new Set(item.relays)));
     const el = view.el;
-    const bodyEl = view.body;
-    const imageWait = { pending: 0, done: false, shownAt: performance.now(), finish: () => {} };
+    const imageWait: ImageWait = {
+      pending: 0,
+      done: false,
+      shownAt: performance.now(),
+      finish: () => {},
+    };
     const onImageSettled = () => {
       imageWait.pending--;
       imageWait.finish();
     };
-    const cw = contentWarning(item.event);
-    if (cw !== null) {
-      bodyEl.textContent = cw ? `⚠ content-warning: ${cw}` : "⚠ content-warning";
-      bodyEl.classList.add("cw");
-    } else {
-      const segs = parseMentions(item.event.content, item.event.tags);
-      let sawQuote = false;
-      const imeta = parseImeta(item.event.tags);
-      let imageTotal = 0;
-      for (const seg of segs) {
-        if (seg.type !== "text") continue;
-        for (const part of splitBodyText(seg.text)) if (part.type === "image") imageTotal++;
-      }
-      let imagesShown = 0;
-      let firstImage: HTMLElement | null = null;
-      for (const seg of segs) {
-        if (seg.type === "text") {
-          for (const part of splitBodyText(seg.text)) {
-            if (part.type === "text") {
-              bodyEl.appendChild(document.createTextNode(part.text));
-            } else {
-              imagesShown++;
-              if (imagesShown > 1) continue;
-              imageWait.pending++;
-              firstImage = imageBlock(
-                part.url,
-                this.deps.resolveImage,
-                (u) => {
-                  if (!this.cards.has(card.id)) return false;
-                  card.objectUrls.add(u);
-                  return true;
-                },
-                imageTotal > 1 ? extraImagesLabel(imageTotal - 1) : undefined,
-                onImageSettled,
-                imeta.get(part.url),
-              );
-            }
-          }
-        } else if (seg.type === "quote") {
-          sawQuote = true;
-          bodyEl.appendChild(createQuoteBadge(t().quote));
-        } else if (seg.type === "mention") {
-          const prof = this.profiles.get(seg.pubkey);
-          const span = createMentionSpan(`@${prof?.name ?? shortNpub(seg.pubkey)}`);
-          bodyEl.appendChild(span);
-          if (!prof?.name) {
-            const pk = seg.pubkey;
-            void this.profiles.load(pk).then((p) => {
-              if (p?.name && this.cards.has(item.event.id)) span.textContent = `@${p.name}`;
-            });
-          }
-        } else {
-          imageWait.pending++;
-          bodyEl.appendChild(
-            emojiImage(
-              seg.shortcode,
-              seg.url,
-              this.deps.resolveImage,
-              (u) => {
-                if (!this.cards.has(card.id)) return false;
-                card.objectUrls.add(u);
-                return true;
-              },
-              onImageSettled,
-            ),
-          );
-        }
-      }
-      if (!sawQuote && hasQuoteTag(item.event.tags))
-        bodyEl.appendChild(createQuoteBadge(t().quote));
-      if (firstImage) {
-        const row = document.createElement("div");
-        row.className = "bodyrow";
-        bodyEl.replaceWith(row);
-        row.append(bodyEl, firstImage);
-      }
-    }
+    const adopt = (u: string) => {
+      const c = this.cards.get(item.event.id);
+      if (!c) return false;
+      c.objectUrls.add(u);
+      return true;
+    };
+    const cw = this.buildBody(item, view.body, imageWait, onImageSettled, adopt);
     view.npub.textContent = shortNpub(item.event.pubkey);
     view.name.textContent = shortNpub(item.event.pubkey);
     view.time.textContent = new Date(item.event.created_at * 1000).toLocaleTimeString("ja-JP");
-    layer.appendChild(el);
-    const hw = el.offsetWidth / 2;
-    const hh = el.offsetHeight / 2;
-    cx = Math.min(r.width - hw - CARD_MARGIN_PX, Math.max(hw + CARD_MARGIN_PX, cx));
-    cy = Math.min(r.height - hh - CARD_MARGIN_PX, Math.max(hh + CARD_MARGIN_PX, cy));
-    el.style.left = `${cx}px`;
-    el.style.top = `${cy}px`;
-    const cr = el.getBoundingClientRect();
-    const dx = cx - (cr.left - r.left + cr.width / 2);
-    const dy = cy - (cr.top - r.top + cr.height / 2);
-    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
-      el.style.left = `${cx + dx}px`;
-      el.style.top = `${cy + dy}px`;
-    }
-
+    this.positionCard(layer, el, r, cx, cy);
     const readLen =
       cw !== null
         ? [...cw].length
@@ -342,6 +260,121 @@ export class CardStage {
     };
     this.cards.set(card.id, card);
     this.deps.onCardsChanged();
+    this.armImageWait(card, imageWait);
+    const prof = this.profiles.get(item.event.pubkey);
+    if (prof) this.applyAuthor(card, prof.name, prof.picture);
+    else
+      void this.profiles.load(item.event.pubkey).then((p) => {
+        if (p) this.applyAuthor(card, p.name, p.picture);
+      });
+    this.wireCardLifecycle(card);
+  }
+
+  private cardPosition(item: ShowItem, r: DOMRect) {
+    const idx = this.cards.size % FAN.length;
+    let cx = r.width * (STAGE_CENTER_X + FAN[idx][0]);
+    let cy = r.height * (STAGE_CENTER_Y + FAN[idx][1]);
+    if (item.relays.length === 1) {
+      const n = this.deps.nodeCenter(item.relays[0]);
+      if (n) {
+        cx += (n.x - cx) * SINGLE_RELAY_LEAN;
+        cy += (n.y - cy) * SINGLE_RELAY_LEAN;
+      }
+    }
+    return { cx, cy };
+  }
+
+  private buildBody(
+    item: ShowItem,
+    bodyEl: HTMLElement,
+    imageWait: ImageWait,
+    onImageSettled: () => void,
+    adopt: (u: string) => boolean,
+  ): string | null {
+    const cw = contentWarning(item.event);
+    if (cw !== null) {
+      bodyEl.textContent = cw ? `⚠ content-warning: ${cw}` : "⚠ content-warning";
+      bodyEl.classList.add("cw");
+    } else {
+      const segs = parseMentions(item.event.content, item.event.tags);
+      let sawQuote = false;
+      const imeta = parseImeta(item.event.tags);
+      let imageTotal = 0;
+      for (const seg of segs) {
+        if (seg.type !== "text") continue;
+        for (const part of splitBodyText(seg.text)) if (part.type === "image") imageTotal++;
+      }
+      let imagesShown = 0;
+      let firstImage: HTMLElement | null = null;
+      for (const seg of segs) {
+        if (seg.type === "text") {
+          for (const part of splitBodyText(seg.text)) {
+            if (part.type === "text") {
+              bodyEl.appendChild(document.createTextNode(part.text));
+            } else {
+              imagesShown++;
+              if (imagesShown > 1) continue;
+              imageWait.pending++;
+              firstImage = imageBlock(
+                part.url,
+                this.deps.resolveImage,
+                adopt,
+                imageTotal > 1 ? extraImagesLabel(imageTotal - 1) : undefined,
+                onImageSettled,
+                imeta.get(part.url),
+              );
+            }
+          }
+        } else if (seg.type === "quote") {
+          sawQuote = true;
+          bodyEl.appendChild(createQuoteBadge(t().quote));
+        } else if (seg.type === "mention") {
+          const prof = this.profiles.get(seg.pubkey);
+          const span = createMentionSpan(`@${prof?.name ?? shortNpub(seg.pubkey)}`);
+          bodyEl.appendChild(span);
+          if (!prof?.name) {
+            const pk = seg.pubkey;
+            void this.profiles.load(pk).then((p) => {
+              if (p?.name && this.cards.has(item.event.id)) span.textContent = `@${p.name}`;
+            });
+          }
+        } else {
+          imageWait.pending++;
+          bodyEl.appendChild(
+            emojiImage(seg.shortcode, seg.url, this.deps.resolveImage, adopt, onImageSettled),
+          );
+        }
+      }
+      if (!sawQuote && hasQuoteTag(item.event.tags))
+        bodyEl.appendChild(createQuoteBadge(t().quote));
+      if (firstImage) {
+        const row = document.createElement("div");
+        row.className = "bodyrow";
+        bodyEl.replaceWith(row);
+        row.append(bodyEl, firstImage);
+      }
+    }
+    return cw;
+  }
+
+  private positionCard(layer: HTMLElement, el: HTMLElement, r: DOMRect, cx: number, cy: number) {
+    layer.appendChild(el);
+    const hw = el.offsetWidth / 2;
+    const hh = el.offsetHeight / 2;
+    cx = Math.min(r.width - hw - CARD_MARGIN_PX, Math.max(hw + CARD_MARGIN_PX, cx));
+    cy = Math.min(r.height - hh - CARD_MARGIN_PX, Math.max(hh + CARD_MARGIN_PX, cy));
+    el.style.left = `${cx}px`;
+    el.style.top = `${cy}px`;
+    const cr = el.getBoundingClientRect();
+    const dx = cx - (cr.left - r.left + cr.width / 2);
+    const dy = cy - (cr.top - r.top + cr.height / 2);
+    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+      el.style.left = `${cx + dx}px`;
+      el.style.top = `${cy + dy}px`;
+    }
+  }
+
+  private armImageWait(card: CardState, imageWait: ImageWait) {
     if (imageWait.pending > 0) {
       const finishWait = () => {
         if (imageWait.done) return;
@@ -357,20 +390,16 @@ export class CardStage {
       window.setTimeout(finishWait, IMAGE_WAIT_MS);
       imageWait.finish();
     }
-    const prof = this.profiles.get(item.event.pubkey);
-    if (prof) this.applyAuthor(card, prof.name, prof.picture);
-    else
-      void this.profiles.load(item.event.pubkey).then((p) => {
-        if (p) this.applyAuthor(card, p.name, p.picture);
-      });
+  }
 
+  private wireCardLifecycle(card: CardState) {
     let staged = false;
     const stageIn = () => {
       if (staged || !this.cards.has(card.id)) return;
       staged = true;
-      el.classList.add("in");
+      card.el.classList.add("in");
       window.setTimeout(() => {
-        if (this.cards.has(card.id)) el.classList.add("reveal");
+        if (this.cards.has(card.id)) card.el.classList.add("reveal");
       }, REVEAL_MS);
       window.setTimeout(() => {
         if (this.cards.has(card.id)) {
@@ -381,17 +410,17 @@ export class CardStage {
     };
     requestAnimationFrame(stageIn);
     window.setTimeout(stageIn, STAGE_IN_FALLBACK_MS);
-    el.addEventListener("mouseenter", () => {
+    card.el.addEventListener("mouseenter", () => {
       card.hovering = true;
       card.remaining = Math.max(0, card.deadline - performance.now());
     });
-    el.addEventListener("mouseleave", () => {
+    card.el.addEventListener("mouseleave", () => {
       card.hovering = false;
       card.deadline = performance.now() + card.remaining;
     });
-    el.style.zIndex = String(++this.cardZ);
-    el.addEventListener("pointerdown", () => {
-      el.style.zIndex = String(++this.cardZ);
+    card.el.style.zIndex = String(++this.cardZ);
+    card.el.addEventListener("pointerdown", () => {
+      card.el.style.zIndex = String(++this.cardZ);
       this.focusCard = card;
       this.syncMarks();
     });
