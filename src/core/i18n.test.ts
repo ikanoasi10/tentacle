@@ -27,9 +27,15 @@ describe("t", () => {
     setLocale("ja");
     expect(t().loginButton).toBe("リレーリストから追加");
     expect(t().addRelay).toBe("リレーを追加");
+    expect(t().pubkeySearching).toBe(
+      "公開鍵を設定しました。検索リレーからリレーリストを探しています…",
+    );
     setLocale("en");
     expect(t().loginButton).toBe("Add from your relay list");
     expect(t().addRelay).toBe("Add relay");
+    expect(t().pubkeySearching).toBe(
+      "Public key set. Searching lookup relays for your relay list…",
+    );
     setLocale("ja");
   });
 
