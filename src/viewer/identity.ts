@@ -64,14 +64,23 @@ export class IdentityControl {
     this.importManual = true;
   }
 
+  private settleAwaitingList() {
+    if (!this.awaitingList) return;
+    this.awaitingList = false;
+    this.importManual = false;
+    this.deps.importNote(this.rlistSeen.createdAt >= 0 ? t().noNewRelays : t().noRelayList);
+  }
+
   applyRelayList(ev: NostrEvent) {
     this.relayLists.put(ev);
     if (!this.settings.pubkey || ev.pubkey !== this.settings.pubkey) return;
     if (
       ev.created_at < this.rlistSeen.createdAt ||
       (ev.created_at === this.rlistSeen.createdAt && ev.id >= this.rlistSeen.id)
-    )
+    ) {
+      this.settleAwaitingList();
       return;
+    }
     this.rlistSeen = { createdAt: ev.created_at, id: ev.id };
     const before = this.settings.relays.length;
     const manual = this.importManual;
@@ -85,14 +94,16 @@ export class IdentityControl {
   }
 
   async bootstrapFromLookup(pk: string) {
-    if (this.lookupTried) return;
+    if (this.lookupTried) {
+      this.settleAwaitingList();
+      return;
+    }
     this.lookupTried = true;
     const ev = await fetchRelayListViaLookup(pk);
     if (ev) {
       this.applyRelayList(ev);
-    } else if (this.awaitingList) {
-      this.awaitingList = false;
-      this.deps.importNote(t().noRelayList);
+    } else {
+      this.settleAwaitingList();
     }
   }
 
@@ -184,9 +195,9 @@ export class IdentityControl {
     if (this.settings.feed === "follow") this.applyFeed();
     this.awaitingList = true;
     this.loginManual = this.importManual;
+    this.deps.importNote(this.settings.relays.length ? t().pubkeyFetching : t().pubkeySearching);
     this.pool.wantRelayList(pk);
     if (!this.settings.relays.length) void this.bootstrapFromLookup(pk);
-    this.deps.importNote(this.settings.relays.length ? t().pubkeyFetching : t().pubkeySearching);
   }
 
   reset() {
