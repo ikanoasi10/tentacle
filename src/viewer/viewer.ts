@@ -44,7 +44,7 @@ import {
   SETTINGS_KEY,
 } from "../constants";
 
-let activeViewer: TentacleViewer | null = null;
+const activeViewer: { current: TentacleViewer | null } = { current: null };
 
 export class TentacleViewer extends HTMLElement {
   private root = this.attachShadow({ mode: "open" });
@@ -107,12 +107,12 @@ export class TentacleViewer extends HTMLElement {
   }
 
   connectedCallback() {
-    if (activeViewer && activeViewer !== this) {
+    if (activeViewer.current && activeViewer.current !== this) {
       this.inert = true;
       console.warn("tentacle-viewer: only one viewer per page; this element stays inert");
       return;
     }
-    activeViewer = this;
+    activeViewer.current = this;
     this.inert = false;
     setLocale(resolveLocale(this));
     this.readAttributes();
@@ -189,7 +189,7 @@ export class TentacleViewer extends HTMLElement {
 
   private startObservers() {
     this.resizeObs = new ResizeObserver(() => {
-      for (const url of this.nodes.keys()) this.placeNode(url);
+      this.nodes.forEach((_el, url) => this.placeNode(url));
     });
     this.resizeObs.observe(this.stage);
     this.langObs = new MutationObserver(() => this.refreshLocale());
@@ -216,7 +216,7 @@ export class TentacleViewer extends HTMLElement {
 
   disconnectedCallback() {
     if (this.inert) return;
-    if (activeViewer === this) activeViewer = null;
+    if (activeViewer.current === this) activeViewer.current = null;
     this.live = false;
     this.langObs?.disconnect();
     this.langObs = null;
@@ -276,7 +276,7 @@ export class TentacleViewer extends HTMLElement {
     this.panel.wireImport();
     this.panel.wireProfile();
     this.panel.wireSaver();
-    for (const url of this.settings.relays) this.mountNode(url);
+    this.settings.relays.forEach((url) => this.mountNode(url));
   }
 
   private createCardStage() {
@@ -294,9 +294,9 @@ export class TentacleViewer extends HTMLElement {
       dataSaver: () => !!this.settings.dataSaver,
       nodeCenter: (url) => this.nodeCenter(url),
       markRelays: (relays) => {
-        for (const el of this.nodes.values()) el.classList.remove("marked");
+        this.nodes.forEach((el) => el.classList.remove("marked"));
         if (!relays) return;
-        for (const url of relays) this.nodes.get(url)?.classList.add("marked");
+        relays.forEach((url) => this.nodes.get(url)?.classList.add("marked"));
       },
       pulseNode: (url) => {
         const db = this.nodes.get(url)?.querySelector(".db");
@@ -329,7 +329,7 @@ export class TentacleViewer extends HTMLElement {
 
   addRelays(urls: string[]) {
     if (this.inert) return;
-    for (const u of urls) this.addRelay(u);
+    urls.forEach((u) => this.addRelay(u));
   }
 
   setPubkey(value: string): boolean {
@@ -348,7 +348,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private async clearLocalData() {
-    for (const url of [...this.settings.relays]) this.removeRelay(url);
+    [...this.settings.relays].forEach((url) => this.removeRelay(url));
     await this.profiles.clear();
     await this.relayLists.clear();
     this.pool.clearWants();
@@ -357,7 +357,7 @@ export class TentacleViewer extends HTMLElement {
     } catch {}
     const fresh = loadSettings();
     const bag = this.settings as unknown as Record<string, unknown>;
-    for (const k of Object.keys(bag)) delete bag[k];
+    Object.keys(bag).forEach((k) => delete bag[k]);
     Object.assign(this.settings, fresh);
     this.identity.reset();
     this.cardStage.retainAuthors(new Set());
@@ -386,10 +386,10 @@ export class TentacleViewer extends HTMLElement {
     };
     this.pool.onProfile = (ev) => this.profiles.put(ev);
     this.pool.onProfileSettled = () => {
-      for (const pk of this.awaitingProfiles) {
+      this.awaitingProfiles.forEach((pk) => {
         this.awaitingProfiles.delete(pk);
         if (!this.profiles.get(pk)) void this.profiles.putMiss(pk);
-      }
+      });
     };
     this.pool.onRelayList = (ev) => {
       this.identity.applyRelayList(ev);
@@ -549,10 +549,12 @@ export class TentacleViewer extends HTMLElement {
     const hint = this.root.querySelector(".hint") as HTMLElement | null;
     if (!hint) return;
     const msgs = t().loadingMessages;
-    let next = Math.floor(Math.random() * msgs.length);
-    if (msgs.length > 1) {
-      while (next === this.eggIndex) next = Math.floor(Math.random() * msgs.length);
-    }
+    const roll = (): number => Math.floor(Math.random() * msgs.length);
+    const pick = (): number => {
+      const n = roll();
+      return msgs.length > 1 && n === this.eggIndex ? pick() : n;
+    };
+    const next = pick();
     this.eggIndex = next;
     if (immediate) {
       hint.textContent = msgs[next];
