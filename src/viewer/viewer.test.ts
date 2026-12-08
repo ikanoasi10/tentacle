@@ -672,3 +672,13 @@ describe("TentacleViewer relay button attention", () => {
     expect(relayButton(el)?.classList.contains("attention")).toBe(true);
   });
 });
+
+describe("relay add button", () => {
+  it("shows only a plus glyph and names itself for assistive tech", async () => {
+    const { el } = await mount(0);
+    const root = el.shadowRoot as ShadowRoot;
+    const btn = root.querySelector(".addbox button") as HTMLButtonElement;
+    expect(btn.textContent).toBe("＋");
+    expect(btn.getAttribute("aria-label")).toBe("リレーを追加");
+  });
+});
