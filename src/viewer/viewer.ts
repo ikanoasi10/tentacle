@@ -92,6 +92,7 @@ export class TentacleViewer extends HTMLElement {
       addRelay: (url, manual) => this.addRelay(url, manual),
       removeRelay: (url) => this.removeRelay(url),
       beginImport: () => this.identity.beginImport(),
+      save: () => this.save(),
     });
     this.identity = new IdentityControl({
       settings: this.settings,
@@ -274,6 +275,7 @@ export class TentacleViewer extends HTMLElement {
     this.panel.renderChips();
     this.panel.wireImport();
     this.panel.wireProfile();
+    this.panel.wireSaver();
     for (const url of this.settings.relays) this.mountNode(url);
   }
 
@@ -289,6 +291,7 @@ export class TentacleViewer extends HTMLElement {
         return rec ? new Set(rec.relays) : null;
       },
       ownRelays: () => new Set(this.settings.relays),
+      dataSaver: () => !!this.settings.dataSaver,
       nodeCenter: (url) => this.nodeCenter(url),
       markRelays: (relays) => {
         for (const el of this.nodes.values()) el.classList.remove("marked");

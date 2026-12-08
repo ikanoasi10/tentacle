@@ -8,6 +8,8 @@ export interface Strings {
   emptyHint: string;
   loginButton: string;
   refetchProfiles: string;
+  dataSaver: string;
+  dataSaverNote: string;
   addRelay: string;
   feed: string;
   feedPublic: string;
@@ -42,6 +44,8 @@ const ja: Strings = {
   emptyHint: "右上のリレー設定からリレーを追加してください",
   loginButton: "リレーリストから追加",
   refetchProfiles: "みんなのプロフィールを取り直す",
+  dataSaver: "データセーバー",
+  dataSaverNote: "有効にすると、画像表示を省略します",
   addRelay: "＋ リレー追加",
   feed: "フィード",
   feedPublic: "パブリック",
@@ -84,6 +88,8 @@ const en: Strings = {
   emptyHint: "Add relays from the relay settings at the top right",
   loginButton: "Add from your relay list",
   refetchProfiles: "Refetch all profiles",
+  dataSaver: "Data saver",
+  dataSaverNote: "When on, image display is omitted",
   addRelay: "+ Add relay",
   feed: "Feed",
   feedPublic: "Public",

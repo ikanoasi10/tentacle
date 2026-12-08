@@ -444,6 +444,95 @@ describe("CardStage resolved images", () => {
   }, 20000);
 });
 
+describe("CardStage data saver", () => {
+  it("fetches no images and shows emoji shortcodes as text", async () => {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<div class="stage"><svg class="edges"></svg><div class="cards"></div></div>`;
+    const stage = root.querySelector(".stage") as HTMLElement;
+    const svg = root.querySelector("svg.edges") as unknown as SVGSVGElement;
+    stage.getBoundingClientRect = () =>
+      ({
+        width: 960,
+        height: 540,
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 960,
+        bottom: 540,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const origRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      return {
+        width: 220,
+        height: 120,
+        x: 300,
+        y: 200,
+        top: 200,
+        left: 300,
+        right: 520,
+        bottom: 320,
+        toJSON: () => ({}),
+      } as DOMRect;
+    };
+    const sp = Object.getPrototypeOf(
+      document.createElementNS("http://www.w3.org/2000/svg", "path"),
+    ) as Record<string, unknown>;
+    sp.getBBox = () => ({ x: 0, y: 0, width: 10, height: 10 });
+    sp.getTotalLength = () => 100;
+    sp.getPointAtLength = () => ({ x: 0, y: 0 });
+    try {
+      const profiles = {
+        get: () => ({ name: "alice", picture: "https://example.com/av.png" }),
+        load: async () => null,
+      } as unknown as ProfileStore;
+      const aggregator = { drain: () => {} } as unknown as Aggregator;
+      const seen: string[] = [];
+      const stage_ = new CardStage({
+        root,
+        stage,
+        svg,
+        profiles,
+        aggregator,
+        authorRelays: () => null,
+        ownRelays: () => new Set<string>(),
+        nodeCenter: () => ({ x: 100, y: 100 }),
+        markRelays: () => {},
+        pulseNode: () => {},
+        onCardsChanged: () => {},
+        resolveImage: (url: string) => {
+          seen.push(url);
+          return Promise.resolve("blob:resolved");
+        },
+        dataSaver: () => true,
+      });
+      stage_.show({
+        event: {
+          id: "evt-saver",
+          pubkey: "pk-saver",
+          created_at: 1700000000,
+          kind: 1,
+          tags: [["emoji", "wave", "https://example.com/wave.png"]],
+          content: "look https://example.com/pic.png :wave:",
+          sig: "sig",
+        },
+        relays: ["wss://relay.example.com"],
+      });
+      await waitFor(() => root.querySelector(".card") !== null);
+      expect(seen).toEqual([]);
+      expect(root.querySelector(".imgthumb")).toBeNull();
+      expect(root.querySelector(".bodyrow")).toBeNull();
+      expect(root.querySelector("ui-avatar img")).toBeNull();
+      expect(root.querySelector(".card .name")?.textContent).toBe("alice");
+      expect(root.querySelector(".card .body")?.textContent).toContain(":wave:");
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = origRect;
+    }
+  }, 20000);
+});
+
 describe("CardStage declared (dotted) edges", () => {
   function setup(
     authorRelays: (pubkey: string) => ReadonlySet<string> | null,

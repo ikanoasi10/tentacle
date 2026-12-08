@@ -196,6 +196,17 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
 .loginbtn.loading::after { content:""; display:inline-block; width:11px; height:11px;
   margin-left:var(--sp-8); vertical-align:-1px; border:2px solid var(--t-border-strong); border-top-color:var(--t-btn-text);
   border-radius:50%; animation:spin .7s linear infinite; }
+.saverbox { flex-basis:100%; border-top:1px solid var(--t-border); padding-top:var(--sp-8);
+  display:flex; flex-direction:column; gap:var(--sp-6); }
+.saverbox .note { font-size:var(--fs-11); color:var(--t-muted); }
+.saverrow { display:flex; align-items:center; gap:var(--sp-8); }
+.saverlabel { font-size:var(--fs-13); color:var(--t-text); }
+.saverbtn { position:relative; width:38px; height:22px; padding:0; border-radius:var(--r-pill);
+  background:var(--t-chip-bg); border:1px solid var(--t-border-strong); cursor:pointer; }
+.saverbtn .knob { position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%;
+  background:var(--t-muted); transition:left .15s ease, background .15s ease; }
+.saverbtn.on { background:var(--t-accent-bg); border-color:transparent; }
+.saverbtn.on .knob { left:18px; background:var(--t-on-accent); }
 @keyframes spin { to { transform:rotate(360deg); } }
 .chip { display:inline-flex; gap:var(--sp-6); align-items:center; background:var(--t-chip-bg); color:var(--t-chip-text);
   border:1px solid var(--t-border); border-radius:var(--r-pill); padding:var(--sp-4) var(--sp-8); font-size:var(--fs-12); }

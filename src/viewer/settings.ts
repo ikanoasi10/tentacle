@@ -11,6 +11,7 @@ export interface Settings {
   followees?: string[];
   theme?: string;
   customTheme?: CustomTheme;
+  dataSaver?: boolean;
 }
 
 export function loadSettings(): Settings {
@@ -37,6 +38,7 @@ export function loadSettings(): Settings {
           theme:
             p.theme === "light" || p.theme === "dark" || p.theme === "custom" ? p.theme : undefined,
           customTheme: isValidCustomTheme(p.customTheme) ? p.customTheme : undefined,
+          dataSaver: p.dataSaver === true ? true : undefined,
         };
     }
   } catch {}

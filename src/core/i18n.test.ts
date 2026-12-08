@@ -32,4 +32,14 @@ describe("t", () => {
     expect(t().profFetching(2)).toContain("2 people");
     setLocale("ja");
   });
+
+  it("pins the data saver strings in both locales", () => {
+    setLocale("ja");
+    expect(t().dataSaver).toBe("データセーバー");
+    expect(t().dataSaverNote).toBe("有効にすると、画像表示を省略します");
+    setLocale("en");
+    expect(t().dataSaver).toBe("Data saver");
+    expect(t().dataSaverNote).toBe("When on, image display is omitted");
+    setLocale("ja");
+  });
 });
