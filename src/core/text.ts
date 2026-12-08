@@ -52,6 +52,14 @@ export type BodyPart = { type: "text"; text: string } | { type: "image"; url: st
 const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif)(\?\S*)?$/i;
 const TRAILING_PUNCT = /[)\]」』、。]+$/;
 
+const UNSAFE_NAME_CHARS = /[\p{Cc}\u061C\u200B\u200E\u200F\u2028-\u202E\u2066-\u2069\uFEFF]/gu;
+
+export function sanitizeName(name: string | undefined): string | undefined {
+  if (!name) return undefined;
+  const cleaned = name.replace(UNSAFE_NAME_CHARS, "");
+  return cleaned === "" ? undefined : cleaned;
+}
+
 export function splitBodyText(text: string): BodyPart[] {
   const parts: BodyPart[] = [];
   let pos = 0;

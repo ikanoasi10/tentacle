@@ -1,5 +1,5 @@
 import { DB_NAME, DB_VERSION } from "../constants";
-import { normalizeRelayUrl, writeRelaysOf } from "./text";
+import { normalizeRelayUrl, sanitizeName, writeRelaysOf } from "./text";
 import { type NostrEvent } from "../types";
 
 function openDatabase(): Promise<IDBDatabase | null> {
@@ -146,7 +146,7 @@ export class ProfileStore extends BaseStore {
         if (!raw) return resolve(undefined);
         const v: StoredProfile = {
           pubkey,
-          name: raw.name,
+          name: sanitizeName(raw.name),
           picture: raw.picture,
           createdAt: raw.createdAt ?? 0,
           eventId: raw.eventId ?? "",
@@ -169,7 +169,7 @@ export class ProfileStore extends BaseStore {
     if (!isNewerProfile(ev, this.mem.get(ev.pubkey))) return;
     const rec: StoredProfile = {
       pubkey: ev.pubkey,
-      name: parsed.display_name || parsed.name,
+      name: sanitizeName(parsed.display_name) || sanitizeName(parsed.name),
       picture: parsed.picture,
       createdAt: ev.created_at,
       eventId: ev.id,

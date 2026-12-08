@@ -44,6 +44,28 @@ describe("ProfileStore replaceable updates", () => {
   });
 });
 
+describe("ProfileStore name sanitization", () => {
+  it("stores a profile name without control or bidi characters", () => {
+    const store = new ProfileStore();
+    store.put(profEv("a", 100, "a\nb\u202Ec"));
+    expect(store.get("pk")?.name).toBe("abc");
+  });
+
+  it("falls back to name when display_name strips to nothing", () => {
+    const store = new ProfileStore();
+    store.put({
+      id: "a",
+      pubkey: "pk",
+      created_at: 100,
+      kind: 0,
+      tags: [],
+      content: JSON.stringify({ display_name: "\u202E\n", name: "clean" }),
+      sig: "s",
+    });
+    expect(store.get("pk")?.name).toBe("clean");
+  });
+});
+
 describe("isNewerProfile same-id tie", () => {
   it("rejects an event identical in created_at and id", () => {
     expect(isNewerProfile({ created_at: 2, id: "a" }, { createdAt: 2, eventId: "a" })).toBe(false);
