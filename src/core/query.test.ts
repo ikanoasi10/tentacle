@@ -121,7 +121,7 @@ describe("fetchContactsViaLookup", () => {
       { kind: 3, created_at: 2000, tags: [["p", "a".repeat(64)]], content: "" },
       sk,
     );
-    expect(older.id).toBeLessThan(newer.id);
+    expect(older.id < newer.id).toBe(true);
     const promise = fetchContactsViaLookup(pk, ["wss://l1.example.com"]);
     await sleep(10);
     const ws = FakeWS.instances[0];
