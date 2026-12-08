@@ -129,21 +129,7 @@ class RelayConnection {
     if (!Array.isArray(parsed)) return;
     const [type, a, b] = parsed as [string, unknown, unknown];
     if (type === "EVENT" && b && typeof b === "object") {
-      const ev = b as NostrEvent;
-      try {
-        if (!verifyEvent(ev)) return;
-      } catch {
-        return;
-      }
-      if (ev.kind === 1) {
-        if (this.pool.acceptsNote(ev.pubkey)) this.pool.onEvent(ev, this.url);
-      } else if (ev.kind === 5) {
-        for (const t of ev.tags) {
-          if (t[0] === "e" && t[1]) this.pool.onDelete(t[1], ev.pubkey);
-        }
-      } else if (ev.kind === 0) this.pool.onProfile(ev);
-      else if (ev.kind === 3) this.pool.onContacts(ev);
-      else if (ev.kind === 10002) this.pool.onRelayList(ev);
+      this.onEventMessage(b as NostrEvent);
     } else if (type === "EOSE" && typeof a === "string") {
       this.pool.onEose(this, a);
     } else if (type === "CLOSED" && typeof a === "string") {
@@ -151,21 +137,42 @@ class RelayConnection {
     } else if (type === "OK" && typeof a === "string" && typeof b === "boolean") {
       if (b && a === this.lastAuthId && this.authResub) this.resubscribeNow();
     } else if (type === "AUTH" && typeof a === "string") {
-      const authEvent = finalizeEvent(
-        {
-          kind: 22242,
-          created_at: Math.floor(Date.now() / 1000),
-          tags: [
-            ["relay", this.url],
-            ["challenge", a],
-          ],
-          content: "",
-        },
-        this.pool.secretKey,
-      );
-      this.lastAuthId = authEvent.id;
-      this.send(["AUTH", authEvent]);
+      this.onAuthMessage(a);
     }
+  }
+
+  private onEventMessage(ev: NostrEvent) {
+    try {
+      if (!verifyEvent(ev)) return;
+    } catch {
+      return;
+    }
+    if (ev.kind === 1) {
+      if (this.pool.acceptsNote(ev.pubkey)) this.pool.onEvent(ev, this.url);
+    } else if (ev.kind === 5) {
+      for (const t of ev.tags) {
+        if (t[0] === "e" && t[1]) this.pool.onDelete(t[1], ev.pubkey);
+      }
+    } else if (ev.kind === 0) this.pool.onProfile(ev);
+    else if (ev.kind === 3) this.pool.onContacts(ev);
+    else if (ev.kind === 10002) this.pool.onRelayList(ev);
+  }
+
+  private onAuthMessage(challenge: string) {
+    const authEvent = finalizeEvent(
+      {
+        kind: 22242,
+        created_at: Math.floor(Date.now() / 1000),
+        tags: [
+          ["relay", this.url],
+          ["challenge", challenge],
+        ],
+        content: "",
+      },
+      this.pool.secretKey,
+    );
+    this.lastAuthId = authEvent.id;
+    this.send(["AUTH", authEvent]);
   }
 }
 
