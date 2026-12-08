@@ -9,6 +9,7 @@ export interface Strings {
   loginButton: string;
   refetchProfiles: string;
   dataSaver: string;
+  dataSaverNote: string;
   addRelay: string;
   feed: string;
   feedPublic: string;
@@ -44,6 +45,7 @@ const ja: Strings = {
   loginButton: "リレーリストから追加",
   refetchProfiles: "みんなのプロフィールを取り直す",
   dataSaver: "データセーバー",
+  dataSaverNote: "オンの間、画像を取得・表示しません",
   addRelay: "＋ リレー追加",
   feed: "フィード",
   feedPublic: "パブリック",
@@ -87,6 +89,7 @@ const en: Strings = {
   loginButton: "Add from your relay list",
   refetchProfiles: "Refetch all profiles",
   dataSaver: "Data saver",
+  dataSaverNote: "While on, images are not fetched or shown",
   addRelay: "+ Add relay",
   feed: "Feed",
   feedPublic: "Public",

@@ -196,7 +196,9 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
 .loginbtn.loading::after { content:""; display:inline-block; width:11px; height:11px;
   margin-left:var(--sp-8); vertical-align:-1px; border:2px solid var(--t-border-strong); border-top-color:var(--t-btn-text);
   border-radius:50%; animation:spin .7s linear infinite; }
-.saverbox { flex-basis:100%; border-top:1px solid var(--t-border); padding-top:var(--sp-8); }
+.saverbox { flex-basis:100%; border-top:1px solid var(--t-border); padding-top:var(--sp-8);
+  display:flex; flex-direction:column; gap:var(--sp-6); }
+.saverbox .note { font-size:var(--fs-11); color:var(--t-muted); }
 .saverrow { display:flex; align-items:center; gap:var(--sp-8); }
 .saverlabel { font-size:var(--fs-13); color:var(--t-text); }
 .saverbtn { position:relative; width:38px; height:22px; padding:0; border-radius:var(--r-pill);

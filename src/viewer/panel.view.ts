@@ -20,6 +20,7 @@ export function panelContentHtml(): string {
                   <span class="saverlabel">${t().dataSaver}</span>
                   <ui-button class="saverwrap"><button class="saverbtn" role="switch" aria-checked="false"><span class="knob"></span></button></ui-button>
                 </div>
+                <div class="note savernote">${t().dataSaverNote}</div>
               </div>`;
 }
 
