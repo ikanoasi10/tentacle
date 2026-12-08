@@ -16,8 +16,9 @@ export function panelContentHtml(): string {
                 <div class="note profnote"></div>
               </div>
               <div class="saverbox">
-                <div class="row">
-                  <ui-button class="saverwrap"><button class="loginbtn saverbtn">${t().dataSaver}</button></ui-button>
+                <div class="row saverrow">
+                  <span class="saverlabel">${t().dataSaver}</span>
+                  <ui-button class="saverwrap"><button class="saverbtn" role="switch" aria-checked="false"><span class="knob"></span></button></ui-button>
                 </div>
               </div>`;
 }

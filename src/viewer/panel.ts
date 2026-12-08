@@ -46,7 +46,9 @@ export class SettingsPanel {
 
   syncSaverState() {
     const btn = this.root.querySelector(".saverbtn") as HTMLElement | null;
-    if (btn) btn.classList.toggle("on", !!this.settings.dataSaver);
+    if (!btn) return;
+    btn.classList.toggle("on", !!this.settings.dataSaver);
+    btn.setAttribute("aria-checked", String(!!this.settings.dataSaver));
   }
 
   wireSaver() {
