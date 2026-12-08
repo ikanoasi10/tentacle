@@ -1,5 +1,4 @@
 import {
-  CARD_MARGIN_PX,
   CARD_Z_BASE,
   EDGE_DRAW_MS,
   EDGE_SETTLE_MS,
@@ -38,7 +37,15 @@ import {
 } from "../core/text";
 import { t } from "../core/i18n";
 import { type ShowItem } from "../types";
-import { arcPath, arcPathFrom, arcPathTo, emojiImage, imageBlock } from "./stage";
+import {
+  arcPath,
+  arcPathFrom,
+  arcPathTo,
+  clampCardCenter,
+  emojiImage,
+  imageBlock,
+  localCenter,
+} from "./stage";
 import {
   createCardElement,
   createEdgePath,
@@ -359,15 +366,21 @@ export class CardStage {
 
   private positionCard(layer: HTMLElement, el: HTMLElement, r: DOMRect, cx: number, cy: number) {
     layer.appendChild(el);
-    const hw = el.offsetWidth / 2;
-    const hh = el.offsetHeight / 2;
-    cx = Math.min(r.width - hw - CARD_MARGIN_PX, Math.max(hw + CARD_MARGIN_PX, cx));
-    cy = Math.min(r.height - hh - CARD_MARGIN_PX, Math.max(hh + CARD_MARGIN_PX, cy));
+    const clamped = clampCardCenter(
+      cx,
+      cy,
+      r.width,
+      r.height,
+      el.offsetWidth / 2,
+      el.offsetHeight / 2,
+    );
+    cx = clamped.cx;
+    cy = clamped.cy;
     el.style.left = `${cx}px`;
     el.style.top = `${cy}px`;
-    const cr = el.getBoundingClientRect();
-    const dx = cx - (cr.left - r.left + cr.width / 2);
-    const dy = cy - (cr.top - r.top + cr.height / 2);
+    const center = localCenter(el.getBoundingClientRect(), r);
+    const dx = cx - center.x;
+    const dy = cy - center.y;
     if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
       el.style.left = `${cx + dx}px`;
       el.style.top = `${cy + dy}px`;
@@ -535,8 +548,7 @@ export class CardStage {
     const sr = this.stage.getBoundingClientRect();
     const cr = card.el.getBoundingClientRect();
     if (cr.width === 0) return;
-    const cx = cr.left - sr.left + cr.width / 2;
-    const cy = cr.top - sr.top + cr.height / 2;
+    const { x: cx, y: cy } = localCenter(cr, sr);
     const own = new Set([...this.deps.ownRelays()].map((u) => normalizeRelayUrl(u) ?? u));
     const observed = new Set([...card.relays].map((u) => normalizeRelayUrl(u) ?? u));
     for (const url of card.authorSet) {
@@ -629,8 +641,7 @@ export class CardStage {
     const sr = this.stage.getBoundingClientRect();
     const cr = card.el.getBoundingClientRect();
     if (cr.width === 0) return;
-    const cx = cr.left - sr.left + cr.width / 2;
-    const cy = cr.top - sr.top + cr.height / 2;
+    const { x: cx, y: cy } = localCenter(cr, sr);
     for (const url of card.relays) {
       const existing = this.svg.querySelector(
         `[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`,
