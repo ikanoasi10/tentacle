@@ -27,6 +27,16 @@ export function normalizedRelayUrls(urls: string[]): string[] {
   return [...new Set(urls.map((u) => normalizeRelayUrl(u)).filter((u): u is string => !!u))];
 }
 
+export function relayListFromEvent(ev: NostrEvent, fetchedAt: number): StoredRelayList {
+  return {
+    pubkey: ev.pubkey,
+    relays: normalizedRelayUrls(writeRelaysOf(ev)),
+    createdAt: ev.created_at,
+    eventId: ev.id,
+    fetchedAt,
+  };
+}
+
 export interface StoredRelayList {
   pubkey: string;
   relays: string[];
@@ -78,13 +88,7 @@ export class RelayListStore extends BaseStore {
   put(ev: NostrEvent) {
     if (ev.kind !== 10002) return;
     if (!isNewerProfile(ev, this.mem.get(ev.pubkey))) return;
-    const rec: StoredRelayList = {
-      pubkey: ev.pubkey,
-      relays: normalizedRelayUrls(writeRelaysOf(ev)),
-      createdAt: ev.created_at,
-      eventId: ev.id,
-      fetchedAt: Date.now(),
-    };
+    const rec = relayListFromEvent(ev, Date.now());
     this.mem.set(ev.pubkey, rec);
     void this.open().then((db) => {
       if (!db) return;
@@ -125,6 +129,34 @@ export function isNewerProfile(
   return ev.id < cur.eventId;
 }
 
+export function profileFromEvent(ev: NostrEvent, fetchedAt: number): StoredProfile | null {
+  let parsed: { name?: string; display_name?: string; picture?: string };
+  try {
+    parsed = JSON.parse(ev.content);
+  } catch {
+    return null;
+  }
+  return {
+    pubkey: ev.pubkey,
+    name: sanitizeName(parsed.display_name) || sanitizeName(parsed.name),
+    picture: parsed.picture,
+    createdAt: ev.created_at,
+    eventId: ev.id,
+    fetchedAt,
+  };
+}
+
+export function storedProfileFromRaw(pubkey: string, raw: Partial<StoredProfile>): StoredProfile {
+  return {
+    pubkey,
+    name: sanitizeName(raw.name),
+    picture: raw.picture,
+    createdAt: raw.createdAt ?? 0,
+    eventId: raw.eventId ?? "",
+    fetchedAt: raw.fetchedAt ?? 0,
+  };
+}
+
 export class ProfileStore extends BaseStore {
   private mem = new Map<string, StoredProfile>();
   private missMem = new Map<string, number>();
@@ -144,14 +176,7 @@ export class ProfileStore extends BaseStore {
       req.onsuccess = () => {
         const raw = req.result as Partial<StoredProfile> | undefined;
         if (!raw) return resolve(undefined);
-        const v: StoredProfile = {
-          pubkey,
-          name: sanitizeName(raw.name),
-          picture: raw.picture,
-          createdAt: raw.createdAt ?? 0,
-          eventId: raw.eventId ?? "",
-          fetchedAt: raw.fetchedAt ?? 0,
-        };
+        const v = storedProfileFromRaw(pubkey, raw);
         this.mem.set(pubkey, v);
         resolve(v);
       };
@@ -160,21 +185,9 @@ export class ProfileStore extends BaseStore {
   }
 
   put(ev: NostrEvent) {
-    let parsed: { name?: string; display_name?: string; picture?: string };
-    try {
-      parsed = JSON.parse(ev.content);
-    } catch {
-      return;
-    }
+    const rec = profileFromEvent(ev, Date.now());
+    if (!rec) return;
     if (!isNewerProfile(ev, this.mem.get(ev.pubkey))) return;
-    const rec: StoredProfile = {
-      pubkey: ev.pubkey,
-      name: sanitizeName(parsed.display_name) || sanitizeName(parsed.name),
-      picture: parsed.picture,
-      createdAt: ev.created_at,
-      eventId: ev.id,
-      fetchedAt: Date.now(),
-    };
     this.mem.set(ev.pubkey, rec);
     this.missMem.delete(ev.pubkey);
     this.onUpdate(ev.pubkey, rec);

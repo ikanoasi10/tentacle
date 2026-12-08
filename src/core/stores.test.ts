@@ -1,7 +1,15 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 
-import { ProfileStore, RelayListStore, isNewerProfile, normalizedRelayUrls } from "./stores";
+import {
+  ProfileStore,
+  RelayListStore,
+  isNewerProfile,
+  normalizedRelayUrls,
+  profileFromEvent,
+  relayListFromEvent,
+  storedProfileFromRaw,
+} from "./stores";
 
 import { type NostrEvent } from "../types";
 
@@ -18,6 +26,72 @@ describe("isNewerProfile (NIP-01 replaceable rule)", () => {
   it("breaks created_at ties by the lower event id", () => {
     expect(isNewerProfile({ created_at: 2, id: "a" }, { createdAt: 2, eventId: "b" })).toBe(true);
     expect(isNewerProfile({ created_at: 2, id: "b" }, { createdAt: 2, eventId: "a" })).toBe(false);
+  });
+});
+
+describe("profileFromEvent", () => {
+  it("prefers display_name and falls back to name", () => {
+    const base = { id: "e1", pubkey: "pk", created_at: 7, kind: 0, tags: [], sig: "" };
+    expect(profileFromEvent({ ...base, content: '{"display_name":"D","name":"n"}' }, 99)).toEqual({
+      pubkey: "pk",
+      name: "D",
+      picture: undefined,
+      createdAt: 7,
+      eventId: "e1",
+      fetchedAt: 99,
+    });
+    expect(profileFromEvent({ ...base, content: '{"name":"n"}' }, 99)?.name).toBe("n");
+  });
+
+  it("returns null for unparseable content", () => {
+    const ev = {
+      id: "e1",
+      pubkey: "pk",
+      created_at: 7,
+      kind: 0,
+      tags: [],
+      content: "nope",
+      sig: "",
+    };
+    expect(profileFromEvent(ev, 99)).toBeNull();
+  });
+});
+
+describe("storedProfileFromRaw", () => {
+  it("fills defaults for missing fields", () => {
+    expect(storedProfileFromRaw("pk", {})).toEqual({
+      pubkey: "pk",
+      name: undefined,
+      picture: undefined,
+      createdAt: 0,
+      eventId: "",
+      fetchedAt: 0,
+    });
+  });
+});
+
+describe("relayListFromEvent", () => {
+  it("collects normalized write relays", () => {
+    const ev = {
+      id: "e2",
+      pubkey: "pk",
+      created_at: 3,
+      kind: 10002,
+      tags: [
+        ["r", "wss://a.example", "write"],
+        ["r", "wss://b.example", "read"],
+        ["r", "wss://c.example"],
+      ],
+      content: "",
+      sig: "",
+    };
+    expect(relayListFromEvent(ev, 42)).toEqual({
+      pubkey: "pk",
+      relays: ["wss://a.example", "wss://c.example"],
+      createdAt: 3,
+      eventId: "e2",
+      fetchedAt: 42,
+    });
   });
 });
 
