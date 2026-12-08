@@ -116,6 +116,12 @@ describe("ProfileStore replaceable updates", () => {
     store.put(profEv("c", 300, "newer"));
     expect(store.get("pk")?.name).toBe("newer");
   });
+
+  it("ignores an event whose content is not valid profile JSON", () => {
+    const store = new ProfileStore();
+    store.put({ ...profEv("a", 100, "x"), content: "not json" });
+    expect(store.get("pk")).toBeUndefined();
+  });
 });
 
 describe("ProfileStore name sanitization", () => {
