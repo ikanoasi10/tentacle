@@ -758,4 +758,15 @@ describe("relay add button", () => {
     expect(group?.querySelector("input")).not.toBeNull();
     expect(group?.querySelector("button")).not.toBeNull();
   });
+
+  it("adds the typed relay on Enter", async () => {
+    const { el } = await mount(0);
+    const root = el.shadowRoot as ShadowRoot;
+    const input = root.querySelector(".addbox input") as HTMLInputElement;
+    input.value = "wss://added.example.com";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    const chips = root.querySelectorAll(".chips .chip");
+    expect(chips).toHaveLength(1);
+    expect(chips[0]?.textContent).toContain("added.example.com");
+  });
 });

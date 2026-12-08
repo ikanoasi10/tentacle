@@ -27,6 +27,12 @@ describe("viewer css", () => {
     expect(css).toContain("border-color:var(--t-accent)");
   });
 
+  it("paints the relay input ring above the joined add button", () => {
+    const rule = css.match(/\.addbox input:focus-visible \{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toContain("position:relative");
+    expect(rule).toContain("z-index:1");
+  });
+
   it("keeps the corner bars clear of device safe areas", () => {
     for (const cls of ["toolbar", "themebar", "feedbar", "aboutbar", "bombbar"]) {
       const rule =

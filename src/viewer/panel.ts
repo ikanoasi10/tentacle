@@ -114,10 +114,14 @@ export class SettingsPanel {
     if (!box) return;
     box.innerHTML = "";
     const add = createAddBox();
-    add.addButton.addEventListener("action", () => {
+    const submit = () => {
       const v = add.input.value.trim();
       if (v) this.addRelayFn(v, true);
       add.input.value = "";
+    };
+    add.addButton.addEventListener("action", submit);
+    add.input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") submit();
     });
     box.appendChild(add.el);
     this.settings.relays.forEach((url) => {
