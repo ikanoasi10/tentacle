@@ -52,7 +52,7 @@ export const css = `
 .themepanel ui-segmented-control-item[aria-checked="true"], .feedpanel ui-segmented-control-item[aria-checked="true"] { background:var(--t-accent-bg); color:var(--t-on-accent); }
 .customtheme { margin-top:var(--sp-8); display:grid; gap:var(--sp-6); }
 .customtheme[hidden] { display:none; }
-.customrow span { display:flex; align-items:center; }
+.customrow span { display:flex; align-items:center; color:var(--t-accent-bg); }
 .customrow { display:flex; align-items:center; justify-content:space-between; gap:var(--sp-12);
   font-size:var(--fs-13); color:var(--t-muted); }
 .customrow input[type="color"] { width:36px; height:22px; padding:0; cursor:pointer;

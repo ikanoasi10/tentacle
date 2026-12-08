@@ -39,6 +39,11 @@ describe("viewer css", () => {
     expect(bomb).toContain("env(safe-area-inset-bottom)");
   });
 
+  it("colours the custom theme row labels with the selected segment ground", () => {
+    const rule = css.match(/\.customrow span \{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toContain("color:var(--t-accent-bg)");
+  });
+
   it("tints the selection with the theme accent", () => {
     const rule = css.match(/::selection \{[^}]*\}/)?.[0] ?? "";
     expect(rule).toContain("background:var(--t-accent-bg)");
