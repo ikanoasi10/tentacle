@@ -26,8 +26,10 @@ describe("t", () => {
   it("returns the strings for the current locale", () => {
     setLocale("ja");
     expect(t().loginButton).toBe("リレーリストから追加");
+    expect(t().addRelay).toBe("リレーを追加");
     setLocale("en");
     expect(t().loginButton).toBe("Add from your relay list");
+    expect(t().addRelay).toBe("Add relay");
     expect(t().profFetching(1)).toContain("1 person");
     expect(t().profFetching(2)).toContain("2 people");
     setLocale("ja");
