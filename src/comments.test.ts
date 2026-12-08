@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -136,30 +136,18 @@ describe("comment policy", () => {
     const src = "// allow-comment\n// the user's choice\nconst x = 1;\n// stray\n";
     expect(unapprovedComments(src)).toHaveLength(1);
   });
-  for (const f of [
-    "viewer/viewer.ts",
-    "viewer/viewer.css.ts",
-    "core/pool.ts",
-    "core/aggregator.ts",
-    "core/stores.ts",
-    "core/query.ts",
-    "viewer/settings.ts",
-    "viewer/stage.ts",
-    "viewer/theme.ts",
-    "viewer/theme.view.ts",
-    "viewer/panel.ts",
-    "viewer/panel.view.ts",
-    "viewer/nodes.view.ts",
-    "viewer/shell.view.ts",
-    "viewer/cards.ts",
-    "viewer/cards.view.ts",
-    "viewer/custom-theme.ts",
-    "core/text.ts",
-    "types.ts",
-    "main.ts",
-  ]) {
+  const root = fileURLToPath(new URL(".", import.meta.url));
+  const walk = (dir: string, base: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const rel = base ? `${base}/${e.name}` : e.name;
+      return e.isDirectory() ? walk(`${dir}/${e.name}`, rel) : [rel];
+    });
+  const files = walk(root, "")
+    .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !f.endsWith(".d.ts"))
+    .sort();
+  for (const f of files) {
     it(`${f} has no comment without an allow-comment marker`, () => {
-      const src = readFileSync(fileURLToPath(new URL(`./${f}`, import.meta.url)), "utf8");
+      const src = readFileSync(`${root}/${f}`, "utf8");
       const bad = unapprovedComments(src);
       expect(bad, `${POLICY} ${bad.join("; ")}`).toEqual([]);
     });
