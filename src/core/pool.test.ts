@@ -333,6 +333,15 @@ describe("parseRelayMessage", () => {
     expect(parseRelayMessage('["AUTH","chal"]')).toEqual({ type: "AUTH", challenge: "chal" });
   });
 
+  it("does not let later branches claim frames meant for earlier ones", () => {
+    expect(parseRelayMessage('["EOSE","sub1",{}]')).toEqual({ type: "EOSE", subId: "sub1" });
+    expect(parseRelayMessage('["AUTH","chal",true]')).toEqual({ type: "AUTH", challenge: "chal" });
+    expect(parseRelayMessage('["NOTICE","x",true]')).toBeNull();
+    expect(parseRelayMessage('["EVENT","sub1","str"]')).toBeNull();
+    expect(parseRelayMessage('["OK",42,true]')).toBeNull();
+    expect(parseRelayMessage('["AUTH",42]')).toBeNull();
+  });
+
   it("returns null for malformed frames", () => {
     expect(parseRelayMessage("not json")).toBeNull();
     expect(parseRelayMessage("{}")).toBeNull();
