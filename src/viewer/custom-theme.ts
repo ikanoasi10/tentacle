@@ -171,7 +171,6 @@ export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
   const sfO = hexToOklch(c.surface);
   const accent = accentWithFloor(c.accent, c.bg);
   const accentO = hexToOklch(accent);
-  const onAccent = onAccentFor(accent);
   const text = ensureContrast(
     oklchToHex({
       l: dark ? 0.93 : 0.17,
@@ -207,8 +206,8 @@ export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
     "--t-chip-bg": mix(c.bg, c.surface, 80),
     "--t-chip-text": text,
     "--t-card-bg": mix(c.bg, c.surface, 95),
-    "--t-btn-bg": accent,
-    "--t-btn-text": onAccent,
+    "--t-btn-bg": ensureContrast(accent, ["#ffffff"], 4.5),
+    "--t-btn-text": "#ffffff",
     "--t-btn2-bg": oklchToHex(ramp(sfO, bgO, 0.4)),
     "--t-btn2-border": ensureContrast(rampHex(0.24), [c.bg, c.surface], 2),
     "--t-accent": accent,
