@@ -215,24 +215,6 @@ describe("ProfileStore IndexedDB round-trip", () => {
     const b = new ProfileStore();
     expect(await b.missAt("rt-clear")).toBeUndefined();
   });
-
-  it("lists pubkeys from both the profile and miss stores", async () => {
-    const a = new ProfileStore();
-    a.put(profFor("rt-all-p", "ev-p", 100, "pam"));
-    await a.putMiss("rt-all-m");
-    await sleep(30);
-    const b = new ProfileStore();
-    const keys = await b.allPubkeys();
-    expect(keys).toEqual(expect.arrayContaining(["rt-all-p", "rt-all-m"]));
-  });
-
-  it("removes misses from storage on clearMisses", async () => {
-    const a = new ProfileStore();
-    await a.putMiss("rt-cm");
-    await a.clearMisses(["rt-cm"]);
-    const b = new ProfileStore();
-    expect(await b.missAt("rt-cm")).toBeUndefined();
-  });
 });
 
 function listEv(pubkey: string, id: string, createdAt: number, tags: string[][]): NostrEvent {

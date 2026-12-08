@@ -19,5 +19,6 @@ export function nappletFlavor(): ViewerFlavor {
     emptyHint: false,
     discoverNodes: true,
     relayListOnly: true,
+    directProfileFetch: false,
   };
 }

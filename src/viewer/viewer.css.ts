@@ -187,9 +187,6 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
 .import[hidden] { display:none; }
 .import .row { display:flex; gap:var(--sp-6); align-items:center; }
 .import .note { font-size:var(--fs-11); color:var(--t-muted); min-height:14px; }
-.profbox { flex-basis:100%; border-top:1px solid var(--t-border); padding-top:var(--sp-8);
-  display:flex; flex-direction:column; gap:var(--sp-6); }
-.profbox .note { font-size:var(--fs-11); color:var(--t-muted); min-height:14px; }
 .loginbtn { background:var(--t-btn-bg); color:var(--t-btn-text); border:1px solid var(--t-border-strong); border-radius:var(--r-8);
   padding:var(--sp-4) var(--sp-8); font-size:var(--fs-13); cursor:pointer; }
 .loginbtn.loading { opacity:.75; pointer-events:none; }
@@ -254,7 +251,6 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
 .stage.hosted .chip.down { opacity:1; }
 .stage.hosted .addbox { display:none; }
 .stage.hosted .import { display:none; }
-.stage.hosted .profbox { display:none; }
 .stage.hosted:not(.stored) .bombbar { display:none; }
 .card.about .licrow { cursor:pointer; text-decoration:underline; margin-top:var(--sp-2); }
 .licpanel { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:30;

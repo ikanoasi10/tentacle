@@ -236,30 +236,6 @@ export class ProfileStore extends BaseStore {
     } catch {}
   }
 
-  async allPubkeys(): Promise<string[]> {
-    const keys = new Set<string>([...this.mem.keys(), ...this.missMem.keys()]);
-    const db = await this.open();
-    if (db) {
-      const collect = async (names: readonly ("profiles" | "misses")[]): Promise<void> => {
-        const [store, ...rest] = names;
-        if (store === undefined) return;
-        const ks = await new Promise<string[]>((resolve) => {
-          try {
-            const req = db.transaction(store).objectStore(store).getAllKeys();
-            req.onsuccess = () => resolve((req.result as IDBValidKey[]).map(String));
-            req.onerror = () => resolve([]);
-          } catch {
-            resolve([]);
-          }
-        });
-        ks.forEach((k) => keys.add(k));
-        await collect(rest);
-      };
-      await collect(["profiles", "misses"]);
-    }
-    return [...keys];
-  }
-
   async clear() {
     this.mem.clear();
     this.missMem.clear();
@@ -269,16 +245,6 @@ export class ProfileStore extends BaseStore {
       const tx = db.transaction(["profiles", "misses"], "readwrite");
       tx.objectStore("profiles").clear();
       tx.objectStore("misses").clear();
-    } catch {}
-  }
-
-  async clearMisses(pubkeys: string[]) {
-    pubkeys.forEach((pk) => this.missMem.delete(pk));
-    const db = await this.open();
-    if (!db) return;
-    try {
-      const store = db.transaction("misses", "readwrite").objectStore("misses");
-      pubkeys.forEach((pk) => store.delete(pk));
     } catch {}
   }
 }

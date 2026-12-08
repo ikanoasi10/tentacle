@@ -7,7 +7,6 @@ export interface Strings {
   relayList: string;
   emptyHint: string;
   loginButton: string;
-  refetchProfiles: string;
   dataSaver: string;
   dataSaverNote: string;
   addRelay: string;
@@ -33,9 +32,6 @@ export interface Strings {
   noRelayList: string;
   pubkeyFetching: string;
   pubkeySearching: string;
-  profNone: string;
-  profFetching: (n: number) => string;
-  profRefetched: (lists: number, profiles: number) => string;
   loadingMessages: string[];
 }
 
@@ -44,7 +40,6 @@ const ja: Strings = {
   relayList: "リレー一覧",
   emptyHint: "右上のリレー設定からリレーを追加してください",
   loginButton: "リレーリストから追加",
-  refetchProfiles: "みんなのプロフィールを取り直す",
   dataSaver: "データセーバー",
   dataSaverNote: "有効にすると、画像表示を省略します",
   addRelay: "リレーを追加",
@@ -70,10 +65,6 @@ const ja: Strings = {
   noRelayList: "リレーリストが見つかりませんでした。右上のリレー設定から追加してください",
   pubkeyFetching: "公開鍵を設定しました。リレーリストを取得しています…",
   pubkeySearching: "公開鍵を設定しました。検索リレーからリレーリストを探しています…",
-  profNone: "キャッシュ済みのプロフィールはありません",
-  profFetching: (n) => `${n} 人のリレーリストを取得中…`,
-  profRefetched: (lists, profiles) =>
-    `再取得しました（リスト ${lists} 人・プロフィール ${profiles} 件）`,
   loadingMessages: [
     "網状スプラインを処理しています…",
     "触手をほどいています…",
@@ -89,7 +80,6 @@ const en: Strings = {
   relayList: "Relay list",
   emptyHint: "Add relays from the relay settings at the top right",
   loginButton: "Add from your relay list",
-  refetchProfiles: "Refetch all profiles",
   dataSaver: "Data saver",
   dataSaverNote: "When on, image display is omitted",
   addRelay: "Add relay",
@@ -115,9 +105,6 @@ const en: Strings = {
   noRelayList: "No relay list found. Add relays from the relay settings at the top right",
   pubkeyFetching: "Public key set. Fetching your relay list…",
   pubkeySearching: "Public key set. Searching lookup relays for your relay list…",
-  profNone: "No cached profiles",
-  profFetching: (n) => `Fetching relay lists for ${n} ${n === 1 ? "person" : "people"}…`,
-  profRefetched: (lists, profiles) => `Refetched (${lists} lists, ${profiles} profiles)`,
   loadingMessages: [
     "Reticulating splines…",
     "Untangling tentacles…",

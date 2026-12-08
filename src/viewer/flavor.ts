@@ -16,5 +16,6 @@ export interface ViewerFlavor {
   emptyHint: boolean;
   discoverNodes: boolean;
   relayListOnly: boolean;
+  directProfileFetch: boolean;
   bootReady?: Promise<unknown>;
 }
