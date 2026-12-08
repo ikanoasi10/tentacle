@@ -1,10 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { css } from "./viewer.css";
+import { IMAGE_FRAME_MAX_H_PX, IMAGE_FRAME_MAX_W_PX } from "../constants";
 import { contrastRatio } from "./custom-theme";
 
 describe("viewer css", () => {
   it("has no unresolved interpolations", () => {
     expect(css).not.toContain("${");
+  });
+
+  it("keeps raw sizes out of the rules", () => {
+    const rawOk = [
+      "text-underline-offset:3px",
+      "vertical-align:-1px",
+      "vertical-align:1px",
+      `width:${IMAGE_FRAME_MAX_W_PX}px`,
+      `height:${IMAGE_FRAME_MAX_H_PX}px`,
+    ];
+    const body = rawOk
+      .reduce((acc, ok) => acc.replaceAll(ok, ""), css)
+      .replace(/--[a-z0-9-]+:[^;]+;/g, "")
+      .replace(/(?:box-shadow|text-shadow):[^;]+;/g, "");
+    expect(body.match(/-?[0-9.]+px/g) ?? []).toEqual([]);
   });
 
   it("fades dotted edges in as a whole", () => {
