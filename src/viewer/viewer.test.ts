@@ -681,4 +681,13 @@ describe("relay add button", () => {
     expect(btn.textContent).toBe("＋");
     expect(btn.getAttribute("aria-label")).toBe("リレーを追加");
   });
+
+  it("joins the input and the add button in an input group", async () => {
+    const { el } = await mount(0);
+    const root = el.shadowRoot as ShadowRoot;
+    const group = root.querySelector(".addbox ui-input-group");
+    expect(group).not.toBeNull();
+    expect(group?.querySelector("input")).not.toBeNull();
+    expect(group?.querySelector("button")).not.toBeNull();
+  });
 });
