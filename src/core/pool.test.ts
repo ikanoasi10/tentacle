@@ -44,6 +44,7 @@ function eose(ws: FakeWS, subId: string) {
 beforeAll(() => {
   (globalThis as unknown as { window: unknown }).window = globalThis;
   (globalThis as unknown as { WebSocket: unknown }).WebSocket = FakeWS;
+  (globalThis as unknown as { fetch: unknown }).fetch = async () => ({ ok: false });
 });
 
 describe("RelayPool profile subscriptions", () => {
@@ -63,6 +64,29 @@ describe("RelayPool profile subscriptions", () => {
     expect(reqs).toHaveLength(2);
     expect(reqs[1][1]).toBe(reqs[0][1]);
     expect((reqs[1][2] as { authors: string[] }).authors).toEqual([PK_A, PK_B]);
+  });
+
+  it("limits profile subscriptions to the relay's published maximum", async () => {
+    (globalThis as unknown as { fetch: unknown }).fetch = async () => ({
+      ok: true,
+      json: async () => ({ limitation: { max_subscriptions: 2 } }),
+    });
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const authors = Array.from({ length: 300 }, (_, i) => `author-${i}`);
+    pool.wantProfiles(authors);
+    await sleep(600);
+    const closed = new Set(
+      ws.sent.filter((m) => m[0] === "CLOSE").map((m) => m[1] as string),
+    );
+    const live = profReqs(ws)
+      .map((m) => m[1] as string)
+      .filter((id) => !closed.has(id));
+    expect(new Set(live)).toEqual(new Set(["tentacle-prof-0"]));
+    (globalThis as unknown as { fetch: unknown }).fetch = async () => ({ ok: false });
   });
 
   it("requests kind 0 events in profile subscriptions", async () => {
