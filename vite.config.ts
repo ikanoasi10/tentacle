@@ -15,6 +15,15 @@ export default defineConfig({
       "functional/no-let": "warn",
       "functional/no-loop-statements": "warn",
     },
+    overrides: [
+      {
+        files: ["**/*.test.ts"],
+        rules: {
+          "functional/no-let": "off",
+          "functional/no-loop-statements": "off",
+        },
+      },
+    ],
   },
   // The site is served from a subpath (GitHub Pages), so asset URLs
   // in the build must be relative.
