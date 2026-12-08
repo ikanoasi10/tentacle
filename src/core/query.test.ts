@@ -63,6 +63,52 @@ describe("fetchContactsViaLookup", () => {
     expect(ev?.id).toBe(newer.id);
   });
 
+  it("breaks a created_at tie toward the smaller id when it arrives last", async () => {
+    FakeWS.instances = [];
+    const sk = generateSecretKey();
+    const pk = getPublicKey(sk);
+    const evA = finalizeEvent(
+      { kind: 3, created_at: 2000, tags: [["p", "a".repeat(64)]], content: "" },
+      sk,
+    );
+    const evB = finalizeEvent(
+      { kind: 3, created_at: 2000, tags: [["p", "b".repeat(64)]], content: "" },
+      sk,
+    );
+    const [smaller, larger] = evA.id < evB.id ? [evA, evB] : [evB, evA];
+    const promise = fetchContactsViaLookup(pk, ["wss://l1.example.com"]);
+    await sleep(10);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["EVENT", "tentacle-oneshot", larger]);
+    ws.push(["EVENT", "tentacle-oneshot", smaller]);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    expect((await promise)?.id).toBe(smaller.id);
+  });
+
+  it("breaks a created_at tie toward the smaller id when it arrives first", async () => {
+    FakeWS.instances = [];
+    const sk = generateSecretKey();
+    const pk = getPublicKey(sk);
+    const evA = finalizeEvent(
+      { kind: 3, created_at: 2000, tags: [["p", "a".repeat(64)]], content: "" },
+      sk,
+    );
+    const evB = finalizeEvent(
+      { kind: 3, created_at: 2000, tags: [["p", "b".repeat(64)]], content: "" },
+      sk,
+    );
+    const [smaller, larger] = evA.id < evB.id ? [evA, evB] : [evB, evA];
+    const promise = fetchContactsViaLookup(pk, ["wss://l1.example.com"]);
+    await sleep(10);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["EVENT", "tentacle-oneshot", smaller]);
+    ws.push(["EVENT", "tentacle-oneshot", larger]);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    expect((await promise)?.id).toBe(smaller.id);
+  });
+
   it("returns null when no relay has the event", async () => {
     FakeWS.instances = [];
     const promise = fetchRelayListViaLookup("c".repeat(64), ["wss://l1.example.com"]);

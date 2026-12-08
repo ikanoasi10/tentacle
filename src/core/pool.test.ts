@@ -102,6 +102,36 @@ describe("RelayPool profile subscriptions", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it("does not settle while no relay is open", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    let settled = 0;
+    pool.onProfileSettled = () => settled++;
+    pool.setRelays(["wss://r1.example.com"]);
+    pool.wantProfiles([PK_A]);
+    pool.setRelays([]);
+    expect(settled).toBe(0);
+  });
+
+  it("settles only after EOSE for every profile chunk", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    let settled = 0;
+    pool.onProfileSettled = () => settled++;
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantProfiles(
+      Array.from({ length: 251 }, (_, i) => i.toString(16).padStart(64, "0")),
+    );
+    await sleep(450);
+    expect(profReqs(ws)).toHaveLength(2);
+    eose(ws, "tentacle-prof-0");
+    expect(settled).toBe(0);
+    eose(ws, "tentacle-prof-1");
+    expect(settled).toBe(1);
+  });
+
   it("settles only after EOSE from every open relay", async () => {
     FakeWS.instances = [];
     const pool = new RelayPool();
