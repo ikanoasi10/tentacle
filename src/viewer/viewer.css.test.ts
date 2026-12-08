@@ -100,25 +100,12 @@ describe("viewer css", () => {
   });
 
   it("drives component sizes from size tokens", () => {
-    for (const tok of [
-      "--bw-1",
-      "--bw-1-5",
-      "--bw-2",
-      "--ctl-sm",
-      "--sz-card",
-      "--sz-panel-w",
-      "--sz-panel-h",
-      "--sz-node",
-      "--sz-node-box",
-      "--sz-input",
-      "--sz-boot",
-      "--sz-switch",
-      "--sz-knob",
-      "--sz-packet",
-      "--sz-packet-sm",
-    ]) {
-      expect(css, tok).toMatch(new RegExp(tok + ":[0-9.]+px;"));
-    }
+    const block = css.match(/:host \{[^}]*--sp-2:2px;[^}]*\}/)?.[0] ?? "";
+    const defined = new Set([...block.matchAll(/(--[a-z0-9-]+):/g)].map((m) => m[1] as string));
+    const referenced = [...css.matchAll(/var\((--[a-z0-9-]+)\)/g)]
+      .map((m) => m[1] as string)
+      .filter((name) => !name.startsWith("--t-") && !name.startsWith("--ui-"));
+    for (const name of new Set(referenced)) expect(defined.has(name), name).toBe(true);
     const node = css.match(/\.node \{[^}]*\}/)?.[0] ?? "";
     expect(node).toContain("width:var(--sz-node)");
     expect(node).toContain("margin-left:calc(var(--sz-node) / -2)");
