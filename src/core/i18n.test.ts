@@ -37,9 +37,11 @@ describe("t", () => {
     setLocale("ja");
     expect(t().dataSaver).toBe("データセーバー");
     expect(t().dataSaverNote).toBe("有効にすると、画像表示を省略します");
+    expect(t().removeRelay).toBe("リレーを削除");
     setLocale("en");
     expect(t().dataSaver).toBe("Data saver");
     expect(t().dataSaverNote).toBe("When on, image display is omitted");
+    expect(t().removeRelay).toBe("Remove relay");
     setLocale("ja");
   });
 });

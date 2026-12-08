@@ -475,6 +475,36 @@ describe("TentacleViewer cache clear", () => {
   }, 20000);
 });
 
+describe("icon accessibility states", () => {
+  it("labels the chip remove button with the relay host", async () => {
+    const { el } = await mount(1);
+    const root = el.shadowRoot as ShadowRoot;
+    const btn = root.querySelector(".chip button") as HTMLButtonElement;
+    expect(btn.getAttribute("aria-label")).toBe("リレーを削除: r0.example.com");
+    expect(btn.title).toBe("リレーを削除: r0.example.com");
+  });
+
+  it("syncs aria-expanded on the relay popover button", async () => {
+    const { el } = await mount(0);
+    const root = el.shadowRoot as ShadowRoot;
+    const btn = root.querySelector(".toolbar .toolbtn") as HTMLButtonElement;
+    expect(btn.getAttribute("aria-expanded")).toBe("false");
+    btn.click();
+    await waitFor(() => btn.getAttribute("aria-expanded") === "true");
+  });
+
+  it("syncs aria-expanded on the about button", async () => {
+    const { el } = await mount(0);
+    const root = el.shadowRoot as ShadowRoot;
+    const btn = root.querySelector(".aboutbtn") as HTMLButtonElement;
+    expect(btn.getAttribute("aria-expanded")).toBe("false");
+    btn.click();
+    await waitFor(() => btn.getAttribute("aria-expanded") === "true");
+    btn.click();
+    await waitFor(() => btn.getAttribute("aria-expanded") === "false");
+  });
+});
+
 describe("assembled controls against the SDK pattern checks", () => {
   it("feed segmented control follows the radio-group pattern", async () => {
     const { checkPattern, settle } = await import("@ui-sdk/core/testing");

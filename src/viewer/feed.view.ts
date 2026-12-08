@@ -11,6 +11,7 @@ const PEOPLE_PATH =
 function icon(d: string, size: number): SVGElement {
   const el = document.createElementNS(SVG_NS, "svg");
   el.setAttribute("viewBox", "0 0 24 24");
+  el.setAttribute("aria-hidden", "true");
   el.setAttribute("width", String(size));
   el.setAttribute("height", String(size));
   const path = document.createElementNS(SVG_NS, "path");

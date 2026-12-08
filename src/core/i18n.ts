@@ -11,6 +11,7 @@ export interface Strings {
   dataSaver: string;
   dataSaverNote: string;
   addRelay: string;
+  removeRelay: string;
   feed: string;
   feedPublic: string;
   feedFollow: string;
@@ -47,6 +48,7 @@ const ja: Strings = {
   dataSaver: "データセーバー",
   dataSaverNote: "有効にすると、画像表示を省略します",
   addRelay: "＋ リレー追加",
+  removeRelay: "リレーを削除",
   feed: "フィード",
   feedPublic: "パブリック",
   feedFollow: "フォロー",
@@ -91,6 +93,7 @@ const en: Strings = {
   dataSaver: "Data saver",
   dataSaverNote: "When on, image display is omitted",
   addRelay: "+ Add relay",
+  removeRelay: "Remove relay",
   feed: "Feed",
   feedPublic: "Public",
   feedFollow: "Following",

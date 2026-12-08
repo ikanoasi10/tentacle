@@ -42,6 +42,7 @@ export class AboutControl {
     btn.className = "toolbtn aboutbtn";
     btn.innerHTML = aboutIcon;
     btn.setAttribute("aria-label", t().about);
+    btn.setAttribute("aria-expanded", "false");
     btn.addEventListener("click", () => this.toggle());
     bar.appendChild(withTooltip(btn, t().about, "top"));
     this.btn = btn;
@@ -65,6 +66,7 @@ export class AboutControl {
     av?.addEventListener("click", () => this.onAvatarTap());
     this.root.addEventListener("pointerdown", this.onOutside);
     if (this.btn) this.btn.textContent = "×";
+    this.btn?.setAttribute("aria-expanded", "true");
     this.showLine();
     requestAnimationFrame(() => card.classList.add("in", "reveal"));
   }
@@ -121,6 +123,7 @@ export class AboutControl {
   private close() {
     const card = this.card;
     if (!card || this.closing) return;
+    this.btn?.setAttribute("aria-expanded", "false");
     this.closing = true;
     this.licPanel?.remove();
     this.licPanel = null;
