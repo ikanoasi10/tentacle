@@ -14,6 +14,9 @@ export default defineConfig({
     rules: {
       "functional/no-let": "error",
       "functional/no-loop-statements": "error",
+      // Its autofix calls a string spread useless and silently rewrites
+      // [...str].map(...) into str.map(...), which throws at runtime.
+      "unicorn/no-useless-spread": "off",
     },
     overrides: [
       {
