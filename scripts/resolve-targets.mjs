@@ -11,7 +11,7 @@ const CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 export function decodeBech32(str, hrp) {
   const [h, payload] = str.split("1", 2);
   if (h !== hrp) throw new Error(`expected ${hrp}1...`);
-  const data = payload.slice(0, -6).map((c) => CHARSET.indexOf(c));
+  const data = [...payload.slice(0, -6)].map((c) => CHARSET.indexOf(c));
   const { out } = data.reduce(
     (st, v) => {
       const acc = (st.acc << 5) | v;
