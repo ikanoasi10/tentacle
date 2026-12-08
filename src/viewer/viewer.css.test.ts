@@ -15,7 +15,7 @@ describe("viewer css", () => {
 
   it("shows a themed ring on keyboard focus", () => {
     const rule = css.match(/:focus-visible \{[^}]*\}/)?.[0] ?? "";
-    expect(rule).toContain("outline:2px solid var(--t-accent)");
+    expect(rule).toContain("outline:var(--bw-2) solid var(--t-accent)");
   });
 
   it("keeps taps free of highlight flashes and double-tap zoom", () => {
@@ -99,9 +99,24 @@ describe("viewer css", () => {
     expect(ring).toContain("animation:nodepulse");
   });
 
+  it("drives component sizes from size tokens", () => {
+    const block = css.match(/:host \{[^}]*--sp-2:2px;[^}]*\}/)?.[0] ?? "";
+    const defined = new Set([...block.matchAll(/(--[a-z0-9-]+):/g)].map((m) => m[1] as string));
+    const referenced = [...css.matchAll(/var\((--[a-z0-9-]+)\)/g)]
+      .map((m) => m[1] as string)
+      .filter((name) => !name.startsWith("--t-") && !name.startsWith("--ui-"));
+    for (const name of new Set(referenced)) expect(defined.has(name), name).toBe(true);
+    const node = css.match(/\.node \{[^}]*\}/)?.[0] ?? "";
+    expect(node).toContain("width:var(--sz-node)");
+    expect(node).toContain("margin-left:calc(var(--sz-node) / -2)");
+    expect(css).toContain("width:min(var(--sz-card), 42vw)");
+    expect(css).not.toMatch(/border(?:-top)?:[0-9.]+px/);
+    expect(css).not.toMatch(/outline:[0-9.]+px/);
+  });
+
   it("caps the relay panel height and scrolls it without layout shift", () => {
     const bar = css.match(/\.bar \{[^}]*\}/)?.[0] ?? "";
-    expect(bar).toContain("max-height:min(75vh, 640px)");
+    expect(bar).toContain("max-height:min(75vh, var(--sz-panel-h))");
     expect(bar).toContain("overflow-y:auto");
     expect(bar).toContain("scrollbar-gutter:stable");
   });
