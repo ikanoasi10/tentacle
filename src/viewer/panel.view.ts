@@ -14,6 +14,11 @@ export function panelContentHtml(): string {
                   <ui-button class="profwrap"><button class="loginbtn">${t().refetchProfiles}</button></ui-button>
                 </div>
                 <div class="note profnote"></div>
+              </div>
+              <div class="saverbox">
+                <div class="row">
+                  <ui-button class="saverwrap"><button class="loginbtn saverbtn">${t().dataSaver}</button></ui-button>
+                </div>
               </div>`;
 }
 

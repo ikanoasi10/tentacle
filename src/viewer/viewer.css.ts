@@ -196,6 +196,8 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
 .loginbtn.loading::after { content:""; display:inline-block; width:11px; height:11px;
   margin-left:var(--sp-8); vertical-align:-1px; border:2px solid var(--t-border-strong); border-top-color:var(--t-btn-text);
   border-radius:50%; animation:spin .7s linear infinite; }
+.loginbtn.on { background:var(--t-accent-bg); color:var(--t-on-accent); }
+.saverbox { flex-basis:100%; border-top:1px solid var(--t-border); padding-top:var(--sp-8); }
 @keyframes spin { to { transform:rotate(360deg); } }
 .chip { display:inline-flex; gap:var(--sp-6); align-items:center; background:var(--t-chip-bg); color:var(--t-chip-text);
   border:1px solid var(--t-border); border-radius:var(--r-pill); padding:var(--sp-4) var(--sp-8); font-size:var(--fs-12); }

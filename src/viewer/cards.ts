@@ -111,6 +111,7 @@ interface CardStageDeps {
   pulseNode: (url: string) => void;
   onCardsChanged: () => void;
   resolveImage?: (url: string) => Promise<string>;
+  dataSaver?: () => boolean;
 }
 
 export class CardStage {
@@ -319,6 +320,7 @@ export class CardStage {
             if (part.type === "text") {
               bodyEl.appendChild(document.createTextNode(part.text));
             } else {
+              if (this.deps.dataSaver?.()) continue;
               imagesShown++;
               if (imagesShown > 1) continue;
               imageWait.pending++;
@@ -345,6 +347,8 @@ export class CardStage {
               if (p?.name && this.cards.has(item.event.id)) span.textContent = `@${p.name}`;
             });
           }
+        } else if (this.deps.dataSaver?.()) {
+          bodyEl.appendChild(document.createTextNode(`:${seg.shortcode}:`));
         } else {
           imageWait.pending++;
           bodyEl.appendChild(
@@ -444,7 +448,7 @@ export class CardStage {
     if (!this.cards.has(card.id)) return;
     const nameEl = card.el.querySelector(".name") as HTMLElement;
     if (name) nameEl.textContent = name;
-    if (picture) {
+    if (picture && !this.deps.dataSaver?.()) {
       const av = card.el.querySelector("ui-avatar") as HTMLElement;
       const img = ensureAvatarImage(av);
       const resolve = this.deps.resolveImage;

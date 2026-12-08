@@ -15,6 +15,7 @@ interface PanelDeps {
   addRelay: (url: string, manual?: boolean) => void;
   removeRelay: (url: string) => void;
   beginImport: () => void;
+  save: () => void;
 }
 
 export class SettingsPanel {
@@ -26,6 +27,7 @@ export class SettingsPanel {
   private addRelayFn: (url: string, manual?: boolean) => void;
   private removeRelayFn: (url: string) => void;
   private beginImportFn: () => void;
+  private saveFn: () => void;
   private profileFetching = false;
   private profNote = "";
   private loginWait = 0;
@@ -39,6 +41,23 @@ export class SettingsPanel {
     this.addRelayFn = deps.addRelay;
     this.removeRelayFn = deps.removeRelay;
     this.beginImportFn = deps.beginImport;
+    this.saveFn = deps.save;
+  }
+
+  syncSaverState() {
+    const btn = this.root.querySelector(".saverbtn") as HTMLElement | null;
+    if (btn) btn.classList.toggle("on", !!this.settings.dataSaver);
+  }
+
+  wireSaver() {
+    const wrap = this.root.querySelector(".saverwrap") as HTMLElement | null;
+    if (!wrap) return;
+    this.syncSaverState();
+    wrap.addEventListener("action", () => {
+      this.settings.dataSaver = this.settings.dataSaver ? undefined : true;
+      this.saveFn();
+      this.syncSaverState();
+    });
   }
 
   showLogin() {
