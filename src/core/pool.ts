@@ -120,24 +120,24 @@ class RelayConnection {
   }
 
   private onMessage(data: string) {
-    let parsed: unknown[];
-    try {
-      parsed = JSON.parse(data);
-    } catch {
-      return;
-    }
-    if (!Array.isArray(parsed)) return;
-    const [type, a, b] = parsed as [string, unknown, unknown];
-    if (type === "EVENT" && b && typeof b === "object") {
-      this.onEventMessage(b as NostrEvent);
-    } else if (type === "EOSE" && typeof a === "string") {
-      this.pool.onEose(this, a);
-    } else if (type === "CLOSED" && typeof a === "string") {
-      this.pool.onClosedSub(this, a, typeof b === "string" ? b : "");
-    } else if (type === "OK" && typeof a === "string" && typeof b === "boolean") {
-      if (b && a === this.lastAuthId && this.authResub) this.resubscribeNow();
-    } else if (type === "AUTH" && typeof a === "string") {
-      this.onAuthMessage(a);
+    const msg = parseRelayMessage(data);
+    if (!msg) return;
+    switch (msg.type) {
+      case "EVENT":
+        this.onEventMessage(msg.event);
+        break;
+      case "EOSE":
+        this.pool.onEose(this, msg.subId);
+        break;
+      case "CLOSED":
+        this.pool.onClosedSub(this, msg.subId, msg.message);
+        break;
+      case "OK":
+        if (msg.ok && msg.eventId === this.lastAuthId && this.authResub) this.resubscribeNow();
+        break;
+      case "AUTH":
+        this.onAuthMessage(msg.challenge);
+        break;
     }
   }
 
@@ -174,6 +174,33 @@ class RelayConnection {
     this.lastAuthId = authEvent.id;
     this.send(["AUTH", authEvent]);
   }
+}
+
+export type RelayMessage =
+  | { type: "EVENT"; event: NostrEvent }
+  | { type: "EOSE"; subId: string }
+  | { type: "CLOSED"; subId: string; message: string }
+  | { type: "OK"; eventId: string; ok: boolean }
+  | { type: "AUTH"; challenge: string };
+
+export function parseRelayMessage(data: string): RelayMessage | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed)) return null;
+  const [type, a, b] = parsed as [string, unknown, unknown];
+  if (type === "EVENT" && b && typeof b === "object")
+    return { type: "EVENT", event: b as NostrEvent };
+  if (type === "EOSE" && typeof a === "string") return { type: "EOSE", subId: a };
+  if (type === "CLOSED" && typeof a === "string")
+    return { type: "CLOSED", subId: a, message: typeof b === "string" ? b : "" };
+  if (type === "OK" && typeof a === "string" && typeof b === "boolean")
+    return { type: "OK", eventId: a, ok: b };
+  if (type === "AUTH" && typeof a === "string") return { type: "AUTH", challenge: a };
+  return null;
 }
 
 export function closedAction(message: string): "resubscribe" | "wait-auth" | "ignore" {

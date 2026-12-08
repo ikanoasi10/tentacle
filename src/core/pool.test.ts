@@ -302,7 +302,46 @@ describe("RelayPool profile author cap and chunking", () => {
   });
 });
 
-import { closedAction, reconnectDelay, resubDelayMs } from "./pool";
+import { closedAction, parseRelayMessage, reconnectDelay, resubDelayMs } from "./pool";
+
+describe("parseRelayMessage", () => {
+  it("parses an EVENT frame", () => {
+    const ev = { id: "x", kind: 1 };
+    expect(parseRelayMessage(JSON.stringify(["EVENT", "sub1", ev]))).toEqual({
+      type: "EVENT",
+      event: ev,
+    });
+  });
+
+  it("parses EOSE, CLOSED, OK and AUTH frames", () => {
+    expect(parseRelayMessage('["EOSE","sub1"]')).toEqual({ type: "EOSE", subId: "sub1" });
+    expect(parseRelayMessage('["CLOSED","sub1","auth-required: nope"]')).toEqual({
+      type: "CLOSED",
+      subId: "sub1",
+      message: "auth-required: nope",
+    });
+    expect(parseRelayMessage('["CLOSED","sub1"]')).toEqual({
+      type: "CLOSED",
+      subId: "sub1",
+      message: "",
+    });
+    expect(parseRelayMessage('["OK","ev1",true]')).toEqual({
+      type: "OK",
+      eventId: "ev1",
+      ok: true,
+    });
+    expect(parseRelayMessage('["AUTH","chal"]')).toEqual({ type: "AUTH", challenge: "chal" });
+  });
+
+  it("returns null for malformed frames", () => {
+    expect(parseRelayMessage("not json")).toBeNull();
+    expect(parseRelayMessage("{}")).toBeNull();
+    expect(parseRelayMessage('["NOTICE","hi"]')).toBeNull();
+    expect(parseRelayMessage('["EVENT","sub1",null]')).toBeNull();
+    expect(parseRelayMessage('["EOSE",42]')).toBeNull();
+    expect(parseRelayMessage('["OK","ev1","yes"]')).toBeNull();
+  });
+});
 
 describe("closedAction", () => {
   it("waits for auth on auth-required", () => {
