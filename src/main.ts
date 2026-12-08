@@ -13,14 +13,12 @@ registerServiceWorker(import.meta.env.PROD);
 
 interface Nip07 {
   getPublicKey(): Promise<string>;
-  getRelays?: () => Promise<Record<string, { read: boolean; write: boolean }>>;
 }
 
 interface TentacleViewerEl extends HTMLElement {
   setPubkey?: (v: string) => boolean;
   clearPubkey?: () => void;
   addRelays?: (urls: string[]) => void;
-  addRelaysFromLogin?: (urls: string[]) => void;
   enableLogin?: () => void;
 }
 
@@ -51,13 +49,6 @@ document.addEventListener("nlAuth", async (e) => {
     try {
       const pk = await nostr.getPublicKey();
       if (pk) viewer.setPubkey?.(pk);
-      const map = nostr.getRelays ? await nostr.getRelays().catch(() => null) : null;
-      if (map) {
-        const urls = Object.entries(map)
-          .filter(([, rw]) => rw.read !== false)
-          .map(([u]) => u);
-        if (urls.length) viewer.addRelaysFromLogin?.(urls);
-      }
     } catch {}
   } else if (detail?.type === "logout") {
     viewer.clearPubkey?.();
