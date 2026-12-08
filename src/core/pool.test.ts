@@ -65,6 +65,43 @@ describe("RelayPool profile subscriptions", () => {
     expect((reqs[1][2] as { authors: string[] }).authors).toEqual([PK_A, PK_B]);
   });
 
+  it("requests kind 0 events in profile subscriptions", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantProfiles([PK_A]);
+    await sleep(450);
+    expect((profReqs(ws)[0][2] as { kinds: number[] }).kinds).toEqual([0]);
+  });
+
+  it("does not duplicate an author when force re-wants it", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantProfiles([PK_A, PK_B]);
+    await sleep(450);
+    pool.wantProfiles([PK_A], true);
+    await sleep(450);
+    const reqs = profReqs(ws);
+    expect(reqs).toHaveLength(2);
+    expect((reqs[1][2] as { authors: string[] }).authors).toEqual([PK_B, PK_A]);
+  });
+
+  it("does not issue profile subscriptions on a connection that is not open", () => {
+    const pool = new RelayPool();
+    pool.wantProfiles([PK_A]);
+    const send = vi.fn();
+    const conn = { status: "closed", send } as unknown as Parameters<
+      RelayPool["sendProfileSubs"]
+    >[0];
+    pool.sendProfileSubs(conn);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("settles only after EOSE from every open relay", async () => {
     FakeWS.instances = [];
     const pool = new RelayPool();
