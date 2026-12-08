@@ -49,7 +49,7 @@ export function createAddBox(): {
 } {
   const add = document.createElement("span");
   add.className = "addbox";
-  add.innerHTML = `<ui-input><input placeholder="wss://relay.example.com" /></ui-input><ui-button><button aria-label="${t().addRelay}">＋</button></ui-button>`;
+  add.innerHTML = `<ui-input-group><ui-input><input placeholder="wss://relay.example.com" /></ui-input><ui-button><button aria-label="${t().addRelay}">＋</button></ui-button></ui-input-group>`;
   return {
     el: add,
     input: add.querySelector("input") as HTMLInputElement,
