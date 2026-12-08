@@ -12,8 +12,8 @@ export default defineConfig({
   lint: {
     jsPlugins: ["./lint/functional-rules.mjs"],
     rules: {
-      "functional/no-let": "warn",
-      "functional/no-loop-statements": "warn",
+      "functional/no-let": "error",
+      "functional/no-loop-statements": "error",
     },
     overrides: [
       {
