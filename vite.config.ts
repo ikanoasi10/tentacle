@@ -10,7 +10,7 @@ const nostrLoginVersion = (
 
 export default defineConfig({
   lint: {
-    jsPlugins: [{ name: "functional", specifier: "eslint-plugin-functional" }],
+    jsPlugins: ["./lint/functional-rules.mjs"],
     rules: {
       "functional/no-let": "warn",
       "functional/no-loop-statements": "warn",
