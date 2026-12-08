@@ -99,9 +99,32 @@ describe("viewer css", () => {
     expect(ring).toContain("animation:nodepulse");
   });
 
+  it("drives component sizes from size tokens", () => {
+    for (const tok of [
+      "--ctl-sm",
+      "--sz-card",
+      "--sz-panel-w",
+      "--sz-panel-h",
+      "--sz-node",
+      "--sz-node-box",
+      "--sz-input",
+      "--sz-boot",
+      "--sz-switch",
+      "--sz-knob",
+      "--sz-packet",
+      "--sz-packet-sm",
+    ]) {
+      expect(css, tok).toMatch(new RegExp(tok + ":[0-9.]+px;"));
+    }
+    const node = css.match(/\.node \{[^}]*\}/)?.[0] ?? "";
+    expect(node).toContain("width:var(--sz-node)");
+    expect(node).toContain("margin-left:calc(var(--sz-node) / -2)");
+    expect(css).toContain("width:min(var(--sz-card), 42vw)");
+  });
+
   it("caps the relay panel height and scrolls it without layout shift", () => {
     const bar = css.match(/\.bar \{[^}]*\}/)?.[0] ?? "";
-    expect(bar).toContain("max-height:min(75vh, 640px)");
+    expect(bar).toContain("max-height:min(75vh, var(--sz-panel-h))");
     expect(bar).toContain("overflow-y:auto");
     expect(bar).toContain("scrollbar-gutter:stable");
   });
