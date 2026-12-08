@@ -201,11 +201,6 @@ export class SettingsPanel {
     const box = this.root.querySelector(".chips") as HTMLElement;
     if (!box) return;
     box.innerHTML = "";
-    this.settings.relays.forEach((url) => {
-      const chip = createChip(url, this.pool.statusOf(url));
-      chip.removeButton.addEventListener("action", () => this.removeRelayFn(url));
-      box.appendChild(chip.el);
-    });
     const add = createAddBox();
     add.addButton.addEventListener("action", () => {
       const v = add.input.value.trim();
@@ -213,5 +208,10 @@ export class SettingsPanel {
       add.input.value = "";
     });
     box.appendChild(add.el);
+    this.settings.relays.forEach((url) => {
+      const chip = createChip(url, this.pool.statusOf(url));
+      chip.removeButton.addEventListener("action", () => this.removeRelayFn(url));
+      box.appendChild(chip.el);
+    });
   }
 }
