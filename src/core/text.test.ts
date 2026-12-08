@@ -260,6 +260,19 @@ describe("writeRelaysOf (NIP-65)", () => {
       ),
     ).toEqual(["ws://a.example.com", "ws://b.example.com"]);
   });
+
+  it("ignores non-r tags and r tags without a url", () => {
+    expect(
+      writeRelaysOf(
+        ev10002([
+          ["p", "wss://p.example.com"],
+          ["r"],
+          ["x", "wss://x.example.com"],
+          ["r", "wss://w.example.com", "write"],
+        ]),
+      ),
+    ).toEqual(["wss://w.example.com"]);
+  });
 });
 
 describe("shortNpub", () => {
@@ -446,6 +459,33 @@ describe("parseImeta (NIP-92)", () => {
       ["imeta", "url https://example.com/a.png", "fallback ftp://example.com/b.png"],
     ]);
     expect(map.size).toBe(1);
+    expect(map.get("https://example.com/a.png")).toEqual({ fallbacks: [] });
+  });
+
+  it("does not read imeta fields out of other tags", () => {
+    const map = parseImeta([
+      ["r", "url https://example.com/a.png"],
+      ["imeta", "url https://example.com/b.png"],
+    ]);
+    expect([...map.keys()]).toEqual(["https://example.com/b.png"]);
+  });
+
+  it("trims field values and drops empty ones", () => {
+    const map = parseImeta([
+      ["imeta", "url https://example.com/a.png", "alt  a cat ", "dim  400x300"],
+    ]);
+    expect(map.get("https://example.com/a.png")).toEqual({
+      width: 400,
+      height: 300,
+      alt: "a cat",
+      fallbacks: [],
+    });
+    const empty = parseImeta([["imeta", "url https://example.com/a.png", "alt "]]);
+    expect(empty.get("https://example.com/a.png")).toEqual({ fallbacks: [] });
+  });
+
+  it("does not let a spaceless field shadow the url", () => {
+    const map = parseImeta([["imeta", "url https://example.com/a.png", "urlx"]]);
     expect(map.get("https://example.com/a.png")).toEqual({ fallbacks: [] });
   });
 });
