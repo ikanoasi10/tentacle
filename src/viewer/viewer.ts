@@ -342,11 +342,6 @@ export class TentacleViewer extends HTMLElement {
     this.identity.clearPubkey();
   }
 
-  addRelaysFromLogin(urls: string[]) {
-    if (this.inert) return;
-    this.identity.addRelaysFromLogin(urls);
-  }
-
   private async clearLocalData() {
     [...this.settings.relays].forEach((url) => this.removeRelay(url));
     await this.profiles.clear();

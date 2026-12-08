@@ -25,7 +25,6 @@ export class IdentityControl {
   private rlistSeen = { createdAt: -1, id: "" };
   private awaitingList = false;
   private importManual = false;
-  private loginManual = false;
   private lookupTried = false;
   private contactsSeen = { createdAt: -1, id: "" };
   private contactsTriedFor: string | null = null;
@@ -52,12 +51,6 @@ export class IdentityControl {
     this.contactsSeen = { createdAt: -1, id: "" };
     this.deps.save();
     this.applyFeed();
-  }
-
-  addRelaysFromLogin(urls: string[]) {
-    if (!this.loginManual) return;
-    this.loginManual = false;
-    urls.forEach((u) => this.deps.addRelay(u, true));
   }
 
   beginImport() {
@@ -195,7 +188,6 @@ export class IdentityControl {
     this.deps.save();
     if (this.settings.feed === "follow") this.applyFeed();
     this.awaitingList = true;
-    this.loginManual = this.importManual;
     this.deps.importNote(this.settings.relays.length ? t().pubkeyFetching : t().pubkeySearching);
     this.pool.wantRelayList(pk);
     if (!this.settings.relays.length) void this.bootstrapFromLookup(pk);
