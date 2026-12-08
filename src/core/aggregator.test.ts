@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { HOLD_MAX_MS, LINES_MS, MAX_CARDS, QUEUE_MAX, SHOWN_CAP } from "../constants";
+import { HOLD_MAX_MS, LINES_MS, MAX_CARDS, QUEUE_MAX, SHOWN_CAP, TOMBSTONE_CAP } from "../constants";
 import { Aggregator, staleLimitMs } from "./aggregator";
 import { holdMsForLength, readableLength } from "./text";
 
@@ -59,6 +59,17 @@ describe("Aggregator", () => {
     agg.drain();
     expect(shownItems.map((i) => i.event.id)).not.toContain("e0");
     expect(shownItems).toHaveLength(30);
+  });
+
+  it("routes copies of queue-dropped items to onExtraCopy", async () => {
+    const agg = new Aggregator(10);
+    agg.canShow = () => false;
+    const extra: string[] = [];
+    agg.onExtraCopy = (id) => extra.push(id);
+    for (let i = 0; i < QUEUE_MAX + 1; i++) agg.push(noteEv(`q${i}`), "wss://r1.example.com");
+    await sleep(40);
+    agg.push(noteEv("q0"), "wss://r2.example.com");
+    expect(extra).toEqual(["q0"]);
   });
 
   it("drops aggregating items on dropBacklog", async () => {
@@ -135,6 +146,18 @@ describe("Aggregator removeRelay", () => {
     agg.canShow = () => true;
     agg.drain();
     expect(shown).toEqual([]);
+  });
+
+  it("routes copies to onExtraCopy after removeRelay drops a queued item", async () => {
+    const agg = new Aggregator(10);
+    agg.canShow = () => false;
+    const extra: string[] = [];
+    agg.onExtraCopy = (id) => extra.push(id);
+    agg.push(noteEv("a"), "wss://r1.example.com");
+    await sleep(40);
+    agg.removeRelay("wss://r1.example.com");
+    agg.push(noteEv("a"), "wss://r2.example.com");
+    expect(extra).toEqual(["a"]);
   });
 
   it("keeps a queued post with the removed relay struck from its list", async () => {
@@ -297,6 +320,24 @@ describe("Aggregator deterministic cleanup", () => {
     }
   });
 
+  it("keeps the newest shown ids as shown after the shown cap eviction", () => {
+    vi.useFakeTimers();
+    try {
+      const agg = new Aggregator(10);
+      const shownIds: string[] = [];
+      const extra: string[] = [];
+      agg.onShow = (item) => shownIds.push(item.event.id);
+      agg.onExtraCopy = (id) => extra.push(id);
+      for (let i = 0; i <= SHOWN_CAP; i++) agg.push(noteEv(`s${i}`), "wss://r1.example.com");
+      vi.advanceTimersByTime(20);
+      agg.push(noteEv(`s${SHOWN_CAP}`), "wss://r2.example.com");
+      expect(extra).toEqual([`s${SHOWN_CAP}`]);
+      expect(shownIds.filter((id) => id === `s${SHOWN_CAP}`)).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("evicts the oldest shown ids only past the shown cap", () => {
     vi.useFakeTimers();
     try {
@@ -450,6 +491,20 @@ describe("Aggregator deletion guards", () => {
     agg.canShow = () => true;
     agg.drain();
     expect(shownItems.map((i) => i.event.id)).toEqual(["a"]);
+  });
+
+  it("caps the tombstone backlog and evicts the oldest first", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    for (let i = 0; i < TOMBSTONE_CAP; i++) agg.retract(`t${i}`, `pk-t${i}`);
+    agg.retract(`t${TOMBSTONE_CAP}`, `pk-t${TOMBSTONE_CAP}`);
+    agg.push(noteEv("t1"), "wss://r1.example.com");
+    await sleep(40);
+    expect(shownItems).toHaveLength(0);
+    agg.push(noteEv("t0"), "wss://r1.example.com");
+    await sleep(40);
+    expect(shownItems.map((item) => item.event.id)).toEqual(["t0"]);
   });
 
   it("keeps suppressing a retracted pending item when a copy arrives later", async () => {
