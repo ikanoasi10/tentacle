@@ -439,7 +439,7 @@ describe("parseImeta (NIP-92)", () => {
   });
 
   it("ignores a malformed dim", () => {
-    for (const dim of ["400", "axb", "0x10", "-3x10"]) {
+    for (const dim of ["400", "axb", "0x10", "-3x10", "400x0", "400x300x"]) {
       const map = parseImeta([["imeta", "url https://example.com/a.png", `dim ${dim}`]]);
       expect(map.get("https://example.com/a.png")).toEqual({ fallbacks: [] });
     }
