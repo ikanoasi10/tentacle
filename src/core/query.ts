@@ -28,16 +28,31 @@ async function fetchLatestViaLookup(
       ...(await oneShotQuery(url, { kinds: [kind], authors: [pubkey] }, RELAY_LIST_TIMEOUT_MS)),
     );
   });
-  let best: NostrEvent | null = null;
-  for (const ev of all) {
-    if (
+  return all.reduce<NostrEvent | null>(
+    (best, ev) =>
       !best ||
       ev.created_at > best.created_at ||
       (ev.created_at === best.created_at && ev.id < best.id)
-    )
-      best = ev;
+        ? ev
+        : best,
+    null,
+  );
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
   }
-  return best;
+}
+
+function openSocket(url: string): WebSocket | null {
+  try {
+    return new WebSocket(url);
+  } catch {
+    return null;
+  }
 }
 
 export function fetchRelayListViaLookup(
@@ -59,35 +74,24 @@ function oneShotQuery(
   filter: Record<string, unknown>,
   timeoutMs: number,
 ): Promise<NostrEvent[]> {
+  const ws = openSocket(url);
+  if (!ws) return Promise.resolve([]);
   return new Promise((resolve) => {
-    let ws: WebSocket;
-    try {
-      ws = new WebSocket(url);
-    } catch {
-      resolve([]);
-      return;
-    }
     const events: NostrEvent[] = [];
-    let done = false;
-    let timer = 0;
+    const state = { done: false, timer: 0 };
     const finish = () => {
-      if (done) return;
-      done = true;
-      window.clearTimeout(timer);
+      if (state.done) return;
+      state.done = true;
+      window.clearTimeout(state.timer);
       try {
         ws.close();
       } catch {}
       resolve(events);
     };
-    timer = window.setTimeout(finish, timeoutMs);
+    state.timer = window.setTimeout(finish, timeoutMs);
     ws.onopen = () => ws.send(JSON.stringify(["REQ", "tentacle-oneshot", filter]));
     ws.onmessage = (msg) => {
-      let parsed: unknown[];
-      try {
-        parsed = JSON.parse(String(msg.data));
-      } catch {
-        return;
-      }
+      const parsed: unknown = parseJson(String(msg.data));
       if (!Array.isArray(parsed)) return;
       if (parsed[0] === "EVENT" && parsed[2] && typeof parsed[2] === "object") {
         const ev = parsed[2] as NostrEvent;
@@ -108,14 +112,16 @@ async function runLimited<T>(
   limit: number,
   fn: (item: T) => Promise<void>,
 ): Promise<void> {
-  let i = 0;
-  const workers = Array.from({ length: Math.min(limit, Math.max(items.length, 1)) }, async () => {
-    while (i < items.length) {
-      const item = items[i++];
-      await fn(item);
-    }
-  });
-  await Promise.all(workers);
+  const state = { i: 0 };
+  const worker = async (): Promise<void> => {
+    if (state.i >= items.length) return;
+    const item = items[state.i++];
+    await fn(item);
+    await worker();
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(limit, Math.max(items.length, 1)) }, () => worker()),
+  );
 }
 
 export interface OutboxFetchResult {
@@ -130,13 +136,13 @@ export async function fetchProfilesViaOutbox(
   cachedLists?: Map<string, { relays: string[]; fresh: boolean }>,
   onList?: (ev: NostrEvent) => void,
 ): Promise<OutboxFetchResult> {
-  const usable = new Map<string, string[]>();
-  const needFetch: string[] = [];
-  for (const pk of pubkeys) {
-    const c = cachedLists?.get(pk);
-    if (c?.fresh && c.relays.length) usable.set(pk, c.relays);
-    else needFetch.push(pk);
-  }
+  const usable = new Map<string, string[]>(
+    pubkeys.flatMap((pk) => {
+      const c = cachedLists?.get(pk);
+      return c?.fresh && c.relays.length ? [[pk, c.relays] as const] : [];
+    }),
+  );
+  const needFetch = pubkeys.filter((pk) => !usable.has(pk));
   if (needFetch.length) {
     const latest = new Map<string, NostrEvent>();
     await runLimited(bootstrapUrls, OUTBOX_CONCURRENCY, async (url) => {
@@ -145,52 +151,55 @@ export async function fetchProfilesViaOutbox(
         { kinds: [10002], authors: needFetch },
         RELAY_LIST_TIMEOUT_MS,
       );
-      for (const ev of evs) {
-        if (ev.kind !== 10002) continue;
+      evs.forEach((ev) => {
+        if (ev.kind !== 10002) return;
         const cur = latest.get(ev.pubkey);
         if (!cur || isNewerProfile(ev, { createdAt: cur.created_at, eventId: cur.id }))
           latest.set(ev.pubkey, ev);
-      }
+      });
     });
-    for (const pk of needFetch) {
+    needFetch.forEach((pk) => {
       const list = latest.get(pk);
       if (list) {
         onList?.(list);
         const relays = normalizedRelayUrls(writeRelaysOf(list));
         if (relays.length) {
           usable.set(pk, relays);
-          continue;
+          return;
         }
       }
       const stale = cachedLists?.get(pk);
       if (stale?.relays.length) usable.set(pk, stale.relays);
-    }
+    });
   }
   const byRelay = new Map<string, string[]>();
-  for (const [pk, relays] of usable) {
-    for (const url of relays) {
+  usable.forEach((relays, pk) => {
+    relays.forEach((url) => {
       const arr = byRelay.get(url) ?? [];
       if (!arr.includes(pk)) arr.push(pk);
       byRelay.set(url, arr);
-    }
-  }
+    });
+  });
   const targets = [...byRelay.entries()]
     .sort((a, b) => b[1].length - a[1].length)
     .slice(0, OUTBOX_TOP_RELAYS);
-  let profiles = 0;
+  const counter = { profiles: 0 };
   await runLimited(targets, OUTBOX_CONCURRENCY, async ([url, authors]) => {
-    for (let i = 0; i < authors.length; i += PROFILE_CHUNK) {
-      const evs = await oneShotQuery(
-        url,
-        { kinds: [0], authors: authors.slice(i, i + PROFILE_CHUNK) },
-        PROFILE_TIMEOUT_MS,
-      );
-      for (const ev of evs) {
-        if (ev.kind !== 0) continue;
-        profiles++;
+    const chunks = Array.from({ length: Math.ceil(authors.length / PROFILE_CHUNK) }, (_, i) =>
+      authors.slice(i * PROFILE_CHUNK, (i + 1) * PROFILE_CHUNK),
+    );
+    const runChunks = async (rest: string[][]): Promise<void> => {
+      const [chunk, ...tail] = rest;
+      if (chunk === undefined) return;
+      const evs = await oneShotQuery(url, { kinds: [0], authors: chunk }, PROFILE_TIMEOUT_MS);
+      evs.forEach((ev) => {
+        if (ev.kind !== 0) return;
+        counter.profiles++;
         onProfile(ev);
-      }
-    }
+      });
+      await runChunks(tail);
+    };
+    await runChunks(chunks);
   });
-  return { lists: usable.size, profiles };
+  return { lists: usable.size, profiles: counter.profiles };
 }

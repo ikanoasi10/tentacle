@@ -65,26 +65,26 @@ export class Aggregator {
     this.pending.delete(id);
     this.shown.add(id);
     if (this.shown.size > SHOWN_CAP) {
-      const it = this.shown.values();
-      for (let i = 0; i < SHOWN_EVICT_BATCH; i++) this.shown.delete(it.next().value as string);
+      [...this.shown].slice(0, SHOWN_EVICT_BATCH).forEach((id) => this.shown.delete(id));
     }
     const item: ShowItem = { event: entry.event, relays: [...entry.relays] };
     this.queue.push(item);
     this.queued.set(id, item);
     if (this.queue.length > QUEUE_MAX) {
       const dropped = this.queue.splice(0, this.queue.length - QUEUE_MAX);
-      for (const d of dropped) this.queued.delete(d.event.id);
+      dropped.forEach((d) => this.queued.delete(d.event.id));
     }
     this.drain();
   }
 
   drain() {
-    while (this.queue.length > 0 && this.canShow()) {
-      const item = this.queue.shift() as ShowItem;
-      this.queued.delete(item.event.id);
-      if (Date.now() - item.event.created_at * 1000 > staleLimitMs(item, this.windowMs)) continue;
+    const item = this.queue[0];
+    if (!item || !this.canShow()) return;
+    this.queue.shift();
+    this.queued.delete(item.event.id);
+    if (Date.now() - item.event.created_at * 1000 <= staleLimitMs(item, this.windowMs))
       this.onShow(item);
-    }
+    this.drain();
   }
 
   retract(id: string, pubkey: string): boolean {
@@ -111,31 +111,33 @@ export class Aggregator {
   private addTombstone(id: string, pubkey: string) {
     this.tombstones.delete(id);
     this.tombstones.set(id, pubkey);
-    while (this.tombstones.size > TOMBSTONE_CAP) {
+    const trim = (): void => {
+      if (this.tombstones.size <= TOMBSTONE_CAP) return;
       const oldest = this.tombstones.keys().next().value as string;
       this.tombstones.delete(oldest);
-    }
+      trim();
+    };
+    trim();
   }
 
   removeRelay(url: string) {
-    for (const [id, entry] of this.pending) {
+    this.pending.forEach((entry, id) => {
       entry.relays.delete(url);
       if (entry.relays.size === 0) {
         window.clearTimeout(entry.timer);
         this.pending.delete(id);
       }
-    }
-    const kept: ShowItem[] = [];
-    for (const item of this.queue) {
+    });
+    this.queue = this.queue.filter((item) => {
       item.relays = item.relays.filter((r) => r !== url);
-      if (item.relays.length > 0) kept.push(item);
-      else this.queued.delete(item.event.id);
-    }
-    this.queue = kept;
+      if (item.relays.length > 0) return true;
+      this.queued.delete(item.event.id);
+      return false;
+    });
   }
 
   dropBacklog() {
-    for (const entry of this.pending.values()) window.clearTimeout(entry.timer);
+    this.pending.forEach((entry) => window.clearTimeout(entry.timer));
     this.pending.clear();
     this.queue = [];
     this.queued.clear();
