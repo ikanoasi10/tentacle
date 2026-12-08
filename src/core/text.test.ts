@@ -489,3 +489,40 @@ describe("quotes", () => {
     expect(hasQuoteTag([])).toBe(false);
   });
 });
+
+import { sanitizeName } from "./text";
+
+describe("sanitizeName", () => {
+  it("strips C0, DEL and C1 control characters", () => {
+    expect(sanitizeName("a\nb\tc\u0000d")).toBe("abcd");
+    expect(sanitizeName("a\u007Fb\u0085c")).toBe("abc");
+  });
+
+  it("strips bidi controls and line separators", () => {
+    expect(sanitizeName("a\u202Eb\u2066c\u200Ed")).toBe("abcd");
+    expect(sanitizeName("a\u2028b\u2029c")).toBe("abc");
+  });
+
+  it("strips zero-width space and BOM", () => {
+    expect(sanitizeName("a\u200Bb\uFEFFc")).toBe("abc");
+  });
+
+  it("keeps ZWJ emoji sequences and ZWNJ text intact", () => {
+    expect(sanitizeName("\u{1F468}\u200D\u{1F469}\u200D\u{1F467}")).toBe(
+      "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}",
+    );
+    expect(sanitizeName("\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645")).toBe(
+      "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645",
+    );
+  });
+
+  it("keeps ordinary names untouched", () => {
+    expect(sanitizeName("name with spaces")).toBe("name with spaces");
+  });
+
+  it("returns undefined for missing or fully stripped names", () => {
+    expect(sanitizeName(undefined)).toBeUndefined();
+    expect(sanitizeName("")).toBeUndefined();
+    expect(sanitizeName("\n\u202E")).toBeUndefined();
+  });
+});
