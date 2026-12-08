@@ -217,6 +217,7 @@ svg.edges path.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:ed
   border-radius:var(--r-8) 0 0 var(--r-8); padding:var(--sp-4) var(--sp-8); font-size:var(--fs-12); width:210px; }
 .addbox button { background:var(--t-btn2-bg); border:1px solid var(--t-btn2-border); color:var(--t-text);
   border-radius:0 var(--r-8) var(--r-8) 0; border-left:none; padding:var(--sp-4) var(--sp-8); font-size:var(--fs-12); cursor:pointer; }
+.addbox input:focus-visible { position:relative; z-index:1; }
 .node { position:absolute; width:104px; margin-left:-52px; margin-top:-34px; z-index:10;
   text-align:center; cursor:grab; user-select:none; touch-action:none; }
 .node:active { cursor:grabbing; }
