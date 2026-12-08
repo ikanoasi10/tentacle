@@ -20,39 +20,46 @@ export function startBootScreen(root: ShadowRoot): BootScreen {
   const msg = root.querySelector(".bootmsg");
   if (!el || !msg) return NOOP;
   const started = performance.now();
-  let index = Math.floor(Math.random() * t().loadingMessages.length);
+  const state: {
+    index: number;
+    rotate: number | undefined;
+    swapTimer: number | undefined;
+    done: boolean;
+    removeTimer: number | undefined;
+  } = {
+    index: Math.floor(Math.random() * t().loadingMessages.length),
+    rotate: undefined,
+    swapTimer: undefined,
+    done: false,
+    removeTimer: undefined,
+  };
   const paint = () => {
-    msg.textContent = t().loadingMessages[index];
+    msg.textContent = t().loadingMessages[state.index];
     msg.classList.add("on");
   };
-  let rotate: number | undefined;
-  let swapTimer: number | undefined;
   const messageTimer = window.setTimeout(() => {
     paint();
-    rotate = window.setInterval(() => {
+    state.rotate = window.setInterval(() => {
       msg.classList.remove("on");
-      swapTimer = window.setTimeout(() => {
-        let next = Math.floor(Math.random() * t().loadingMessages.length);
-        if (next === index) next = (next + 1) % t().loadingMessages.length;
-        index = next;
+      state.swapTimer = window.setTimeout(() => {
+        const rolled = Math.floor(Math.random() * t().loadingMessages.length);
+        state.index = rolled === state.index ? (rolled + 1) % t().loadingMessages.length : rolled;
         paint();
       }, BOOT_SWAP_MS);
     }, BOOT_ROTATE_MS);
   }, BOOT_MESSAGE_DELAY_MS);
-  let done = false;
-  let removeTimer: number | undefined;
   const clearTimers = () => {
     window.clearTimeout(messageTimer);
-    if (rotate !== undefined) window.clearInterval(rotate);
-    if (swapTimer !== undefined) window.clearTimeout(swapTimer);
+    if (state.rotate !== undefined) window.clearInterval(state.rotate);
+    if (state.swapTimer !== undefined) window.clearTimeout(state.swapTimer);
     window.clearTimeout(maxTimer);
   };
   const hide = () => {
-    if (done) return;
-    done = true;
+    if (state.done) return;
+    state.done = true;
     clearTimers();
     el.classList.add("done");
-    removeTimer = window.setTimeout(() => el.remove(), BOOT_FADE_MS);
+    state.removeTimer = window.setTimeout(() => el.remove(), BOOT_FADE_MS);
   };
   const maxTimer = window.setTimeout(hide, BOOT_MAX_MS);
   return {
@@ -66,7 +73,7 @@ export function startBootScreen(root: ShadowRoot): BootScreen {
     },
     stop() {
       clearTimers();
-      if (removeTimer !== undefined) window.clearTimeout(removeTimer);
+      if (state.removeTimer !== undefined) window.clearTimeout(state.removeTimer);
     },
   };
 }

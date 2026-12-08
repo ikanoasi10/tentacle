@@ -37,16 +37,20 @@ export function holdMsForLength(len: number): number {
   return Math.min(HOLD_MAX_MS, Math.max(HOLD_MIN_MS, HOLD_BASE_MS + len * HOLD_PER_CHAR_MS));
 }
 
-export function normalizeRelayUrl(raw: string): string | null {
-  let v = raw.trim();
-  if (!v) return null;
-  if (!v.includes("://")) v = `wss://${v}`;
-  let u: URL;
+function parseUrl(v: string): URL | null {
   try {
-    u = new URL(v);
+    return new URL(v);
   } catch {
     return null;
   }
+}
+
+export function normalizeRelayUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const v = trimmed.includes("://") ? trimmed : `wss://${trimmed}`;
+  const u = parseUrl(v);
+  if (!u) return null;
   if (u.protocol !== "wss:" && u.protocol !== "ws:") return null;
   const path = u.pathname.replace(/\/+$/, "");
   return `${u.protocol}//${u.host}${path}${u.search}`;
@@ -66,26 +70,26 @@ export function sanitizeName(name: string | undefined): string | undefined {
 }
 
 export function splitBodyText(text: string): BodyPart[] {
-  const parts: BodyPart[] = [];
-  let pos = 0;
-  for (const m of text.matchAll(URL_RE)) {
-    let url = m[0];
-    let tail = "";
-    const t = url.match(TRAILING_PUNCT);
-    if (t) {
-      tail = t[0];
-      url = url.slice(0, url.length - tail.length);
-    }
-    if (!IMAGE_RE.test(url)) continue;
-    if (m.index > pos) parts.push({ type: "text", text: text.slice(pos, m.index) });
-    parts.push({ type: "image", url });
-    pos = m.index + url.length;
-    if (tail) {
-      parts.push({ type: "text", text: tail });
-      pos += tail.length;
-    }
-  }
-  if (pos < text.length) parts.push({ type: "text", text: text.slice(pos) });
+  const scan = [...text.matchAll(URL_RE)].reduce<{ parts: BodyPart[]; pos: number }>(
+    (st, m) => {
+      const t = m[0].match(TRAILING_PUNCT);
+      const tail = t ? t[0] : "";
+      const url = tail ? m[0].slice(0, m[0].length - tail.length) : m[0];
+      if (!IMAGE_RE.test(url)) return st;
+      const before: BodyPart[] =
+        m.index > st.pos ? [{ type: "text", text: text.slice(st.pos, m.index) }] : [];
+      const parts: BodyPart[] = [...st.parts, ...before, { type: "image", url }];
+      const pos = m.index + url.length + tail.length;
+      return tail
+        ? { parts: [...parts, { type: "text" as const, text: tail }], pos }
+        : { parts, pos };
+    },
+    { parts: [], pos: 0 },
+  );
+  const parts: BodyPart[] =
+    scan.pos < text.length
+      ? [...scan.parts, { type: "text", text: text.slice(scan.pos) }]
+      : scan.parts;
   return parts.length ? parts : [{ type: "text", text }];
 }
 
@@ -127,12 +131,11 @@ export interface Imeta {
 }
 
 export function parseImeta(tags: string[][]): Map<string, Imeta> {
-  const map = new Map<string, Imeta>();
-  for (const t of tags) {
+  return tags.reduce((map, t) => {
     const parsed = parseImetaTag(t);
     if (parsed && !map.has(parsed[0])) map.set(parsed[0], parsed[1]);
-  }
-  return map;
+    return map;
+  }, new Map<string, Imeta>());
 }
 
 function parseImetaTag(t: string[]): [string, Imeta] | null {
@@ -145,20 +148,23 @@ function parseImetaTag(t: string[]): [string, Imeta] | null {
   });
   const url = fields.filter(([key]) => key === "url").at(-1)?.[1];
   if (!url || !isHttpUrl(url)) return null;
-  const entry: Imeta = { fallbacks: [] };
-  for (const [key, value] of fields) {
-    if (key === "dim") {
-      const m = /^(\d+)x(\d+)$/.exec(value);
-      if (m && Number(m[1]) > 0 && Number(m[2]) > 0) {
-        entry.width = Number(m[1]);
-        entry.height = Number(m[2]);
+  const entry = fields.reduce<Imeta>(
+    (acc, [key, value]) => {
+      if (key === "dim") {
+        const m = /^(\d+)x(\d+)$/.exec(value);
+        if (m && Number(m[1]) > 0 && Number(m[2]) > 0) {
+          acc.width = Number(m[1]);
+          acc.height = Number(m[2]);
+        }
+      } else if (key === "alt") {
+        acc.alt = value;
+      } else if (key === "fallback" && isHttpUrl(value)) {
+        acc.fallbacks.push(value);
       }
-    } else if (key === "alt") {
-      entry.alt = value;
-    } else if (key === "fallback" && isHttpUrl(value)) {
-      entry.fallbacks.push(value);
-    }
-  }
+      return acc;
+    },
+    { fallbacks: [] },
+  );
   return [url, entry];
 }
 
@@ -214,51 +220,49 @@ export function parseMentions(content: string, tags: string[][]): Segment[] {
   );
   const inUrl = (s: number, e: number) => urlSpans.some(([a, b]) => s < b && a < e);
   type Hit = { start: number; end: number; seg: Segment };
-  const hits: Hit[] = [];
-  for (const m of content.matchAll(URI_RE)) {
-    const pk = pubkeyFromBech32(m[1]);
-    if (pk && !inUrl(m.index, m.index + m[0].length))
-      hits.push({
-        start: m.index,
-        end: m.index + m[0].length,
-        seg: { type: "mention", pubkey: pk },
-      });
-  }
-  for (const m of content.matchAll(TAG_RE)) {
-    const t = tags[Number(m[1])];
-    if (t && t[0] === "p" && t[1] && !inUrl(m.index, m.index + m[0].length))
-      hits.push({
-        start: m.index,
-        end: m.index + m[0].length,
-        seg: { type: "mention", pubkey: t[1] },
-      });
-  }
-  for (const m of content.matchAll(QUOTE_RE)) {
-    if (isQuoteUri(m[1]) && !inUrl(m.index, m.index + m[0].length))
-      hits.push({ start: m.index, end: m.index + m[0].length, seg: { type: "quote" } });
-  }
+  const hitsFrom = (
+    ms: IterableIterator<RegExpMatchArray>,
+    segOf: (m: RegExpMatchArray) => Segment | null,
+  ): Hit[] =>
+    [...ms].flatMap((m) => {
+      const seg = segOf(m);
+      return seg && !inUrl(m.index, m.index + m[0].length)
+        ? [{ start: m.index, end: m.index + m[0].length, seg }]
+        : [];
+    });
   const emojis = emojiUrls(tags);
-  if (emojis.size) {
-    for (const m of content.matchAll(EMOJI_RE)) {
-      const url = emojis.get(m[1]);
-      if (url && !inUrl(m.index, m.index + m[0].length))
-        hits.push({
-          start: m.index,
-          end: m.index + m[0].length,
-          seg: { type: "emoji", shortcode: m[1], url },
-        });
-    }
-  }
-  hits.sort((a, b) => a.start - b.start);
-  const segs: Segment[] = [];
-  let pos = 0;
-  for (const h of hits) {
-    if (h.start < pos) continue;
-    if (h.start > pos) segs.push({ type: "text", text: content.slice(pos, h.start) });
-    segs.push(h.seg);
-    pos = h.end;
-  }
-  if (pos < content.length) segs.push({ type: "text", text: content.slice(pos) });
+  const hits: Hit[] = [
+    ...hitsFrom(content.matchAll(URI_RE), (m) => {
+      const pk = pubkeyFromBech32(m[1]);
+      return pk ? { type: "mention", pubkey: pk } : null;
+    }),
+    ...hitsFrom(content.matchAll(TAG_RE), (m) => {
+      const t = tags[Number(m[1])];
+      return t && t[0] === "p" && t[1] ? { type: "mention", pubkey: t[1] } : null;
+    }),
+    ...hitsFrom(content.matchAll(QUOTE_RE), (m) => (isQuoteUri(m[1]) ? { type: "quote" } : null)),
+    ...(emojis.size
+      ? hitsFrom(content.matchAll(EMOJI_RE), (m) => {
+          const url = emojis.get(m[1]);
+          return url ? { type: "emoji", shortcode: m[1], url } : null;
+        })
+      : []),
+  ];
+  const scan = hits
+    .sort((a, b) => a.start - b.start)
+    .reduce<{ segs: Segment[]; pos: number }>(
+      (st, h) => {
+        if (h.start < st.pos) return st;
+        const before: Segment[] =
+          h.start > st.pos ? [{ type: "text", text: content.slice(st.pos, h.start) }] : [];
+        return { segs: [...st.segs, ...before, h.seg], pos: h.end };
+      },
+      { segs: [], pos: 0 },
+    );
+  const segs: Segment[] =
+    scan.pos < content.length
+      ? [...scan.segs, { type: "text", text: content.slice(scan.pos) }]
+      : scan.segs;
   return segs.length ? segs : [{ type: "text", text: content }];
 }
 

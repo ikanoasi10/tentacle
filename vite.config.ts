@@ -9,6 +9,22 @@ const nostrLoginVersion = (
 ).version;
 
 export default defineConfig({
+  lint: {
+    jsPlugins: ["./lint/functional-rules.mjs"],
+    rules: {
+      "functional/no-let": "error",
+      "functional/no-loop-statements": "error",
+    },
+    overrides: [
+      {
+        files: ["**/*.test.ts"],
+        rules: {
+          "functional/no-let": "off",
+          "functional/no-loop-statements": "off",
+        },
+      },
+    ],
+  },
   // The site is served from a subpath (GitHub Pages), so asset URLs
   // in the build must be relative.
   base: "./",

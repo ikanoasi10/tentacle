@@ -57,12 +57,11 @@ export function createMentionSpan(label: string): HTMLElement {
 }
 
 export function ensureAvatarImage(av: HTMLElement): HTMLImageElement {
-  let img = av.querySelector("img");
-  if (!img) {
-    img = document.createElement("img");
-    img.alt = "";
-    av.prepend(img);
-  }
+  const existing = av.querySelector("img");
+  if (existing) return existing;
+  const img = document.createElement("img");
+  img.alt = "";
+  av.prepend(img);
   return img;
 }
 

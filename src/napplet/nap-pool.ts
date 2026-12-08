@@ -63,20 +63,24 @@ export class NapPool implements PoolLike {
     });
     if (fresh.length === 0) return;
     const gen = this.generation;
-    const chunks: string[][] = [];
-    for (let i = 0; i < fresh.length; i += NAP_PROFILE_CHUNK)
-      chunks.push(fresh.slice(i, i + NAP_PROFILE_CHUNK));
+    const chunks = Array.from({ length: Math.ceil(fresh.length / NAP_PROFILE_CHUNK) }, (_, i) =>
+      fresh.slice(i * NAP_PROFILE_CHUNK, (i + 1) * NAP_PROFILE_CHUNK),
+    );
     void (async () => {
-      for (const chunk of chunks) {
+      const run = async (rest: string[][]): Promise<void> => {
+        const [chunk, ...tail] = rest;
+        if (chunk === undefined) return;
         const result = await this.outbox!.query([{ kinds: [0, 10002], authors: chunk }], {
           authors: chunk,
         });
         if (gen !== this.generation) return;
-        for (const r of result.events) {
+        result.events.forEach((r) => {
           if (r.event.kind === 0) this.onProfile(r.event);
           else if (r.event.kind === 10002) this.onRelayList(r.event);
-        }
-      }
+        });
+        await run(tail);
+      };
+      await run(chunks);
       if (gen === this.generation) this.onProfileSettled();
     })();
   }
@@ -105,10 +109,10 @@ export class NapPool implements PoolLike {
       authors: [pubkey],
     });
     if (gen !== this.generation) return null;
-    let best: NostrEvent | null = null;
-    for (const r of result.events)
-      if (!best || r.event.created_at > best.created_at) best = r.event;
-    return best;
+    return result.events.reduce<NostrEvent | null>(
+      (best, r) => (!best || r.event.created_at > best.created_at ? r.event : best),
+      null,
+    );
   }
 
   private start(): void {
@@ -133,9 +137,9 @@ export class NapPool implements PoolLike {
   private deliver(result: NappletRelayResult): void {
     const ev = result.event;
     if (ev.kind === 5) {
-      for (const t of ev.tags) {
+      ev.tags.forEach((t) => {
         if (t[0] === "e" && t[1]) this.onDelete(t[1], ev.pubkey);
-      }
+      });
       return;
     }
     if (ev.kind !== 1) return;
@@ -147,12 +151,12 @@ export class NapPool implements PoolLike {
       this.onEvent(ev, UNKNOWN_RELAY);
       return;
     }
-    for (const url of mine) {
+    mine.forEach((url) => {
       if (!this.known.has(url)) {
         this.known.add(url);
         this.onStatus(url, "open");
       }
       this.onEvent(ev, url);
-    }
+    });
   }
 }

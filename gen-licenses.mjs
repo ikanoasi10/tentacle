@@ -16,11 +16,10 @@ function licenseName(pkg) {
 }
 
 function licenseText(dir) {
-  for (const name of ["LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "LICENCE.md"]) {
-    const p = join(dir, name);
-    if (existsSync(p)) return readFileSync(p, "utf-8");
-  }
-  return "";
+  const found = ["LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "LICENCE.md"]
+    .map((name) => join(dir, name))
+    .find((p) => existsSync(p));
+  return found ? readFileSync(found, "utf-8") : "";
 }
 
 function visit(name) {
@@ -35,10 +34,10 @@ function visit(name) {
     license: licenseName(pkg),
     text: licenseText(dir),
   });
-  for (const dep of Object.keys(pkg.dependencies ?? {})) visit(dep);
+  Object.keys(pkg.dependencies ?? {}).forEach(visit);
 }
 
-for (const seed of seeds) visit(seed);
+seeds.forEach(visit);
 
 const list = [...seen.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 const out = `import type { HostLicense } from "./flavor";

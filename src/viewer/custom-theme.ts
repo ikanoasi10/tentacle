@@ -77,20 +77,15 @@ function minRatio(color: string, bgs: string[]): number {
 
 export function ensureContrast(color: string, bgs: string[], target: number): string {
   if (minRatio(color, bgs) >= target) return color;
-  let best = color;
-  let bestScore = minRatio(color, bgs);
-  for (const toward of ["#ffffff", "#000000"]) {
-    for (let pct = 5; pct <= 100; pct += 5) {
-      const cand = mix(color, toward, pct);
-      const score = minRatio(cand, bgs);
-      if (score >= target) return cand;
-      if (score > bestScore) {
-        best = cand;
-        bestScore = score;
-      }
-    }
-  }
-  return best;
+  const scored = ["#ffffff", "#000000"]
+    .flatMap((toward) => Array.from({ length: 20 }, (_, i) => mix(color, toward, (i + 1) * 5)))
+    .map((cand) => ({ cand, score: minRatio(cand, bgs) }));
+  const hit = scored.find((s) => s.score >= target);
+  if (hit) return hit.cand;
+  return scored.reduce((best, s) => (s.score > best.score ? s : best), {
+    cand: color,
+    score: minRatio(color, bgs),
+  }).cand;
 }
 
 export function hexToOklch(hex: string): Oklch {
@@ -107,8 +102,8 @@ export function hexToOklch(hex: string): Oklch {
   const s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
   const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
   const Bv = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
-  let h = (Math.atan2(Bv, A) * 180) / Math.PI;
-  if (h < 0) h += 360;
+  const hRaw = (Math.atan2(Bv, A) * 180) / Math.PI;
+  const h = hRaw < 0 ? hRaw + 360 : hRaw;
   return {
     l: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
     c: Math.sqrt(A * A + Bv * Bv),
@@ -135,9 +130,8 @@ export function oklchToHex(o: Oklch): string {
 }
 
 function ramp(a: Oklch, b: Oklch, t: number): Oklch {
-  let dh = b.h - a.h;
-  if (dh > 180) dh -= 360;
-  if (dh < -180) dh += 360;
+  const dhRaw = b.h - a.h;
+  const dh = dhRaw > 180 ? dhRaw - 360 : dhRaw < -180 ? dhRaw + 360 : dhRaw;
   return {
     l: a.l + (b.l - a.l) * t,
     c: a.c + (b.c - a.c) * t,
@@ -149,12 +143,11 @@ function accentWithFloor(accentHex: string, bgHex: string): string {
   if (contrastRatio(accentHex, bgHex) >= 2.5) return accentHex;
   const o = hexToOklch(accentHex);
   const dir = o.l >= hexToOklch(bgHex).l ? 1 : -1;
-  for (let i = 1; i <= 16; i++) {
-    const l = Math.min(0.97, Math.max(0.03, o.l + dir * i * 0.03));
-    const cand = oklchToHex({ ...o, l });
-    if (contrastRatio(cand, bgHex) >= 2.5) return cand;
-  }
-  return ensureContrast(accentHex, [bgHex], 2.5);
+  const hit = Array.from({ length: 16 }, (_, i) => {
+    const l = Math.min(0.97, Math.max(0.03, o.l + dir * (i + 1) * 0.03));
+    return oklchToHex({ ...o, l });
+  }).find((cand) => contrastRatio(cand, bgHex) >= 2.5);
+  return hit ?? ensureContrast(accentHex, [bgHex], 2.5);
 }
 
 export function isValidCustomTheme(v: unknown): v is CustomTheme {

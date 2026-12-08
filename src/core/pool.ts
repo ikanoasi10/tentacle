@@ -86,11 +86,9 @@ class RelayConnection {
   sendMainReq() {
     const reqs = this.pool.mainReqs(sinceNow());
     const wanted = new Set(reqs.map((r) => r.id));
-    for (const id of this.mainIds) {
-      if (!wanted.has(id)) this.send(["CLOSE", id]);
-    }
+    this.mainIds.filter((id) => !wanted.has(id)).forEach((id) => this.send(["CLOSE", id]));
     this.mainIds = reqs.map((r) => r.id);
-    for (const r of reqs) this.send(["REQ", r.id, r.filter]);
+    reqs.forEach((r) => this.send(["REQ", r.id, r.filter]));
   }
 
   scheduleResubscribe(delay: number) {
@@ -150,9 +148,9 @@ class RelayConnection {
     if (ev.kind === 1) {
       if (this.pool.acceptsNote(ev.pubkey)) this.pool.onEvent(ev, this.url);
     } else if (ev.kind === 5) {
-      for (const t of ev.tags) {
+      ev.tags.forEach((t) => {
         if (t[0] === "e" && t[1]) this.pool.onDelete(t[1], ev.pubkey);
-      }
+      });
     } else if (ev.kind === 0) this.pool.onProfile(ev);
     else if (ev.kind === 3) this.pool.onContacts(ev);
     else if (ev.kind === 10002) this.pool.onRelayList(ev);
@@ -183,13 +181,16 @@ export type RelayMessage =
   | { type: "OK"; eventId: string; ok: boolean }
   | { type: "AUTH"; challenge: string };
 
-export function parseRelayMessage(data: string): RelayMessage | null {
-  let parsed: unknown;
+function parseJson(text: string): unknown {
   try {
-    parsed = JSON.parse(data);
+    return JSON.parse(text) as unknown;
   } catch {
-    return null;
+    return undefined;
   }
+}
+
+export function parseRelayMessage(data: string): RelayMessage | null {
+  const parsed: unknown = parseJson(data);
   if (!Array.isArray(parsed)) return null;
   const [type, a, b] = parsed as [string, unknown, unknown];
   if (type === "EVENT" && b && typeof b === "object")
@@ -231,14 +232,14 @@ export interface MainReq {
 
 export function buildMainReqs(authors: string[] | null, since: number): MainReq[] {
   if (authors === null) return [{ id: "tentacle-main", filter: { kinds: [1, 5], since } }];
-  const reqs: MainReq[] = [];
-  for (let i = 0; i < authors.length; i += MAIN_AUTHORS_CHUNK) {
-    reqs.push({
-      id: `tentacle-main-${i / MAIN_AUTHORS_CHUNK}`,
-      filter: { kinds: [1, 5], authors: authors.slice(i, i + MAIN_AUTHORS_CHUNK), since },
-    });
-  }
-  return reqs;
+  return Array.from({ length: Math.ceil(authors.length / MAIN_AUTHORS_CHUNK) }, (_, i) => ({
+    id: `tentacle-main-${i}`,
+    filter: {
+      kinds: [1, 5],
+      authors: authors.slice(i * MAIN_AUTHORS_CHUNK, (i + 1) * MAIN_AUTHORS_CHUNK),
+      since,
+    },
+  }));
 }
 
 export function isMainSubId(subId: string): boolean {
@@ -284,19 +285,19 @@ export class RelayPool implements PoolLike {
   onStatus: (url: string, s: RelayStatus) => void = () => {};
 
   setRelays(urls: string[]) {
-    for (const [url, conn] of this.relays) {
+    this.relays.forEach((conn, url) => {
       if (!urls.includes(url)) {
         conn.close();
         this.relays.delete(url);
       }
-    }
-    for (const url of urls) {
+    });
+    urls.forEach((url) => {
       if (!this.relays.has(url)) {
         const conn = new RelayConnection(url, this);
         this.relays.set(url, conn);
         conn.connect();
       }
-    }
+    });
   }
 
   statusOf(url: string): RelayStatus {
@@ -304,20 +305,18 @@ export class RelayPool implements PoolLike {
   }
 
   wantProfiles(pubkeys: string[], force = false) {
-    let changed = false;
-    for (const pk of pubkeys) {
+    const changed = pubkeys.reduce((acc, pk) => {
       if (force && this.profileAuthorSet.delete(pk)) {
         this.profileAuthors.splice(this.profileAuthors.indexOf(pk), 1);
       }
-      if (!this.profileAuthorSet.has(pk)) {
-        this.profileAuthorSet.add(pk);
-        this.profileAuthors.push(pk);
-        changed = true;
-      }
-    }
-    while (this.profileAuthors.length > PROFILE_AUTHOR_CAP) {
-      const old = this.profileAuthors.shift() as string;
-      this.profileAuthorSet.delete(old);
+      if (this.profileAuthorSet.has(pk)) return acc;
+      this.profileAuthorSet.add(pk);
+      this.profileAuthors.push(pk);
+      return true;
+    }, false);
+    const overflow = this.profileAuthors.length - PROFILE_AUTHOR_CAP;
+    if (overflow > 0) {
+      this.profileAuthors.splice(0, overflow).forEach((old) => this.profileAuthorSet.delete(old));
     }
     if (changed) this.scheduleProfileSubs();
   }
@@ -325,19 +324,21 @@ export class RelayPool implements PoolLike {
   private scheduleProfileSubs() {
     window.clearTimeout(this.profileTimer);
     this.profileTimer = window.setTimeout(() => {
-      for (const conn of this.relays.values()) this.sendProfileSubs(conn);
+      this.relays.forEach((conn) => this.sendProfileSubs(conn));
     }, PROFILE_DEBOUNCE_MS);
   }
 
   sendProfileSubs(conn: RelayConnection) {
     if (conn.status !== "open") return;
-    const issued = new Set<string>();
-    for (let i = 0; i < this.profileAuthors.length; i += PROFILE_CHUNK) {
-      const chunk = this.profileAuthors.slice(i, i + PROFILE_CHUNK);
-      const subId = `tentacle-prof-${i / PROFILE_CHUNK}`;
-      issued.add(subId);
-      conn.send(["REQ", subId, { kinds: [0], authors: chunk }]);
-    }
+    const chunks = Array.from(
+      { length: Math.ceil(this.profileAuthors.length / PROFILE_CHUNK) },
+      (_, i) => ({
+        subId: `tentacle-prof-${i}`,
+        chunk: this.profileAuthors.slice(i * PROFILE_CHUNK, (i + 1) * PROFILE_CHUNK),
+      }),
+    );
+    const issued = new Set(chunks.map((c) => c.subId));
+    chunks.forEach(({ subId, chunk }) => conn.send(["REQ", subId, { kinds: [0], authors: chunk }]));
     this.profileSubs.set(conn, { issued, eosed: new Set() });
     this.checkProfileSettled();
   }
@@ -362,7 +363,7 @@ export class RelayPool implements PoolLike {
     this.feedAuthorSet = authors ? new Set(authors) : null;
     window.clearTimeout(this.feedTimer);
     this.feedTimer = window.setTimeout(() => {
-      for (const conn of this.relays.values()) conn.sendMainReq();
+      this.relays.forEach((conn) => conn.sendMainReq());
     }, FEED_APPLY_DELAY_MS);
   }
 
@@ -399,22 +400,19 @@ export class RelayPool implements PoolLike {
 
   private checkProfileSettled() {
     if (this.profileAuthors.length === 0) return;
-    let anyOpen = false;
-    for (const conn of this.relays.values()) {
-      if (conn.status !== "open") continue;
-      anyOpen = true;
+    const open = [...this.relays.values()].filter((conn) => conn.status === "open");
+    const settled = open.every((conn) => {
       const st = this.profileSubs.get(conn);
-      if (!st) return;
-      for (const id of st.issued) if (!st.eosed.has(id)) return;
-    }
-    if (anyOpen) this.onProfileSettled();
+      return st !== undefined && [...st.issued].every((id) => st.eosed.has(id));
+    });
+    if (open.length > 0 && settled) this.onProfileSettled();
   }
 
   private relayListAuthor: string | null = null;
 
   wantRelayList(pubkey: string) {
     this.relayListAuthor = pubkey;
-    for (const conn of this.relays.values()) this.flushRelayList(conn);
+    this.relays.forEach((conn) => this.flushRelayList(conn));
   }
 
   flushRelayList(conn: RelayConnection) {
@@ -435,7 +433,7 @@ export class RelayPool implements PoolLike {
 
   wantContacts(pubkey: string) {
     this.contactsAuthor = pubkey;
-    for (const conn of this.relays.values()) this.flushContacts(conn);
+    this.relays.forEach((conn) => this.flushContacts(conn));
   }
 
   flushContacts(conn: RelayConnection) {

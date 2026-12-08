@@ -135,9 +135,9 @@ export class CardStage {
 
   retainAuthors(authors: Set<string> | null) {
     if (authors === null) return;
-    for (const card of [...this.cards.values()]) {
+    [...this.cards.values()].forEach((card) => {
       if (card.phase !== "out" && !authors.has(card.pubkey)) void this.exitCard(card);
-    }
+    });
   }
 
   activeCount(): number {
@@ -165,9 +165,9 @@ export class CardStage {
   }
 
   fillAuthor(pubkey: string, name?: string, picture?: string) {
-    for (const card of this.cards.values()) {
+    this.cards.forEach((card) => {
       if (card.pubkey === pubkey) this.applyAuthor(card, name, picture);
-    }
+    });
   }
 
   extraCopy(id: string, relay: string) {
@@ -196,16 +196,16 @@ export class CardStage {
   }
 
   removeRelay(url: string) {
-    for (const card of this.cards.values()) {
+    this.cards.forEach((card) => {
       this.dropDeclared(card, url);
-      if (!card.relays.delete(url)) continue;
+      if (!card.relays.delete(url)) return;
       card.flowReady.delete(url);
       this.svg.querySelector(`[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`)?.remove();
       const f = card.el.querySelector("footer span");
       if (f) f.textContent = foundText(card.relays);
       if (this.focusCard === card) this.syncMarks();
       if (card.relays.size === 0 && card.phase !== "out") void this.exitCard(card);
-    }
+    });
   }
 
   show(item: ShowItem, retry = 0) {
@@ -280,16 +280,20 @@ export class CardStage {
 
   private cardPosition(item: ShowItem, r: DOMRect) {
     const idx = this.cards.size % FAN.length;
-    let cx = r.width * (STAGE_CENTER_X + FAN[idx][0]);
-    let cy = r.height * (STAGE_CENTER_Y + FAN[idx][1]);
+    const base = {
+      cx: r.width * (STAGE_CENTER_X + FAN[idx][0]),
+      cy: r.height * (STAGE_CENTER_Y + FAN[idx][1]),
+    };
     if (item.relays.length === 1) {
       const n = this.deps.nodeCenter(item.relays[0]);
       if (n) {
-        cx += (n.x - cx) * SINGLE_RELAY_LEAN;
-        cy += (n.y - cy) * SINGLE_RELAY_LEAN;
+        return {
+          cx: base.cx + (n.x - base.cx) * SINGLE_RELAY_LEAN,
+          cy: base.cy + (n.y - base.cy) * SINGLE_RELAY_LEAN,
+        };
       }
     }
-    return { cx, cy };
+    return base;
   }
 
   private buildBody(
@@ -305,26 +309,30 @@ export class CardStage {
       bodyEl.classList.add("cw");
     } else {
       const segs = parseMentions(item.event.content, item.event.tags);
-      let sawQuote = false;
       const imeta = parseImeta(item.event.tags);
-      let imageTotal = 0;
-      for (const seg of segs) {
-        if (seg.type !== "text") continue;
-        for (const part of splitBodyText(seg.text)) if (part.type === "image") imageTotal++;
-      }
-      let imagesShown = 0;
-      let firstImage: HTMLElement | null = null;
-      for (const seg of segs) {
+      const imageTotal = segs.reduce(
+        (n, seg) =>
+          seg.type === "text"
+            ? n + splitBodyText(seg.text).filter((part) => part.type === "image").length
+            : n,
+        0,
+      );
+      const build: { sawQuote: boolean; imagesShown: number; firstImage: HTMLElement | null } = {
+        sawQuote: false,
+        imagesShown: 0,
+        firstImage: null,
+      };
+      segs.forEach((seg) => {
         if (seg.type === "text") {
-          for (const part of splitBodyText(seg.text)) {
+          splitBodyText(seg.text).forEach((part) => {
             if (part.type === "text") {
               bodyEl.appendChild(document.createTextNode(part.text));
             } else {
-              if (this.deps.dataSaver?.()) continue;
-              imagesShown++;
-              if (imagesShown > 1) continue;
+              if (this.deps.dataSaver?.()) return;
+              build.imagesShown++;
+              if (build.imagesShown > 1) return;
               imageWait.pending++;
-              firstImage = imageBlock(
+              build.firstImage = imageBlock(
                 part.url,
                 this.deps.resolveImage,
                 adopt,
@@ -333,9 +341,9 @@ export class CardStage {
                 imeta.get(part.url),
               );
             }
-          }
+          });
         } else if (seg.type === "quote") {
-          sawQuote = true;
+          build.sawQuote = true;
           bodyEl.appendChild(createQuoteBadge(t().quote));
         } else if (seg.type === "mention") {
           const prof = this.profiles.get(seg.pubkey);
@@ -355,9 +363,10 @@ export class CardStage {
             emojiImage(seg.shortcode, seg.url, this.deps.resolveImage, adopt, onImageSettled),
           );
         }
-      }
-      if (!sawQuote && hasQuoteTag(item.event.tags))
+      });
+      if (!build.sawQuote && hasQuoteTag(item.event.tags))
         bodyEl.appendChild(createQuoteBadge(t().quote));
+      const firstImage = build.firstImage;
       if (firstImage) {
         const row = document.createElement("div");
         row.className = "bodyrow";
@@ -410,10 +419,10 @@ export class CardStage {
   }
 
   private wireCardLifecycle(card: CardState) {
-    let staged = false;
+    const stageState = { staged: false };
     const stageIn = () => {
-      if (staged || !this.cards.has(card.id)) return;
-      staged = true;
+      if (stageState.staged || !this.cards.has(card.id)) return;
+      stageState.staged = true;
       card.el.classList.add("in");
       window.setTimeout(() => {
         if (this.cards.has(card.id)) card.el.classList.add("reveal");
@@ -502,19 +511,18 @@ export class CardStage {
     card.el.classList.add("shrink");
     await sleep(EXIT_SHRINK_MS);
     if (!this.cards.has(card.id)) return;
-    const flights: Promise<void>[] = [];
-    let i = 0;
-    for (const url of card.relays) {
-      flights.push(this.flyPacket(card, url, i * EXIT_STAGGER_MS));
-      i++;
-    }
-    let retractWait = 0;
+    const flights = [...card.relays].map((url, i) =>
+      this.flyPacket(card, url, i * EXIT_STAGGER_MS),
+    );
+    const exitState = { i: card.relays.size, retractWait: 0 };
     this.svg.querySelectorAll(`[data-card="${card.id}"].dotted`).forEach((p) => {
-      (p as SVGPathElement).dataset.retract = String(performance.now() + i * EXIT_STAGGER_MS);
-      retractWait = i * EXIT_STAGGER_MS + PACKET_MS;
-      i++;
+      (p as SVGPathElement).dataset.retract = String(
+        performance.now() + exitState.i * EXIT_STAGGER_MS,
+      );
+      exitState.retractWait = exitState.i * EXIT_STAGGER_MS + PACKET_MS;
+      exitState.i++;
     });
-    if (retractWait > 0) flights.push(sleep(retractWait));
+    if (exitState.retractWait > 0) flights.push(sleep(exitState.retractWait));
     card.el.classList.add("gone");
     this.aggregator.drain();
     await Promise.all(flights);
@@ -525,26 +533,26 @@ export class CardStage {
   }
 
   authorListUpdated(pubkey: string) {
-    for (const card of this.cards.values()) {
-      if (card.pubkey !== pubkey || card.phase === "out") continue;
+    this.cards.forEach((card) => {
+      if (card.pubkey !== pubkey || card.phase === "out") return;
       card.authorSet = this.deps.authorRelays(pubkey);
       this.drawDeclaredFor(card);
-    }
+    });
   }
 
   ownRelaysChanged() {
-    for (const card of this.cards.values()) {
-      if (card.phase === "out") continue;
+    this.cards.forEach((card) => {
+      if (card.phase === "out") return;
       const own = new Set([...this.deps.ownRelays()].map((u) => normalizeRelayUrl(u) ?? u));
-      for (const url of [...card.declared]) {
-        if (own.has(normalizeRelayUrl(url) ?? url)) continue;
+      [...card.declared].forEach((url) => {
+        if (own.has(normalizeRelayUrl(url) ?? url)) return;
         card.declared.delete(url);
         this.svg
           .querySelector(`[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`)
           ?.remove();
-      }
+      });
       this.drawDeclaredFor(card);
-    }
+    });
   }
 
   private drawDeclaredFor(card: CardState) {
@@ -555,25 +563,25 @@ export class CardStage {
     const { x: cx, y: cy } = localCenter(cr, sr);
     const own = new Set([...this.deps.ownRelays()].map((u) => normalizeRelayUrl(u) ?? u));
     const observed = new Set([...card.relays].map((u) => normalizeRelayUrl(u) ?? u));
-    for (const url of card.authorSet) {
+    card.authorSet.forEach((url) => {
       const key = normalizeRelayUrl(url) ?? url;
-      if (!own.has(key) || observed.has(key) || card.declared.has(url)) continue;
+      if (!own.has(key) || observed.has(key) || card.declared.has(url)) return;
       const n = this.deps.nodeCenter(url);
-      if (!n) continue;
+      if (!n) return;
       const path = createEdgePath(arcPath(cx, cy, n.x, n.y), card.id, url, false, true);
       path.dataset.born = String(performance.now());
       this.svg.appendChild(path);
       card.declared.add(url);
-    }
+    });
   }
 
   private dropDeclared(card: CardState, relay: string) {
     const key = normalizeRelayUrl(relay) ?? relay;
-    for (const url of [...card.declared]) {
-      if ((normalizeRelayUrl(url) ?? url) !== key) continue;
+    [...card.declared].forEach((url) => {
+      if ((normalizeRelayUrl(url) ?? url) !== key) return;
       card.declared.delete(url);
       this.svg.querySelector(`[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`)?.remove();
-    }
+    });
   }
 
   private weakFor(card: CardState, url: string): boolean {
@@ -628,7 +636,7 @@ export class CardStage {
 
   private removeCard(card: CardState) {
     cancelAnimationFrame(card.raf);
-    for (const u of card.objectUrls) URL.revokeObjectURL(u);
+    card.objectUrls.forEach((u) => URL.revokeObjectURL(u));
     card.objectUrls.clear();
     card.el.remove();
     this.svg.querySelectorAll(`[data-card="${card.id}"]`).forEach((p) => p.remove());
@@ -646,13 +654,13 @@ export class CardStage {
     const cr = card.el.getBoundingClientRect();
     if (cr.width === 0) return;
     const { x: cx, y: cy } = localCenter(cr, sr);
-    for (const url of card.relays) {
+    card.relays.forEach((url) => {
       const existing = this.svg.querySelector(
         `[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`,
       );
-      if (existing) continue;
+      if (existing) return;
       const n = this.deps.nodeCenter(url);
-      if (!n) continue;
+      if (!n) return;
       const path = createEdgePath(arcPath(cx, cy, n.x, n.y), card.id, url, this.weakFor(card, url));
       this.svg.appendChild(path);
       card.flowReady.set(url, performance.now() + (animate ? EDGE_DRAW_MS + EDGE_SETTLE_MS : 0));
@@ -670,14 +678,14 @@ export class CardStage {
           path.removeAttribute("pathLength");
         }, EDGE_DRAW_MS + EDGE_SETTLE_MS);
       }
-    }
+    });
   }
 
   private refreshEdges() {
-    for (const card of this.cards.values()) {
+    this.cards.forEach((card) => {
       const sr = this.stage.getBoundingClientRect();
       const cr = card.el.getBoundingClientRect();
-      if (cr.width === 0) continue;
+      if (cr.width === 0) return;
       const cx = cr.left - sr.left + cr.width / 2;
       const cy = cr.top - sr.top + cr.height / 2;
       this.svg.querySelectorAll(`[data-card="${card.id}"]`).forEach((p) => {
@@ -704,7 +712,7 @@ export class CardStage {
         }
         el.setAttribute("d", arcPath(cx, cy, n.x, n.y));
       });
-    }
+    });
   }
 
   private fadeEdgesFor(card: CardState) {

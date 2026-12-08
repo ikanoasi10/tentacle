@@ -63,6 +63,91 @@ describe("fetchContactsViaLookup", () => {
     expect(ev?.id).toBe(newer.id);
   });
 
+  it("breaks a created_at tie toward the smaller id when it arrives last", async () => {
+    FakeWS.instances = [];
+    const sk = generateSecretKey();
+    const pk = getPublicKey(sk);
+    const evA = finalizeEvent(
+      { kind: 3, created_at: 2000, tags: [["p", "a".repeat(64)]], content: "" },
+      sk,
+    );
+    const evB = finalizeEvent(
+      { kind: 3, created_at: 2000, tags: [["p", "b".repeat(64)]], content: "" },
+      sk,
+    );
+    const [smaller, larger] = evA.id < evB.id ? [evA, evB] : [evB, evA];
+    const promise = fetchContactsViaLookup(pk, ["wss://l1.example.com"]);
+    await sleep(10);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["EVENT", "tentacle-oneshot", larger]);
+    ws.push(["EVENT", "tentacle-oneshot", smaller]);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    expect((await promise)?.id).toBe(smaller.id);
+  });
+
+  it("breaks a created_at tie toward the smaller id when it arrives first", async () => {
+    FakeWS.instances = [];
+    const sk = generateSecretKey();
+    const pk = getPublicKey(sk);
+    const evA = finalizeEvent(
+      { kind: 3, created_at: 2000, tags: [["p", "a".repeat(64)]], content: "" },
+      sk,
+    );
+    const evB = finalizeEvent(
+      { kind: 3, created_at: 2000, tags: [["p", "b".repeat(64)]], content: "" },
+      sk,
+    );
+    const [smaller, larger] = evA.id < evB.id ? [evA, evB] : [evB, evA];
+    const promise = fetchContactsViaLookup(pk, ["wss://l1.example.com"]);
+    await sleep(10);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["EVENT", "tentacle-oneshot", smaller]);
+    ws.push(["EVENT", "tentacle-oneshot", larger]);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    expect((await promise)?.id).toBe(smaller.id);
+  });
+
+  it("keeps the newest event even when an older event has a smaller id", async () => {
+    FakeWS.instances = [];
+    const sk = new Uint8Array(32).fill(7);
+    const pk = getPublicKey(sk);
+    const older = finalizeEvent(
+      { kind: 3, created_at: 1000, tags: [["p", "a".repeat(64)]], content: "" },
+      sk,
+    );
+    const newer = finalizeEvent(
+      { kind: 3, created_at: 2000, tags: [["p", "a".repeat(64)]], content: "" },
+      sk,
+    );
+    expect(older.id < newer.id).toBe(true);
+    const promise = fetchContactsViaLookup(pk, ["wss://l1.example.com"]);
+    await sleep(10);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["EVENT", "tentacle-oneshot", newer]);
+    ws.push(["EVENT", "tentacle-oneshot", older]);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    expect((await promise)?.id).toBe(newer.id);
+  });
+
+  it("resolves to null when the socket cannot be opened", async () => {
+    class ThrowingWS {
+      constructor() {
+        throw new Error("bad url");
+      }
+    }
+    (globalThis as unknown as { WebSocket: unknown }).WebSocket = ThrowingWS;
+    try {
+      await expect(
+        fetchRelayListViaLookup("c".repeat(64), ["wss://l1.example.com"]),
+      ).resolves.toBeNull();
+    } finally {
+      (globalThis as unknown as { WebSocket: unknown }).WebSocket = FakeWS;
+    }
+  });
+
   it("returns null when no relay has the event", async () => {
     FakeWS.instances = [];
     const promise = fetchRelayListViaLookup("c".repeat(64), ["wss://l1.example.com"]);

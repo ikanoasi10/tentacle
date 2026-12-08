@@ -129,13 +129,19 @@ export function isNewerProfile(
   return ev.id < cur.eventId;
 }
 
-export function profileFromEvent(ev: NostrEvent, fetchedAt: number): StoredProfile | null {
-  let parsed: { name?: string; display_name?: string; picture?: string };
+type ProfileContent = { name?: string; display_name?: string; picture?: string };
+
+function parseProfileContent(content: string): ProfileContent | null {
   try {
-    parsed = JSON.parse(ev.content);
+    return JSON.parse(content) as ProfileContent;
   } catch {
     return null;
   }
+}
+
+export function profileFromEvent(ev: NostrEvent, fetchedAt: number): StoredProfile | null {
+  const parsed = parseProfileContent(ev.content);
+  if (!parsed) return null;
   return {
     pubkey: ev.pubkey,
     name: sanitizeName(parsed.display_name) || sanitizeName(parsed.name),
@@ -234,7 +240,9 @@ export class ProfileStore extends BaseStore {
     const keys = new Set<string>([...this.mem.keys(), ...this.missMem.keys()]);
     const db = await this.open();
     if (db) {
-      for (const store of ["profiles", "misses"] as const) {
+      const collect = async (names: readonly ("profiles" | "misses")[]): Promise<void> => {
+        const [store, ...rest] = names;
+        if (store === undefined) return;
         const ks = await new Promise<string[]>((resolve) => {
           try {
             const req = db.transaction(store).objectStore(store).getAllKeys();
@@ -244,8 +252,10 @@ export class ProfileStore extends BaseStore {
             resolve([]);
           }
         });
-        for (const k of ks) keys.add(k);
-      }
+        ks.forEach((k) => keys.add(k));
+        await collect(rest);
+      };
+      await collect(["profiles", "misses"]);
     }
     return [...keys];
   }
@@ -263,12 +273,12 @@ export class ProfileStore extends BaseStore {
   }
 
   async clearMisses(pubkeys: string[]) {
-    for (const pk of pubkeys) this.missMem.delete(pk);
+    pubkeys.forEach((pk) => this.missMem.delete(pk));
     const db = await this.open();
     if (!db) return;
     try {
       const store = db.transaction("misses", "readwrite").objectStore("misses");
-      for (const pk of pubkeys) store.delete(pk);
+      pubkeys.forEach((pk) => store.delete(pk));
     } catch {}
   }
 }

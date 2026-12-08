@@ -83,12 +83,12 @@ export class SettingsPanel {
     }
     if (deferSpin) {
       btn.classList.remove("loading");
-      let tries = 0;
+      const spin = { tries: 0 };
       const apply = () => {
         if (!this.profileFetching) return;
         const b = this.root.querySelector(".profwrap button") as HTMLElement | null;
         if (!b) return;
-        if (b.getClientRects().length > 0 || ++tries > SPINNER_WAIT_MAX_FRAMES) {
+        if (b.getClientRects().length > 0 || ++spin.tries > SPINNER_WAIT_MAX_FRAMES) {
           b.classList.add("loading");
           return;
         }
@@ -121,14 +121,18 @@ export class SettingsPanel {
       try {
         await this.profiles.clearMisses(pubkeys);
         const listMap = new Map<string, { relays: string[]; fresh: boolean }>();
-        for (const pk of pubkeys) {
+        const fillListMap = async (pks: string[]): Promise<void> => {
+          const [pk, ...rest] = pks;
+          if (pk === undefined) return;
           const rec = this.relayLists.get(pk) ?? (await this.relayLists.load(pk));
           if (rec)
             listMap.set(pk, {
               relays: rec.relays,
               fresh: Date.now() - rec.fetchedAt <= PROFILE_TTL_MS,
             });
-        }
+          await fillListMap(rest);
+        };
+        await fillListMap(pubkeys);
         const res = await fetchProfilesViaOutbox(
           this.settings.relays,
           pubkeys,
@@ -197,11 +201,11 @@ export class SettingsPanel {
     const box = this.root.querySelector(".chips") as HTMLElement;
     if (!box) return;
     box.innerHTML = "";
-    for (const url of this.settings.relays) {
+    this.settings.relays.forEach((url) => {
       const chip = createChip(url, this.pool.statusOf(url));
       chip.removeButton.addEventListener("action", () => this.removeRelayFn(url));
       box.appendChild(chip.el);
-    }
+    });
     const add = createAddBox();
     add.addButton.addEventListener("action", () => {
       const v = add.input.value.trim();

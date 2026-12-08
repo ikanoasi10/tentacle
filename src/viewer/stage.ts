@@ -106,10 +106,10 @@ export function imageBlock(
   img.className = "imgthumb";
   img.alt = meta?.alt ?? "";
   img.loading = "lazy";
-  let settled = false;
+  const settleState = { settled: false };
   const settle = () => {
-    if (settled) return;
-    settled = true;
+    if (settleState.settled) return;
+    settleState.settled = true;
     onSettled?.();
   };
   img.onload = () => {
@@ -124,9 +124,9 @@ export function imageBlock(
     frame.append(b);
   }
   const attempts = [url, ...(meta?.fallbacks ?? [])];
-  let attempt = 0;
+  const loadState = { attempt: 0 };
   const tryLoad = (): void => {
-    const current = attempts[attempt] ?? url;
+    const current = attempts[loadState.attempt] ?? url;
     if (resolveImage) {
       resolveImage(current)
         .then((src) => {
@@ -143,8 +143,8 @@ export function imageBlock(
     }
   };
   const fail = () => {
-    attempt++;
-    if (attempt < attempts.length) tryLoad();
+    loadState.attempt++;
+    if (loadState.attempt < attempts.length) tryLoad();
     else settle();
   };
   img.onerror = () => fail();
@@ -164,10 +164,10 @@ export function emojiImage(
   img.className = "emoji";
   img.alt = `:${shortcode}:`;
   img.loading = "lazy";
-  let settled = false;
+  const settleState = { settled: false };
   const settle = () => {
-    if (settled) return;
-    settled = true;
+    if (settleState.settled) return;
+    settleState.settled = true;
     onSettled?.();
   };
   img.onload = () => settle();

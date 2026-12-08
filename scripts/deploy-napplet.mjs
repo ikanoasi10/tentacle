@@ -14,21 +14,21 @@ if (!npub) {
 }
 
 const args = process.argv.slice(2);
-let secret = null;
+const sec = { value: null };
 const secIndex = args.indexOf("--sec");
 if (secIndex >= 0) {
-  secret = args[secIndex + 1];
+  sec.value = args[secIndex + 1];
 } else if (args.includes("--prompt-sec") && !process.stdin.isTTY) {
-  secret = await new Promise((resolve) => {
-    let data = "";
+  sec.value = await new Promise((resolve) => {
+    const buf = { data: "" };
     process.stdin.setEncoding("utf8");
-    process.stdin.on("data", (chunk) => (data += chunk));
-    process.stdin.on("end", () => resolve(data.trim()));
+    process.stdin.on("data", (chunk) => (buf.data += chunk));
+    process.stdin.on("end", () => resolve(buf.data.trim()));
   });
 }
 
-if (secret) {
-  const privkey = Buffer.from(decodeBech32(secret, "nsec"));
+if (sec.value) {
+  const privkey = Buffer.from(decodeBech32(sec.value, "nsec"));
   const ecdh = createECDH("secp256k1");
   ecdh.setPrivateKey(privkey);
   const pubkey = ecdh.getPublicKey("hex", "compressed").slice(2);
@@ -49,9 +49,9 @@ const targetArgs = [
   ...servers.flatMap((s) => ["--server", s]),
 ];
 const child = spawn("napplet", ["deploy", ...targetArgs, ...args], {
-  stdio: [secret ? "pipe" : "inherit", "inherit", "inherit"],
+  stdio: [sec.value ? "pipe" : "inherit", "inherit", "inherit"],
 });
-if (secret) {
-  child.stdin.end(secret);
+if (sec.value) {
+  child.stdin.end(sec.value);
 }
 child.on("exit", (code) => process.exit(code ?? 1));
