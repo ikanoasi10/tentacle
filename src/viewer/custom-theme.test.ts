@@ -164,6 +164,8 @@ describe("custom theme auxiliary contrast", () => {
       } else {
         expect(contrastRatio("#ffffff", t["--t-statusbar-bg"])).toBeGreaterThanOrEqual(4.5);
       }
+      expect(t["--t-btn-bg"]).toBe(t["--t-accent-bg"]);
+      expect(t["--t-btn-text"]).toBe(t["--t-on-accent"]);
     }
   });
 });
