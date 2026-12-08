@@ -10,23 +10,28 @@ import {
 import { decode, npubEncode } from "nostr-tools/nip19";
 import { type NostrEvent } from "../types";
 
+function segmentLength(seg: Segment, nameOf: (pubkey: string) => string | null): number {
+  switch (seg.type) {
+    case "text":
+      return [...seg.text.replace(URL_RE, "")].length;
+    case "mention":
+      return 1 + (nameOf(seg.pubkey) ?? shortNpub(seg.pubkey)).length;
+    case "emoji":
+      return 1;
+    case "quote":
+      return 0;
+  }
+}
+
 export function readableLength(
   content: string,
   tags: string[][],
   nameOf: (pubkey: string) => string | null,
 ): number {
-  let n = 0;
-  for (const seg of parseMentions(content, tags)) {
-    if (seg.type === "text") {
-      n += [...seg.text.replace(URL_RE, "")].length;
-    } else if (seg.type === "mention") {
-      n += 1 + (nameOf(seg.pubkey) ?? shortNpub(seg.pubkey)).length;
-    } else if (seg.type === "emoji") {
-      n += 1;
-    }
-  }
-  return n;
+  return parseMentions(content, tags).reduce((n, seg) => n + segmentLength(seg, nameOf), 0);
 }
+
+const isHttpUrl = (v: string): boolean => v.startsWith("https://") || v.startsWith("http://");
 
 export function holdMsForLength(len: number): number {
   return Math.min(HOLD_MAX_MS, Math.max(HOLD_MIN_MS, HOLD_BASE_MS + len * HOLD_PER_CHAR_MS));
@@ -87,27 +92,19 @@ export function splitBodyText(text: string): BodyPart[] {
 // allow-comment
 // Lookup relays are only ever asked for a relay list; they don't become read relays.
 export function readRelaysOf(ev: NostrEvent): string[] {
-  const out: string[] = [];
-  for (const t of ev.tags) {
-    if (t[0] !== "r" || !t[1]) continue;
-    if (t[2] && t[2] !== "read") continue;
-    const url = t[1].trim();
-    if (!url.startsWith("wss://") && !url.startsWith("ws://")) continue;
-    if (!out.includes(url)) out.push(url);
-  }
-  return out;
+  return relaysOfKind(ev, "read");
 }
 
 export function writeRelaysOf(ev: NostrEvent): string[] {
-  const out: string[] = [];
-  for (const t of ev.tags) {
-    if (t[0] !== "r" || !t[1]) continue;
-    if (t[2] && t[2] !== "write") continue;
-    const url = t[1].trim();
-    if (!url.startsWith("wss://") && !url.startsWith("ws://")) continue;
-    if (!out.includes(url)) out.push(url);
-  }
-  return out;
+  return relaysOfKind(ev, "write");
+}
+
+function relaysOfKind(ev: NostrEvent, kind: "read" | "write"): string[] {
+  const urls = ev.tags
+    .filter((t) => t[0] === "r" && !!t[1] && (!t[2] || t[2] === kind))
+    .map((t) => t[1].trim())
+    .filter((url) => url.startsWith("wss://") || url.startsWith("ws://"));
+  return [...new Set(urls)];
 }
 
 export function contentWarning(ev: NostrEvent): string | null {
@@ -132,50 +129,44 @@ export interface Imeta {
 export function parseImeta(tags: string[][]): Map<string, Imeta> {
   const map = new Map<string, Imeta>();
   for (const t of tags) {
-    if (t[0] !== "imeta") continue;
-    let url: string | undefined;
-    const entry: Imeta = { fallbacks: [] };
-    for (const field of t.slice(1)) {
-      const sp = field.indexOf(" ");
-      if (sp <= 0) continue;
-      const key = field.slice(0, sp);
-      const value = field.slice(sp + 1).trim();
-      if (!value) continue;
-      if (key === "url") {
-        url = value;
-      } else if (key === "dim") {
-        const m = /^(\d+)x(\d+)$/.exec(value);
-        if (m) {
-          const w = Number(m[1]);
-          const h = Number(m[2]);
-          if (w > 0 && h > 0) {
-            entry.width = w;
-            entry.height = h;
-          }
-        }
-      } else if (key === "alt") {
-        entry.alt = value;
-      } else if (
-        key === "fallback" &&
-        (value.startsWith("https://") || value.startsWith("http://"))
-      ) {
-        entry.fallbacks.push(value);
-      }
-    }
-    if (url && (url.startsWith("https://") || url.startsWith("http://")) && !map.has(url))
-      map.set(url, entry);
+    const parsed = parseImetaTag(t);
+    if (parsed && !map.has(parsed[0])) map.set(parsed[0], parsed[1]);
   }
   return map;
 }
 
-export function emojiUrls(tags: string[][]): Map<string, string> {
-  const map = new Map<string, string>();
-  for (const t of tags) {
-    if (t[0] !== "emoji" || !t[1] || !t[2]) continue;
-    if (!t[2].startsWith("https://") && !t[2].startsWith("http://")) continue;
-    if (!map.has(t[1])) map.set(t[1], t[2]);
+function parseImetaTag(t: string[]): [string, Imeta] | null {
+  if (t[0] !== "imeta") return null;
+  const fields = t.slice(1).flatMap((field) => {
+    const sp = field.indexOf(" ");
+    if (sp <= 0) return [];
+    const value = field.slice(sp + 1).trim();
+    return value ? [[field.slice(0, sp), value] as const] : [];
+  });
+  const url = fields.filter(([key]) => key === "url").at(-1)?.[1];
+  if (!url || !isHttpUrl(url)) return null;
+  const entry: Imeta = { fallbacks: [] };
+  for (const [key, value] of fields) {
+    if (key === "dim") {
+      const m = /^(\d+)x(\d+)$/.exec(value);
+      if (m && Number(m[1]) > 0 && Number(m[2]) > 0) {
+        entry.width = Number(m[1]);
+        entry.height = Number(m[2]);
+      }
+    } else if (key === "alt") {
+      entry.alt = value;
+    } else if (key === "fallback" && isHttpUrl(value)) {
+      entry.fallbacks.push(value);
+    }
   }
-  return map;
+  return [url, entry];
+}
+
+export function emojiUrls(tags: string[][]): Map<string, string> {
+  return tags.reduce((map, t) => {
+    if (t[0] === "emoji" && t[1] && t[2] && isHttpUrl(t[2]) && !map.has(t[1])) map.set(t[1], t[2]);
+    return map;
+  }, new Map<string, string>());
 }
 
 const URI_RE =
@@ -200,17 +191,10 @@ const EMOJI_RE = /:([A-Za-z0-9_-]+):/g;
 const URL_RE = /https?:\/\/[^\s]+/g;
 
 export function followeesOf(ev: NostrEvent): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const tag of ev.tags) {
-    if (tag[0] !== "p" || !tag[1]) continue;
-    const pk = /^[0-9a-f]{64}$/.test(tag[1]) ? tag[1] : null;
-    if (pk && !seen.has(pk)) {
-      seen.add(pk);
-      out.push(pk);
-    }
-  }
-  return out;
+  const pks = ev.tags
+    .filter((t) => t[0] === "p" && /^[0-9a-f]{64}$/.test(t[1] ?? ""))
+    .map((t) => t[1]);
+  return [...new Set(pks)];
 }
 
 export function pubkeyFromBech32(bech: string): string | null {
