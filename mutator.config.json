@@ -1,11 +1,8 @@
 {
-  "include": [
-    "src/core/pool.ts",
-    "src/core/aggregator.ts",
-    "src/core/stores.ts",
-    "src/core/query.ts",
-    "src/core/text.ts",
-    "src/constants.ts"
-  ],
-  "thresholds": { "break": 50, "high": 80, "low": 60 }
+  "include": ["src/core/*.ts", "src/constants.ts"],
+  "thresholds": {
+    "break": 50,
+    "high": 80,
+    "low": 60
+  }
 }
