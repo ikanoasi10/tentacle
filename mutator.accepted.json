@@ -98,5 +98,29 @@
   "23hfz1wk56m": {
     "reason": "the only caller uses the result as a boolean condition, so falling through to undefined on a decode failure is indistinguishable from returning false",
     "where": "src/core/text.ts:186:11 { return false; } -> {}"
+  },
+  "22qlfx5v3xm": {
+    "reason": "the tag name imeta contains no space, so including it among the fields changes nothing: the key/value split drops it like any other spaceless field",
+    "where": "src/core/text.ts:140:18 t.slice(1) -> t"
+  },
+  "1ftrcuamov3": {
+    "reason": "a field starting with a space splits into an empty key, and no reader looks up an empty key",
+    "where": "src/core/text.ts:142:9 sp <= 0 -> sp < 0"
+  },
+  "1fdxi6idfqk": {
+    "reason": "the placeholder string joins the field list and is destructured as a pair whose key is S, a key no reader looks up",
+    "where": "src/core/text.ts:142:25 [] -> [\"Stryker was here!\"]"
+  },
+  "1u7wh0rx9kv": {
+    "reason": "the placeholder string joins the field list and is destructured as a pair whose key is S, a key no reader looks up",
+    "where": "src/core/text.ts:144:61 [] -> [\"Stryker was here!\"]"
+  },
+  "1lysnn4p3k6": {
+    "reason": "the empty string and the placeholder both fail the 64-hex pubkey pattern, so the tag is dropped either way",
+    "where": "src/core/text.ts:195:66 \"\" -> \"Stryker was here!\""
+  },
+  "1r0haallk95": {
+    "reason": "when JSON.parse throws, parsed stays undefined and the array check below returns null anyway",
+    "where": "src/core/pool.ts:190:11 { return null; } -> {}"
   }
 }
