@@ -11,6 +11,7 @@ import {
   RESUB_MAX_MS,
 } from "../constants";
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from "nostr-tools/pure";
+import { fetchMaxSubscriptions, subAllowances, type SubNeeds } from "./relay-info";
 import { type NostrEvent } from "../types";
 
 export type RelayStatus = "connecting" | "open" | "closed" | "error";
@@ -24,6 +25,8 @@ class RelayConnection {
   private retryCount = 0;
   private closedByUs = false;
   lastAuthId = "";
+  maxSubs: number | null = null;
+  private infoStarted = false;
   mainAttempts = 0;
   authResub = false;
   private resubTimer: number | undefined;
@@ -35,6 +38,15 @@ class RelayConnection {
 
   connect() {
     this.closedByUs = false;
+    if (!this.infoStarted) {
+      this.infoStarted = true;
+      void fetchMaxSubscriptions(this.url).then((max) => {
+        if (max === null) return;
+        this.maxSubs = max;
+        this.sendMainReq();
+        this.pool.sendProfileSubs(this);
+      });
+    }
     this.setStatus("connecting");
     try {
       this.ws = new WebSocket(this.url);
@@ -84,7 +96,7 @@ class RelayConnection {
   private mainIds: string[] = [];
 
   sendMainReq() {
-    const reqs = this.pool.mainReqs(sinceNow());
+    const reqs = this.pool.mainReqs(sinceNow()).slice(0, this.pool.mainAllowance(this));
     const wanted = new Set(reqs.map((r) => r.id));
     this.mainIds.filter((id) => !wanted.has(id)).forEach((id) => this.send(["CLOSE", id]));
     this.mainIds = reqs.map((r) => r.id);
@@ -328,6 +340,18 @@ export class RelayPool implements PoolLike {
     }, PROFILE_DEBOUNCE_MS);
   }
 
+  private allowancesFor(conn: RelayConnection): SubNeeds {
+    return subAllowances(conn.maxSubs, {
+      main: this.mainReqs(0).length,
+      meta: (this.relayListAuthor ? 1 : 0) + (this.contactsAuthor ? 1 : 0),
+      prof: Math.ceil(this.profileAuthors.length / PROFILE_CHUNK),
+    });
+  }
+
+  mainAllowance(conn: RelayConnection): number {
+    return this.allowancesFor(conn).main;
+  }
+
   sendProfileSubs(conn: RelayConnection) {
     if (conn.status !== "open") return;
     const chunks = Array.from(
@@ -336,8 +360,11 @@ export class RelayPool implements PoolLike {
         subId: `tentacle-prof-${i}`,
         chunk: this.profileAuthors.slice(i * PROFILE_CHUNK, (i + 1) * PROFILE_CHUNK),
       }),
-    );
+    ).slice(0, this.allowancesFor(conn).prof);
     const issued = new Set(chunks.map((c) => c.subId));
+    this.profileSubs.get(conn)?.issued.forEach((id) => {
+      if (!issued.has(id)) conn.send(["CLOSE", id]);
+    });
     chunks.forEach(({ subId, chunk }) => conn.send(["REQ", subId, { kinds: [0], authors: chunk }]));
     this.profileSubs.set(conn, { issued, eosed: new Set() });
     this.checkProfileSettled();
@@ -417,6 +444,7 @@ export class RelayPool implements PoolLike {
 
   flushRelayList(conn: RelayConnection) {
     if (conn.status !== "open" || !this.relayListAuthor) return;
+    if (this.allowancesFor(conn).meta < 1) return;
     conn.send([
       "REQ",
       "tentacle-rlist",
@@ -438,6 +466,7 @@ export class RelayPool implements PoolLike {
 
   flushContacts(conn: RelayConnection) {
     if (conn.status !== "open" || !this.contactsAuthor) return;
+    if (this.allowancesFor(conn).meta < (this.relayListAuthor ? 2 : 1)) return;
     conn.send([
       "REQ",
       "tentacle-contacts",

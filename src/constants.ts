@@ -16,6 +16,7 @@ export const LOOKUP_CONCURRENCY = 3;
 export const OUTBOX_CONCURRENCY = 8;
 export const RELAY_LIST_TIMEOUT_MS = 6000;
 export const PROFILE_TIMEOUT_MS = 8000;
+export const RELAY_INFO_TIMEOUT_MS = 5000;
 export const OUTBOX_TOP_RELAYS = 30;
 export const AGGREGATION_WINDOW_MS = 400;
 export const SHOWN_CAP = 500;
