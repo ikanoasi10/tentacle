@@ -74,10 +74,11 @@ export class IdentityControl {
   applyRelayList(ev: NostrEvent) {
     this.relayLists.put(ev);
     if (!this.settings.pubkey || ev.pubkey !== this.settings.pubkey) return;
-    if (
+    const seen =
       ev.created_at < this.rlistSeen.createdAt ||
-      (ev.created_at === this.rlistSeen.createdAt && ev.id >= this.rlistSeen.id)
-    ) {
+      (ev.created_at === this.rlistSeen.createdAt && ev.id >= this.rlistSeen.id);
+    const sameEvent = ev.created_at === this.rlistSeen.createdAt && ev.id === this.rlistSeen.id;
+    if (seen && !(sameEvent && this.importManual)) {
       this.settleAwaitingList();
       return;
     }

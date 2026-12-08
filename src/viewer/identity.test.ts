@@ -51,7 +51,7 @@ function harness(relays: string[]) {
 }
 
 describe("IdentityControl relay list import", () => {
-  it("settles a repeated import of the same list and consumes the manual flag", () => {
+  it("reapplies the same list by hand on a manual import and consumes the flag", () => {
     const { identity, notes, adds } = harness(["wss://own.example.com"]);
     const ev = listEv("ev1", 100, ["wss://listed.example.com"]);
 
@@ -64,12 +64,18 @@ describe("IdentityControl relay list import", () => {
     identity.beginImport();
     identity.setPubkey(PK);
     identity.applyRelayList(ev);
-    expect(adds).toHaveLength(1);
+    expect(adds).toEqual([
+      { url: "wss://listed.example.com", manual: true },
+      { url: "wss://listed.example.com", manual: true },
+    ]);
     expect(notes.at(-1)).toBe(t().noNewRelays);
 
     const newer = listEv("ev2", 200, ["wss://other.example.com"]);
     identity.applyRelayList(newer);
     expect(adds.at(-1)).toEqual({ url: "wss://other.example.com", manual: false });
+
+    identity.applyRelayList(newer);
+    expect(adds).toHaveLength(3);
   });
 
   it("settles a repeated import with no relays and consumes the manual flag", async () => {
