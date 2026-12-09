@@ -154,5 +154,17 @@
   "136c1kqgrv5": {
     "reason": "a second finish call only repeats a resolve that is already settled and a close of an already-closed socket, both no-ops",
     "where": "src/core/query.ts:83:11 state.done -> false"
+  },
+  "21j9m9njsnj": {
+    "reason": "at excess 0 the eviction slice is empty either way, so the looser comparison deletes nothing extra",
+    "where": "src/core/pool.ts:309:11 excess > 0 -> excess >= 0"
+  },
+  "1xkjrpptrbb": {
+    "reason": "the url comes from the map's own keys in the same synchronous pass, so the entry always exists",
+    "where": "src/core/pool.ts:347:7 this.relays.get(url)?.close() -> this.relays.get(url).close()"
+  },
+  "19k5wx18yed": {
+    "reason": "state written for a non-open connection is never observed: sends no-op while closed, settled counts only open connections, and the entry is reset on open and deleted on close",
+    "where": "src/core/pool.ts:408:9 conn.status !== \"open\" -> false"
   }
 }
