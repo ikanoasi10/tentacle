@@ -566,3 +566,95 @@ describe("sanitizeName", () => {
     expect(sanitizeName("\n\u202E")).toBeUndefined();
   });
 });
+import { pubkeyFromBech32 } from "./text";
+
+describe("text mutation-gap coverage", () => {
+  it("trims surrounding whitespace before parsing a relay url", () => {
+    expect(normalizeRelayUrl("  relay.example.com  ")).toBe("wss://relay.example.com");
+    expect(normalizeRelayUrl(" wss://relay.example.com/nostr ")).toBe(
+      "wss://relay.example.com/nostr",
+    );
+  });
+
+  it("returns null for an unparseable relay url instead of throwing", () => {
+    expect(normalizeRelayUrl("wss://[::1")).toBeNull();
+  });
+
+  it("strips repeated trailing slashes from the path", () => {
+    expect(normalizeRelayUrl("wss://relay.example.com/nostr//")).toBe(
+      "wss://relay.example.com/nostr",
+    );
+  });
+
+  it("treats an uppercase image extension as an image", () => {
+    expect(splitBodyText("https://x.example.com/A.JPG")).toEqual([
+      { type: "image", url: "https://x.example.com/A.JPG" },
+    ]);
+  });
+
+  it("does not treat a name that merely starts with an image extension as an image", () => {
+    expect(splitBodyText("get https://x.example.com/a.png.bak here")).toEqual([
+      { type: "text", text: "get https://x.example.com/a.png.bak here" },
+    ]);
+  });
+
+  it("peels a run of trailing punctuation off the image url", () => {
+    expect(splitBodyText("見て https://x.example.com/a.jpg。。")).toEqual([
+      { type: "text", text: "見て " },
+      { type: "image", url: "https://x.example.com/a.jpg" },
+      { type: "text", text: "。。" },
+    ]);
+  });
+
+  it("keeps punctuation inside the url when it is not trailing", () => {
+    expect(splitBodyText("https://x.example.com/a(1).jpg")).toEqual([
+      { type: "image", url: "https://x.example.com/a(1).jpg" },
+    ]);
+  });
+
+  it("returns a single empty text part for empty input", () => {
+    expect(splitBodyText("")).toEqual([{ type: "text", text: "" }]);
+  });
+
+  it("resolves a two-digit #[n] reference", () => {
+    const tags = Array.from({ length: 11 }, (_, i) => ["p", `pk-${i}`]);
+    expect(parseMentions("hey #[10] !", tags)).toEqual([
+      { type: "text", text: "hey " },
+      { type: "mention", pubkey: "pk-10" },
+      { type: "text", text: " !" },
+    ]);
+  });
+
+  it("does not convert an npub that is part of an http URL", () => {
+    const url = `http://example.com/${npubEncode(PK)}`;
+    expect(parseMentions(`see ${url} ok`, [])).toEqual([{ type: "text", text: `see ${url} ok` }]);
+  });
+
+  it("orders an emoji at the start of the text before a later mention", () => {
+    const tags = [["emoji", "wave", "https://example.com/wave.png"]];
+    expect(parseMentions(`:wave: hi nostr:${npubEncode(PK)}`, tags)).toEqual([
+      { type: "emoji", shortcode: "wave", url: "https://example.com/wave.png" },
+      { type: "text", text: " hi " },
+      { type: "mention", pubkey: PK },
+    ]);
+  });
+
+  it("does not add an empty text segment after a trailing mention", () => {
+    expect(parseMentions(`hi nostr:${npubEncode(PK)}`, [])).toEqual([
+      { type: "text", text: "hi " },
+      { type: "mention", pubkey: PK },
+    ]);
+  });
+
+  it("returns a single empty text segment for empty content", () => {
+    expect(parseMentions("", [])).toEqual([{ type: "text", text: "" }]);
+  });
+
+  it("returns null for a note URI", () => {
+    expect(pubkeyFromBech32(noteEncode("a".repeat(64)))).toBeNull();
+  });
+
+  it("truncates a long invalid pubkey to the hex prefix", () => {
+    expect(shortNpub("not-a-valid-pubkey")).toBe("not-a-va…");
+  });
+});
