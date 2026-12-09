@@ -87,3 +87,35 @@ describe("fetchMaxSubscriptions", () => {
     expect(fetchFn).not.toHaveBeenCalled();
   });
 });
+
+describe("relay-info mutation-gap coverage", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("rejects a non-object document even when it carries a limitation property", () => {
+    const doc = Object.assign(() => {}, { limitation: { max_subscriptions: 5 } });
+    expect(parseMaxSubscriptions(doc)).toBeNull();
+  });
+
+  it("returns null when limitation is null", () => {
+    expect(parseMaxSubscriptions({ limitation: null })).toBeNull();
+  });
+
+  it("returns null for non-finite limits", () => {
+    expect(parseMaxSubscriptions({ limitation: { max_subscriptions: NaN } })).toBeNull();
+    expect(parseMaxSubscriptions({ limitation: { max_subscriptions: Infinity } })).toBeNull();
+  });
+
+  it("accepts a limit of exactly one", () => {
+    expect(parseMaxSubscriptions({ limitation: { max_subscriptions: 1 } })).toBe(1);
+  });
+
+  it("ignores the body of an error response", async () => {
+    vi.stubGlobal("fetch", async () => ({
+      ok: false,
+      json: async () => ({ limitation: { max_subscriptions: 7 } }),
+    }));
+    await expect(fetchMaxSubscriptions("wss://relay.example.com")).resolves.toBeNull();
+  });
+});
