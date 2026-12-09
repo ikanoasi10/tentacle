@@ -1,5 +1,13 @@
 {
-  "include": ["src/core/*.ts", "src/constants.ts"],
+  "include": [
+    "src/core/*.ts",
+    "src/constants.ts",
+    "src/napplet/nap-pool.ts",
+    "src/viewer/browser-flavor.ts",
+    "src/viewer/custom-theme.ts",
+    "src/viewer/identity.ts",
+    "src/viewer/stage.ts"
+  ],
   "thresholds": {
     "break": 50,
     "high": 80,
