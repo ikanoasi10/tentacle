@@ -207,3 +207,327 @@ describe("NapPool deletions", () => {
     ]);
   });
 });
+
+describe("NapPool mutation-gap coverage", () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const pk = (n: number) => n.toString(16).padStart(64, "0");
+
+  class DeferredOutbox implements NappletOutbox {
+    subs: {
+      filters: NappletFilter[];
+      options?: { authors?: string[] };
+      handler: ((r: NappletRelayResult) => void) | null;
+      closed: boolean;
+    }[] = [];
+    queries: { filters: NappletFilter[]; options?: { authors?: string[] } }[] = [];
+    private resolvers: ((r: NappletOutboxResult) => void)[] = [];
+
+    subscribe(
+      filters: NappletFilter[],
+      options?: { authors?: string[] },
+    ): {
+      on(event: "event", cb: (r: NappletRelayResult) => void): void;
+      on(event: "closed", cb: (reason?: string) => void): void;
+      close(): void;
+    } {
+      const rec: (typeof this.subs)[number] = { filters, options, handler: null, closed: false };
+      this.subs.push(rec);
+      return {
+        on: (event: string, cb: (r: NappletRelayResult) => void) => {
+          if (event === "event") rec.handler = cb;
+        },
+        close: () => {
+          rec.closed = true;
+        },
+      };
+    }
+
+    query(
+      filters: NappletFilter[],
+      options?: { authors?: string[] },
+    ): Promise<NappletOutboxResult> {
+      this.queries.push({ filters, options });
+      return new Promise((resolve) => {
+        this.resolvers.push(resolve);
+      });
+    }
+
+    resolveNext(events: NappletRelayResult[]): void {
+      const resolve = this.resolvers.shift();
+      if (resolve) resolve({ events });
+    }
+
+    push(result: NappletRelayResult): void {
+      for (const s of this.subs) if (!s.closed && s.handler) s.handler(result);
+    }
+  }
+
+  it("subscribes with since as whole seconds", () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    const before = Math.floor(Date.now() / 1000);
+    pool.setRelays([]);
+    const after = Math.floor(Date.now() / 1000);
+    const since = outbox.subs[0].filters[0].since as number;
+    expect(since).toBeGreaterThanOrEqual(before);
+    expect(since).toBeLessThanOrEqual(after);
+  });
+
+  it("accepts every note before a feed filter is set", () => {
+    const pool = new NapPool(new FakeOutbox());
+    expect(pool.acceptsNote(pk(1))).toBe(true);
+    expect(pool.acceptsNote(pk(2))).toBe(true);
+  });
+
+  it("does not resubscribe for the same or an equal feed author list", () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    pool.setRelays([]);
+    const authors = [pk(1), pk(2)];
+    pool.setFeedAuthors(authors);
+    expect(outbox.subs.length).toBe(2);
+    pool.setFeedAuthors(authors);
+    pool.setFeedAuthors([pk(1), pk(2)]);
+    expect(outbox.subs.length).toBe(2);
+  });
+
+  it("resubscribes when the feed authors change in length or content", () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    pool.setRelays([]);
+    pool.setFeedAuthors([pk(1), pk(2)]);
+    pool.setFeedAuthors([pk(1)]);
+    expect(outbox.subs.length).toBe(3);
+    pool.setFeedAuthors([pk(1), pk(3)]);
+    expect(outbox.subs.length).toBe(4);
+    pool.setFeedAuthors([pk(9), pk(3)]);
+    expect(outbox.subs.length).toBe(5);
+  });
+
+  it("clears the feed filter when the authors are reset to null", () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    pool.setRelays([]);
+    pool.setFeedAuthors([pk(1)]);
+    expect(pool.acceptsNote(pk(2))).toBe(false);
+    pool.setFeedAuthors(null);
+    expect(pool.acceptsNote(pk(2))).toBe(true);
+    expect(outbox.subs[outbox.subs.length - 1].options).toBeUndefined();
+  });
+
+  it("applies feed authors set before the relays start", () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    pool.setFeedAuthors([pk(1)]);
+    expect(outbox.subs.length).toBe(0);
+    pool.setRelays([]);
+    expect(outbox.subs.length).toBe(1);
+    expect(outbox.subs[0].options?.authors).toEqual([pk(1)]);
+  });
+
+  it("queries a wanted profile once until forced or cleared", async () => {
+    const outbox = new FakeOutbox();
+    outbox.queryImpl = () => [{ event: ev(0, "p1") }];
+    const pool = new NapPool(outbox);
+    let settled = 0;
+    pool.onProfileSettled = () => {
+      settled++;
+    };
+    pool.wantProfiles([pk(1)]);
+    await flush();
+    pool.wantProfiles([pk(1)]);
+    await flush();
+    expect(outbox.queries.length).toBe(1);
+    expect(settled).toBe(1);
+    pool.wantProfiles([pk(1)], true);
+    await flush();
+    expect(outbox.queries.length).toBe(2);
+    expect(settled).toBe(2);
+    pool.clearWants();
+    pool.wantProfiles([pk(1)]);
+    await flush();
+    expect(outbox.queries.length).toBe(3);
+    expect(settled).toBe(3);
+  });
+
+  it("ignores query results that are neither profiles nor relay lists", async () => {
+    const outbox = new FakeOutbox();
+    outbox.queryImpl = () => [{ event: ev(3, "c1") }];
+    const pool = new NapPool(outbox);
+    const seen: string[] = [];
+    pool.onProfile = (e) => seen.push(e.id);
+    pool.onRelayList = (e) => seen.push(e.id);
+    pool.wantProfiles([pk(1)]);
+    await flush();
+    expect(seen).toEqual([]);
+  });
+
+  it("splits profile wants into chunks of the chunk size", async () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    const keys = Array.from({ length: 1001 }, (_, i) => pk(i + 1));
+    pool.wantProfiles(keys);
+    await flush();
+    expect(outbox.queries.length).toBe(3);
+    expect(outbox.queries[0].options?.authors).toEqual(keys.slice(0, 500));
+    expect(outbox.queries[1].options?.authors).toEqual(keys.slice(500, 1000));
+    expect(outbox.queries[2].options?.authors).toEqual(keys.slice(1000));
+    expect(outbox.queries[0].filters[0].authors).toEqual(keys.slice(0, 500));
+  });
+
+  it("drops in-flight profile results after clearWants", async () => {
+    const outbox = new DeferredOutbox();
+    const pool = new NapPool(outbox);
+    const seen: string[] = [];
+    let settled = 0;
+    pool.onProfile = (e) => seen.push(e.id);
+    pool.onProfileSettled = () => {
+      settled++;
+    };
+    pool.wantProfiles([pk(1)]);
+    pool.clearWants();
+    outbox.resolveNext([{ event: ev(0, "p1") }]);
+    await flush();
+    expect(seen).toEqual([]);
+    expect(settled).toBe(0);
+  });
+
+  it("settles only after every chunk has been delivered", async () => {
+    const outbox = new DeferredOutbox();
+    const pool = new NapPool(outbox);
+    const log: string[] = [];
+    pool.onProfile = (e) => log.push(e.id);
+    pool.onProfileSettled = () => log.push("settled");
+    const keys = Array.from({ length: 501 }, (_, i) => pk(i + 1));
+    pool.wantProfiles(keys);
+    await flush();
+    expect(outbox.queries.length).toBe(1);
+    expect(log).toEqual([]);
+    outbox.resolveNext([{ event: ev(0, "p1") }]);
+    await flush();
+    expect(outbox.queries.length).toBe(2);
+    expect(log).toEqual(["p1"]);
+    outbox.resolveNext([{ event: ev(0, "p2") }]);
+    await flush();
+    expect(log).toEqual(["p1", "p2", "settled"]);
+  });
+
+  it("asks for the latest event with an exact one-shot filter", async () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    pool.wantContacts(pk(7));
+    await flush();
+    expect(outbox.queries[0].filters).toEqual([{ kinds: [3], authors: [pk(7)], limit: 1 }]);
+    expect(outbox.queries[0].options).toEqual({ authors: [pk(7)] });
+  });
+
+  it("stays silent when a one-shot query finds nothing", async () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    const seen: string[] = [];
+    pool.onContacts = (e) => seen.push(e.id);
+    pool.onRelayList = (e) => seen.push(e.id);
+    pool.wantContacts(pk(1));
+    pool.wantRelayList(pk(1));
+    await flush();
+    expect(seen).toEqual([]);
+  });
+
+  it("picks the newest one-shot event and keeps the first of equals", async () => {
+    const outbox = new FakeOutbox();
+    outbox.queryImpl = () => [
+      { event: ev(3, "old", 100) },
+      { event: ev(3, "new", 200) },
+      { event: ev(3, "also-new", 200) },
+    ];
+    const pool = new NapPool(outbox);
+    const seen: string[] = [];
+    pool.onContacts = (e) => seen.push(e.id);
+    pool.wantContacts(pk(1));
+    await flush();
+    expect(seen).toEqual(["new"]);
+  });
+
+  it("drops an in-flight one-shot result after clearWants", async () => {
+    const outbox = new DeferredOutbox();
+    const pool = new NapPool(outbox);
+    const seen: string[] = [];
+    pool.onContacts = (e) => seen.push(e.id);
+    pool.wantContacts(pk(1));
+    pool.clearWants();
+    outbox.resolveNext([{ event: ev(3, "c1") }]);
+    await flush();
+    expect(seen).toEqual([]);
+  });
+
+  it("subscribes only once when the relays are set again", () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    pool.setRelays(["wss://a.example.com"]);
+    pool.setRelays(["wss://b.example.com"]);
+    expect(outbox.subs.length).toBe(1);
+  });
+
+  it("tolerates a missing outbox", async () => {
+    const pool = new NapPool(undefined);
+    const seen: string[] = [];
+    pool.onProfile = (e) => seen.push(e.id);
+    pool.onContacts = (e) => seen.push(e.id);
+    pool.onRelayList = (e) => seen.push(e.id);
+    expect(() => pool.setRelays(["wss://a.example.com"])).not.toThrow();
+    pool.wantProfiles([pk(1)]);
+    pool.wantContacts(pk(1));
+    pool.wantRelayList(pk(1));
+    await flush();
+    expect(seen).toEqual([]);
+  });
+
+  it("does not deliver non-note events from the subscription", () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    const seen: string[] = [];
+    pool.onEvent = (e) => seen.push(e.id);
+    pool.setRelays(["wss://a.example.com"]);
+    outbox.push({
+      event: ev(0, "p1"),
+      sidecar: { relayHints: ["wss://a.example.com"] },
+    });
+    expect(seen).toEqual([]);
+  });
+
+  it("announces a relay once and dedupes repeated hints", () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    const seen: string[] = [];
+    const statuses: [string, string][] = [];
+    pool.onEvent = (_e, r) => seen.push(r);
+    pool.onStatus = (url, s) => statuses.push([url, s]);
+    pool.setRelays(["wss://a.example.com"]);
+    outbox.push({
+      event: ev(1, "n1"),
+      sidecar: { relayHints: ["wss://a.example.com", "wss://a.example.com"] },
+    });
+    outbox.push({ event: ev(1, "n2"), sidecar: { relayHints: ["wss://a.example.com"] } });
+    expect(seen).toEqual(["wss://a.example.com", "wss://a.example.com"]);
+    expect(statuses).toEqual([["wss://a.example.com", "open"]]);
+  });
+
+  it("matches relays by their normalized url on both sides", () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    const seen: string[] = [];
+    pool.onEvent = (_e, r) => seen.push(r);
+    pool.setRelays(["relay.example.com/"]);
+    outbox.push({ event: ev(1, "n1"), sidecar: { relayHints: ["wss://relay.example.com"] } });
+    expect(seen).toEqual(["relay.example.com/"]);
+    expect(pool.statusOf("relay.example.com/")).toBe("open");
+
+    const outbox2 = new FakeOutbox();
+    const pool2 = new NapPool(outbox2);
+    const seen2: string[] = [];
+    pool2.onEvent = (_e, r) => seen2.push(r);
+    pool2.setRelays(["wss://a.example.com"]);
+    outbox2.push({ event: ev(1, "n1"), sidecar: { relayHints: ["A.Example.com/"] } });
+    expect(seen2).toEqual(["wss://a.example.com"]);
+  });
+});
