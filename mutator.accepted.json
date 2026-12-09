@@ -166,5 +166,129 @@
   "19k5wx18yed": {
     "reason": "state written for a non-open connection is never observed: sends no-op while closed, settled counts only open connections, and the entry is reset on open and deleted on close",
     "where": "src/core/pool.ts:408:9 conn.status !== \"open\" -> false"
+  },
+  "thaa569kve": {
+    "reason": "connect() sets the status before anything can read the field, so the initial value is never observed",
+    "where": "src/core/pool.ts:25:25 \"closed\" -> \"\""
+  },
+  "1779qyox608": {
+    "reason": "connect() resets the flag to false before it is read",
+    "where": "src/core/pool.ts:28:24 false -> true"
+  },
+  "2b6tisucdiw": {
+    "reason": "a real AUTH event id is a sha256 hex string, which the placeholder can never equal; the field is also overwritten by the first challenge",
+    "where": "src/core/pool.ts:29:16 \"\" -> \"Stryker was here!\""
+  },
+  "vrz5cuknkc": {
+    "reason": "onopen resets the flag before any message is handled",
+    "where": "src/core/pool.ts:33:15 false -> true"
+  },
+  "5heegq36i0": {
+    "reason": "after close() the socket is null and the connection is not reused, so a late timer cannot send anything",
+    "where": "src/core/pool.ts:83:5 window.clearTimeout(this.resubTimer); -> ;"
+  },
+  "1r30d7v4r0x": {
+    "reason": "the call sits in a try with an empty catch, so dereferencing a null socket lands in the same empty catch",
+    "where": "src/core/pool.ts:85:14 this.ws?.close() -> this.ws.close()"
+  },
+  "1lxffaed4ai": {
+    "reason": "verifyEvent in nostr-tools catches internally and returns false, so the catch block is unreachable",
+    "where": "src/core/pool.ts:159:13 { return; } -> {}"
+  },
+  "maq2p37x5y": {
+    "reason": "split always returns at least one element, so the fallback never applies",
+    "where": "src/core/pool.ts:223:47 \"\" -> \"Stryker was here!\""
+  },
+  "1mrvvbpij62": {
+    "reason": "the empty string and the placeholder both miss every case and take the same default branch",
+    "where": "src/core/pool.ts:456:63 \"\" -> \"Stryker was here!\""
+  },
+  "1yoslvdao17": {
+    "reason": "sendProfileSubs rebuilds the entry when the connection reopens, before anything reads the map",
+    "where": "src/core/pool.ts:470:5 this.profileSubs.delete(conn); -> ;"
+  },
+  "240um7d7443": {
+    "reason": "a non-object event fails signature verification and is dropped either way; other frames never reach this branch",
+    "where": "src/core/query.ts:96:49 typeof parsed[2] === \"object\" -> true"
+  },
+  "32wri0x8d9": {
+    "reason": "a null database throws inside the promise executor's try, whose catch resolves undefined, exactly what the early return produces",
+    "where": "src/core/stores.ts:72:9 !db -> false"
+  },
+  "1iwowm7ysg2": {
+    "reason": "the memory lookup is a truthiness test, so caching an undefined result is indistinguishable from not caching it",
+    "where": "src/core/stores.ts:78:15 raw -> true"
+  },
+  "11p37f08o7x": {
+    "reason": "the transaction call sits in a try with an empty catch, so falling through with a null database is swallowed identically",
+    "where": "src/core/stores.ts:94:11 !db -> false"
+  },
+  "284qlok7gtt": {
+    "reason": "the only caller tests the result for falsiness, and an implicit undefined return is as falsy as the explicit null",
+    "where": "src/core/stores.ts:137:11 { return null; } -> {}"
+  },
+  "tg1vo13j45": {
+    "reason": "a null database throws inside the promise executor's try, whose catch resolves undefined, exactly what the early return produces",
+    "where": "src/core/stores.ts:213:9 !db -> false"
+  },
+  "9l389zu7yi": {
+    "reason": "the memory lookup is a truthiness test, so caching an undefined result is indistinguishable from not caching it",
+    "where": "src/core/stores.ts:219:15 v -> true"
+  },
+  "1om6kq4x3nm": {
+    "reason": "the transaction call sits in a try with an empty catch, so falling through with a null database is swallowed identically",
+    "where": "src/core/stores.ts:233:9 !db -> false"
+  },
+  "103q6wqi3ru": {
+    "reason": "Number.isFinite is false for every non-number, so the finiteness check already rejects what the type check would",
+    "where": "src/core/relay-info.ts:20:7 typeof max !== \"number\" -> false"
+  },
+  "c2c5tzxek5": {
+    "reason": "the callers test the result for falsiness, and an implicit undefined return is as falsy as the explicit null",
+    "where": "src/core/text.ts:43:11 { return null; } -> {}"
+  },
+  "drgd8549vl": {
+    "reason": "an empty input still fails URL parsing once the scheme is prepended, and returns null",
+    "where": "src/core/text.ts:50:7 !trimmed -> false"
+  },
+  "10usjc392qm": {
+    "reason": "with an empty tail the slice removes zero characters and returns the same string",
+    "where": "src/core/text.ts:77:19 tail -> true"
+  },
+  "161hzi17v3j": {
+    "reason": "the fallthrough after the catch returns null as well",
+    "where": "src/core/text.ts:211:11 { return null; } -> {}"
+  },
+  "armdcwx1if": {
+    "reason": "with an empty emoji map every lookup misses and yields no hit, so entering the branch adds nothing",
+    "where": "src/core/text.ts:244:9 emojis.size -> true"
+  },
+  "2cxma179w2t": {
+    "reason": "the URL, mention, quote and emoji patterns cannot overlap on ordinary input, so the skip never engages",
+    "where": "src/core/text.ts:255:13 h.start < st.pos -> false"
+  },
+  "1lcocu3t7vh": {
+    "reason": "channel values are multiples of 1/255, and no multiple equals 0.03928, so the boundary itself never occurs",
+    "where": "src/viewer/custom-theme.ts:53:12 s <= 0.03928 -> s < 0.03928"
+  },
+  "27h7k6ghd5x": {
+    "reason": "channel values are multiples of 1/255, and no multiple equals 0.04045, so the boundary itself never occurs",
+    "where": "src/viewer/custom-theme.ts:89:12 s <= 0.04045 -> s < 0.04045"
+  },
+  "aieszzlnk1": {
+    "reason": "the content comparison below subsumes it: the same reference has the same contents",
+    "where": "src/napplet/nap-pool.ts:48:9 cur === authors -> false"
+  },
+  "l9yxc7rnzh": {
+    "reason": "the counter is only compared for equality, so stepping it down reads the same as stepping it up",
+    "where": "src/napplet/nap-pool.ts:101:5 this.generation++ -> this.generation--"
+  },
+  "21qcw9hwpug": {
+    "reason": "the fallback applies only when no relay hints exist, and hintless deliveries are treated as the unknown relay whatever string stands there",
+    "where": "src/napplet/nap-pool.ts:146:61 [] -> [\"Stryker was here!\"]"
+  },
+  "1k39e9lybdz": {
+    "reason": "the resolver result is consumed with a nullish fallback, so null and undefined behave identically",
+    "where": "src/core/aggregator.ts:16:90 () => null -> () => undefined"
   }
 }
