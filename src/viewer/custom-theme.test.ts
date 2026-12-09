@@ -135,6 +135,188 @@ describe("custom theme derivation", () => {
   });
 });
 
+describe("custom theme exact values", () => {
+  it("converts colors to exact oklch values", () => {
+    const cases: [string, number, number, number][] = [
+      ["#ff0000", 0.6279553606145516, 0.2576833077361567, 29.233885192342633],
+      ["#00ff00", 0.8664396115356694, 0.2948272403370167, 142.49533888780996],
+      ["#0000ff", 0.4520137183853429, 0.31321437166460114, 264.052020638055],
+      ["#ff00ff", 0.7016738558717924, 0.32249096477516437, 328.36341792345144],
+      ["#57a7ff", 0.7170174442517206, 0.1512495217053541, 252.5864889640979],
+    ];
+    for (const [hex, l, c, h] of cases) {
+      const o = hexToOklch(hex);
+      expect(o.l, hex).toBeCloseTo(l, 5);
+      expect(o.c, hex).toBeCloseTo(c, 5);
+      expect(o.h, hex).toBeCloseTo(h, 5);
+    }
+    expect(hexToOklch("#ffffff").l).toBeCloseTo(1, 5);
+    expect(hexToOklch("#000000").l).toBeCloseTo(0, 5);
+    expect(hexToOklch("#0a0a0a").l).toBeCloseTo(0.14478795444392764, 5);
+    expect(hexToOklch("#0b0b0b").l).toBeCloseTo(0.149577115554618, 5);
+  });
+
+  it("converts oklch back to exact hex values", () => {
+    expect(oklchToHex({ l: 0.5, c: 0.1, h: 0 })).toBe("#904961");
+    expect(oklchToHex({ l: 0.5, c: 0.1, h: 359 })).toBe("#904962");
+    expect(oklchToHex({ l: 0.7, c: 0.15, h: 250 })).toBe("#4ba3f7");
+    expect(oklchToHex({ l: 0.072, c: 0, h: 0 })).toBe("#010101");
+    expect(oklchToHex({ l: 1, c: 0, h: 0 })).toBe("#ffffff");
+    expect(oklchToHex({ l: 0, c: 0, h: 0 })).toBe("#000000");
+  });
+
+  it("computes exact contrast ratios at the linearization boundary", () => {
+    expect(contrastRatio("#0a0a0a", "#000000")).toBeCloseTo(1.0607053967097675, 8);
+    expect(contrastRatio("#0b0b0b", "#000000")).toBeCloseTo(1.0669307152779832, 8);
+    expect(contrastRatio("#57a7ff", "#07090f")).toBeCloseTo(7.939979909249869, 8);
+    expect(contrastRatio("#ffffff", "#000000")).toBeCloseTo(21, 5);
+  });
+
+  it("picks white on-accent text for dark accents", () => {
+    expect(onAccentFor("#123456")).toBe("#ffffff");
+    expect(onAccentFor("#0000ff")).toBe("#ffffff");
+  });
+
+  it("flips the scheme at the luminance threshold", () => {
+    expect(customColorScheme({ bg: "#9f9f9f", surface: "#9f9f9f", accent: "#9f9f9f" })).toBe(
+      "dark",
+    );
+    expect(customColorScheme({ bg: "#a0a0a0", surface: "#a0a0a0", accent: "#a0a0a0" })).toBe(
+      "light",
+    );
+  });
+
+  it("walks to exact contrast fixes", () => {
+    expect(ensureContrast("#777777", ["#07090f"], 4.5)).toBe("#7e7e7e");
+    expect(ensureContrast("#888888", ["#e9eff1"], 4.5)).toBe("#666666");
+    expect(ensureContrast("#57a7ff", ["#ffffff"], 4.5)).toBe("#3d75b3");
+    expect(ensureContrast("#808080", ["#000000", "#ffffff"], 7)).toBe("#737373");
+  });
+
+  it("floors the accent in both directions", () => {
+    const up: CustomTheme = { bg: "#07090f", surface: "#0e1626", accent: "#123a6d" };
+    expect(deriveCustomTokens(up)["--t-accent"]).toBe("#2b5388");
+    const down: CustomTheme = { bg: "#808080", surface: "#909090", accent: "#6e6e6e" };
+    expect(deriveCustomTokens(down)["--t-accent"]).toBe("#3d3d3d");
+  });
+
+  it("treats unparseable colors as black and trims valid ones", () => {
+    expect(mix("red", "#ffffff", 50)).toBe("#808080");
+    expect(mix(" #FF0000 ", "#000000", 50)).toBe("#800000");
+    expect(mix("#ff0000", "#0000ff", 50)).toBe("#800080");
+    expect(mix("#123456", "#abcdef", 33)).toBe("#446688");
+    expect(hexToOklch("junk")).toEqual({ l: 0, c: 0, h: 0 });
+  });
+
+  it("clamps the alpha channel", () => {
+    expect(alpha("#57a7ff", 0.5)).toBe("#57a7ff80");
+    expect(alpha("#57a7ff", 2)).toBe("#57a7ffff");
+    expect(alpha("#57a7ff", -1)).toBe("#57a7ff00");
+  });
+
+  it("validates palette shapes strictly", () => {
+    expect(isValidCustomTheme({ bg: "#AABBCC", surface: "#07090F", accent: "#57a7ff" })).toBe(true);
+    expect(isValidCustomTheme({ ...DEFAULT_CUSTOM_THEME, extra: "#000000" })).toBe(true);
+    expect(isValidCustomTheme({ ...DEFAULT_CUSTOM_THEME, bg: "#07090" })).toBe(false);
+    expect(isValidCustomTheme({ ...DEFAULT_CUSTOM_THEME, bg: "#07090ff" })).toBe(false);
+    expect(isValidCustomTheme({ ...DEFAULT_CUSTOM_THEME, bg: "07090f" })).toBe(false);
+    expect(isValidCustomTheme({ ...DEFAULT_CUSTOM_THEME, bg: " #07090f" })).toBe(false);
+    expect(isValidCustomTheme({ ...DEFAULT_CUSTOM_THEME, bg: 123 })).toBe(false);
+    expect(isValidCustomTheme([])).toBe(false);
+    expect(isValidCustomTheme(42)).toBe(false);
+  });
+
+  it("derives the exact token map for a dark low-chroma palette", () => {
+    const p: CustomTheme = { bg: "#101214", surface: "#1a1d20", accent: "#3a7bd5" };
+    expect(deriveCustomTokens(p)).toEqual({
+      "--t-bg": "radial-gradient(1200px 700px at 50% 42%, #181a1c 0%, #101214 60%)",
+      "--t-text": "#e2e9f0",
+      "--t-panel-bg": "#191c1f",
+      "--t-border": "#4c4d50",
+      "--t-border-strong": "#4a4e51",
+      "--t-toolbtn-bg": "#171a1c",
+      "--t-chip-bg": "#181b1e",
+      "--t-chip-text": "#e2e9f0",
+      "--t-card-bg": "#1a1c1f",
+      "--t-btn-bg": "#3775ca",
+      "--t-btn-text": "#ffffff",
+      "--t-btn2-bg": "#16191b",
+      "--t-btn2-border": "#4f5154",
+      "--t-accent": "#3a7bd5",
+      "--t-accent-bg": "#3775ca",
+      "--t-accent-glow": "#3a7bd53d",
+      "--t-accent-fade": "#3a7bd566",
+      "--t-accent-clear": "#3a7bd500",
+      "--t-accent-text": "#63a5ff",
+      "--t-muted": "#898e93",
+      "--t-faint": "#85898c",
+      "--t-chip-btn": "#818589",
+      "--t-dot-off": "#5a5e62",
+      "--t-dot-dead": "#464a4d",
+      "--t-input-bg": "#15171a",
+      "--t-node-bg": "#1a1d20",
+      "--t-node-border": "#3a7bd5",
+      "--t-node-icon": "#63a5ff",
+      "--t-cw": "#c9a35f",
+      "--t-slash": "#65696d",
+      "--t-brand": "#21456c",
+      "--t-hint": "#818589",
+      "--t-shadow": "#010204ab",
+      "--t-shadow-sm": "#01020499",
+      "--t-label-shadow": "#ffffff8c",
+      "--t-statusbar-bg": "transparent",
+      "--t-on-accent": "#ffffff",
+      "--t-avatar-fallback": "#7d94b8",
+      "--t-avatar-bg": "#22345a",
+    });
+  });
+
+  it("derives the exact token map for a light high-chroma palette", () => {
+    const p: CustomTheme = { bg: "#ffd9a0", surface: "#ffe7c4", accent: "#ff5722" };
+    expect(deriveCustomTokens(p)).toEqual({
+      "--t-bg": "radial-gradient(1200px 700px at 50% 42%, #ffe5ab 0%, #ffd9a0 60%)",
+      "--t-text": "#170e02",
+      "--t-panel-bg": "#ffe6c2",
+      "--t-border": "#b5996f",
+      "--t-border-strong": "#ac9066",
+      "--t-toolbtn-bg": "#ffe3b9",
+      "--t-chip-bg": "#ffe4bd",
+      "--t-chip-text": "#170e02",
+      "--t-card-bg": "#ffe6c2",
+      "--t-btn-bg": "#cf410e",
+      "--t-btn-text": "#ffffff",
+      "--t-btn2-bg": "#ffe1b6",
+      "--t-btn2-border": "#b69a6e",
+      "--t-accent": "#f44c11",
+      "--t-accent-bg": "#cf410e",
+      "--t-accent-glow": "#f44c113d",
+      "--t-accent-fade": "#f44c1166",
+      "--t-accent-clear": "#f44c1100",
+      "--t-accent-text": "#ac0000",
+      "--t-muted": "#655234",
+      "--t-faint": "#745f41",
+      "--t-chip-btn": "#6f5b3d",
+      "--t-dot-off": "#997f58",
+      "--t-dot-dead": "#b1956a",
+      "--t-input-bg": "#ffe0b2",
+      "--t-node-bg": "#ffe7c4",
+      "--t-node-border": "#dc440f",
+      "--t-node-icon": "#ac0000",
+      "--t-cw": "#865810",
+      "--t-slash": "#8d7550",
+      "--t-brand": "#fc9b4d",
+      "--t-hint": "#6f5b3d",
+      "--t-shadow": "#392b1626",
+      "--t-shadow-sm": "#392b161f",
+      "--t-label-shadow": "#0000008c",
+      "--t-statusbar-bg": "#090200",
+      "--t-on-accent": "#ffffff",
+      "--t-avatar-fallback": "#7d94b8",
+      "--t-avatar-bg": "#22345a",
+    });
+  });
+});
+
 describe("custom theme auxiliary contrast", () => {
   it("keeps auxiliary text tokens at AA contrast on bg and surface", () => {
     const palettes: CustomTheme[] = [
