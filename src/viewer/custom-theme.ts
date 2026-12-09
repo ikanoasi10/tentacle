@@ -55,12 +55,6 @@ function luminance(hex: string): number {
   return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
 }
 
-export function onAccentFor(accent: string): string {
-  return contrastRatio("#101418", accent) >= contrastRatio("#ffffff", accent)
-    ? "#101418"
-    : "#ffffff";
-}
-
 export function customColorScheme(c: CustomTheme): string {
   return luminance(c.bg) < 0.35 ? "dark" : "light";
 }

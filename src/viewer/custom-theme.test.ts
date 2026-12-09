@@ -12,7 +12,6 @@ import {
   isValidCustomTheme,
   mix,
   oklchToHex,
-  onAccentFor,
   type CustomTheme,
 } from "./custom-theme";
 
@@ -43,12 +42,6 @@ describe("custom theme derivation", () => {
     expect(alpha("#57a7ff", 0.4)).toBe("#57a7ff66");
     expect(alpha("#57a7ff", 0)).toBe("#57a7ff00");
     expect(alpha("#57a7ff", 1)).toBe("#57a7ffff");
-  });
-
-  it("picks on-accent text by accent luminance", () => {
-    expect(onAccentFor("#57a7ff")).toBe("#101418");
-    expect(onAccentFor("#1d9bf0")).toBe("#101418");
-    expect(onAccentFor("#ffd400")).toBe("#101418");
   });
 
   it("derives a dark scheme from the default palette", () => {
@@ -170,11 +163,6 @@ describe("custom theme exact values", () => {
     expect(contrastRatio("#0b0b0b", "#000000")).toBeCloseTo(1.0669307152779832, 8);
     expect(contrastRatio("#57a7ff", "#07090f")).toBeCloseTo(7.939979909249869, 8);
     expect(contrastRatio("#ffffff", "#000000")).toBeCloseTo(21, 5);
-  });
-
-  it("picks white on-accent text for dark accents", () => {
-    expect(onAccentFor("#123456")).toBe("#ffffff");
-    expect(onAccentFor("#0000ff")).toBe("#ffffff");
   });
 
   it("flips the scheme at the luminance threshold", () => {
