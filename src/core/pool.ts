@@ -4,6 +4,7 @@ import {
   PROFILE_AUTHOR_CAP,
   PROFILE_CHUNK,
   PROFILE_DEBOUNCE_MS,
+  PROFILE_FLUSH_MAX_WAIT_MS,
   PROFILE_RELAYS_PER_AUTHOR,
   RECONNECT_BASE_MS,
   RECONNECT_MAX_MS,
@@ -291,15 +292,23 @@ export class RelayPool implements PoolLike {
 
   noteAuthorSource(pubkey: string, url: string) {
     const prev = this.authorSources.get(pubkey);
-    if (prev?.has(url)) return;
+    if (prev?.has(url)) {
+      this.authorSources.delete(pubkey);
+      this.authorSources.set(pubkey, prev);
+      return;
+    }
     const affects =
       this.profileAuthorSet.has(pubkey) && (!prev || prev.size < PROFILE_RELAYS_PER_AUTHOR);
-    if (prev) prev.add(url);
-    else {
+    if (prev) {
+      prev.add(url);
+      this.authorSources.delete(pubkey);
+      this.authorSources.set(pubkey, prev);
+    } else {
       this.authorSources.set(pubkey, new Set([url]));
       const excess = this.authorSources.size - PROFILE_AUTHOR_CAP;
       if (excess > 0)
         [...this.authorSources.keys()]
+          .filter((k) => !this.profileAuthorSet.has(k))
           .slice(0, excess)
           .forEach((k) => this.authorSources.delete(k));
     }
@@ -307,9 +316,12 @@ export class RelayPool implements PoolLike {
   }
 
   private profileChunksFor(conn: RelayConnection) {
+    const current = new Set(this.relays.keys());
     const authors = this.profileAuthors.filter((pk) => {
       const seen = this.authorSources.get(pk);
-      return !seen || [...seen].slice(0, PROFILE_RELAYS_PER_AUTHOR).includes(conn.url);
+      if (!seen) return true;
+      const live = [...seen].filter((u) => current.has(u)).slice(0, PROFILE_RELAYS_PER_AUTHOR);
+      return live.length === 0 || live.includes(conn.url);
     });
     return Array.from({ length: Math.ceil(authors.length / PROFILE_CHUNK) }, (_, i) => ({
       subId: `tentacle-prof-${i}`,
@@ -328,19 +340,18 @@ export class RelayPool implements PoolLike {
   onStatus: (url: string, s: RelayStatus) => void = () => {};
 
   setRelays(urls: string[]) {
-    this.relays.forEach((conn, url) => {
-      if (!urls.includes(url)) {
-        conn.close();
-        this.relays.delete(url);
-      }
+    const removed = [...this.relays.keys()].filter((url) => !urls.includes(url));
+    const added = urls.filter((url) => !this.relays.has(url));
+    removed.forEach((url) => {
+      this.relays.get(url)?.close();
+      this.relays.delete(url);
     });
-    urls.forEach((url) => {
-      if (!this.relays.has(url)) {
-        const conn = new RelayConnection(url, this);
-        this.relays.set(url, conn);
-        conn.connect();
-      }
+    added.forEach((url) => {
+      const conn = new RelayConnection(url, this);
+      this.relays.set(url, conn);
+      conn.connect();
     });
+    if (removed.length + added.length > 0) this.scheduleProfileSubs();
   }
 
   statusOf(url: string): RelayStatus {
@@ -364,11 +375,20 @@ export class RelayPool implements PoolLike {
     if (changed) this.scheduleProfileSubs();
   }
 
+  private profilePendingSince: number | undefined;
+
   private scheduleProfileSubs() {
+    const now = Date.now();
+    this.profilePendingSince ??= now;
+    const remaining = PROFILE_FLUSH_MAX_WAIT_MS - (now - this.profilePendingSince);
     window.clearTimeout(this.profileTimer);
-    this.profileTimer = window.setTimeout(() => {
-      this.relays.forEach((conn) => this.sendProfileSubs(conn));
-    }, PROFILE_DEBOUNCE_MS);
+    this.profileTimer = window.setTimeout(
+      () => {
+        this.profilePendingSince = undefined;
+        this.relays.forEach((conn) => this.sendProfileSubs(conn));
+      },
+      Math.min(PROFILE_DEBOUNCE_MS, Math.max(0, remaining)),
+    );
   }
 
   private allowancesFor(conn: RelayConnection): SubNeeds {

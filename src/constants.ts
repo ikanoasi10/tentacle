@@ -8,6 +8,7 @@ export const PROFILE_AUTHOR_CAP = 1000;
 export const RECONNECT_BASE_MS = 2000;
 export const RECONNECT_MAX_MS = 60000;
 export const PROFILE_DEBOUNCE_MS = 300;
+export const PROFILE_FLUSH_MAX_WAIT_MS = 1500;
 export const HOLD_BASE_MS = 1200;
 export const HOLD_PER_CHAR_MS = 40;
 export const HOLD_MIN_MS = 1500;
