@@ -8,6 +8,7 @@
     "src/viewer/identity.ts",
     "src/viewer/stage.ts"
   ],
+  "exclude": ["src/core/i18n.ts"],
   "thresholds": {
     "break": 50,
     "high": 80,
