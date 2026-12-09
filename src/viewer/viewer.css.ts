@@ -141,7 +141,7 @@ export const css = `
 .themepanel, .feedpanel, .bombpanel { display:none; background:var(--t-panel-bg); border:var(--bw-1) solid var(--t-border);
   border-radius:var(--r-12); padding:var(--sp-8); box-shadow:0 10px 30px var(--t-shadow); pointer-events:auto;
   &[data-open] { display:block; } }
-.tip { background:var(--t-panel); color:var(--t-text); border:var(--bw-1) solid var(--t-border); border-radius:var(--r-8); padding:var(--sp-4) var(--sp-8); font-size:var(--fs-12); box-shadow:0 8px 24px var(--t-shadow);
+.tip { background:var(--t-panel-bg); color:var(--t-text); border:var(--bw-1) solid var(--t-border); border-radius:var(--r-8); padding:var(--sp-4) var(--sp-8); font-size:var(--fs-12); box-shadow:0 8px 24px var(--t-shadow);
   &[hidden] { display:none; } }
 .themepanel, .feedpanel {
   ui-segmented-control { display:inline-flex; gap:var(--sp-2); background:var(--t-input-bg);
