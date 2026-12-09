@@ -214,6 +214,44 @@ describe("custom theme exact values", () => {
     expect(isValidCustomTheme(42)).toBe(false);
   });
 
+  it("rejects colors with junk around the hex digits", () => {
+    expect(mix("x#ff0000", "#000000", 50)).toBe("#000000");
+    expect(mix("#ff0000x", "#000000", 50)).toBe("#000000");
+  });
+
+  it("pads a single-digit alpha byte on the left", () => {
+    expect(alpha("#57a7ff", 0.02)).toBe("#57a7ff05");
+  });
+
+  it("ramps hue the short way around the wheel in both directions", () => {
+    const up: CustomTheme = { bg: "#0000ff", surface: "#ff0000", accent: "#57a7ff" };
+    expect(deriveCustomTokens(up)["--t-btn2-bg"]).toBe("#cf00a7");
+    const down: CustomTheme = { bg: "#ff0000", surface: "#0000ff", accent: "#57a7ff" };
+    expect(deriveCustomTokens(down)["--t-btn2-bg"]).toBe("#a300d9");
+  });
+
+  it("lightens an accent that matches its background from the first step", () => {
+    const t: CustomTheme = { bg: "#000000", surface: "#0e1626", accent: "#000000" };
+    expect(deriveCustomTokens(t)["--t-accent"]).toBe("#555555");
+  });
+
+  it("falls back to a contrast fix when the accent ladder cannot reach the floor", () => {
+    const t: CustomTheme = { bg: "#e8e8e8", surface: "#e8e8e8", accent: "#e8e8e8" };
+    expect(deriveCustomTokens(t)["--t-accent"]).toBe("#8b8b8b");
+  });
+
+  it("rejects functions and boxed strings as palettes", () => {
+    const fn = Object.assign(() => {}, {
+      bg: "#07090f",
+      surface: "#0e1626",
+      accent: "#57a7ff",
+    });
+    expect(isValidCustomTheme(fn)).toBe(false);
+    expect(
+      isValidCustomTheme({ bg: new String("#07090f"), surface: "#0e1626", accent: "#57a7ff" }),
+    ).toBe(false);
+  });
+
   it("derives the exact token map for a dark low-chroma palette", () => {
     const p: CustomTheme = { bg: "#101214", surface: "#1a1d20", accent: "#3a7bd5" };
     expect(deriveCustomTokens(p)).toEqual({
