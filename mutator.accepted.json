@@ -290,5 +290,45 @@
   "1k39e9lybdz": {
     "reason": "the resolver result is consumed with a nullish fallback, so null and undefined behave identically",
     "where": "src/core/aggregator.ts:16:90 () => null -> () => undefined"
+  },
+  "1d6a37hrvcx": {
+    "reason": "no 8-bit color has luminance exactly 0.35 (checked exhaustively over all 2^24 colors), so the boundary itself never occurs",
+    "where": "src/viewer/custom-theme.ts:59:10 luminance(c.bg) < 0.35 -> luminance(c.bg) <= 0.35"
+  },
+  "1apg3tzks20": {
+    "reason": "the only candidates are black and white, and no 8-bit color has a contrast ratio of exactly 2, 2.5, 3 or 4.5 against black or white (checked exhaustively), so the boundary itself never occurs",
+    "where": "src/viewer/custom-theme.ts:73:7 minRatio(color, bgs) >= target -> minRatio(color, bgs) > target"
+  },
+  "7f56s5r229": {
+    "reason": "an empty string falls back to black when parsed as a color, so it is indistinguishable from the black candidate",
+    "where": "src/viewer/custom-theme.ts:74:30 \"#000000\" -> \"\""
+  },
+  "98f90ltjrl": {
+    "reason": "candidate scores are contrast ratios of black or white, which never equal the target exactly, so the boundary itself never occurs",
+    "where": "src/viewer/custom-theme.ts:77:34 s.score >= target -> s.score > target"
+  },
+  "1mfydywoqpv": {
+    "reason": "tied scores only occur between candidates that saturated to the same color, so either choice returns the same candidate",
+    "where": "src/viewer/custom-theme.ts:79:38 s.score > best.score -> s.score >= best.score"
+  },
+  "9yo82brrgm": {
+    "reason": "no pair of 8-bit colors has an OKLCH hue difference of exactly 180 (checked over the RGB cube faces), so the boundary itself never occurs",
+    "where": "src/viewer/custom-theme.ts:128:14 dhRaw > 180 -> dhRaw >= 180"
+  },
+  "1qlvn1mowr5": {
+    "reason": "no pair of 8-bit colors has an OKLCH hue difference of exactly 180 (checked over the RGB cube faces), so the boundary itself never occurs",
+    "where": "src/viewer/custom-theme.ts:128:42 dhRaw < -180 -> dhRaw <= -180"
+  },
+  "dsy806oir6": {
+    "reason": "the ramp hue is only consumed through cos/sin in oklchToHex, which are 360-periodic, so the shift direction changes nothing",
+    "where": "src/viewer/custom-theme.ts:132:9 a.h + dh * t + 360 -> a.h + dh * t - 360"
+  },
+  "2blyti8fia8": {
+    "reason": "no 8-bit color pair reaches a contrast ratio of exactly 2.5 in this check, so the boundary itself never occurs",
+    "where": "src/viewer/custom-theme.ts:137:7 contrastRatio(accentHex, bgHex) >= 2.5 -> contrastRatio(accentHex, bgHex) > 2.5"
+  },
+  "dxhayvn9y2": {
+    "reason": "no candidate reaches a contrast ratio of exactly 2.5 against the background, so the boundary itself never occurs",
+    "where": "src/viewer/custom-theme.ts:143:21 contrastRatio(cand, bgHex) >= 2.5 -> contrastRatio(cand, bgHex) > 2.5"
   }
 }
