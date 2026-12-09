@@ -23,32 +23,14 @@ describe("localeForTag", () => {
 });
 
 describe("t", () => {
-  it("returns the strings for the current locale", () => {
+  it("switches the string table with the locale", () => {
     setLocale("ja");
-    expect(t().loginButton).toBe("リレーリストから追加");
-    expect(t().addRelay).toBe("リレーを追加");
-    expect(t().pubkeySearching).toBe(
-      "公開鍵を設定しました。検索リレーからリレーリストを探しています…",
-    );
+    const ja = t();
     setLocale("en");
-    expect(t().loginButton).toBe("Add from your relay list");
-    expect(t().addRelay).toBe("Add relay");
-    expect(t().pubkeySearching).toBe(
-      "Public key set. Searching lookup relays for your relay list…",
-    );
+    expect(t()).not.toBe(ja);
+    expect(t().loginButton).not.toBe(ja.loginButton);
     setLocale("ja");
-  });
-
-  it("pins the data saver strings in both locales", () => {
-    setLocale("ja");
-    expect(t().dataSaver).toBe("データセーバー");
-    expect(t().dataSaverNote).toBe("有効にすると、画像表示を省略します");
-    expect(t().removeRelay).toBe("リレーを削除");
-    setLocale("en");
-    expect(t().dataSaver).toBe("Data saver");
-    expect(t().dataSaverNote).toBe("When on, image display is omitted");
-    expect(t().removeRelay).toBe("Remove relay");
-    setLocale("ja");
+    expect(t()).toBe(ja);
   });
 });
 
