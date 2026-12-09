@@ -1,0 +1,37 @@
+name: mutation-sweep-trigger
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  actions: write
+
+concurrency:
+  group: mutation-sweep-trigger
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch the sweep when the last completed one is stale
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          active=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow mutation-sweep.yml --limit 10 --json status --jq '[.[] | select(.status != "completed")] | length')
+          if [ "$active" -gt 0 ]; then
+            echo "a mutation sweep is already queued or running; skipping"
+            exit 0
+          fi
+          last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow mutation-sweep.yml --status completed --limit 1 --json createdAt --jq '.[0].createdAt // empty')
+          if [ -n "$last" ]; then
+            age=$(( $(date +%s) - $(date -d "$last" +%s) ))
+            if [ "$age" -lt 21600 ]; then
+              echo "the last mutation sweep started ${age}s ago; skipping"
+              exit 0
+            fi
+          fi
+          gh workflow run mutation-sweep.yml --repo "$GITHUB_REPOSITORY" --ref main
+          echo "dispatched a new mutation sweep"
