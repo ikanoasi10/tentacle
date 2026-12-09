@@ -130,6 +130,14 @@ describe("viewer css", () => {
     expect(css).not.toMatch(/outline:[0-9.]+px/);
   });
 
+  it("defines every theme token the rules reference", () => {
+    const defined = new Set([...css.matchAll(/(--t-[a-z0-9-]+):/g)].map((m) => m[1] as string));
+    const referenced = new Set(
+      [...css.matchAll(/var\((--t-[a-z0-9-]+)\)/g)].map((m) => m[1] as string),
+    );
+    for (const name of referenced) expect(defined.has(name), name).toBe(true);
+  });
+
   it("caps the relay panel height and scrolls it without layout shift", () => {
     const bar = css.match(/\.bar \{[^}]*\}/)?.[0] ?? "";
     expect(bar).toContain("max-height:min(75vh, var(--sz-panel-h))");
