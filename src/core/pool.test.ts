@@ -79,13 +79,42 @@ describe("RelayPool profile subscriptions", () => {
     const authors = Array.from({ length: 300 }, (_, i) => `author-${i}`);
     pool.wantProfiles(authors);
     await sleep(600);
-    const closed = new Set(
-      ws.sent.filter((m) => m[0] === "CLOSE").map((m) => m[1] as string),
-    );
+    const closed = new Set(ws.sent.filter((m) => m[0] === "CLOSE").map((m) => m[1] as string));
     const live = profReqs(ws)
       .map((m) => m[1] as string)
       .filter((id) => !closed.has(id));
     expect(new Set(live)).toEqual(new Set(["tentacle-prof-0"]));
+    (globalThis as unknown as { fetch: unknown }).fetch = async () => ({ ok: false });
+  });
+
+  it("trims issued subscriptions when the relay information arrives late", async () => {
+    let resolveFetch: (v: unknown) => void = () => {};
+    const pending = new Promise((r) => {
+      resolveFetch = r;
+    });
+    (globalThis as unknown as { fetch: unknown }).fetch = () => pending;
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.setFeedAuthors(Array.from({ length: 1001 }, (_, i) => `f-${i}`));
+    pool.wantProfiles(Array.from({ length: 300 }, (_, i) => `author-${i}`));
+    await sleep(700);
+    resolveFetch({
+      ok: true,
+      json: async () => ({ limitation: { max_subscriptions: 2 } }),
+    });
+    await sleep(100);
+    const closed = new Set(ws.sent.filter((m) => m[0] === "CLOSE").map((m) => m[1] as string));
+    expect(closed.has("tentacle-main-2")).toBe(true);
+    expect(closed.has("tentacle-prof-0")).toBe(true);
+    expect(closed.has("tentacle-prof-1")).toBe(true);
+    const liveMain = ws.sent
+      .filter((m) => m[0] === "REQ" && isMainSubId(m[1] as string))
+      .map((m) => m[1] as string)
+      .filter((id) => !closed.has(id));
+    expect(new Set(liveMain)).toEqual(new Set(["tentacle-main-0", "tentacle-main-1"]));
     (globalThis as unknown as { fetch: unknown }).fetch = async () => ({ ok: false });
   });
 
@@ -145,9 +174,7 @@ describe("RelayPool profile subscriptions", () => {
     pool.setRelays(["wss://r1.example.com"]);
     const ws = FakeWS.instances[0];
     open(ws);
-    pool.wantProfiles(
-      Array.from({ length: 251 }, (_, i) => i.toString(16).padStart(64, "0")),
-    );
+    pool.wantProfiles(Array.from({ length: 251 }, (_, i) => i.toString(16).padStart(64, "0")));
     await sleep(450);
     expect(profReqs(ws)).toHaveLength(2);
     eose(ws, "tentacle-prof-0");
