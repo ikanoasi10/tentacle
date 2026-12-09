@@ -1,4 +1,5 @@
 export const PROFILE_CHUNK = 250;
+export const PROFILE_RELAYS_PER_AUTHOR = 2;
 export const MAIN_AUTHORS_CHUNK = 500;
 export const CONTACTS_FALLBACK_MS = 6000;
 export const CLEAR_DELAY_MS = 1200;

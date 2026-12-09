@@ -4,6 +4,7 @@ import {
   PROFILE_AUTHOR_CAP,
   PROFILE_CHUNK,
   PROFILE_DEBOUNCE_MS,
+  PROFILE_RELAYS_PER_AUTHOR,
   RECONNECT_BASE_MS,
   RECONNECT_MAX_MS,
   RESUB_BASE_MS,
@@ -157,6 +158,7 @@ class RelayConnection {
     } catch {
       return;
     }
+    this.pool.noteAuthorSource(ev.pubkey, this.url);
     if (ev.kind === 1) {
       if (this.pool.acceptsNote(ev.pubkey)) this.pool.onEvent(ev, this.url);
     } else if (ev.kind === 5) {
@@ -285,6 +287,35 @@ export class RelayPool implements PoolLike {
   private relays = new Map<string, RelayConnection>();
   private profileAuthors: string[] = [];
   private profileAuthorSet = new Set<string>();
+  private authorSources = new Map<string, Set<string>>();
+
+  noteAuthorSource(pubkey: string, url: string) {
+    const prev = this.authorSources.get(pubkey);
+    if (prev?.has(url)) return;
+    const affects =
+      this.profileAuthorSet.has(pubkey) && (!prev || prev.size < PROFILE_RELAYS_PER_AUTHOR);
+    if (prev) prev.add(url);
+    else {
+      this.authorSources.set(pubkey, new Set([url]));
+      const excess = this.authorSources.size - PROFILE_AUTHOR_CAP;
+      if (excess > 0)
+        [...this.authorSources.keys()]
+          .slice(0, excess)
+          .forEach((k) => this.authorSources.delete(k));
+    }
+    if (affects) this.scheduleProfileSubs();
+  }
+
+  private profileChunksFor(conn: RelayConnection) {
+    const authors = this.profileAuthors.filter((pk) => {
+      const seen = this.authorSources.get(pk);
+      return !seen || [...seen].slice(0, PROFILE_RELAYS_PER_AUTHOR).includes(conn.url);
+    });
+    return Array.from({ length: Math.ceil(authors.length / PROFILE_CHUNK) }, (_, i) => ({
+      subId: `tentacle-prof-${i}`,
+      chunk: authors.slice(i * PROFILE_CHUNK, (i + 1) * PROFILE_CHUNK),
+    }));
+  }
   private profileSubs = new Map<RelayConnection, { issued: Set<string>; eosed: Set<string> }>();
   private profileTimer: number | undefined;
 
@@ -344,7 +375,7 @@ export class RelayPool implements PoolLike {
     return subAllowances(conn.maxSubs, {
       main: this.mainReqs(0).length,
       meta: (this.relayListAuthor ? 1 : 0) + (this.contactsAuthor ? 1 : 0),
-      prof: Math.ceil(this.profileAuthors.length / PROFILE_CHUNK),
+      prof: this.profileChunksFor(conn).length,
     });
   }
 
@@ -354,13 +385,7 @@ export class RelayPool implements PoolLike {
 
   sendProfileSubs(conn: RelayConnection) {
     if (conn.status !== "open") return;
-    const chunks = Array.from(
-      { length: Math.ceil(this.profileAuthors.length / PROFILE_CHUNK) },
-      (_, i) => ({
-        subId: `tentacle-prof-${i}`,
-        chunk: this.profileAuthors.slice(i * PROFILE_CHUNK, (i + 1) * PROFILE_CHUNK),
-      }),
-    ).slice(0, this.allowancesFor(conn).prof);
+    const chunks = this.profileChunksFor(conn).slice(0, this.allowancesFor(conn).prof);
     const issued = new Set(chunks.map((c) => c.subId));
     this.profileSubs.get(conn)?.issued.forEach((id) => {
       if (!issued.has(id)) conn.send(["CLOSE", id]);
