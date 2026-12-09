@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { HOLD_MAX_MS, LINES_MS, MAX_CARDS, QUEUE_MAX, SHOWN_CAP, TOMBSTONE_CAP } from "../constants";
+import {
+  HOLD_MAX_MS,
+  LINES_MS,
+  MAX_CARDS,
+  QUEUE_MAX,
+  SHOWN_CAP,
+  TOMBSTONE_CAP,
+} from "../constants";
 import { Aggregator, staleLimitMs } from "./aggregator";
 import { holdMsForLength, readableLength } from "./text";
 
@@ -516,5 +523,57 @@ describe("Aggregator deletion guards", () => {
     agg.push(noteEv("a"), "wss://r2.example.com");
     await sleep(40);
     expect(shownItems).toHaveLength(0);
+  });
+});
+
+describe("Aggregator mutation-gap coverage", () => {
+  it("collects relays from copies that arrive during the aggregation window", () => {
+    vi.useFakeTimers();
+    try {
+      const agg = new Aggregator(100);
+      const shown: ShowItem[] = [];
+      agg.onShow = (item) => shown.push(item);
+      agg.push(noteEv("win"), "wss://r1.example.com");
+      agg.push(noteEv("win"), "wss://r2.example.com");
+      vi.advanceTimersByTime(100);
+      expect(shown.map((i) => i.relays)).toEqual([
+        ["wss://r1.example.com", "wss://r2.example.com"],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not resurrect a queued item retracted by its author", async () => {
+    const agg = new Aggregator(5);
+    agg.canShow = () => false;
+    const shown: ShowItem[] = [];
+    agg.onShow = (item) => shown.push(item);
+    agg.push(noteEv("q"), "wss://r1.example.com");
+    await sleep(30);
+    expect(agg.retract("q", "pk-q")).toBe(false);
+    agg.push(noteEv("q"), "wss://r2.example.com");
+    agg.canShow = () => true;
+    agg.drain();
+    await sleep(30);
+    expect(shown).toEqual([]);
+  });
+
+  it("treats a repeated retraction as the newest tombstone", () => {
+    vi.useFakeTimers();
+    try {
+      const agg = new Aggregator(100);
+      const shown: ShowItem[] = [];
+      agg.onShow = (item) => shown.push(item);
+      for (let i = 0; i < TOMBSTONE_CAP; i++) agg.retract(`t${i}`, `pk-t${i}`);
+      agg.retract("t0", "pk-t0");
+      agg.retract("t1000", "pk-t1000");
+      agg.push(noteEv("t0"), "wss://r1.example.com");
+      agg.push(noteEv("t1"), "wss://r1.example.com");
+      vi.advanceTimersByTime(100);
+      expect(shown.map((i) => i.event.id)).toEqual(["t1"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
