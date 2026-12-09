@@ -658,3 +658,22 @@ describe("text mutation-gap coverage", () => {
     expect(shortNpub("not-a-valid-pubkey")).toBe("not-a-va…");
   });
 });
+
+describe("text mutation-gap coverage (image set and imeta precedence)", () => {
+  it("treats every supported image extension as an image", () => {
+    for (const ext of ["png", "jpg", "jpeg", "gif", "webp", "avif"]) {
+      expect(splitBodyText(`see https://a.example/b.${ext}`)).toEqual([
+        { type: "text", text: "see " },
+        { type: "image", url: `https://a.example/b.${ext}` },
+      ]);
+    }
+  });
+
+  it("keys on the last url when an imeta tag repeats it", () => {
+    const map = parseImeta([
+      ["imeta", "url https://a.example/1.png", "url https://a.example/2.png"],
+    ]);
+    expect(map.size).toBe(1);
+    expect(map.has("https://a.example/2.png")).toBe(true);
+  });
+});
