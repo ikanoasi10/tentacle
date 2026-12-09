@@ -17,7 +17,7 @@ jobs:
           node-version: 26
           cache: "npm"
       - run: npm ci
-      - uses: mizchi/mutator@v0.5.7
+      - uses: mizchi/mutator@v0.5.8
         with:
           version: "0.5.5"
           args: --time-budget 600 --reporter text --reporter json --config vitest.mutator.config.ts
