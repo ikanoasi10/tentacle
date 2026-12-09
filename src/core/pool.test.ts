@@ -263,6 +263,42 @@ describe("RelayPool profile subscriptions", () => {
     expect(profReqs(ws).length).toBeGreaterThanOrEqual(1);
   });
 
+  it("connects only once when the relay list repeats a url", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com", "wss://r1.example.com"]);
+    expect(FakeWS.instances).toHaveLength(1);
+  });
+
+  it("keeps a wanted author's sources when observations overflow", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
+    const [ws1, ws2] = FakeWS.instances;
+    open(ws1);
+    open(ws2);
+    const note = finalizeEvent(
+      { kind: 1, created_at: 100, tags: [], content: "hi" },
+      generateSecretKey(),
+    );
+    ws1.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", note]) });
+    pool.wantProfiles([note.pubkey]);
+    await sleep(450);
+    expect(profReqs(ws2)).toHaveLength(0);
+    Array.from({ length: 1000 }, (_, i) => `flood-${i}`).forEach((pk) =>
+      pool.noteAuthorSource(pk, "wss://r1.example.com"),
+    );
+    const other = finalizeEvent(
+      { kind: 1, created_at: 100, tags: [], content: "yo" },
+      generateSecretKey(),
+    );
+    pool.wantProfiles([other.pubkey]);
+    await sleep(450);
+    const authors2 = profReqs(ws2).flatMap((m) => (m[2] as { authors: string[] }).authors);
+    expect(authors2).toContain(other.pubkey);
+    expect(authors2).not.toContain(note.pubkey);
+  });
+
   it("requests kind 0 events in profile subscriptions", async () => {
     FakeWS.instances = [];
     const pool = new RelayPool();

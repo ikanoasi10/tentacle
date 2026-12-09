@@ -340,8 +340,9 @@ export class RelayPool implements PoolLike {
   onStatus: (url: string, s: RelayStatus) => void = () => {};
 
   setRelays(urls: string[]) {
-    const removed = [...this.relays.keys()].filter((url) => !urls.includes(url));
-    const added = urls.filter((url) => !this.relays.has(url));
+    const unique = [...new Set(urls)];
+    const removed = [...this.relays.keys()].filter((url) => !unique.includes(url));
+    const added = unique.filter((url) => !this.relays.has(url));
     removed.forEach((url) => {
       this.relays.get(url)?.close();
       this.relays.delete(url);
