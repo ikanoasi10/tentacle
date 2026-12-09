@@ -1,6 +1,6 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { finalizeEvent, generateSecretKey, getPublicKey } from "nostr-tools/pure";
-import { fetchContactsViaLookup, fetchRelayListViaLookup } from "./query";
+import { fetchContactsViaLookup, fetchProfilesViaOutbox, fetchRelayListViaLookup } from "./query";
 
 class FakeWS {
   static OPEN = 1;
@@ -17,7 +17,9 @@ class FakeWS {
   send(data: string) {
     this.sent.push(JSON.parse(data) as unknown[]);
   }
+  closes = 0;
   close() {
+    this.closes++;
     this.readyState = 3;
   }
   open() {
@@ -156,5 +158,462 @@ describe("fetchContactsViaLookup", () => {
     ws.open();
     ws.push(["EOSE", "tentacle-oneshot"]);
     expect(await promise).toBeNull();
+  });
+});
+const tracked = <T>(p: Promise<T>) => {
+  const state = { done: false };
+  void p.then(
+    () => {
+      state.done = true;
+    },
+    () => {
+      state.done = true;
+    },
+  );
+  return state;
+};
+
+const drain = async (p: Promise<unknown>) => {
+  const state = tracked(p);
+  for (let i = 0; i < 100 && !state.done; i++) {
+    FakeWS.instances.forEach((ws) => {
+      if (ws.readyState === 0) ws.open();
+      ws.push(["EOSE", "tentacle-oneshot"]);
+    });
+    await sleep(5);
+  }
+};
+
+type ListCache = Map<string, { relays: string[]; fresh: boolean }>;
+
+const cacheOf = (entries: [string, string[]][]): ListCache =>
+  new Map(entries.map(([pk, relays]) => [pk, { relays, fresh: true }]));
+
+describe("one-shot query behaviour", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const startContacts = () => {
+    FakeWS.instances = [];
+    const sk = generateSecretKey();
+    const pk = getPublicKey(sk);
+    const ev = finalizeEvent(
+      { kind: 3, created_at: 1000, tags: [["p", "a".repeat(64)]], content: "" },
+      sk,
+    );
+    const promise = fetchContactsViaLookup(pk, ["wss://l1.example.com"]);
+    return { promise, ev, ws: () => FakeWS.instances[0] };
+  };
+
+  it("closes the socket exactly once when the query finishes", async () => {
+    const { promise, ev, ws } = startContacts();
+    await sleep(10);
+    ws().open();
+    ws().push(["EVENT", "tentacle-oneshot", ev]);
+    ws().push(["EOSE", "tentacle-oneshot"]);
+    await expect(promise).resolves.toEqual(ev);
+    expect(ws().closes).toBe(1);
+    ws().onclose?.();
+    expect(ws().closes).toBe(1);
+  });
+
+  it("clears the timeout when the query finishes early", async () => {
+    vi.useFakeTimers();
+    FakeWS.instances = [];
+    const promise = fetchRelayListViaLookup("c".repeat(64), ["wss://l1.example.com"]);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    expect(vi.getTimerCount()).toBe(1);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    await expect(promise).resolves.toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("sends its request under the tentacle-oneshot subscription id", async () => {
+    const { promise, ws } = startContacts();
+    await sleep(10);
+    ws().open();
+    expect(ws().sent[0][0]).toBe("REQ");
+    expect(ws().sent[0][1]).toBe("tentacle-oneshot");
+    ws().push(["EOSE", "tentacle-oneshot"]);
+    await expect(promise).resolves.toBeNull();
+  });
+
+  it("ignores messages that are not arrays", async () => {
+    const { promise, ev, ws } = startContacts();
+    await sleep(10);
+    ws().open();
+    ws().onmessage?.({
+      data: JSON.stringify({ 0: "EVENT", 1: "tentacle-oneshot", 2: ev }),
+    });
+    ws().push(["EOSE", "tentacle-oneshot"]);
+    await expect(promise).resolves.toBeNull();
+  });
+
+  it("finishes on an EOSE frame that carries extra fields", async () => {
+    const { promise, ev, ws } = startContacts();
+    const state = tracked(promise);
+    await sleep(10);
+    ws().open();
+    ws().push(["EVENT", "tentacle-oneshot", ev]);
+    ws().push(["EOSE", "tentacle-oneshot", { note: "extra" }]);
+    await sleep(30);
+    expect(state.done).toBe(true);
+    await expect(promise).resolves.toEqual(ev);
+  });
+
+  it("drops events whose signature does not verify", async () => {
+    const { promise, ws } = startContacts();
+    await sleep(10);
+    ws().open();
+    ws().push([
+      "EVENT",
+      "tentacle-oneshot",
+      {
+        id: "0".repeat(64),
+        pubkey: "c".repeat(64),
+        kind: 3,
+        created_at: 100,
+        tags: [],
+        content: "",
+        sig: "0".repeat(128),
+      },
+    ]);
+    ws().push(["EOSE", "tentacle-oneshot"]);
+    await expect(promise).resolves.toBeNull();
+  });
+
+  it("finishes when the relay closes the subscription", async () => {
+    const { promise, ev, ws } = startContacts();
+    const state = tracked(promise);
+    await sleep(10);
+    ws().open();
+    ws().push(["EVENT", "tentacle-oneshot", ev]);
+    ws().push(["CLOSED", "tentacle-oneshot", "restricted: nope"]);
+    await sleep(30);
+    expect(state.done).toBe(true);
+    await expect(promise).resolves.toEqual(ev);
+  });
+
+  it("ignores NOTICE frames", async () => {
+    const { promise, ev, ws } = startContacts();
+    const state = tracked(promise);
+    await sleep(10);
+    ws().open();
+    ws().push(["EVENT", "tentacle-oneshot", ev]);
+    ws().push(["NOTICE", "hello"]);
+    await sleep(30);
+    expect(state.done).toBe(false);
+    ws().push(["EOSE", "tentacle-oneshot"]);
+    await expect(promise).resolves.toEqual(ev);
+  });
+
+  it("resolves when the socket errors", async () => {
+    const { promise, ws } = startContacts();
+    const state = tracked(promise);
+    await sleep(10);
+    ws().open();
+    ws().onerror?.();
+    await sleep(30);
+    expect(state.done).toBe(true);
+    await expect(promise).resolves.toBeNull();
+  });
+
+  it("resolves when the socket closes", async () => {
+    const { promise, ws } = startContacts();
+    const state = tracked(promise);
+    await sleep(10);
+    ws().open();
+    ws().onclose?.();
+    await sleep(30);
+    expect(state.done).toBe(true);
+    await expect(promise).resolves.toBeNull();
+  });
+});
+
+describe("fetchProfilesViaOutbox", () => {
+  const listEvent = (sk: Uint8Array, createdAt: number, relays: string[]) =>
+    finalizeEvent(
+      {
+        kind: 10002,
+        created_at: createdAt,
+        tags: relays.map((url) => ["r", url]),
+        content: "",
+      },
+      sk,
+    );
+
+  it("runs at most the configured number of bootstrap queries at once", async () => {
+    FakeWS.instances = [];
+    const urls = Array.from({ length: 10 }, (_, i) => `wss://b${i + 1}.example.com`);
+    const promise = fetchProfilesViaOutbox(urls, ["pk-x"], () => {});
+    await sleep(10);
+    expect(FakeWS.instances).toHaveLength(8);
+    await drain(promise);
+    await expect(promise).resolves.toEqual({ lists: 0, profiles: 0 });
+  });
+
+  it("waits for the last bootstrap relay before finishing", async () => {
+    FakeWS.instances = [];
+    const urls = Array.from({ length: 9 }, (_, i) => `wss://b${i + 1}.example.com`);
+    const promise = fetchProfilesViaOutbox(urls, ["pk-x"], () => {});
+    const state = tracked(promise);
+    await sleep(10);
+    expect(FakeWS.instances).toHaveLength(8);
+    FakeWS.instances.forEach((ws) => ws.open());
+    FakeWS.instances[0].push(["EOSE", "tentacle-oneshot"]);
+    await sleep(20);
+    expect(FakeWS.instances).toHaveLength(9);
+    FakeWS.instances.slice(1, 8).forEach((ws) => ws.push(["EOSE", "tentacle-oneshot"]));
+    await sleep(20);
+    expect(state.done).toBe(false);
+    await drain(promise);
+    await expect(promise).resolves.toEqual({ lists: 0, profiles: 0 });
+  });
+
+  it("ignores events that are not relay lists during the list phase", async () => {
+    FakeWS.instances = [];
+    const sk = generateSecretKey();
+    const pk = getPublicKey(sk);
+    const prof = finalizeEvent({ kind: 0, created_at: 100, tags: [], content: "{}" }, sk);
+    const seen: string[] = [];
+    const promise = fetchProfilesViaOutbox(
+      ["wss://b.example.com"],
+      [pk],
+      () => {},
+      undefined,
+      (ev) => seen.push(ev.id),
+    );
+    await sleep(10);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["EVENT", "tentacle-oneshot", prof]);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    const result = await promise;
+    expect(seen).toEqual([]);
+    expect(result.lists).toBe(0);
+  });
+
+  it("keeps the newer relay list when an older one arrives later", async () => {
+    FakeWS.instances = [];
+    const sk = generateSecretKey();
+    const pk = getPublicKey(sk);
+    const older = listEvent(sk, 1000, ["wss://old.example.com"]);
+    const newer = listEvent(sk, 2000, ["wss://new.example.com"]);
+    const seen: string[] = [];
+    const promise = fetchProfilesViaOutbox(
+      ["wss://b1.example.com", "wss://b2.example.com"],
+      [pk],
+      () => {},
+      undefined,
+      (ev) => seen.push(ev.id),
+    );
+    await sleep(10);
+    const [ws1, ws2] = FakeWS.instances;
+    ws1.open();
+    ws1.push(["EVENT", "tentacle-oneshot", newer]);
+    ws1.push(["EOSE", "tentacle-oneshot"]);
+    await sleep(10);
+    ws2.open();
+    ws2.push(["EVENT", "tentacle-oneshot", older]);
+    ws2.push(["EOSE", "tentacle-oneshot"]);
+    await drain(promise);
+    const result = await promise;
+    expect(seen).toEqual([newer.id]);
+    expect(result.lists).toBe(1);
+  });
+
+  it("replaces an older relay list when a newer one arrives later", async () => {
+    FakeWS.instances = [];
+    const sk = generateSecretKey();
+    const pk = getPublicKey(sk);
+    const older = listEvent(sk, 1000, ["wss://old.example.com"]);
+    const newer = listEvent(sk, 2000, ["wss://new.example.com"]);
+    const seen: string[] = [];
+    const promise = fetchProfilesViaOutbox(
+      ["wss://b1.example.com", "wss://b2.example.com"],
+      [pk],
+      () => {},
+      undefined,
+      (ev) => seen.push(ev.id),
+    );
+    await sleep(10);
+    const [ws1, ws2] = FakeWS.instances;
+    ws1.open();
+    ws1.push(["EVENT", "tentacle-oneshot", older]);
+    ws1.push(["EOSE", "tentacle-oneshot"]);
+    await sleep(10);
+    ws2.open();
+    ws2.push(["EVENT", "tentacle-oneshot", newer]);
+    ws2.push(["EOSE", "tentacle-oneshot"]);
+    await drain(promise);
+    const result = await promise;
+    expect(seen).toEqual([newer.id]);
+    expect(result.lists).toBe(1);
+  });
+
+  it("does not use a fetched list that names no write relays", async () => {
+    FakeWS.instances = [];
+    const sk = generateSecretKey();
+    const pk = getPublicKey(sk);
+    const empty = listEvent(sk, 1000, []);
+    const promise = fetchProfilesViaOutbox(["wss://b.example.com"], [pk], () => {});
+    await sleep(10);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["EVENT", "tentacle-oneshot", empty]);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    const result = await promise;
+    expect(result.lists).toBe(0);
+    expect(FakeWS.instances).toHaveLength(1);
+  });
+
+  it("works when no cached lists are given", async () => {
+    FakeWS.instances = [];
+    const promise = fetchProfilesViaOutbox(["wss://b.example.com"], ["pk-x"], () => {});
+    await sleep(10);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    await expect(promise).resolves.toEqual({ lists: 0, profiles: 0 });
+  });
+
+  it("ignores a cached list with no relays when the fetch finds nothing", async () => {
+    FakeWS.instances = [];
+    const cache: ListCache = new Map([["pk-x", { relays: [], fresh: false }]]);
+    const promise = fetchProfilesViaOutbox(["wss://b.example.com"], ["pk-x"], () => {}, cache);
+    await sleep(10);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    const result = await promise;
+    expect(result.lists).toBe(0);
+  });
+
+  it("tolerates a cache miss for an author", async () => {
+    FakeWS.instances = [];
+    const cache: ListCache = new Map();
+    const promise = fetchProfilesViaOutbox(["wss://b.example.com"], ["pk-x"], () => {}, cache);
+    await sleep(10);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    await expect(promise).resolves.toEqual({ lists: 0, profiles: 0 });
+  });
+
+  it("asks a relay only for the authors that named it", async () => {
+    FakeWS.instances = [];
+    const cache = cacheOf([["pk-1", ["wss://a.example.com"]]]);
+    const promise = fetchProfilesViaOutbox([], ["pk-1"], () => {}, cache);
+    await drain(promise);
+    await promise;
+    const reqs = FakeWS.instances.flatMap((ws) => ws.sent).filter((m) => m[0] === "REQ");
+    expect(reqs).toHaveLength(1);
+    expect((reqs[0][2] as { authors: string[] }).authors).toEqual(["pk-1"]);
+  });
+
+  it("does not ask a relay twice for the same author when its list repeats the relay", async () => {
+    FakeWS.instances = [];
+    const cache = cacheOf([["pk-1", ["wss://a.example.com", "wss://a.example.com"]]]);
+    const promise = fetchProfilesViaOutbox([], ["pk-1"], () => {}, cache);
+    await drain(promise);
+    await promise;
+    const reqs = FakeWS.instances.flatMap((ws) => ws.sent).filter((m) => m[0] === "REQ");
+    expect(reqs).toHaveLength(1);
+    expect((reqs[0][2] as { authors: string[] }).authors).toEqual(["pk-1"]);
+  });
+
+  it("queries only the busiest relays up to the cap, busiest first", async () => {
+    FakeWS.instances = [];
+    const smallPks = Array.from({ length: 30 }, (_, i) => `small-${i + 1}`);
+    const bigPks = ["big-1", "big-2"];
+    const cache = cacheOf([
+      ...smallPks.map((pk, i) => [pk, [`wss://s${i + 1}.example.com`]] as [string, string[]]),
+      ...bigPks.map((pk) => [pk, ["wss://big.example.com"]] as [string, string[]]),
+    ]);
+    const promise = fetchProfilesViaOutbox([], [...smallPks, ...bigPks], () => {}, cache);
+    await drain(promise);
+    const result = await promise;
+    expect(result.lists).toBe(32);
+    const urls = FakeWS.instances
+      .filter((ws) => ws.sent.some((m) => m[0] === "REQ"))
+      .map((ws) => ws.url);
+    expect(new Set(urls).size).toBe(30);
+    expect(urls[0]).toBe("wss://big.example.com");
+    expect(urls).not.toContain("wss://s30.example.com");
+  });
+
+  it("splits a relay's authors into chunks of 250", async () => {
+    FakeWS.instances = [];
+    const pks = Array.from({ length: 251 }, (_, i) => `pk-${i}`);
+    const cache = cacheOf(pks.map((pk) => [pk, ["wss://a.example.com"]]));
+    const promise = fetchProfilesViaOutbox([], pks, () => {}, cache);
+    await drain(promise);
+    await promise;
+    const reqs = FakeWS.instances.flatMap((ws) => ws.sent).filter((m) => m[0] === "REQ");
+    expect(reqs).toHaveLength(2);
+    const authorsOf = (m: unknown[]) => (m[2] as { authors: string[] }).authors;
+    expect(authorsOf(reqs[0])).toHaveLength(250);
+    expect(authorsOf(reqs[0])[0]).toBe("pk-0");
+    expect(authorsOf(reqs[1])).toEqual(["pk-250"]);
+  });
+
+  it("ignores events that are not profiles during the profile phase", async () => {
+    FakeWS.instances = [];
+    const sk = generateSecretKey();
+    const note = finalizeEvent({ kind: 1, created_at: 100, tags: [], content: "hi" }, sk);
+    const seen: string[] = [];
+    const cache = cacheOf([["pk-1", ["wss://a.example.com"]]]);
+    const promise = fetchProfilesViaOutbox([], ["pk-1"], (ev) => seen.push(ev.id), cache);
+    await sleep(10);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["EVENT", "tentacle-oneshot", note]);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    const result = await promise;
+    expect(seen).toEqual([]);
+    expect(result.profiles).toBe(0);
+  });
+
+  it("waits for the profile query before returning", async () => {
+    FakeWS.instances = [];
+    const sk = generateSecretKey();
+    const prof = finalizeEvent({ kind: 0, created_at: 100, tags: [], content: "{}" }, sk);
+    const cache = cacheOf([["pk-1", ["wss://a.example.com"]]]);
+    const promise = fetchProfilesViaOutbox([], ["pk-1"], () => {}, cache);
+    const state = tracked(promise);
+    await sleep(10);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    await sleep(20);
+    expect(state.done).toBe(false);
+    ws.push(["EVENT", "tentacle-oneshot", prof]);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    const result = await promise;
+    expect(result.profiles).toBe(1);
+  });
+
+  it("waits for later chunks of a relay before returning", async () => {
+    FakeWS.instances = [];
+    const sk = generateSecretKey();
+    const prof = finalizeEvent({ kind: 0, created_at: 100, tags: [], content: "{}" }, sk);
+    const pks = Array.from({ length: 251 }, (_, i) => `pk-${i}`);
+    const cache = cacheOf(pks.map((pk) => [pk, ["wss://a.example.com"]]));
+    const promise = fetchProfilesViaOutbox([], pks, () => {}, cache);
+    const state = tracked(promise);
+    await sleep(10);
+    const ws1 = FakeWS.instances[0];
+    ws1.open();
+    ws1.push(["EOSE", "tentacle-oneshot"]);
+    await sleep(20);
+    expect(FakeWS.instances).toHaveLength(2);
+    expect(state.done).toBe(false);
+    const ws2 = FakeWS.instances[1];
+    ws2.open();
+    ws2.push(["EVENT", "tentacle-oneshot", prof]);
+    ws2.push(["EOSE", "tentacle-oneshot"]);
+    const result = await promise;
+    expect(result.profiles).toBe(1);
   });
 });
