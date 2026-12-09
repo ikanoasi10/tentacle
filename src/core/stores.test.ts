@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   ProfileStore,
@@ -315,5 +315,250 @@ describe("store ready", () => {
 
   it("RelayListStore.ready resolves only after the database opens", async () => {
     await expectReadyToWait(() => new RelayListStore().ready());
+  });
+});
+import { DB_NAME, DB_VERSION } from "../constants";
+
+describe("stores mutation-gap coverage", () => {
+  const realIDB = globalThis.indexedDB;
+
+  afterEach(() => {
+    globalThis.indexedDB = realIDB;
+  });
+
+  const tracked = <T>(p: Promise<T>) => {
+    const state = { done: false };
+    void p.then(
+      () => {
+        state.done = true;
+      },
+      () => {
+        state.done = true;
+      },
+    );
+    return state;
+  };
+
+  type Handler = (() => void) | null;
+  type FakeOpenReq = {
+    onupgradeneeded: Handler;
+    onsuccess: Handler;
+    onerror: Handler;
+    result: unknown;
+  };
+
+  const failingDb = () => {
+    globalThis.indexedDB = {
+      open: () => {
+        const req: FakeOpenReq = {
+          onupgradeneeded: null,
+          onsuccess: null,
+          onerror: null,
+          result: null,
+        };
+        queueMicrotask(() => req.onerror?.());
+        return req;
+      },
+    } as unknown as IDBFactory;
+  };
+
+  const installDb = (db: unknown) => {
+    globalThis.indexedDB = {
+      open: () => {
+        const req: FakeOpenReq = {
+          onupgradeneeded: null,
+          onsuccess: null,
+          onerror: null,
+          result: db,
+        };
+        queueMicrotask(() => req.onsuccess?.());
+        return req;
+      },
+    } as unknown as IDBFactory;
+  };
+
+  const errorGetDb = {
+    transaction: () => ({
+      objectStore: () => ({
+        get: () => {
+          const req = { onsuccess: null as Handler, onerror: null as Handler, result: undefined };
+          queueMicrotask(() => req.onerror?.());
+          return req;
+        },
+      }),
+    }),
+  };
+
+  const throwingDb = {
+    transaction: () => {
+      throw new Error("no such store");
+    },
+  };
+
+  const deleteRaw = (storeName: string, key: string) =>
+    new Promise<void>((resolve) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(storeName, "readwrite");
+        tx.objectStore(storeName).delete(key);
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+      };
+    });
+
+  it("resolves ready when the database open request fails", async () => {
+    failingDb();
+    const state = tracked(new ProfileStore().ready());
+    await sleep(30);
+    expect(state.done).toBe(true);
+  });
+
+  it("resolves when opening the database throws", async () => {
+    globalThis.indexedDB = {
+      open: () => {
+        throw new Error("denied");
+      },
+    } as unknown as IDBFactory;
+    const store = new RelayListStore();
+    const state = tracked(store.ready());
+    await sleep(30);
+    expect(state.done).toBe(true);
+    await expect(store.load("mg-throw")).resolves.toBeUndefined();
+  });
+
+  it("opens the database only once per store", async () => {
+    let opens = 0;
+    globalThis.indexedDB = {
+      open: (...args: [string, number?]) => {
+        opens++;
+        return realIDB.open(...args);
+      },
+    } as unknown as IDBFactory;
+    const store = new RelayListStore();
+    store.put(listEv("mg-once", "ev-o", 100, [["r", "wss://w1.example.com"]]));
+    expect(opens).toBe(1);
+    await store.load("mg-once-other");
+    expect(opens).toBe(1);
+  });
+
+  it("returns the in-memory list when the database is unavailable", async () => {
+    failingDb();
+    const store = new RelayListStore();
+    store.put(listEv("mg-nodb", "ev-n", 100, [["r", "wss://w1.example.com"]]));
+    const got = await store.load("mg-nodb");
+    expect(got?.relays).toEqual(["wss://w1.example.com"]);
+  });
+
+  it("records profiles and lists in memory when the database is unavailable", async () => {
+    failingDb();
+    const lists = new RelayListStore();
+    lists.put(listEv("mg-mem", "ev-m", 100, [["r", "wss://w1.example.com"]]));
+    expect(lists.get("mg-mem")?.relays).toEqual(["wss://w1.example.com"]);
+    const profiles = new ProfileStore();
+    profiles.put(profFor("mg-mem", "ev-m", 100, "mia"));
+    expect(profiles.get("mg-mem")?.name).toBe("mia");
+  });
+
+  it("resolves load to undefined when the database is unavailable", async () => {
+    failingDb();
+    await expect(new RelayListStore().load("mg-none")).resolves.toBeUndefined();
+    await expect(new ProfileStore().load("mg-none")).resolves.toBeUndefined();
+    await expect(new ProfileStore().missAt("mg-none")).resolves.toBeUndefined();
+  });
+
+  it("resolves putMiss when the database is unavailable", async () => {
+    failingDb();
+    await expect(new ProfileStore().putMiss("mg-pm")).resolves.toBeUndefined();
+  });
+
+  it("returns the in-memory miss when the database is unavailable", async () => {
+    failingDb();
+    const store = new ProfileStore();
+    await store.putMiss("mg-miss");
+    expect(await store.missAt("mg-miss")).toBeTypeOf("number");
+  });
+
+  it("caches lists loaded from the database", async () => {
+    const a = new RelayListStore();
+    a.put(listEv("mg-cache-l", "ev-cl", 100, [["r", "wss://w1.example.com"]]));
+    await sleep(30);
+    const b = new RelayListStore();
+    expect((await b.load("mg-cache-l"))?.relays).toEqual(["wss://w1.example.com"]);
+    await deleteRaw("lists", "mg-cache-l");
+    expect((await b.load("mg-cache-l"))?.relays).toEqual(["wss://w1.example.com"]);
+  });
+
+  it("caches profiles loaded from the database", async () => {
+    const a = new ProfileStore();
+    a.put(profFor("mg-cache-p", "ev-cp", 100, "pam"));
+    await sleep(30);
+    const b = new ProfileStore();
+    expect((await b.load("mg-cache-p"))?.name).toBe("pam");
+    await deleteRaw("profiles", "mg-cache-p");
+    expect((await b.load("mg-cache-p"))?.name).toBe("pam");
+  });
+
+  it("caches misses loaded from the database", async () => {
+    const a = new ProfileStore();
+    await a.putMiss("mg-cache-m");
+    const b = new ProfileStore();
+    const at = await b.missAt("mg-cache-m");
+    expect(at).toBeTypeOf("number");
+    await deleteRaw("misses", "mg-cache-m");
+    expect(await b.missAt("mg-cache-m")).toBe(at);
+  });
+
+  it("resolves list load when the record request fails", async () => {
+    installDb(errorGetDb);
+    const state = tracked(new RelayListStore().load("mg-err"));
+    await sleep(30);
+    expect(state.done).toBe(true);
+  });
+
+  it("resolves list load when the transaction cannot start", async () => {
+    installDb(throwingDb);
+    const state = tracked(new RelayListStore().load("mg-err2"));
+    await sleep(30);
+    expect(state.done).toBe(true);
+  });
+
+  it("resolves profile load when the record request fails", async () => {
+    installDb(errorGetDb);
+    const state = tracked(new ProfileStore().load("mg-err3"));
+    await sleep(30);
+    expect(state.done).toBe(true);
+  });
+
+  it("resolves missAt when the record request fails", async () => {
+    installDb(errorGetDb);
+    const state = tracked(new ProfileStore().missAt("mg-err4"));
+    await sleep(30);
+    expect(state.done).toBe(true);
+  });
+
+  it("resolves missAt when the transaction cannot start", async () => {
+    installDb(throwingDb);
+    const state = tracked(new ProfileStore().missAt("mg-err5"));
+    await sleep(30);
+    expect(state.done).toBe(true);
+  });
+
+  it("notifies onUpdate when a profile is stored", () => {
+    const store = new ProfileStore();
+    const seen: [string, string | undefined][] = [];
+    store.onUpdate = (pubkey, p) => seen.push([pubkey, p.name]);
+    store.put(profFor("mg-upd", "ev-u", 100, "uma"));
+    expect(seen).toEqual([["mg-upd", "uma"]]);
+  });
+
+  it("clears the recorded miss once a profile arrives", async () => {
+    const store = new ProfileStore();
+    await store.putMiss("mg-clear");
+    store.put(profFor("mg-clear", "ev-cm", 100, "cleo"));
+    await sleep(30);
+    expect(await store.missAt("mg-clear")).toBeUndefined();
   });
 });
