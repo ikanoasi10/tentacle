@@ -1397,3 +1397,344 @@ describe("reconnectDelay", () => {
     expect(reconnectDelay(20, 0)).toBe(30000);
   });
 });
+describe("RelayPool lifecycle and budget mutation gaps", () => {
+  const mainReqs = (ws: FakeWS) =>
+    ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-main");
+  const reqsFor = (ws: FakeWS, id: string) => ws.sent.filter((m) => m[0] === "REQ" && m[1] === id);
+  const closedMain = (ws: FakeWS, msg: string) =>
+    ws.onmessage?.({ data: JSON.stringify(["CLOSED", "tentacle-main", msg]) });
+  const authChallenge = (ws: FakeWS) => {
+    ws.onmessage?.({ data: JSON.stringify(["AUTH", "challenge-1"]) });
+    const auth = ws.sent.find((m) => m[0] === "AUTH");
+    return (auth?.[1] as { id: string }).id;
+  };
+
+  afterEach(() => {
+    vi.useRealTimers();
+    (globalThis as unknown as { WebSocket: unknown }).WebSocket = FakeWS;
+    (globalThis as unknown as { fetch: unknown }).fetch = async () => ({ ok: false });
+  });
+
+  it("fetches relay information only once across reconnects", () => {
+    vi.useFakeTimers();
+    let fetches = 0;
+    (globalThis as unknown as { fetch: unknown }).fetch = async () => {
+      fetches++;
+      return { ok: false };
+    };
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    expect(fetches).toBe(1);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    ws.onclose?.();
+    vi.advanceTimersByTime(5000);
+    expect(FakeWS.instances).toHaveLength(2);
+    expect(fetches).toBe(1);
+    pool.setRelays([]);
+  });
+
+  it("reports an error and retries when the socket cannot be constructed", () => {
+    vi.useFakeTimers();
+    let constructions = 0;
+    class ThrowingWS {
+      constructor() {
+        constructions++;
+        throw new Error("invalid url");
+      }
+    }
+    (globalThis as unknown as { WebSocket: unknown }).WebSocket = ThrowingWS;
+    const pool = new RelayPool();
+    const seen: string[] = [];
+    pool.onStatus = (_url, st) => seen.push(st);
+    pool.setRelays(["wss://r1.example.com"]);
+    expect(pool.statusOf("wss://r1.example.com")).toBe("error");
+    expect(seen).toContain("error");
+    vi.advanceTimersByTime(120000);
+    expect(constructions).toBeGreaterThan(1);
+    pool.setRelays([]);
+  });
+
+  it("closes a connection whose socket was never created without throwing", () => {
+    class ThrowingWS {
+      constructor() {
+        throw new Error("invalid url");
+      }
+    }
+    (globalThis as unknown as { WebSocket: unknown }).WebSocket = ThrowingWS;
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    expect(() => pool.setRelays([])).not.toThrow();
+  });
+
+  it("cancels a pending auth resubscribe when the connection reopens", () => {
+    vi.useFakeTimers();
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    closedMain(ws, "auth-required: we require auth");
+    ws.onclose?.();
+    vi.advanceTimersByTime(2000);
+    expect(FakeWS.instances).toHaveLength(2);
+    const ws2 = FakeWS.instances[1];
+    open(ws2);
+    expect(mainReqs(ws2)).toHaveLength(1);
+    vi.advanceTimersByTime(10000);
+    expect(mainReqs(ws2)).toHaveLength(1);
+    pool.setRelays([]);
+  });
+
+  it("replaces the pending resubscribe when another CLOSED arrives", () => {
+    vi.useFakeTimers();
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    closedMain(ws, "error: boom");
+    closedMain(ws, "error: boom");
+    vi.advanceTimersByTime(5000);
+    expect(mainReqs(ws)).toHaveLength(1);
+    vi.advanceTimersByTime(5000);
+    expect(mainReqs(ws)).toHaveLength(2);
+    pool.setRelays([]);
+  });
+
+  it("ignores an OK that arrives after the resubscribe already happened", () => {
+    vi.useFakeTimers();
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    closedMain(ws, "auth-required: we require auth");
+    const id = authChallenge(ws);
+    vi.advanceTimersByTime(5000);
+    expect(mainReqs(ws)).toHaveLength(2);
+    ws.onmessage?.({ data: JSON.stringify(["OK", id, true, ""]) });
+    expect(mainReqs(ws)).toHaveLength(2);
+    pool.setRelays([]);
+  });
+
+  it("ignores a duplicate OK after a successful auth resubscribe", () => {
+    vi.useFakeTimers();
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    closedMain(ws, "auth-required: we require auth");
+    const id = authChallenge(ws);
+    ws.onmessage?.({ data: JSON.stringify(["OK", id, true, ""]) });
+    expect(mainReqs(ws)).toHaveLength(2);
+    ws.onmessage?.({ data: JSON.stringify(["OK", id, true, ""]) });
+    expect(mainReqs(ws)).toHaveLength(2);
+    pool.setRelays([]);
+  });
+
+  it("closes the socket and reports closed when a relay is removed", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const seen: string[] = [];
+    pool.onStatus = (_url, st) => seen.push(st);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.setRelays([]);
+    expect(ws.readyState).toBe(3);
+    expect(seen[seen.length - 1]).toBe("closed");
+  });
+
+  it("does not reconnect when a relay is removed while a retry is pending", () => {
+    vi.useFakeTimers();
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    ws.onclose?.();
+    pool.setRelays([]);
+    vi.advanceTimersByTime(120000);
+    expect(FakeWS.instances).toHaveLength(1);
+  });
+
+  it("settles profile fetching when a relay is removed mid-flight", () => {
+    vi.useFakeTimers();
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    let settled = 0;
+    pool.onProfileSettled = () => settled++;
+    pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
+    const [ws1, ws2] = FakeWS.instances;
+    open(ws1);
+    open(ws2);
+    pool.wantProfiles([PK_A]);
+    vi.advanceTimersByTime(300);
+    expect(profReqs(ws1)).toHaveLength(1);
+    expect(profReqs(ws2)).toHaveLength(1);
+    eose(ws1, "tentacle-prof-0");
+    expect(settled).toBe(0);
+    pool.setRelays(["wss://r1.example.com"]);
+    expect(settled).toBe(1);
+  });
+
+  it("reports settled when a later connection needs no profile chunks", () => {
+    vi.useFakeTimers();
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    let settled = 0;
+    pool.onProfileSettled = () => settled++;
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws1 = FakeWS.instances[0];
+    open(ws1);
+    const note = finalizeEvent(
+      { kind: 1, created_at: 100, tags: [], content: "hi" },
+      generateSecretKey(),
+    );
+    ws1.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", note]) });
+    pool.wantProfiles([note.pubkey]);
+    vi.advanceTimersByTime(300);
+    expect(profReqs(ws1)).toHaveLength(1);
+    eose(ws1, "tentacle-prof-0");
+    expect(settled).toBe(1);
+    pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
+    const ws2 = FakeWS.instances[1];
+    open(ws2);
+    expect(profReqs(ws2)).toHaveLength(0);
+    expect(settled).toBe(2);
+    pool.setRelays([]);
+  });
+
+  it("re-requests when the feed authors grow beyond a shared prefix", () => {
+    vi.useFakeTimers();
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const chunkReqs = () => ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-main-0");
+    pool.setFeedAuthors([PK_A]);
+    vi.advanceTimersByTime(300);
+    expect(chunkReqs()).toHaveLength(1);
+    pool.setFeedAuthors([PK_A, PK_B]);
+    vi.advanceTimersByTime(300);
+    expect(chunkReqs()).toHaveLength(2);
+    expect((chunkReqs()[1][2] as { authors: string[] }).authors).toEqual([PK_A, PK_B]);
+    pool.setRelays([]);
+  });
+
+  it("ignores an EOSE for a subscription that was never issued", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    expect(() => eose(ws, "tentacle-prof-0")).not.toThrow();
+    pool.setRelays([]);
+  });
+
+  it("does not settle again for an EOSE on an unissued subscription", () => {
+    vi.useFakeTimers();
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    let settled = 0;
+    pool.onProfileSettled = () => settled++;
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantProfiles([PK_A]);
+    vi.advanceTimersByTime(300);
+    eose(ws, "tentacle-prof-0");
+    expect(settled).toBe(1);
+    eose(ws, "tentacle-prof-9");
+    expect(settled).toBe(1);
+    pool.setRelays([]);
+  });
+
+  it("does not route other kinds to the relay list handler", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const lists: string[] = [];
+    pool.onRelayList = (ev) => lists.push(ev.id);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const reaction = finalizeEvent(
+      { kind: 7, created_at: 100, tags: [], content: "+" },
+      generateSecretKey(),
+    );
+    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", reaction]) });
+    expect(lists).toEqual([]);
+    pool.setRelays([]);
+  });
+
+  it("uses tentacle-main as the main subscription id", () => {
+    expect(new RelayPool().subId).toBe("tentacle-main");
+  });
+
+  it("does not request the relay list while the connection is in error state", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantRelayList(PK_A);
+    expect(reqsFor(ws, "tentacle-rlist")).toHaveLength(1);
+    ws.onerror?.();
+    pool.wantRelayList(PK_A);
+    expect(reqsFor(ws, "tentacle-rlist")).toHaveLength(1);
+    pool.setRelays([]);
+  });
+
+  it("does not request contacts while the connection is in error state", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantContacts(PK_A);
+    expect(reqsFor(ws, "tentacle-contacts")).toHaveLength(1);
+    ws.onerror?.();
+    pool.wantContacts(PK_A);
+    expect(reqsFor(ws, "tentacle-contacts")).toHaveLength(1);
+    pool.setRelays([]);
+  });
+
+  it("skips the relay list when the subscription budget has no room for it", async () => {
+    (globalThis as unknown as { fetch: unknown }).fetch = async () => ({
+      ok: true,
+      json: async () => ({ limitation: { max_subscriptions: 1 } }),
+    });
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    await sleep(200);
+    pool.wantRelayList(PK_A);
+    expect(reqsFor(ws, "tentacle-rlist")).toHaveLength(0);
+    expect(mainReqs(ws).length).toBeGreaterThanOrEqual(1);
+    pool.setRelays([]);
+  });
+
+  it("reserves the second meta slot for the relay list when both are wanted", async () => {
+    (globalThis as unknown as { fetch: unknown }).fetch = async () => ({
+      ok: true,
+      json: async () => ({ limitation: { max_subscriptions: 2 } }),
+    });
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    await sleep(200);
+    pool.wantRelayList(PK_A);
+    expect(reqsFor(ws, "tentacle-rlist")).toHaveLength(1);
+    pool.wantContacts(PK_B);
+    expect(reqsFor(ws, "tentacle-contacts")).toHaveLength(0);
+    pool.setRelays([]);
+  });
+});
