@@ -294,10 +294,10 @@ export class TentacleViewer extends HTMLElement {
       ownRelays: () => new Set(onRelays(this.settings)),
       dataSaver: () => !!this.settings.dataSaver,
       nodeCenter: (url) => this.nodeCenter(url),
-      markRelays: (relays) => {
+      markDeliveredBy: (deliveredBy) => {
         this.nodes.forEach((el) => el.classList.remove("marked"));
-        if (!relays) return;
-        relays.forEach((url) => this.nodes.get(url)?.classList.add("marked"));
+        if (!deliveredBy) return;
+        deliveredBy.forEach((url) => this.nodes.get(url)?.classList.add("marked"));
       },
       pulseNode: (url) => {
         const db = this.nodes.get(url)?.querySelector(".db");

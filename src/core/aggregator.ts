@@ -19,7 +19,10 @@ export function staleLimitMs(item: ShowItem, windowMs: number): number {
 }
 
 export class Aggregator {
-  private pending = new Map<string, { event: NostrEvent; relays: Set<string>; timer: number }>();
+  private pending = new Map<
+    string,
+    { event: NostrEvent; deliveredBy: Set<string>; timer: number }
+  >();
   private queue: ShowItem[] = [];
   private queued = new Map<string, ShowItem>();
   private shown = new Set<string>();
@@ -40,7 +43,7 @@ export class Aggregator {
     if (this.shown.has(ev.id)) {
       const waiting = this.queued.get(ev.id);
       if (waiting) {
-        if (!waiting.relays.includes(relay)) waiting.relays.push(relay);
+        if (!waiting.deliveredBy.includes(relay)) waiting.deliveredBy.push(relay);
         return;
       }
       this.onExtraCopy(ev.id, relay);
@@ -48,12 +51,12 @@ export class Aggregator {
     }
     const cur = this.pending.get(ev.id);
     if (cur) {
-      cur.relays.add(relay);
+      cur.deliveredBy.add(relay);
       return;
     }
     const entry = {
       event: ev,
-      relays: new Set<string>([relay]),
+      deliveredBy: new Set<string>([relay]),
       timer: window.setTimeout(() => this.release(ev.id), this.windowMs),
     };
     this.pending.set(ev.id, entry);
@@ -67,7 +70,7 @@ export class Aggregator {
     if (this.shown.size > SHOWN_CAP) {
       [...this.shown].slice(0, SHOWN_EVICT_BATCH).forEach((id) => this.shown.delete(id));
     }
-    const item: ShowItem = { event: entry.event, relays: [...entry.relays] };
+    const item: ShowItem = { event: entry.event, deliveredBy: [...entry.deliveredBy] };
     this.queue.push(item);
     this.queued.set(id, item);
     if (this.queue.length > QUEUE_MAX) {
@@ -122,15 +125,15 @@ export class Aggregator {
 
   removeRelay(url: string) {
     this.pending.forEach((entry, id) => {
-      entry.relays.delete(url);
-      if (entry.relays.size === 0) {
+      entry.deliveredBy.delete(url);
+      if (entry.deliveredBy.size === 0) {
         window.clearTimeout(entry.timer);
         this.pending.delete(id);
       }
     });
     this.queue = this.queue.filter((item) => {
-      item.relays = item.relays.filter((r) => r !== url);
-      if (item.relays.length > 0) return true;
+      item.deliveredBy = item.deliveredBy.filter((r) => r !== url);
+      if (item.deliveredBy.length > 0) return true;
       this.queued.delete(item.event.id);
       return false;
     });
