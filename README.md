@@ -1,18 +1,20 @@
 <p align="center">
-  <img src="./public/icon-512.png" width="70" alt="Tentacle のアイコン" />
+  <img src="./public/icon-512.png" width="70" alt="Tentacle icon" />
 </p>
 
 # Tentacle
 
-Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ Web ビューワーです。事前に設定されたリレーだけを対象に、見つかった投稿をその出元になったリレーと結びつけて表示します。
+English | [日本語](./README.ja.md)
 
-同じ投稿が複数のリレーで見つかった場合は、ひとつにまとめて、見つかったリレーすべてと結びつけます。
+A web viewer for subscribing to Nostr text notes and enjoying the atmosphere. It targets only the relays set up in advance, and shows each post it finds linked to the relays it came from.
 
-公開中のサイト: https://ikanoasi10.github.io/tentacle/
+When the same post is found on multiple relays, it is shown once, linked to every relay that delivered it.
+
+Live site: https://ikanoasi10.github.io/tentacle/
 
 ## Embed
 
-このビューワーは Web Component（`<tentacle-viewer>` 要素）として、任意のページに埋め込めます。1ページに置けるのは1つだけです。2つ目以降の要素は動作せず、コンソールに警告が出ます。
+The viewer can be embedded in any page as a Web Component (the `<tentacle-viewer>` element). Only one element per page works; any further elements do nothing and log a warning to the console.
 
 ```html
 <script type="module" src="https://ikanoasi10.github.io/tentacle/tentacle-viewer.js"></script>
@@ -22,25 +24,25 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 ></tentacle-viewer>
 ```
 
-ライブラリ（`build:lib` で生成）は依存パッケージを含む自己完結した単一ファイルです。同梱したライブラリのライセンスは、ビューアの About カードから確認できます。
+The library (built with `build:lib`) is a single self-contained file including its dependencies. Licenses of the bundled libraries can be checked from the viewer's About card.
 
-要素には高さの指定が必要です。
+The element needs an explicit height.
 
-### 属性
+### Attributes
 
-- `relays`：カンマ区切りのリレー URL。指定すると、読み込みのたびにその内容がリレーセットになります。省略すると、同じオリジンに保存された設定（画面上で追加・削除した内容）が使われます
-- `pubkey`：hex または npub。リレーセットが空の場合、その人の kind:10002（リレーリスト）を lookup リレー経由で取り込みます
-- `theme`：`light` / `dark` でテーマを固定します（テーマ切り替えボタンは表示されません）
-- `lang`：UI の表示言語（`ja` / `en`）。省略するとページの `<html lang>` に従い、それも無ければ日本語になります。対応していない言語の場合は英語になります
+- `relays`: comma-separated relay URLs. When set, they become the relay set on every load. When omitted, the settings saved on the same origin (what was added or removed in the UI) are used
+- `pubkey`: hex or npub. When the relay set is empty, that person's kind:10002 (relay list) is imported via lookup relays
+- `theme`: fixes the theme to `light` / `dark` (the theme switch button is not shown)
+- `lang`: UI language (`ja` / `en`). When omitted, it follows the page's `<html lang>`, and falls back to Japanese if that is absent too. Unsupported languages fall back to English
 
-属性がなくても、見ている人が画面上でリレーを変更できます。ログインボタンは既定では表示されません（公開中のサイトが nostr-login を読み込み、`enableLogin()` で有効化しています）。埋め込みでは `pubkey` 属性や `setPubkey()` を使ってください。
+Even without attributes, viewers can change relays in the UI. The login button is not shown by default (the live site loads nostr-login and enables it with `enableLogin()`). When embedding, use the `pubkey` attribute or `setPubkey()`.
 
-### メソッド
+### Methods
 
-埋め込み側のスクリプトからは次のメソッドを呼べます。
+The embedding page's script can call these methods.
 
-- `setPubkey(pubkey)` / `clearPubkey()`：公開鍵の設定と解除
-- `addRelays(urls)`：リレーの追加
+- `setPubkey(pubkey)` / `clearPubkey()`: set and clear the public key
+- `addRelays(urls)`: add relays
 
 ## Develop
 
@@ -53,8 +55,8 @@ mise run check # lint + format check
 mise run test  # tests
 ```
 
-## Napplet（Experimental）
+## Napplet (Experimental)
 
-NIP-5D napplet としても公開しています（kind 35129、d は `tentacle`）。
+Also published as a NIP-5D napplet (kind 35129, d is `tentacle`).
 
 `naddr1qqy8getww3skxmr9qythwumn8ghj7un9d3shjtnwv9c8qmr9wsh8xmmeqyxhwumn8ghj7mn0wvhxcmmvqgsznvar8m4x8qszf0sp86aj4v838a8gtfsf26c2dqsw29erkq9pc0srqsqqpzfeaafv4x`
