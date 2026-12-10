@@ -393,3 +393,26 @@ describe("IdentityControl import settling and clearing", () => {
     }
   });
 });
+
+describe("IdentityControl relay list guard and notes", () => {
+  it("ignores relay lists when no pubkey is set or for another pubkey", () => {
+    const { identity, adds } = harness(["wss://own.example.com"]);
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    expect(adds).toEqual([]);
+
+    identity.setPubkey(PK);
+    const other = { ...listEv("ev2", 200, ["wss://other.example.com"]), pubkey: "d".repeat(64) };
+    identity.applyRelayList(other);
+    expect(adds).toEqual([]);
+  });
+
+  it("does not note a relay list applied outside an awaiting import", () => {
+    const { identity, notes, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    const noteCount = notes.length;
+    identity.applyRelayList(listEv("ev2", 200, ["wss://other.example.com"]));
+    expect(adds).toHaveLength(2);
+    expect(notes).toHaveLength(noteCount);
+  });
+});
