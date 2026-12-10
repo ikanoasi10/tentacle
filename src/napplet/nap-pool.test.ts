@@ -618,3 +618,18 @@ describe("NapPool reaction edges", () => {
     expect(await pool.fetchReactions("id-a")).toHaveLength(30);
   });
 });
+
+describe("NapPool reaction partial overlap", () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it("resubscribes when only some target ids stay the same", async () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    pool.setReactionTargets(["id-a", "id-b"]);
+    await sleep(400);
+    pool.setReactionTargets(["id-a", "id-c"]);
+    await sleep(400);
+    expect(outbox.subs).toHaveLength(2);
+    expect(outbox.subs[1].filters[0]["#e"]).toEqual(["id-a", "id-c"]);
+  });
+});

@@ -1776,3 +1776,17 @@ describe("RelayPool reaction subscription", () => {
     expect(seen).toEqual([ev.id]);
   });
 });
+
+describe("RelayPool reaction subscription on open", () => {
+  it("sends the reaction REQ when a connection opens with targets set before", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setReactionTargets(["id-a"]);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const reqs = ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react");
+    expect(reqs).toHaveLength(1);
+    expect((reqs[0][2] as { "#e": string[] })["#e"]).toEqual(["id-a"]);
+  });
+});
