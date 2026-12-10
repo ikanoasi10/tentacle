@@ -1841,3 +1841,22 @@ describe("RelayPool reaction targets", () => {
     expect((reqs[0][2] as { "#e": string[] })["#e"]).toEqual(["id-b"]);
   });
 });
+
+describe("RelayPool reaction budget", () => {
+  it("skips the reaction subscription when the budget has no room", async () => {
+    (globalThis as unknown as { fetch: unknown }).fetch = async () => ({
+      ok: true,
+      json: async () => ({ limitation: { max_subscriptions: 1 } }),
+    });
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    await sleep(200);
+    pool.setReactionTargets(["id-a"]);
+    await sleep(400);
+    expect(ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react")).toHaveLength(0);
+    pool.setRelays([]);
+  });
+});

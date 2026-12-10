@@ -87,6 +87,7 @@ describe("reactionFlight", () => {
     expect(flight.frames).toHaveLength(4);
     expect(flight.frames[0].transform).toContain("translate(306px, 100px)");
     expect(flight.frames[0].transform).toContain("scale(0.7)");
+    expect(flight.frames[3].transform).toContain("translate(324px, 94px)");
     expect(flight.frames[3].transform).toContain("scale(0.45)");
     expect(flight.frames[1].opacity).toBe(0.42);
   });
@@ -122,5 +123,25 @@ describe("holdReaction", () => {
     expect(filled.size).toBe(64);
     expect(filled.has("t0")).toBe(false);
     expect(filled.has("t64")).toBe(true);
+  });
+});
+
+describe("reactionTargetId", () => {
+  it("takes the last e tag and ignores other tags after it", () => {
+    const ev = {
+      id: "r",
+      pubkey: "pk",
+      created_at: 1,
+      kind: 7,
+      tags: [
+        ["e", "first"],
+        ["p", "someone"],
+        ["e", "second"],
+        ["p", "other"],
+      ],
+      content: "+",
+      sig: "s",
+    } as never;
+    expect(reactionTargetId(ev)).toBe("second");
   });
 });
