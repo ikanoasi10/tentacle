@@ -318,3 +318,69 @@ describe("IdentityControl relay list watermark", () => {
     expect(notes.at(-1)).toBe(t().noNewRelays);
   });
 });
+
+describe("IdentityControl import settling and clearing", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", globalThis);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("does not settle or disarm a manual import on a stale list", () => {
+    const { identity, notes, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    const ev = listEv("ev2", 200, ["wss://listed.example.com"]);
+    identity.applyRelayList(ev);
+    const noteCount = notes.length;
+
+    identity.beginImport();
+    identity.applyRelayList(listEv("ev1", 100, ["wss://other.example.com"]));
+    expect(notes).toHaveLength(noteCount);
+
+    identity.setPubkey(PK);
+    identity.applyRelayList(ev);
+    expect(adds.at(-1)).toEqual({ url: "wss://listed.example.com", manual: true });
+  });
+
+  it("clearPubkey drops the pubkey and followees and empties the feed", () => {
+    const { identity, settings, retains, feedAuthors } = harness(["wss://own.example.com"]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    identity.applyContacts({
+      id: "c1",
+      pubkey: PK,
+      created_at: 100,
+      kind: 3,
+      tags: [["p", "b".repeat(64)]],
+      content: "",
+      sig: "s",
+    });
+    identity.clearPubkey();
+    expect(settings.pubkey).toBeUndefined();
+    expect(settings.followees).toBeUndefined();
+    expect(feedAuthors.at(-1)).toEqual([]);
+    expect(retains.at(-1)).toEqual([]);
+    identity.stop();
+  });
+
+  it("does not sweep from the contacts fallback after leaving the follow feed", async () => {
+    lookups.contacts = 0;
+    vi.useFakeTimers();
+    try {
+      const { identity, settings, retains } = harness(["wss://own.example.com"]);
+      settings.feed = "follow";
+      identity.setPubkey(PK);
+      settings.feed = undefined;
+      identity.applyFeed();
+      await vi.advanceTimersByTimeAsync(CONTACTS_FALLBACK_MS);
+      expect(lookups.contacts).toBe(1);
+      expect(settings.followees).toBeUndefined();
+      expect(retains).toEqual([]);
+      identity.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
