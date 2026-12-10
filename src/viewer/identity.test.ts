@@ -98,16 +98,19 @@ describe("IdentityControl relay list import", () => {
   });
 
   it("settles a repeated import with no relays and consumes the manual flag", async () => {
+    lookups.relayList = 0;
     const { identity, notes, adds } = harness([]);
     identity.beginImport();
     identity.setPubkey(PK);
     await sleep(20);
     expect(notes.at(-1)).toBe(t().noRelayList);
+    expect(lookups.relayList).toBe(1);
 
     identity.beginImport();
     identity.setPubkey(PK);
     await sleep(20);
     expect(notes.at(-1)).toBe(t().noRelayList);
+    expect(lookups.relayList).toBe(1);
 
     identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
     expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
