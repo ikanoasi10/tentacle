@@ -233,8 +233,8 @@ export class CardStage {
     const frames = [
       { transform: at(0, 0.7), opacity: 0 },
       { transform: at(0.25, 1), opacity: REACTION_PEAK_OPACITY, offset: 0.25 },
-      { transform: at(0.65, 0.45), opacity: REACTION_PEAK_OPACITY * 0.75, offset: 0.65 },
-      { transform: at(1, 0.1), opacity: 0 },
+      { transform: at(0.65, 0.72), opacity: REACTION_PEAK_OPACITY * 0.75, offset: 0.65 },
+      { transform: at(1, 0.45), opacity: 0 },
     ];
     const finish = () => {
       el.remove();
