@@ -28,51 +28,6 @@ jobs:
           version: "0.5.5"
           threshold-break: "0"
           args: --time-budget 9000 --reporter text --reporter json --config vitest.mutator.config.ts
-      - name: Summarize
-        if: ${{ !cancelled() }}
-        run: |
-          python3 - <<'PYEOF' >> "$GITHUB_STEP_SUMMARY" || true
-          import collections
-          import json
-
-          try:
-              data = json.load(open(".mutator/report/mutation.json"))
-          except Exception:
-              print("## Mutation testing")
-              print()
-              print("no report found")
-              raise SystemExit
-          counts = collections.Counter()
-          for f in data.get("files", {}).values():
-              for m in f.get("mutants", []):
-                  counts[m.get("status", "?")] += 1
-          excluded = counts["CompileError"] + counts["Ignored"] + counts["Pending"]
-          total = sum(counts.values()) - excluded
-          detected = counts["Killed"] + counts["Timeout"] + counts["RuntimeError"]
-          score = 100.0 * detected / total if total else 100.0
-          detail = " · ".join(f"{k} {v}" for k, v in sorted(counts.items()))
-          print("## Mutation testing (full run)")
-          print()
-          print(f"score: {score:.1f}% — {detail}")
-          undetected = []
-          for path, f in sorted(data.get("files", {}).items()):
-              lines = f.get("source", "").split("\n")
-              for m in f.get("mutants", []):
-                  if m.get("status") in ("Survived", "NoCoverage"):
-                      ln = m.get("location", {}).get("start", {}).get("line", 0)
-                      orig = lines[ln - 1].strip()[:60] if 0 < ln <= len(lines) else ""
-                      rep = str(m.get("replacement"))[:60]
-                      undetected.append((path, ln, m.get("status"), m.get("mutatorName"), orig, rep))
-          print()
-          print(f"### Undetected mutants ({len(undetected)})")
-          print()
-          if not undetected:
-              print("none")
-          for path, ln, status, name, orig, rep in undetected[:100]:
-              print(f"- `{path}:{ln}` {status} {name}: {orig} -> {rep}")
-          if len(undetected) > 100:
-              print(f"- ... and {len(undetected) - 100} more (see the mutation-report artifact)")
-          PYEOF
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
