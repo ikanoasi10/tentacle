@@ -1860,3 +1860,28 @@ describe("RelayPool reaction budget", () => {
     pool.setRelays([]);
   });
 });
+
+describe("RelayPool.verifyOnce", () => {
+  it("verifies a signed event and remembers it by id", () => {
+    const pool = new RelayPool();
+    const ev = finalizeEvent(
+      { kind: 1, created_at: 1, tags: [], content: "hi" },
+      generateSecretKey(),
+    );
+    expect(pool.verifyOnce(ev)).toBe(true);
+    const copy = JSON.parse(JSON.stringify(ev));
+    expect(pool.verifyOnce(copy)).toBe(true);
+    expect(pool.verifyOnce({ ...copy, content: "forged" })).toBe(false);
+  });
+
+  it("rejects a forged event and does not remember its id", () => {
+    const pool = new RelayPool();
+    const ev = finalizeEvent(
+      { kind: 1, created_at: 1, tags: [], content: "hi" },
+      generateSecretKey(),
+    );
+    const forged = { ...JSON.parse(JSON.stringify(ev)), content: "forged" };
+    expect(pool.verifyOnce(forged)).toBe(false);
+    expect(pool.verifyOnce(ev)).toBe(true);
+  });
+});
