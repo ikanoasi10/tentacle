@@ -6,9 +6,9 @@ import { loadSettings, onRelays } from "./settings";
 
 describe("loadSettings dataSaver", () => {
   it("keeps a stored true and drops anything else", () => {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ v: 2, relays: [], dataSaver: true }));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], dataSaver: true }));
     expect(loadSettings().dataSaver).toBe(true);
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ v: 2, relays: [], dataSaver: "yes" }));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], dataSaver: "yes" }));
     expect(loadSettings().dataSaver).toBeUndefined();
     localStorage.removeItem(SETTINGS_KEY);
     expect(loadSettings().dataSaver).toBeUndefined();
@@ -16,26 +16,29 @@ describe("loadSettings dataSaver", () => {
 });
 
 describe("loadSettings relays", () => {
-  it("resets to defaults when the stored shape is not v2", () => {
+  it("resets to defaults for legacy stored settings", () => {
     localStorage.setItem(
       SETTINGS_KEY,
       JSON.stringify({ relays: ["wss://a.example.com"], removed: [], theme: "dark" }),
     );
-    expect(loadSettings()).toEqual({ v: 2, relays: [], positions: {} });
+    expect(loadSettings()).toEqual({ relays: [], positions: {} });
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({ relays: [], removed: ["wss://a.example.com"], theme: "dark" }),
+    );
+    expect(loadSettings()).toEqual({ relays: [], positions: {} });
   });
 
   it("keeps valid entries and drops invalid and duplicate ones", () => {
     localStorage.setItem(
       SETTINGS_KEY,
       JSON.stringify({
-        v: 2,
         relays: [
           { url: "wss://a.example.com", on: true },
           { url: "wss://b.example.com", on: false },
           { url: "wss://a.example.com", on: false },
           { url: "https://c.example.com", on: true },
           { url: 42, on: true },
-          "wss://d.example.com",
           { url: "wss://e.example.com" },
         ],
       }),

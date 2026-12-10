@@ -8,7 +8,6 @@ export interface RelayEntry {
 }
 
 export interface Settings {
-  v: 2;
   relays: RelayEntry[];
   positions: Record<string, { x: number; y: number }>;
   pubkey?: string;
@@ -33,14 +32,17 @@ function relayEntries(raw: unknown[]): RelayEntry[] {
   });
 }
 
+function isLegacy(p: Record<string, unknown>): boolean {
+  return "removed" in p || (Array.isArray(p.relays) && p.relays.some((r) => typeof r === "string"));
+}
+
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
       const p = JSON.parse(raw) as Settings;
-      if (p.v === 2 && Array.isArray(p.relays))
+      if (Array.isArray(p.relays) && !isLegacy(p as Record<string, unknown>))
         return {
-          v: 2,
           relays: relayEntries(p.relays),
           positions: p.positions ?? {},
           pubkey: p.pubkey,
@@ -58,5 +60,5 @@ export function loadSettings(): Settings {
   // allow-comment
   // No relays are baked in: relays are the user's free choice (Nostr is
   // decentralized), so a first run starts empty until they add some.
-  return { v: 2, relays: [], positions: {} };
+  return { relays: [], positions: {} };
 }

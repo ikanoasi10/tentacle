@@ -37,7 +37,6 @@ function listEv(id: string, createdAt: number, urls: string[]): NostrEvent {
 
 function harness(relays: string[]) {
   const settings = {
-    v: 2,
     relays: relays.map((url) => ({ url, on: true })),
     positions: {},
   } as unknown as Settings;
