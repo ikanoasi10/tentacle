@@ -44,12 +44,14 @@ function harness(relays: string[]) {
   const adds: { url: string; manual: boolean }[] = [];
   const wants: string[] = [];
   const relayListWants: string[] = [];
+  const retains: string[][] = [];
+  const feedAuthors: (string[] | null)[] = [];
   const identity = new IdentityControl({
     settings,
     pool: {
       wantRelayList: (pk: string) => relayListWants.push(pk),
       wantContacts: (pk: string) => wants.push(pk),
-      setFeedAuthors: () => {},
+      setFeedAuthors: (authors: string[] | null) => feedAuthors.push(authors),
     } as unknown as PoolLike,
     relayLists: { put: () => {} } as unknown as RelayListStore,
     save: () => {},
@@ -61,10 +63,10 @@ function harness(relays: string[]) {
       } else settings.relays.push({ url, on: true });
     },
     importNote: (text: string) => notes.push(text),
-    retainAuthors: () => {},
+    retainAuthors: (authors: Set<string>) => retains.push([...authors].sort()),
     dropBacklog: () => {},
   });
-  return { identity, notes, adds, settings, wants, relayListWants };
+  return { identity, notes, adds, settings, wants, relayListWants, retains, feedAuthors };
 }
 
 describe("IdentityControl relay list import", () => {
@@ -211,5 +213,65 @@ describe("IdentityControl contacts fallback", () => {
     expect(lookups.contacts).toBe(0);
     expect(wants).toEqual([PK]);
     identity.stop();
+  });
+});
+
+describe("IdentityControl feed sweep", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", globalThis);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const contactsEv = (id: string, createdAt: number, followees: string[]): NostrEvent => ({
+    id,
+    pubkey: PK,
+    created_at: createdAt,
+    kind: 3,
+    tags: followees.map((f) => ["p", f]),
+    content: "",
+    sig: "s",
+  });
+
+  it("sweeps to the first contacts only", () => {
+    const { identity, settings, retains, feedAuthors } = harness(["wss://own.example.com"]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    const f1 = "b".repeat(64);
+    const f2 = "c".repeat(64);
+    identity.applyContacts(contactsEv("c1", 100, [f1]));
+    expect(retains).toEqual([[PK, f1].sort()]);
+    expect(feedAuthors.at(-1)).toEqual([f1, PK]);
+
+    identity.applyContacts(contactsEv("c2", 200, [f1, f2]));
+    expect(retains).toHaveLength(1);
+    expect(feedAuthors.at(-1)).toEqual([f1, f2, PK]);
+    identity.stop();
+  });
+
+  it("retains the cached followees on applyFeed and does not sweep again", () => {
+    const { identity, settings, retains } = harness(["wss://own.example.com"]);
+    const f1 = "b".repeat(64);
+    settings.feed = "follow";
+    settings.pubkey = PK;
+    settings.followees = [f1];
+    identity.applyFeed();
+    expect(retains).toEqual([[PK, f1].sort()]);
+
+    identity.applyContacts(contactsEv("c1", 100, [f1, "c".repeat(64)]));
+    expect(retains).toHaveLength(1);
+    identity.stop();
+  });
+
+  it("sweeps to just the pubkey when the contacts lookup finds nothing", async () => {
+    const { identity, settings, retains, feedAuthors } = harness([]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    await sleep(20);
+    expect(settings.followees).toEqual([]);
+    expect(retains).toEqual([[PK]]);
+    expect(feedAuthors.at(-1)).toEqual([PK]);
   });
 });
