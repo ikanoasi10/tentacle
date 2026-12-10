@@ -242,8 +242,8 @@ export class CardStage {
     this.stage.appendChild(el);
     const cx = cr.left - sr.left + cr.width / 2;
     const cy = cr.top - sr.top + cr.height / 2;
-    const sx = cx + (Math.cos(ang) * cr.width) / 2;
-    const sy = cy + (Math.sin(ang) * cr.height) / 2;
+    const sx = cx + (Math.cos(ang) * cr.width) / 2 + Math.cos(ang) * size * 0.6;
+    const sy = cy + (Math.sin(ang) * cr.height) / 2 + Math.sin(ang) * size * 0.6;
     const dist = REACTION_TRAVEL_MIN_PX + Math.random() * REACTION_TRAVEL_RANGE_PX;
     const ex = sx + Math.cos(ang) * dist;
     const ey = sy + Math.sin(ang) * dist - dist / 3;
