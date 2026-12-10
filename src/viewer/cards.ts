@@ -13,6 +13,8 @@ import {
   IMAGE_WAIT_MS,
   LINES_MS,
   PACKET_MS,
+  REACTION_BURST_COUNT,
+  REACTION_BURST_STAGGER_MS,
   REACTION_CARD_CAP,
   REACTION_DUR_MIN_MS,
   REACTION_DUR_RANGE_MS,
@@ -186,13 +188,24 @@ export class CardStage {
     if (this.stage.querySelectorAll(".reaction-particle").length >= REACTION_PARTICLE_CAP) return;
     card.reactionSeen.add(ev.id);
     card.reactionCount++;
-    if (glyph.type === "glyph") this.spawnReaction(card, glyph, null);
+    if (glyph.type === "glyph") this.spawnBurst(card, glyph, null);
     else if (this.deps.resolveImage) {
       void this.deps.resolveImage(glyph.url).then((url) => {
-        if (this.cards.get(id) === card && !card.splatted) this.spawnReaction(card, glyph, url);
+        if (this.cards.get(id) === card && !card.splatted) this.spawnBurst(card, glyph, url);
         else URL.revokeObjectURL(url);
       });
-    } else this.spawnReaction(card, glyph, glyph.url);
+    } else this.spawnBurst(card, glyph, glyph.url);
+  }
+
+  private spawnBurst(card: CardState, glyph: ReactionGlyph, imageUrl: string | null) {
+    Array.from({ length: REACTION_BURST_COUNT }, (_, i) => {
+      card.reactionTimers.push(
+        window.setTimeout(
+          () => this.spawnReaction(card, glyph, imageUrl),
+          REACTION_BURST_STAGGER_MS * i,
+        ),
+      );
+    });
   }
 
   private spawnReaction(card: CardState, glyph: ReactionGlyph, imageUrl: string | null) {
