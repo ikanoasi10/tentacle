@@ -13,6 +13,7 @@ on:
       - ".napplet/**"
       - ".github/workflows/deploy.yml"
       - "mise.toml"
+      - "mise.lock"
   workflow_dispatch:
 
 permissions:
