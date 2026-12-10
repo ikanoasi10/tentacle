@@ -41,7 +41,7 @@ describe("Aggregator", () => {
     agg.canShow = () => true;
     agg.drain();
     expect(shownItems).toHaveLength(1);
-    expect(shownItems[0].relays).toEqual(["wss://r1.example.com", "wss://r2.example.com"]);
+    expect(shownItems[0].deliveredBy).toEqual(["wss://r1.example.com", "wss://r2.example.com"]);
   });
 
   it("routes copies to onExtraCopy once the item is on display", async () => {
@@ -139,7 +139,7 @@ describe("Aggregator removeRelay", () => {
     agg.push(noteEv("a"), B);
     agg.removeRelay(A);
     await sleep(70);
-    expect(shown.map((i) => i.relays)).toEqual([[B]]);
+    expect(shown.map((i) => i.deliveredBy)).toEqual([[B]]);
   });
 
   it("drops a queued post whose only relay is removed", async () => {
@@ -178,12 +178,15 @@ describe("Aggregator removeRelay", () => {
     agg.removeRelay(A);
     agg.canShow = () => true;
     agg.drain();
-    expect(shown.map((i) => i.relays)).toEqual([[B]]);
+    expect(shown.map((i) => i.deliveredBy)).toEqual([[B]]);
   });
 });
 
 describe("Aggregator stale drop", () => {
-  const itemOf = (ev: NostrEvent): ShowItem => ({ event: ev, relays: ["wss://r1.example.com"] });
+  const itemOf = (ev: NostrEvent): ShowItem => ({
+    event: ev,
+    deliveredBy: ["wss://r1.example.com"],
+  });
 
   it("derives the stale limit from the display constants", () => {
     const ev = noteEv("limit");
@@ -234,7 +237,7 @@ describe("Aggregator deterministic cleanup", () => {
       vi.advanceTimersByTime(60);
       expect(shown).toEqual([]);
       vi.advanceTimersByTime(40);
-      expect(shown.map((i) => i.relays)).toEqual([["wss://r2.example.com"]]);
+      expect(shown.map((i) => i.deliveredBy)).toEqual([["wss://r2.example.com"]]);
     } finally {
       vi.useRealTimers();
     }
@@ -283,7 +286,7 @@ describe("Aggregator deterministic cleanup", () => {
       vi.advanceTimersByTime(60);
       expect(shown).toEqual([]);
       vi.advanceTimersByTime(40);
-      expect(shown.map((i) => i.relays)).toEqual([["wss://r2.example.com"]]);
+      expect(shown.map((i) => i.deliveredBy)).toEqual([["wss://r2.example.com"]]);
     } finally {
       vi.useRealTimers();
     }
@@ -319,7 +322,7 @@ describe("Aggregator deterministic cleanup", () => {
       agg.push(noteEv("q"), "wss://r2.example.com");
       agg.canShow = () => true;
       agg.drain();
-      expect(shown.map((i) => i.relays)).toEqual([
+      expect(shown.map((i) => i.deliveredBy)).toEqual([
         ["wss://r1.example.com", "wss://r2.example.com"],
       ]);
     } finally {
@@ -378,7 +381,7 @@ describe("Aggregator stale boundary", () => {
       const shown: ShowItem[] = [];
       agg.onShow = (item) => shown.push(item);
       const ev = noteEv("edge");
-      const limit = staleLimitMs({ event: ev, relays: [] }, 10);
+      const limit = staleLimitMs({ event: ev, deliveredBy: [] }, 10);
       ev.created_at = (start + 10 - limit) / 1000;
       agg.push(ev, "wss://r1.example.com");
       vi.advanceTimersByTime(10);
@@ -398,7 +401,7 @@ describe("Aggregator stale boundary", () => {
       agg.onShow = (item) => shown.push(item);
       agg.canShow = () => false;
       const ev = noteEv("past");
-      const limit = staleLimitMs({ event: ev, relays: [] }, 10);
+      const limit = staleLimitMs({ event: ev, deliveredBy: [] }, 10);
       ev.created_at = (start + 10 - limit) / 1000;
       agg.push(ev, "wss://r1.example.com");
       vi.advanceTimersByTime(11);
@@ -536,7 +539,7 @@ describe("Aggregator mutation-gap coverage", () => {
       agg.push(noteEv("win"), "wss://r1.example.com");
       agg.push(noteEv("win"), "wss://r2.example.com");
       vi.advanceTimersByTime(100);
-      expect(shown.map((i) => i.relays)).toEqual([
+      expect(shown.map((i) => i.deliveredBy)).toEqual([
         ["wss://r1.example.com", "wss://r2.example.com"],
       ]);
     } finally {

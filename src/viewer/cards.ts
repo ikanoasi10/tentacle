@@ -61,8 +61,8 @@ function extraImagesLabel(extra: number): string {
   return extra >= 10 ? "+9↑" : `+${extra}`;
 }
 
-function foundText(relays: ReadonlySet<string>): string {
-  const n = relays.size - (relays.has(UNKNOWN_RELAY) ? 1 : 0);
+function foundText(deliveredBy: ReadonlySet<string>): string {
+  const n = deliveredBy.size - (deliveredBy.has(UNKNOWN_RELAY) ? 1 : 0);
   return n > 0 ? relayCountText(n) : "";
 }
 
@@ -84,7 +84,7 @@ interface ImageWait {
 interface CardState {
   id: string;
   el: HTMLElement;
-  relays: Set<string>;
+  deliveredBy: Set<string>;
   pubkey: string;
   phase: "in" | "hold" | "out";
   deadline: number;
@@ -107,7 +107,7 @@ interface CardStageDeps {
   authorRelays: (pubkey: string) => ReadonlySet<string> | null;
   ownRelays: () => ReadonlySet<string>;
   nodeCenter: (url: string) => { x: number; y: number } | null;
-  markRelays: (relays: ReadonlySet<string> | null) => void;
+  markDeliveredBy: (deliveredBy: ReadonlySet<string> | null) => void;
   pulseNode: (url: string) => void;
   onCardsChanged: () => void;
   resolveImage?: (url: string) => Promise<string>;
@@ -161,7 +161,7 @@ export class CardStage {
   }
 
   private syncMarks() {
-    this.deps.markRelays(this.focusCard?.relays ?? null);
+    this.deps.markDeliveredBy(this.focusCard?.deliveredBy ?? null);
   }
 
   fillAuthor(pubkey: string, name?: string, picture?: string) {
@@ -172,13 +172,13 @@ export class CardStage {
 
   extraCopy(id: string, relay: string) {
     const card = this.cards.get(id);
-    if (card && card.phase !== "out" && !card.relays.has(relay)) {
+    if (card && card.phase !== "out" && !card.deliveredBy.has(relay)) {
       this.dropDeclared(card, relay);
-      card.relays.add(relay);
+      card.deliveredBy.add(relay);
       this.drawEdgesFor(card, true);
       if (this.focusCard === card) this.syncMarks();
       const f = card.el.querySelector("footer span");
-      if (f) f.textContent = foundText(card.relays);
+      if (f) f.textContent = foundText(card.deliveredBy);
     }
   }
 
@@ -198,13 +198,13 @@ export class CardStage {
   removeRelay(url: string) {
     this.cards.forEach((card) => {
       this.dropDeclared(card, url);
-      if (!card.relays.delete(url)) return;
+      if (!card.deliveredBy.delete(url)) return;
       card.flowReady.delete(url);
       this.svg.querySelector(`[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`)?.remove();
       const f = card.el.querySelector("footer span");
-      if (f) f.textContent = foundText(card.relays);
+      if (f) f.textContent = foundText(card.deliveredBy);
       if (this.focusCard === card) this.syncMarks();
-      if (card.relays.size === 0 && card.phase !== "out") void this.exitCard(card);
+      if (card.deliveredBy.size === 0 && card.phase !== "out") void this.exitCard(card);
     });
   }
 
@@ -217,7 +217,7 @@ export class CardStage {
     }
     if (r.width === 0 || r.height === 0) return;
     const { cx, cy } = this.cardPosition(item, r);
-    const view = createCardElement(foundText(new Set(item.relays)));
+    const view = createCardElement(foundText(new Set(item.deliveredBy)));
     const el = view.el;
     const imageWait: ImageWait = {
       pending: 0,
@@ -252,7 +252,7 @@ export class CardStage {
     const card: CardState = {
       id: item.event.id,
       el,
-      relays: new Set(item.relays),
+      deliveredBy: new Set(item.deliveredBy),
       pubkey: item.event.pubkey,
       phase: "in",
       deadline: performance.now() + LINES_MS + holdMs,
@@ -284,8 +284,8 @@ export class CardStage {
       cx: r.width * (STAGE_CENTER_X + FAN[idx][0]),
       cy: r.height * (STAGE_CENTER_Y + FAN[idx][1]),
     };
-    if (item.relays.length === 1) {
-      const n = this.deps.nodeCenter(item.relays[0]);
+    if (item.deliveredBy.length === 1) {
+      const n = this.deps.nodeCenter(item.deliveredBy[0]);
       if (n) {
         return {
           cx: base.cx + (n.x - base.cx) * SINGLE_RELAY_LEAN,
@@ -484,7 +484,9 @@ export class CardStage {
       if (card.phase !== "out") {
         const now = performance.now();
         if (now >= card.nextFlowAt) {
-          const due = [...card.relays].filter((u) => (card.flowReady.get(u) ?? Infinity) <= now);
+          const due = [...card.deliveredBy].filter(
+            (u) => (card.flowReady.get(u) ?? Infinity) <= now,
+          );
           if (due.length) {
             card.nextFlowAt = now + FLOW_INTERVAL_MS;
             due.forEach(
@@ -511,10 +513,10 @@ export class CardStage {
     card.el.classList.add("shrink");
     await sleep(EXIT_SHRINK_MS);
     if (!this.cards.has(card.id)) return;
-    const flights = [...card.relays].map((url, i) =>
+    const flights = [...card.deliveredBy].map((url, i) =>
       this.flyPacket(card, url, i * EXIT_STAGGER_MS),
     );
-    const exitState = { i: card.relays.size, retractWait: 0 };
+    const exitState = { i: card.deliveredBy.size, retractWait: 0 };
     this.svg.querySelectorAll(`[data-card="${card.id}"].dotted`).forEach((p) => {
       (p as SVGPathElement).dataset.retract = String(
         performance.now() + exitState.i * EXIT_STAGGER_MS,
@@ -562,7 +564,7 @@ export class CardStage {
     if (cr.width === 0) return;
     const { x: cx, y: cy } = localCenter(cr, sr);
     const own = new Set([...this.deps.ownRelays()].map((u) => normalizeRelayUrl(u) ?? u));
-    const observed = new Set([...card.relays].map((u) => normalizeRelayUrl(u) ?? u));
+    const observed = new Set([...card.deliveredBy].map((u) => normalizeRelayUrl(u) ?? u));
     card.authorSet.forEach((url) => {
       const key = normalizeRelayUrl(url) ?? url;
       if (!own.has(key) || observed.has(key) || card.declared.has(url)) return;
@@ -654,7 +656,7 @@ export class CardStage {
     const cr = card.el.getBoundingClientRect();
     if (cr.width === 0) return;
     const { x: cx, y: cy } = localCenter(cr, sr);
-    card.relays.forEach((url) => {
+    card.deliveredBy.forEach((url) => {
       const existing = this.svg.querySelector(
         `[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`,
       );

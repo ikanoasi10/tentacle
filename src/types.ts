@@ -4,5 +4,5 @@ export type NostrEvent = Event;
 
 export interface ShowItem {
   event: NostrEvent;
-  relays: string[];
+  deliveredBy: string[];
 }

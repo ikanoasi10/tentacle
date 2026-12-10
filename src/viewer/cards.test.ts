@@ -53,7 +53,7 @@ describe("CardStage show retry", () => {
       authorRelays: () => null,
       ownRelays: () => new Set<string>(),
       nodeCenter: () => ({ x: 100, y: 100 }),
-      markRelays: () => {},
+      markDeliveredBy: () => {},
       pulseNode: () => {},
       onCardsChanged: () => {},
     });
@@ -67,7 +67,7 @@ describe("CardStage show retry", () => {
         content: "hello",
         sig: "sig",
       },
-      relays: ["wss://relay.example.com"],
+      deliveredBy: ["wss://relay.example.com"],
     };
     stage_.show(item);
     expect(root.querySelector(".card")).toBeNull();
@@ -132,7 +132,7 @@ describe("CardStage author-relay weakening", () => {
       authorRelays,
       ownRelays: () => new Set<string>(),
       nodeCenter: () => ({ x: 100, y: 100 }),
-      markRelays: () => {},
+      markDeliveredBy: () => {},
       pulseNode: () => {},
       onCardsChanged: () => {},
     });
@@ -155,7 +155,7 @@ describe("CardStage author-relay weakening", () => {
       content: "hello",
       sig: "sig",
     },
-    relays: ["wss://a.example.com", "wss://b.example.com"],
+    deliveredBy: ["wss://a.example.com", "wss://b.example.com"],
   });
 
   it("weakens edges to relays outside the author's kind:10002 list", async () => {
@@ -219,7 +219,7 @@ describe("CardStage retainAuthors", () => {
       authorRelays: () => null,
       ownRelays: () => new Set<string>(),
       nodeCenter: () => ({ x: 100, y: 100 }),
-      markRelays: () => {},
+      markDeliveredBy: () => {},
       pulseNode: () => {},
       onCardsChanged: () => {},
     });
@@ -233,7 +233,7 @@ describe("CardStage retainAuthors", () => {
         content,
         sig: "sig",
       },
-      relays: ["wss://relay.example.com"],
+      deliveredBy: ["wss://relay.example.com"],
     });
     stage_.show(item("evt-keep", "pk-keep", "from someone I follow"));
     stage_.show(item("evt-drop", "pk-drop", "from a stranger passing by"));
@@ -301,7 +301,7 @@ describe("CardStage unknown relay", () => {
       authorRelays: () => null,
       ownRelays: () => new Set<string>(),
       nodeCenter: (url: string) => (url === "unknown" ? null : { x: 100, y: 100 }),
-      markRelays: () => {},
+      markDeliveredBy: () => {},
       pulseNode: () => {},
       onCardsChanged: () => {},
     });
@@ -315,7 +315,7 @@ describe("CardStage unknown relay", () => {
     };
   }
 
-  function item(id: string, relays: string[]): ShowItem {
+  function item(id: string, deliveredBy: string[]): ShowItem {
     return {
       event: {
         id,
@@ -326,7 +326,7 @@ describe("CardStage unknown relay", () => {
         content: "hello " + id,
         sig: "sig",
       },
-      relays,
+      deliveredBy,
     };
   }
 
@@ -412,7 +412,7 @@ describe("CardStage resolved images", () => {
         authorRelays: () => null,
         ownRelays: () => new Set<string>(),
         nodeCenter: () => ({ x: 100, y: 100 }),
-        markRelays: () => {},
+        markDeliveredBy: () => {},
         pulseNode: () => {},
         onCardsChanged: () => {},
         resolveImage: (url: string) => {
@@ -430,7 +430,7 @@ describe("CardStage resolved images", () => {
           content: "look https://example.com/pic.png",
           sig: "sig",
         },
-        relays: ["wss://relay.example.com"],
+        deliveredBy: ["wss://relay.example.com"],
       });
       await waitFor(() => root.querySelector(".imgthumb")?.getAttribute("src") === "blob:resolved");
       await waitFor(
@@ -499,7 +499,7 @@ describe("CardStage data saver", () => {
         authorRelays: () => null,
         ownRelays: () => new Set<string>(),
         nodeCenter: () => ({ x: 100, y: 100 }),
-        markRelays: () => {},
+        markDeliveredBy: () => {},
         pulseNode: () => {},
         onCardsChanged: () => {},
         resolveImage: (url: string) => {
@@ -518,7 +518,7 @@ describe("CardStage data saver", () => {
           content: "look https://example.com/pic.png :wave:",
           sig: "sig",
         },
-        relays: ["wss://relay.example.com"],
+        deliveredBy: ["wss://relay.example.com"],
       });
       await waitFor(() => root.querySelector(".card") !== null);
       expect(seen).toEqual([]);
@@ -589,7 +589,7 @@ describe("CardStage declared (dotted) edges", () => {
       authorRelays,
       ownRelays,
       nodeCenter: () => ({ x: 100, y: 100 }),
-      markRelays: () => {},
+      markDeliveredBy: () => {},
       pulseNode: () => {},
       onCardsChanged: () => {},
     });
@@ -602,7 +602,7 @@ describe("CardStage declared (dotted) edges", () => {
     };
   }
 
-  const item = (id: string, pubkey: string, relays: string[]): ShowItem => ({
+  const item = (id: string, pubkey: string, deliveredBy: string[]): ShowItem => ({
     event: {
       id,
       pubkey,
@@ -612,7 +612,7 @@ describe("CardStage declared (dotted) edges", () => {
       content: "hello",
       sig: "sig",
     },
-    relays,
+    deliveredBy,
   });
 
   const A = "wss://a.example.com";
@@ -855,7 +855,7 @@ describe("CardStage custom emoji", () => {
       authorRelays: () => null,
       ownRelays: () => new Set<string>(),
       nodeCenter: () => ({ x: 100, y: 100 }),
-      markRelays: () => {},
+      markDeliveredBy: () => {},
       pulseNode: () => {},
       onCardsChanged: () => {},
       resolveImage,
@@ -885,7 +885,7 @@ describe("CardStage custom emoji", () => {
           content: "hi :yabu: !",
           sig: "sig",
         },
-        relays: ["wss://relay.example.com"],
+        deliveredBy: ["wss://relay.example.com"],
       });
       await waitFor(() => root.querySelector("img.emoji")?.getAttribute("src") === "blob:resolved");
       const img = root.querySelector("img.emoji") as HTMLImageElement;
@@ -909,7 +909,7 @@ describe("CardStage custom emoji", () => {
           content: "hi :yabu: !",
           sig: "sig",
         },
-        relays: ["wss://relay.example.com"],
+        deliveredBy: ["wss://relay.example.com"],
       });
       await waitFor(() => root.querySelector(".card") !== null);
       expect(root.querySelector("img.emoji")).toBeNull();
@@ -973,7 +973,7 @@ describe("CardStage multi-image badge", () => {
       authorRelays: () => null,
       ownRelays: () => new Set<string>(),
       nodeCenter: () => ({ x: 100, y: 100 }),
-      markRelays: () => {},
+      markDeliveredBy: () => {},
       pulseNode: () => {},
       onCardsChanged: () => {},
     });
@@ -997,7 +997,7 @@ describe("CardStage multi-image badge", () => {
         content: urls.map((u) => `pic ${u}`).join(" "),
         sig: "sig",
       },
-      relays: ["wss://relay.example.com"],
+      deliveredBy: ["wss://relay.example.com"],
     });
   }
 
@@ -1079,7 +1079,7 @@ describe("CardStage image zone", () => {
       authorRelays: () => null,
       ownRelays: () => new Set<string>(),
       nodeCenter: () => ({ x: 100, y: 100 }),
-      markRelays: () => {},
+      markDeliveredBy: () => {},
       pulseNode: () => {},
       onCardsChanged: () => {},
     });
@@ -1095,7 +1095,7 @@ describe("CardStage image zone", () => {
           "これはその確認のための文章です。 https://example.com/1.png https://example.com/2.png",
         sig: "sig",
       },
-      relays: ["wss://relay.example.com"],
+      deliveredBy: ["wss://relay.example.com"],
     });
     await waitFor(() => root.querySelector(".imgwrap") !== null);
     expect(root.querySelector(".body .imgwrap")).toBeNull();
@@ -1140,7 +1140,7 @@ describe("CardStage image wait", () => {
       authorRelays: () => null,
       ownRelays: () => new Set<string>(),
       nodeCenter: () => ({ x: 100, y: 100 }),
-      markRelays: () => {},
+      markDeliveredBy: () => {},
       pulseNode: () => {},
       onCardsChanged: () => {},
     });
@@ -1156,7 +1156,7 @@ describe("CardStage image wait", () => {
       content,
       sig: "sig",
     },
-    relays: ["wss://relay.example.com"],
+    deliveredBy: ["wss://relay.example.com"],
   });
 
   it("extends the hold by the time the image took to load", async () => {
@@ -1226,7 +1226,7 @@ describe("CardStage imeta", () => {
       authorRelays: () => null,
       ownRelays: () => new Set<string>(),
       nodeCenter: () => ({ x: 100, y: 100 }),
-      markRelays: () => {},
+      markDeliveredBy: () => {},
       pulseNode: () => {},
       onCardsChanged: () => {},
     });
@@ -1242,7 +1242,7 @@ describe("CardStage imeta", () => {
       content: "pic https://example.com/a.png",
       sig: "sig",
     },
-    relays: ["wss://relay.example.com"],
+    deliveredBy: ["wss://relay.example.com"],
   });
 
   it("sizes the frame from the imeta dim", async () => {
@@ -1313,7 +1313,7 @@ describe("CardStage splat", () => {
       authorRelays: () => null,
       ownRelays: () => new Set<string>(),
       nodeCenter: () => ({ x: 100, y: 100 }),
-      markRelays: () => {},
+      markDeliveredBy: () => {},
       pulseNode: () => {},
       onCardsChanged: () => {},
     });
@@ -1327,7 +1327,7 @@ describe("CardStage splat", () => {
         content: "look https://example.com/a.png end",
         sig: "sig",
       },
-      relays: ["wss://relay.example.com"],
+      deliveredBy: ["wss://relay.example.com"],
     };
     stage_.show(item);
     await waitFor(() => root.querySelector(".card") !== null);
@@ -1378,7 +1378,7 @@ describe("CardStage quote badge", () => {
       authorRelays: () => null,
       ownRelays: () => new Set<string>(),
       nodeCenter: () => ({ x: 100, y: 100 }),
-      markRelays: () => {},
+      markDeliveredBy: () => {},
       pulseNode: () => {},
       onCardsChanged: () => {},
     });
@@ -1397,7 +1397,7 @@ describe("CardStage quote badge", () => {
         content,
         sig: "sig",
       },
-      relays: ["wss://relay.example.com"],
+      deliveredBy: ["wss://relay.example.com"],
     };
   }
 

@@ -285,7 +285,7 @@ export class RelayPool implements PoolLike {
   readonly subId = "tentacle-main";
   readonly secretKey = generateSecretKey();
   readonly publicKey = getPublicKey(this.secretKey);
-  private relays = new Map<string, RelayConnection>();
+  private connections = new Map<string, RelayConnection>();
   private profileAuthors: string[] = [];
   private profileAuthorSet = new Set<string>();
   private authorSources = new Map<string, Set<string>>();
@@ -316,7 +316,7 @@ export class RelayPool implements PoolLike {
   }
 
   private profileChunksFor(conn: RelayConnection) {
-    const current = new Set(this.relays.keys());
+    const current = new Set(this.connections.keys());
     const authors = this.profileAuthors.filter((pk) => {
       const seen = this.authorSources.get(pk);
       if (!seen) return true;
@@ -341,22 +341,22 @@ export class RelayPool implements PoolLike {
 
   setRelays(urls: string[]) {
     const unique = [...new Set(urls)];
-    const removed = [...this.relays.keys()].filter((url) => !unique.includes(url));
-    const added = unique.filter((url) => !this.relays.has(url));
+    const removed = [...this.connections.keys()].filter((url) => !unique.includes(url));
+    const added = unique.filter((url) => !this.connections.has(url));
     removed.forEach((url) => {
-      this.relays.get(url)?.close();
-      this.relays.delete(url);
+      this.connections.get(url)?.close();
+      this.connections.delete(url);
     });
     added.forEach((url) => {
       const conn = new RelayConnection(url, this);
-      this.relays.set(url, conn);
+      this.connections.set(url, conn);
       conn.connect();
     });
     if (removed.length + added.length > 0) this.scheduleProfileSubs();
   }
 
   statusOf(url: string): RelayStatus {
-    return this.relays.get(url)?.status ?? "closed";
+    return this.connections.get(url)?.status ?? "closed";
   }
 
   wantProfiles(pubkeys: string[], force = false) {
@@ -386,7 +386,7 @@ export class RelayPool implements PoolLike {
     this.profileTimer = window.setTimeout(
       () => {
         this.profilePendingSince = undefined;
-        this.relays.forEach((conn) => this.sendProfileSubs(conn));
+        this.connections.forEach((conn) => this.sendProfileSubs(conn));
       },
       Math.min(PROFILE_DEBOUNCE_MS, Math.max(0, remaining)),
     );
@@ -436,7 +436,7 @@ export class RelayPool implements PoolLike {
     this.feedAuthorSet = authors ? new Set(authors) : null;
     window.clearTimeout(this.feedTimer);
     this.feedTimer = window.setTimeout(() => {
-      this.relays.forEach((conn) => conn.sendMainReq());
+      this.connections.forEach((conn) => conn.sendMainReq());
     }, FEED_APPLY_DELAY_MS);
   }
 
@@ -473,7 +473,7 @@ export class RelayPool implements PoolLike {
 
   private checkProfileSettled() {
     if (this.profileAuthors.length === 0) return;
-    const open = [...this.relays.values()].filter((conn) => conn.status === "open");
+    const open = [...this.connections.values()].filter((conn) => conn.status === "open");
     const settled = open.every((conn) => {
       const st = this.profileSubs.get(conn);
       return st !== undefined && [...st.issued].every((id) => st.eosed.has(id));
@@ -485,7 +485,7 @@ export class RelayPool implements PoolLike {
 
   wantRelayList(pubkey: string) {
     this.relayListAuthor = pubkey;
-    this.relays.forEach((conn) => this.flushRelayList(conn));
+    this.connections.forEach((conn) => this.flushRelayList(conn));
   }
 
   flushRelayList(conn: RelayConnection) {
@@ -507,7 +507,7 @@ export class RelayPool implements PoolLike {
 
   wantContacts(pubkey: string) {
     this.contactsAuthor = pubkey;
-    this.relays.forEach((conn) => this.flushContacts(conn));
+    this.connections.forEach((conn) => this.flushContacts(conn));
   }
 
   flushContacts(conn: RelayConnection) {
