@@ -490,3 +490,41 @@ describe("IdentityControl contacts guard", () => {
     identity.stop();
   });
 });
+
+describe("IdentityControl contacts watermark and pubkey apply", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", globalThis);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("does not apply older contacts over newer ones", () => {
+    const f1 = "b".repeat(64);
+    const f2 = "c".repeat(64);
+    const { identity, settings } = harness(["wss://own.example.com"]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    const ev = (id: string, createdAt: number, followees: string[]): NostrEvent => ({
+      id,
+      pubkey: PK,
+      created_at: createdAt,
+      kind: 3,
+      tags: followees.map((f) => ["p", f]),
+      content: "",
+      sig: "s",
+    });
+    identity.applyContacts(ev("c2", 200, [f2]));
+    identity.applyContacts(ev("c1", 100, [f1]));
+    expect(settings.followees).toEqual([f2]);
+    identity.stop();
+  });
+
+  it("does not touch the feed when setting a pubkey outside the follow feed", () => {
+    const { identity, feedAuthors, retains } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    expect(feedAuthors).toEqual([]);
+    expect(retains).toEqual([]);
+  });
+});
