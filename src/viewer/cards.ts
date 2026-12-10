@@ -13,6 +13,16 @@ import {
   IMAGE_WAIT_MS,
   LINES_MS,
   PACKET_MS,
+  REACTION_CARD_CAP,
+  REACTION_DUR_MIN_MS,
+  REACTION_DUR_RANGE_MS,
+  REACTION_PARTICLE_CAP,
+  REACTION_PEAK_OPACITY,
+  REACTION_SIZE_MIN_PX,
+  REACTION_SIZE_RANGE_PX,
+  REACTION_STAGGER_MS,
+  REACTION_TRAVEL_MIN_PX,
+  REACTION_TRAVEL_RANGE_PX,
   REVEAL_MS,
   SHOW_RETRY_MAX,
   SHOW_RETRY_MS,
@@ -22,6 +32,7 @@ import {
   STAGE_IN_FALLBACK_MS,
 } from "../constants";
 import { type Aggregator } from "../core/aggregator";
+import { parseReaction, type ReactionGlyph } from "../core/reactions";
 import { UNKNOWN_RELAY } from "../core/pool";
 import { type ProfileStore } from "../core/stores";
 import {
@@ -36,7 +47,7 @@ import {
   splitBodyText,
 } from "../core/text";
 import { t } from "../core/i18n";
-import { type ShowItem } from "../types";
+import { type NostrEvent, type ShowItem } from "../types";
 import {
   arcPath,
   arcPathFrom,
@@ -97,6 +108,9 @@ interface CardState {
   declared: Set<string>;
   objectUrls: Set<string>;
   splatted: boolean;
+  reactionSeen: Set<string>;
+  reactionCount: number;
+  reactionTimers: number[];
 }
 interface CardStageDeps {
   root: ShadowRoot;
@@ -148,6 +162,93 @@ export class CardStage {
     return this.cards.size;
   }
 
+  displayedIds(): string[] {
+    return [...this.cards.values()].filter((c) => c.phase !== "out").map((c) => c.id);
+  }
+
+  scheduleReactions(id: string, evs: NostrEvent[]) {
+    const card = this.cards.get(id);
+    if (!card) return;
+    evs.forEach((ev, i) => {
+      card.reactionTimers.push(
+        window.setTimeout(() => this.burstReaction(id, ev), REACTION_STAGGER_MS * (i + 1)),
+      );
+    });
+  }
+
+  burstReaction(id: string, ev: NostrEvent) {
+    const card = this.cards.get(id);
+    if (!card || card.phase === "out" || card.splatted) return;
+    if (this.deps.dataSaver?.()) return;
+    if (card.reactionSeen.has(ev.id) || card.reactionCount >= REACTION_CARD_CAP) return;
+    const glyph = parseReaction(ev);
+    if (!glyph) return;
+    if (this.stage.querySelectorAll(".reaction-particle").length >= REACTION_PARTICLE_CAP) return;
+    card.reactionSeen.add(ev.id);
+    card.reactionCount++;
+    if (glyph.type === "glyph") this.spawnReaction(card, glyph, null);
+    else if (this.deps.resolveImage) {
+      void this.deps.resolveImage(glyph.url).then((url) => {
+        if (this.cards.get(id) === card && !card.splatted) this.spawnReaction(card, glyph, url);
+        else URL.revokeObjectURL(url);
+      });
+    } else this.spawnReaction(card, glyph, glyph.url);
+  }
+
+  private spawnReaction(card: CardState, glyph: ReactionGlyph, imageUrl: string | null) {
+    const sr = this.stage.getBoundingClientRect();
+    const cr = card.el.getBoundingClientRect();
+    if (cr.width === 0) return;
+    const el = document.createElement("div");
+    el.className = "reaction-particle";
+    const size = REACTION_SIZE_MIN_PX + Math.random() * REACTION_SIZE_RANGE_PX;
+    if (glyph.type === "glyph") {
+      const span = document.createElement("span");
+      span.className = "reaction-glyph";
+      span.textContent = glyph.glyph;
+      span.style.fontSize = `${size}px`;
+      el.appendChild(span);
+    } else {
+      const span = document.createElement("span");
+      span.className = "reaction-custom";
+      span.style.width = `${size}px`;
+      span.style.height = `${size}px`;
+      const mask = `url("${imageUrl ?? glyph.url}")`;
+      span.style.webkitMaskImage = mask;
+      span.style.maskImage = mask;
+      el.appendChild(span);
+    }
+    this.stage.appendChild(el);
+    const cx = cr.left - sr.left + cr.width / 2;
+    const cy = cr.top - sr.top + cr.height / 2;
+    const ang = Math.random() * Math.PI * 2;
+    const sx = cx + (Math.cos(ang) * cr.width) / 2;
+    const sy = cy + (Math.sin(ang) * cr.height) / 2;
+    const dist = REACTION_TRAVEL_MIN_PX + Math.random() * REACTION_TRAVEL_RANGE_PX;
+    const ex = sx + Math.cos(ang) * dist;
+    const ey = sy + Math.sin(ang) * dist - dist / 3;
+    const dur = REACTION_DUR_MIN_MS + Math.random() * REACTION_DUR_RANGE_MS;
+    const frames = [
+      { transform: `translate(${sx}px, ${sy}px) translate(-50%,-50%) scale(0.5)`, opacity: 0 },
+      {
+        transform: `translate(${sx + (ex - sx) * 0.35}px, ${sy + (ey - sy) * 0.35}px) translate(-50%,-50%) scale(1.05)`,
+        opacity: REACTION_PEAK_OPACITY,
+        offset: 0.3,
+      },
+      { transform: `translate(${ex}px, ${ey}px) translate(-50%,-50%) scale(0.9)`, opacity: 0 },
+    ];
+    const finish = () => {
+      el.remove();
+      if (imageUrl && imageUrl.startsWith("blob:")) URL.revokeObjectURL(imageUrl);
+    };
+    if (typeof el.animate === "function") {
+      el.animate(frames, { duration: dur, easing: "cubic-bezier(.22,.61,.36,1)" }).onfinish =
+        finish;
+    } else {
+      window.setTimeout(finish, dur);
+    }
+  }
+
   start() {
     const loop = () => {
       this.refreshEdges();
@@ -186,6 +287,8 @@ export class CardStage {
     const card = this.cards.get(id);
     if (!card || card.pubkey !== pubkey || card.phase === "out" || card.splatted) return;
     card.splatted = true;
+    card.reactionTimers.forEach((timer) => window.clearTimeout(timer));
+    card.reactionTimers = [];
     const body = card.el.querySelector(".body") as HTMLElement | null;
     if (!body) return;
     const row = card.el.querySelector(".bodyrow");
@@ -265,6 +368,9 @@ export class CardStage {
       declared: new Set(),
       objectUrls: new Set(),
       splatted: false,
+      reactionSeen: new Set(),
+      reactionCount: 0,
+      reactionTimers: [],
     };
     this.cards.set(card.id, card);
     this.deps.onCardsChanged();
@@ -638,6 +744,8 @@ export class CardStage {
 
   private removeCard(card: CardState) {
     cancelAnimationFrame(card.raf);
+    card.reactionTimers.forEach((timer) => window.clearTimeout(timer));
+    card.reactionTimers = [];
     card.objectUrls.forEach((u) => URL.revokeObjectURL(u));
     card.objectUrls.clear();
     card.el.remove();

@@ -6,6 +6,7 @@ import "@ui-sdk/web/popover";
 import "@ui-sdk/web/segmented-control";
 import "@ui-sdk/web/tooltip";
 import { Aggregator } from "../core/aggregator";
+import { reactionTargetId } from "../core/reactions";
 import { locale, resolveLocale, setLocale, t } from "../core/i18n";
 import type { PoolLike } from "../core/pool";
 import { AboutControl } from "./about";
@@ -253,6 +254,16 @@ export class TentacleViewer extends HTMLElement {
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
     } catch {}
+    this.updateReactionTargets();
+  }
+
+  private updateReactionTargets() {
+    if (!this.cardStage || !this.pool) return;
+    this.pool.setReactionTargets(
+      this.settings.dataSaver
+        ? []
+        : [...this.cardStage.displayedIds(), ...this.aggregator.queuedIds()],
+    );
   }
 
   private render() {
@@ -306,7 +317,10 @@ export class TentacleViewer extends HTMLElement {
         void (db as HTMLElement).offsetWidth;
         db.classList.add("pulse");
       },
-      onCardsChanged: () => this.updateEmpty(),
+      onCardsChanged: () => {
+        this.updateEmpty();
+        this.updateReactionTargets();
+      },
       resolveImage: this.flavor.resolveImage,
     });
   }
@@ -399,12 +413,25 @@ export class TentacleViewer extends HTMLElement {
     this.pool.onDelete = (id, pubkey) => {
       if (this.aggregator.retract(id, pubkey)) this.cardStage.splat(id, pubkey);
     };
+    this.pool.onReaction = (ev) => {
+      const target = reactionTargetId(ev);
+      if (target) this.cardStage.burstReaction(target, ev);
+    };
   }
 
   private wireAggregator() {
     this.aggregator.canShow = () => this.cardStage.activeCount() < MAX_CARDS;
-    this.aggregator.onShow = (item) => this.cardStage.show(item);
+    this.aggregator.onShow = (item) => {
+      this.cardStage.show(item);
+      this.updateReactionTargets();
+      if (!this.settings.dataSaver) {
+        void this.pool
+          .fetchReactions(item.event.id)
+          .then((evs) => this.cardStage.scheduleReactions(item.event.id, evs));
+      }
+    };
     this.aggregator.onExtraCopy = (id, relay) => this.cardStage.extraCopy(id, relay);
+    this.aggregator.onQueueChanged = () => this.updateReactionTargets();
   }
 
   private awaitingProfiles = new Set<string>();
