@@ -7,7 +7,7 @@ import { CONTACTS_FALLBACK_MS } from "../constants";
 import { IdentityControl } from "./identity";
 import type { Settings } from "./settings";
 
-const lookups = vi.hoisted(() => ({ relayList: 0, contacts: 0 }));
+const lookups = vi.hoisted(() => ({ relayList: 0, contacts: 0, contactsEv: null as unknown }));
 
 vi.mock("../core/query", () => ({
   fetchRelayListViaLookup: async () => {
@@ -16,7 +16,7 @@ vi.mock("../core/query", () => ({
   },
   fetchContactsViaLookup: async () => {
     lookups.contacts += 1;
-    return null;
+    return lookups.contactsEv;
   },
 }));
 
@@ -44,12 +44,14 @@ function harness(relays: string[]) {
   const adds: { url: string; manual: boolean }[] = [];
   const wants: string[] = [];
   const relayListWants: string[] = [];
+  const retains: string[][] = [];
+  const feedAuthors: (string[] | null)[] = [];
   const identity = new IdentityControl({
     settings,
     pool: {
       wantRelayList: (pk: string) => relayListWants.push(pk),
       wantContacts: (pk: string) => wants.push(pk),
-      setFeedAuthors: () => {},
+      setFeedAuthors: (authors: string[] | null) => feedAuthors.push(authors),
     } as unknown as PoolLike,
     relayLists: { put: () => {} } as unknown as RelayListStore,
     save: () => {},
@@ -61,10 +63,10 @@ function harness(relays: string[]) {
       } else settings.relays.push({ url, on: true });
     },
     importNote: (text: string) => notes.push(text),
-    retainAuthors: () => {},
+    retainAuthors: (authors: Set<string>) => retains.push([...authors].sort()),
     dropBacklog: () => {},
   });
-  return { identity, notes, adds, settings, wants, relayListWants };
+  return { identity, notes, adds, settings, wants, relayListWants, retains, feedAuthors };
 }
 
 describe("IdentityControl relay list import", () => {
@@ -96,16 +98,19 @@ describe("IdentityControl relay list import", () => {
   });
 
   it("settles a repeated import with no relays and consumes the manual flag", async () => {
+    lookups.relayList = 0;
     const { identity, notes, adds } = harness([]);
     identity.beginImport();
     identity.setPubkey(PK);
     await sleep(20);
     expect(notes.at(-1)).toBe(t().noRelayList);
+    expect(lookups.relayList).toBe(1);
 
     identity.beginImport();
     identity.setPubkey(PK);
     await sleep(20);
     expect(notes.at(-1)).toBe(t().noRelayList);
+    expect(lookups.relayList).toBe(1);
 
     identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
     expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
@@ -211,5 +216,373 @@ describe("IdentityControl contacts fallback", () => {
     expect(lookups.contacts).toBe(0);
     expect(wants).toEqual([PK]);
     identity.stop();
+  });
+});
+
+describe("IdentityControl feed sweep", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", globalThis);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const contactsEv = (id: string, createdAt: number, followees: string[]): NostrEvent => ({
+    id,
+    pubkey: PK,
+    created_at: createdAt,
+    kind: 3,
+    tags: followees.map((f) => ["p", f]),
+    content: "",
+    sig: "s",
+  });
+
+  it("sweeps to the first contacts only", () => {
+    const { identity, settings, retains, feedAuthors } = harness(["wss://own.example.com"]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    const f1 = "b".repeat(64);
+    const f2 = "c".repeat(64);
+    identity.applyContacts(contactsEv("c1", 100, [f1]));
+    expect(retains).toEqual([[PK, f1].sort()]);
+    expect(feedAuthors.at(-1)).toEqual([f1, PK]);
+
+    identity.applyContacts(contactsEv("c2", 200, [f1, f2]));
+    expect(retains).toHaveLength(1);
+    expect(feedAuthors.at(-1)).toEqual([f1, f2, PK]);
+    identity.stop();
+  });
+
+  it("retains the cached followees on applyFeed and does not sweep again", () => {
+    const { identity, settings, retains } = harness(["wss://own.example.com"]);
+    const f1 = "b".repeat(64);
+    settings.feed = "follow";
+    settings.pubkey = PK;
+    settings.followees = [f1];
+    identity.applyFeed();
+    expect(retains).toEqual([[PK, f1].sort()]);
+
+    identity.applyContacts(contactsEv("c1", 100, [f1, "c".repeat(64)]));
+    expect(retains).toHaveLength(1);
+    identity.stop();
+  });
+
+  it("sweeps to just the pubkey when the contacts lookup finds nothing", async () => {
+    const { identity, settings, retains, feedAuthors } = harness([]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    await sleep(20);
+    expect(settings.followees).toEqual([]);
+    expect(retains).toEqual([[PK]]);
+    expect(feedAuthors.at(-1)).toEqual([PK]);
+  });
+});
+
+describe("IdentityControl relay list watermark", () => {
+  it("does not apply an older list even when its id sorts first", () => {
+    const { identity, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev2", 200, ["wss://other.example.com"]));
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    expect(adds).toEqual([{ url: "wss://other.example.com", manual: false }]);
+  });
+
+  it("applies a same-timestamp list whose id sorts first", () => {
+    const { identity, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev2", 200, ["wss://other.example.com"]));
+    identity.applyRelayList(listEv("ev1", 200, ["wss://listed.example.com"]));
+    expect(adds).toEqual([
+      { url: "wss://other.example.com", manual: false },
+      { url: "wss://listed.example.com", manual: false },
+    ]);
+  });
+
+  it("does not reapply a same-timestamp list with a different id by hand", () => {
+    const { identity, notes, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev2", 200, ["wss://other.example.com"]));
+    identity.beginImport();
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev9", 200, ["wss://listed.example.com"]));
+    expect(adds).toEqual([{ url: "wss://other.example.com", manual: false }]);
+    expect(notes.at(-1)).toBe(t().noNewRelays);
+  });
+
+  it("does not reapply an older list with the same id by hand", () => {
+    const { identity, notes, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev2", 200, ["wss://other.example.com"]));
+    identity.beginImport();
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev2", 100, ["wss://listed.example.com"]));
+    expect(adds).toEqual([{ url: "wss://other.example.com", manual: false }]);
+    expect(notes.at(-1)).toBe(t().noNewRelays);
+  });
+});
+
+describe("IdentityControl import settling and clearing", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", globalThis);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("does not settle or disarm a manual import on a stale list", () => {
+    const { identity, notes, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    const ev = listEv("ev2", 200, ["wss://listed.example.com"]);
+    identity.applyRelayList(ev);
+    const noteCount = notes.length;
+
+    identity.beginImport();
+    identity.applyRelayList(listEv("ev1", 100, ["wss://other.example.com"]));
+    expect(notes).toHaveLength(noteCount);
+
+    identity.setPubkey(PK);
+    identity.applyRelayList(ev);
+    expect(adds.at(-1)).toEqual({ url: "wss://listed.example.com", manual: true });
+  });
+
+  it("beginImport during an awaiting import keeps awaiting and arms manual", () => {
+    const { identity, notes, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.beginImport();
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: true }]);
+    expect(notes.at(-1)).toBe(t().imported);
+  });
+
+  it("clearPubkey drops the pubkey and followees and empties the feed", () => {
+    const { identity, settings, retains, feedAuthors } = harness(["wss://own.example.com"]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    identity.applyContacts({
+      id: "c1",
+      pubkey: PK,
+      created_at: 100,
+      kind: 3,
+      tags: [["p", "b".repeat(64)]],
+      content: "",
+      sig: "s",
+    });
+    identity.clearPubkey();
+    expect(settings.pubkey).toBeUndefined();
+    expect(settings.followees).toBeUndefined();
+    expect(feedAuthors.at(-1)).toEqual([]);
+    expect(retains.at(-1)).toEqual([]);
+    identity.stop();
+  });
+
+  it("does not sweep from the contacts fallback after leaving the follow feed", async () => {
+    lookups.contacts = 0;
+    vi.useFakeTimers();
+    try {
+      const { identity, settings, retains, feedAuthors } = harness(["wss://own.example.com"]);
+      settings.feed = "follow";
+      identity.setPubkey(PK);
+      settings.feed = undefined;
+      identity.applyFeed();
+      expect(feedAuthors.at(-1)).toBeNull();
+      await vi.advanceTimersByTimeAsync(CONTACTS_FALLBACK_MS);
+      expect(lookups.contacts).toBe(1);
+      expect(settings.followees).toBeUndefined();
+      expect(retains).toEqual([]);
+      identity.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("IdentityControl relay list guard and notes", () => {
+  it("ignores relay lists when no pubkey is set or for another pubkey", () => {
+    const { identity, adds } = harness(["wss://own.example.com"]);
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    expect(adds).toEqual([]);
+
+    identity.setPubkey(PK);
+    const other = { ...listEv("ev2", 200, ["wss://other.example.com"]), pubkey: "d".repeat(64) };
+    identity.applyRelayList(other);
+    expect(adds).toEqual([]);
+  });
+
+  it("does not note a relay list applied outside an awaiting import", () => {
+    const { identity, notes, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    const noteCount = notes.length;
+    identity.applyRelayList(listEv("ev2", 200, ["wss://other.example.com"]));
+    expect(adds).toHaveLength(2);
+    expect(notes).toHaveLength(noteCount);
+  });
+});
+
+describe("IdentityControl contacts lookup result", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", globalThis);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    lookups.contactsEv = null;
+  });
+
+  it("applies contacts returned by the lookup", async () => {
+    const f1 = "b".repeat(64);
+    lookups.contactsEv = {
+      id: "c1",
+      pubkey: PK,
+      created_at: 100,
+      kind: 3,
+      tags: [["p", f1]],
+      content: "",
+      sig: "s",
+    };
+    const { identity, settings, retains } = harness([]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    await sleep(20);
+    expect(settings.followees).toEqual([f1]);
+    expect(retains).toEqual([[PK, f1].sort()]);
+  });
+
+  it("does not sweep for a pubkey replaced while the lookup is in flight", async () => {
+    const pk2 = "e".repeat(64);
+    const { identity, settings, retains } = harness([]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    identity.setPubkey(pk2);
+    await sleep(20);
+    expect(retains).toEqual([[pk2]]);
+  });
+});
+
+describe("IdentityControl contacts guard", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", globalThis);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("ignores contacts when no pubkey is set or for another pubkey", () => {
+    const { identity, settings } = harness(["wss://own.example.com"]);
+    const ev = {
+      id: "c1",
+      pubkey: PK,
+      created_at: 100,
+      kind: 3,
+      tags: [["p", "b".repeat(64)]],
+      content: "",
+      sig: "s",
+    };
+    identity.applyContacts(ev);
+    expect(settings.followees).toBeUndefined();
+
+    identity.setPubkey(PK);
+    identity.applyContacts({ ...ev, pubkey: "d".repeat(64) });
+    expect(settings.followees).toBeUndefined();
+    identity.stop();
+  });
+});
+
+describe("IdentityControl contacts watermark and pubkey apply", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", globalThis);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("does not apply older contacts over newer ones", () => {
+    const f1 = "b".repeat(64);
+    const f2 = "c".repeat(64);
+    const { identity, settings } = harness(["wss://own.example.com"]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    const ev = (id: string, createdAt: number, followees: string[]): NostrEvent => ({
+      id,
+      pubkey: PK,
+      created_at: createdAt,
+      kind: 3,
+      tags: followees.map((f) => ["p", f]),
+      content: "",
+      sig: "s",
+    });
+    identity.applyContacts(ev("c2", 200, [f2]));
+    identity.applyContacts(ev("c1", 100, [f1]));
+    expect(settings.followees).toEqual([f2]);
+    identity.stop();
+  });
+
+  it("does not touch the feed when setting a pubkey outside the follow feed", () => {
+    const { identity, feedAuthors, retains } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    expect(feedAuthors).toEqual([]);
+    expect(retains).toEqual([]);
+  });
+});
+
+describe("IdentityControl reset", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", globalThis);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("clears watermarks and lookup latches", async () => {
+    lookups.relayList = 0;
+    const { identity, settings, adds } = harness([]);
+    identity.setPubkey(PK);
+    await sleep(20);
+    expect(lookups.relayList).toBe(1);
+    const ev = listEv("ev1", 100, ["wss://listed.example.com"]);
+    identity.applyRelayList(ev);
+    const contacts = {
+      id: "c1",
+      pubkey: PK,
+      created_at: 100,
+      kind: 3,
+      tags: [["p", "b".repeat(64)]],
+      content: "",
+      sig: "s",
+    };
+    identity.applyContacts(contacts);
+    expect(settings.followees).toEqual(["b".repeat(64)]);
+
+    identity.reset();
+    delete settings.followees;
+    identity.applyRelayList(ev);
+    expect(adds).toHaveLength(2);
+    identity.applyContacts(contacts);
+    expect(settings.followees).toEqual(["b".repeat(64)]);
+    await identity.bootstrapFromLookup(PK);
+    expect(lookups.relayList).toBe(2);
+  });
+
+  it("keeps an armed manual import across reset, and only an armed one", () => {
+    const { identity, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    const ev = listEv("ev1", 100, ["wss://listed.example.com"]);
+    identity.applyRelayList(ev);
+
+    identity.reset();
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev2", 200, ["wss://other.example.com"]));
+    expect(adds.at(-1)).toEqual({ url: "wss://other.example.com", manual: false });
+
+    identity.beginImport();
+    identity.reset();
+    identity.setPubkey(PK);
+    identity.applyRelayList(ev);
+    expect(adds.at(-1)).toEqual({ url: "wss://listed.example.com", manual: true });
   });
 });
