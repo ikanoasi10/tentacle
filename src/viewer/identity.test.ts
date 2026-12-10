@@ -3,6 +3,7 @@ import { t } from "../core/i18n";
 import type { PoolLike } from "../core/pool";
 import type { RelayListStore } from "../core/stores";
 import type { NostrEvent } from "../types";
+import { CONTACTS_FALLBACK_MS } from "../constants";
 import { IdentityControl } from "./identity";
 import type { Settings } from "./settings";
 
@@ -43,10 +44,11 @@ function harness(relays: string[]) {
   const notes: string[] = [];
   const adds: { url: string; manual: boolean }[] = [];
   const wants: string[] = [];
+  const relayListWants: string[] = [];
   const identity = new IdentityControl({
     settings,
     pool: {
-      wantRelayList: () => {},
+      wantRelayList: (pk: string) => relayListWants.push(pk),
       wantContacts: (pk: string) => wants.push(pk),
       setFeedAuthors: () => {},
     } as unknown as PoolLike,
@@ -63,7 +65,7 @@ function harness(relays: string[]) {
     retainAuthors: () => {},
     dropBacklog: () => {},
   });
-  return { identity, notes, adds, settings, wants };
+  return { identity, notes, adds, settings, wants, relayListWants };
 }
 
 describe("IdentityControl relay list import", () => {
@@ -132,6 +134,7 @@ describe("IdentityControl pubkey bootstrap notes", () => {
     const some = harness(["wss://own.example.com"]);
     some.identity.setPubkey(PK);
     expect(some.notes.at(-1)).toBe(t().pubkeyFetching);
+    expect(some.relayListWants).toEqual([PK]);
   });
 });
 
@@ -157,6 +160,47 @@ describe("IdentityControl contacts fallback", () => {
     await sleep(20);
     expect(lookups.contacts).toBe(1);
     expect(wants).toEqual([PK, PK]);
+  });
+
+  it("falls back to lookup when contacts do not arrive in time", async () => {
+    lookups.contacts = 0;
+    vi.useFakeTimers();
+    try {
+      const { identity, settings } = harness(["wss://own.example.com"]);
+      settings.feed = "follow";
+      identity.setPubkey(PK);
+      await vi.advanceTimersByTimeAsync(CONTACTS_FALLBACK_MS - 1);
+      expect(lookups.contacts).toBe(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(lookups.contacts).toBe(1);
+      identity.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not fall back when contacts arrive via the pool first", async () => {
+    lookups.contacts = 0;
+    vi.useFakeTimers();
+    try {
+      const { identity, settings } = harness(["wss://own.example.com"]);
+      settings.feed = "follow";
+      identity.setPubkey(PK);
+      identity.applyContacts({
+        id: "c1",
+        pubkey: PK,
+        created_at: 100,
+        kind: 3,
+        tags: [["p", "b".repeat(64)]],
+        content: "",
+        sig: "s",
+      });
+      await vi.advanceTimersByTimeAsync(CONTACTS_FALLBACK_MS);
+      expect(lookups.contacts).toBe(0);
+      identity.stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("waits for the pool when a relay is on", async () => {

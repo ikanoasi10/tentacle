@@ -130,7 +130,6 @@ export class IdentityControl {
 
   private ensureContacts(pk: string) {
     this.pool.wantContacts(pk);
-    if (this.contactsTriedFor === pk) return;
     if (!onRelays(this.settings).length) {
       void this.contactsFromLookup(pk);
       return;
