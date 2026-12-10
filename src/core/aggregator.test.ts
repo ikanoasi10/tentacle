@@ -559,6 +559,28 @@ describe("Aggregator mutation-gap coverage", () => {
     expect(shown).toEqual([]);
   });
 
+  it("does not resurrect a retracted queued item after its shown record is evicted", () => {
+    vi.useFakeTimers();
+    try {
+      const agg = new Aggregator(100);
+      const shown: ShowItem[] = [];
+      agg.onShow = (item) => shown.push(item);
+      agg.canShow = () => false;
+      agg.push(noteEv("q"), "wss://r1.example.com");
+      vi.advanceTimersByTime(100);
+      expect(agg.retract("q", "pk-q")).toBe(false);
+      for (let i = 0; i < SHOWN_CAP; i++) agg.push(noteEv(`f${i}`), "wss://r1.example.com");
+      vi.advanceTimersByTime(100);
+      agg.canShow = () => true;
+      agg.push(noteEv("q"), "wss://r2.example.com");
+      vi.advanceTimersByTime(100);
+      for (let i = 0; i <= QUEUE_MAX; i++) agg.drain();
+      expect(shown.map((item) => item.event.id)).not.toContain("q");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("treats a repeated retraction as the newest tombstone", () => {
     vi.useFakeTimers();
     try {
