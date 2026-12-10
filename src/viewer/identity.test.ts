@@ -275,3 +275,46 @@ describe("IdentityControl feed sweep", () => {
     expect(feedAuthors.at(-1)).toEqual([PK]);
   });
 });
+
+describe("IdentityControl relay list watermark", () => {
+  it("does not apply an older list even when its id sorts first", () => {
+    const { identity, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev2", 200, ["wss://other.example.com"]));
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    expect(adds).toEqual([{ url: "wss://other.example.com", manual: false }]);
+  });
+
+  it("applies a same-timestamp list whose id sorts first", () => {
+    const { identity, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev2", 200, ["wss://other.example.com"]));
+    identity.applyRelayList(listEv("ev1", 200, ["wss://listed.example.com"]));
+    expect(adds).toEqual([
+      { url: "wss://other.example.com", manual: false },
+      { url: "wss://listed.example.com", manual: false },
+    ]);
+  });
+
+  it("does not reapply a same-timestamp list with a different id by hand", () => {
+    const { identity, notes, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev2", 200, ["wss://other.example.com"]));
+    identity.beginImport();
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev9", 200, ["wss://listed.example.com"]));
+    expect(adds).toEqual([{ url: "wss://other.example.com", manual: false }]);
+    expect(notes.at(-1)).toBe(t().noNewRelays);
+  });
+
+  it("does not reapply an older list with the same id by hand", () => {
+    const { identity, notes, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev2", 200, ["wss://other.example.com"]));
+    identity.beginImport();
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev2", 100, ["wss://listed.example.com"]));
+    expect(adds).toEqual([{ url: "wss://other.example.com", manual: false }]);
+    expect(notes.at(-1)).toBe(t().noNewRelays);
+  });
+});
