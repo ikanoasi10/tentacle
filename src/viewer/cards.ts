@@ -16,6 +16,7 @@ import {
   REACTION_EASING,
   REACTION_CARD_CAP,
   REACTION_PARTICLE_CAP,
+  REACTION_SILHOUETTE_CACHE_CAP,
   REACTION_STAGGER_MS,
   REVEAL_MS,
   SHOW_RETRY_MAX,
@@ -132,6 +133,7 @@ interface CardStageDeps {
 export class CardStage {
   private cards = new Map<string, CardState>();
   private reactionBuffer = new Map<string, NostrEvent[]>();
+  private silhouetteCache = new Map<string, string>();
   private cardZ = CARD_Z_BASE;
   private focusCard: CardState | null = null;
   private rafLoop = 0;
@@ -210,6 +212,32 @@ export class CardStage {
     } else this.spawnReaction(card, glyph, glyph.url);
   }
 
+  private silhouetteFor(glyph: string): string | null {
+    const color = getComputedStyle(this.stage).getPropertyValue("--t-muted").trim();
+    const key = `${color} ${glyph}`;
+    const cached = this.silhouetteCache.get(key);
+    if (cached) return cached;
+    const canvas = document.createElement("canvas");
+    canvas.width = 72;
+    canvas.height = 72;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.font = "56px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(glyph, 36, 38);
+    ctx.globalCompositeOperation = "source-in";
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, 72, 72);
+    const image = canvas.toDataURL();
+    this.silhouetteCache.set(key, image);
+    if (this.silhouetteCache.size > REACTION_SILHOUETTE_CACHE_CAP) {
+      const oldest = this.silhouetteCache.keys().next().value;
+      if (oldest !== undefined) this.silhouetteCache.delete(oldest);
+    }
+    return image;
+  }
+
   private spawnReaction(card: CardState, glyph: ReactionGlyph, imageUrl: string | null) {
     const sr = this.stage.getBoundingClientRect();
     const cr = card.el.getBoundingClientRect();
@@ -227,8 +255,15 @@ export class CardStage {
     if (glyph.type === "glyph") {
       const span = document.createElement("span");
       span.className = "reaction-glyph";
-      span.textContent = glyph.glyph;
-      span.style.fontSize = `${flight.size}px`;
+      const image = this.silhouetteFor(glyph.glyph);
+      if (image) {
+        span.style.width = `${flight.size}px`;
+        span.style.height = `${flight.size}px`;
+        span.style.backgroundImage = `url("${image}")`;
+      } else {
+        span.textContent = glyph.glyph;
+        span.style.fontSize = `${flight.size}px`;
+      }
       el.appendChild(span);
     } else {
       const span = document.createElement("span");
@@ -743,8 +778,7 @@ export class CardStage {
         try {
           const len = path.getTotalLength();
           const pt = path.getPointAtLength(t * len);
-          packet.style.left = `${pt.x}px`;
-          packet.style.top = `${pt.y}px`;
+          packet.style.transform = `translate(${pt.x}px, ${pt.y}px) translate(-50%,-50%)`;
           if (consume) {
             path.setAttribute("pathLength", "1");
             path.style.strokeDasharray = `0 ${t} ${1 - t}`;
