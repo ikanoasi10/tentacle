@@ -10,6 +10,7 @@ import {
   COMMIT_URL,
   DB_NAME,
   LICENSE_URL,
+  LOOKUP_RELAYS,
   MISS_TTL_MS,
   PROFILE_TTL_MS,
   SETTINGS_KEY,
@@ -44,5 +45,15 @@ describe("constants", () => {
 
   it("names the IndexedDB database tentacle", () => {
     expect(DB_NAME).toBe("tentacle");
+  });
+});
+
+describe("LOOKUP_RELAYS", () => {
+  it("pins the fixed lookup indexers", () => {
+    expect(LOOKUP_RELAYS).toEqual([
+      "wss://purplepag.es",
+      "wss://user.kindpag.es",
+      "wss://indexer.coracle.social",
+    ]);
   });
 });
