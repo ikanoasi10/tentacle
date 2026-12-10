@@ -1,5 +1,6 @@
 import {
   LOOKUP_CONCURRENCY,
+  LOOKUP_RELAYS,
   OUTBOX_CONCURRENCY,
   OUTBOX_TOP_RELAYS,
   PROFILE_CHUNK,
@@ -10,12 +11,6 @@ import { verifyEvent } from "nostr-tools/pure";
 import { isNewerProfile, normalizedRelayUrls } from "./stores";
 import { writeRelaysOf } from "./text";
 import { type NostrEvent } from "../types";
-
-export const LOOKUP_RELAYS = [
-  "wss://purplepag.es",
-  "wss://user.kindpag.es",
-  "wss://indexer.coracle.social",
-];
 
 async function fetchLatestViaLookup(
   kind: number,
