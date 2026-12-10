@@ -1869,7 +1869,9 @@ describe("RelayPool.verifyOnce", () => {
       generateSecretKey(),
     );
     expect(pool.verifyOnce(ev)).toBe(true);
-    expect(pool.verifyOnce({ ...ev, sig: "0".repeat(128) })).toBe(true);
+    const copy = JSON.parse(JSON.stringify(ev));
+    expect(pool.verifyOnce(copy)).toBe(true);
+    expect(pool.verifyOnce({ ...copy, content: "forged" })).toBe(false);
   });
 
   it("rejects a forged event and does not remember its id", () => {
