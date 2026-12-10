@@ -14,27 +14,9 @@ import {
   LINES_MS,
   PACKET_MS,
   REACTION_EASING,
-  REACTION_EDGE_OFFSET_RATIO,
-  REACTION_MID_OFFSET,
-  REACTION_MID_OPACITY_RATIO,
-  REACTION_PEAK_OFFSET,
-  REACTION_RISE_RATIO,
-  REACTION_ROT_RANGE_DEG,
-  REACTION_SCALE_END,
-  REACTION_SCALE_MID,
-  REACTION_SCALE_START,
-  REACTION_SPIN_RANGE_DEG,
-  REACTION_BUFFER_CAP,
   REACTION_CARD_CAP,
-  REACTION_DUR_MIN_MS,
-  REACTION_DUR_RANGE_MS,
   REACTION_PARTICLE_CAP,
-  REACTION_PEAK_OPACITY,
-  REACTION_SIZE_MIN_PX,
-  REACTION_SIZE_RANGE_PX,
   REACTION_STAGGER_MS,
-  REACTION_TRAVEL_MIN_PX,
-  REACTION_TRAVEL_RANGE_PX,
   REVEAL_MS,
   SHOW_RETRY_MAX,
   SHOW_RETRY_MS,
@@ -44,7 +26,7 @@ import {
   STAGE_IN_FALLBACK_MS,
 } from "../constants";
 import { type Aggregator } from "../core/aggregator";
-import { parseReaction, type ReactionGlyph } from "../core/reactions";
+import { holdReaction, parseReaction, reactionFlight, type ReactionGlyph } from "../core/reactions";
 import { UNKNOWN_RELAY } from "../core/pool";
 import { type ProfileStore } from "../core/stores";
 import {
@@ -193,15 +175,7 @@ export class CardStage {
     if (this.deps.dataSaver?.()) return;
     const card = this.cards.get(id);
     if (!card) {
-      const held = this.reactionBuffer.get(id) ?? [];
-      if (held.length >= REACTION_CARD_CAP || held.some((h) => h.id === ev.id)) return;
-      held.push(ev);
-      this.reactionBuffer.delete(id);
-      this.reactionBuffer.set(id, held);
-      if (this.reactionBuffer.size > REACTION_BUFFER_CAP) {
-        const oldest = this.reactionBuffer.keys().next().value;
-        if (oldest !== undefined) this.reactionBuffer.delete(oldest);
-      }
+      this.reactionBuffer = holdReaction(this.reactionBuffer, id, ev);
       return;
     }
     if (card.phase === "out" || card.splatted) return;
@@ -224,63 +198,42 @@ export class CardStage {
     const sr = this.stage.getBoundingClientRect();
     const cr = card.el.getBoundingClientRect();
     if (cr.width === 0) return;
+    const flight = reactionFlight(cr, sr, [
+      Math.random(),
+      Math.random(),
+      Math.random(),
+      Math.random(),
+      Math.random(),
+      Math.random(),
+    ]);
     const el = document.createElement("div");
     el.className = "reaction-particle";
-    const size = REACTION_SIZE_MIN_PX + Math.random() * REACTION_SIZE_RANGE_PX;
     if (glyph.type === "glyph") {
       const span = document.createElement("span");
       span.className = "reaction-glyph";
       span.textContent = glyph.glyph;
-      span.style.fontSize = `${size}px`;
+      span.style.fontSize = `${flight.size}px`;
       el.appendChild(span);
     } else {
       const span = document.createElement("span");
       span.className = "reaction-custom";
-      span.style.width = `${size}px`;
-      span.style.height = `${size}px`;
+      span.style.width = `${flight.size}px`;
+      span.style.height = `${flight.size}px`;
       const mask = `url("${imageUrl ?? glyph.url}")`;
       span.style.webkitMaskImage = mask;
       span.style.maskImage = mask;
       el.appendChild(span);
     }
     this.stage.appendChild(el);
-    const ang = Math.random() * Math.PI * 2;
-    const cx = cr.left - sr.left + cr.width / 2;
-    const cy = cr.top - sr.top + cr.height / 2;
-    const sx =
-      cx + (Math.cos(ang) * cr.width) / 2 + Math.cos(ang) * size * REACTION_EDGE_OFFSET_RATIO;
-    const sy =
-      cy + (Math.sin(ang) * cr.height) / 2 + Math.sin(ang) * size * REACTION_EDGE_OFFSET_RATIO;
-    const dist = REACTION_TRAVEL_MIN_PX + Math.random() * REACTION_TRAVEL_RANGE_PX;
-    const ex = sx + Math.cos(ang) * dist;
-    const ey = sy + Math.sin(ang) * dist - dist * REACTION_RISE_RATIO;
-    const dur = REACTION_DUR_MIN_MS + Math.random() * REACTION_DUR_RANGE_MS;
-    const rot = (Math.random() - 0.5) * REACTION_ROT_RANGE_DEG;
-    const spin = (Math.random() - 0.5) * REACTION_SPIN_RANGE_DEG;
-    const at = (t: number, scale: number) =>
-      `translate(${sx + (ex - sx) * t}px, ${sy + (ey - sy) * t}px) translate(-50%,-50%) rotate(${rot + spin * t}deg) scale(${scale})`;
-    const frames = [
-      { transform: at(0, REACTION_SCALE_START), opacity: 0 },
-      {
-        transform: at(REACTION_PEAK_OFFSET, 1),
-        opacity: REACTION_PEAK_OPACITY,
-        offset: REACTION_PEAK_OFFSET,
-      },
-      {
-        transform: at(REACTION_MID_OFFSET, REACTION_SCALE_MID),
-        opacity: REACTION_PEAK_OPACITY * REACTION_MID_OPACITY_RATIO,
-        offset: REACTION_MID_OFFSET,
-      },
-      { transform: at(1, REACTION_SCALE_END), opacity: 0 },
-    ];
     const finish = () => {
       el.remove();
       if (imageUrl && imageUrl.startsWith("blob:")) URL.revokeObjectURL(imageUrl);
     };
     if (typeof el.animate === "function") {
-      el.animate(frames, { duration: dur, easing: REACTION_EASING }).onfinish = finish;
+      el.animate(flight.frames, { duration: flight.dur, easing: REACTION_EASING }).onfinish =
+        finish;
     } else {
-      window.setTimeout(finish, dur);
+      window.setTimeout(finish, flight.dur);
     }
   }
 

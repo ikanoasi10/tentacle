@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseReaction, reactionTargetId } from "./reactions";
+import { holdReaction, parseReaction, reactionFlight, reactionTargetId } from "./reactions";
 import { type NostrEvent } from "../types";
 
 const ev = (content: string, tags: string[][] = [["e", "target"]]): NostrEvent =>
@@ -73,5 +73,54 @@ describe("parseReaction", () => {
     expect(parseReaction(ev("nice"))).toBeNull();
     expect(parseReaction(ev("🔥🔥🔥🔥🔥🔥🔥🔥🔥"))).toBeNull();
     expect(parseReaction(ev("🔥 fire"))).toBeNull();
+  });
+});
+
+describe("reactionFlight", () => {
+  const card = { left: 100, top: 50, width: 200, height: 100 };
+  const stage = { left: 0, top: 0 };
+
+  it("starts outside the card edge and shrinks while flying", () => {
+    const flight = reactionFlight(card, stage, [0, 0, 0, 0, 0.5, 0.5]);
+    expect(flight.size).toBe(10);
+    expect(flight.dur).toBe(1700);
+    expect(flight.frames).toHaveLength(4);
+    expect(flight.frames[0].transform).toContain("translate(306px, 100px)");
+    expect(flight.frames[0].transform).toContain("scale(0.7)");
+    expect(flight.frames[3].transform).toContain("scale(0.45)");
+    expect(flight.frames[1].opacity).toBe(0.42);
+  });
+
+  it("is deterministic for the same random values", () => {
+    const rand = [0.3, 0.7, 0.2, 0.9, 0.1, 0.8] as const;
+    expect(reactionFlight(card, stage, rand)).toEqual(reactionFlight(card, stage, rand));
+  });
+});
+
+describe("holdReaction", () => {
+  const ev = (id: string) =>
+    ({ id, pubkey: "pk", created_at: 1, kind: 7, tags: [], content: "+", sig: "s" }) as never;
+
+  it("holds, dedupes, and caps per target without mutating the input", () => {
+    const empty = new Map<string, never[]>();
+    const one = holdReaction(empty, "a", ev("r1"));
+    expect(empty.size).toBe(0);
+    expect(one.get("a")).toHaveLength(1);
+    expect(holdReaction(one, "a", ev("r1")).get("a")).toHaveLength(1);
+    const full = Array.from({ length: 16 }, (_, i) => i).reduce(
+      (buf, i) => holdReaction(buf, "a", ev(`r${i}`)),
+      one,
+    );
+    expect(full.get("a")).toHaveLength(16);
+  });
+
+  it("evicts the oldest target beyond the buffer cap", () => {
+    const filled = Array.from({ length: 65 }, (_, i) => i).reduce(
+      (buf, i) => holdReaction(buf, `t${i}`, ev(`r${i}`)),
+      new Map(),
+    );
+    expect(filled.size).toBe(64);
+    expect(filled.has("t0")).toBe(false);
+    expect(filled.has("t64")).toBe(true);
   });
 });
