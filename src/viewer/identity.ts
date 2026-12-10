@@ -18,23 +18,49 @@ export interface IdentityDeps {
   dropBacklog: () => void;
 }
 
+interface Watermark {
+  createdAt: number;
+  id: string;
+}
+
+const NO_EVENT: Watermark = { createdAt: -1, id: "" };
+
+const watermarkOf = (ev: NostrEvent): Watermark => ({ createdAt: ev.created_at, id: ev.id });
+
+const isNewer = (ev: NostrEvent, mark: Watermark): boolean =>
+  ev.created_at > mark.createdAt || (ev.created_at === mark.createdAt && ev.id < mark.id);
+
+const isSame = (ev: NostrEvent, mark: Watermark): boolean =>
+  ev.created_at === mark.createdAt && ev.id === mark.id;
+
+type ImportPhase = { phase: "idle" } | { phase: "armed" } | { phase: "awaiting"; manual: boolean };
+
 export class IdentityControl {
   private settings: Settings;
   private pool: PoolLike;
   private relayLists: RelayListStore;
-  private rlistSeen = { createdAt: -1, id: "" };
-  private awaitingList = false;
-  private importManual = false;
-  private lookupTried = false;
-  private contactsSeen = { createdAt: -1, id: "" };
+  private rlistSeen: Watermark = NO_EVENT;
+  private importPhase: ImportPhase = { phase: "idle" };
+  private bootstrapLookupTried = false;
+  private contactsSeen: Watermark = NO_EVENT;
   private contactsTriedFor: string | null = null;
-  private feedSweepPending = false;
   private contactsTimer: number | undefined;
 
   constructor(private deps: IdentityDeps) {
     this.settings = deps.settings;
     this.pool = deps.pool;
     this.relayLists = deps.relayLists;
+  }
+
+  private get manualArmed(): boolean {
+    return (
+      this.importPhase.phase === "armed" ||
+      (this.importPhase.phase === "awaiting" && this.importPhase.manual)
+    );
+  }
+
+  private get feedSweepPending(): boolean {
+    return this.settings.feed === "follow" && !!this.settings.pubkey && !this.settings.followees;
   }
 
   setPubkey(value: string): boolean {
@@ -48,51 +74,47 @@ export class IdentityControl {
   clearPubkey() {
     delete this.settings.pubkey;
     delete this.settings.followees;
-    this.contactsSeen = { createdAt: -1, id: "" };
+    this.contactsSeen = NO_EVENT;
     this.deps.save();
     this.applyFeed();
   }
 
   beginImport() {
-    this.importManual = true;
+    this.importPhase =
+      this.importPhase.phase === "awaiting"
+        ? { phase: "awaiting", manual: true }
+        : { phase: "armed" };
   }
 
   private settleAwaitingList() {
-    if (!this.awaitingList) return;
-    this.awaitingList = false;
-    this.importManual = false;
+    if (this.importPhase.phase !== "awaiting") return;
+    this.importPhase = { phase: "idle" };
     this.deps.importNote(this.rlistSeen.createdAt >= 0 ? t().noNewRelays : t().noRelayList);
   }
 
   applyRelayList(ev: NostrEvent) {
     this.relayLists.put(ev);
     if (!this.settings.pubkey || ev.pubkey !== this.settings.pubkey) return;
-    const seen =
-      ev.created_at < this.rlistSeen.createdAt ||
-      (ev.created_at === this.rlistSeen.createdAt && ev.id >= this.rlistSeen.id);
-    const sameEvent = ev.created_at === this.rlistSeen.createdAt && ev.id === this.rlistSeen.id;
-    if (seen && !(sameEvent && this.importManual)) {
+    const manual = this.manualArmed;
+    if (!isNewer(ev, this.rlistSeen) && !(isSame(ev, this.rlistSeen) && manual)) {
       this.settleAwaitingList();
       return;
     }
-    this.rlistSeen = { createdAt: ev.created_at, id: ev.id };
+    this.rlistSeen = watermarkOf(ev);
     const before = onRelays(this.settings).length;
-    const manual = this.importManual;
-    this.importManual = false;
+    const awaiting = this.importPhase.phase === "awaiting";
+    this.importPhase = { phase: "idle" };
     readRelaysOf(ev).forEach((url) => this.deps.addRelay(url, manual));
     const added = onRelays(this.settings).length - before;
-    if (this.awaitingList) {
-      this.awaitingList = false;
-      this.deps.importNote(added ? t().imported : t().noNewRelays);
-    }
+    if (awaiting) this.deps.importNote(added ? t().imported : t().noNewRelays);
   }
 
   async bootstrapFromLookup(pk: string) {
-    if (this.lookupTried) {
+    if (this.bootstrapLookupTried) {
       this.settleAwaitingList();
       return;
     }
-    this.lookupTried = true;
+    this.bootstrapLookupTried = true;
     const ev = await fetchRelayListViaLookup(pk);
     if (ev) {
       this.applyRelayList(ev);
@@ -104,18 +126,14 @@ export class IdentityControl {
   applyFeed() {
     this.deps.dropBacklog();
     if (this.settings.feed !== "follow") {
-      this.feedSweepPending = false;
       this.pool.setFeedAuthors(null);
       return;
     }
     if (this.settings.followees) {
-      this.feedSweepPending = false;
       const keep = new Set<string>(this.settings.followees);
       if (this.settings.pubkey) keep.add(this.settings.pubkey);
       this.deps.retainAuthors(keep);
-    } else if (this.settings.pubkey) {
-      this.feedSweepPending = true;
-    } else {
+    } else if (!this.settings.pubkey) {
       this.deps.retainAuthors(new Set());
     }
     const pk = this.settings.pubkey;
@@ -149,56 +167,48 @@ export class IdentityControl {
       this.applyContacts(ev);
       return;
     }
-    if (this.settings.pubkey === pk && this.feedSweepPending && this.settings.feed === "follow") {
+    if (this.settings.pubkey === pk && this.feedSweepPending) {
       this.settings.followees = [];
       this.deps.save();
       this.pool.setFeedAuthors([pk]);
-      this.feedSweepPending = false;
       this.deps.retainAuthors(new Set([pk]));
     }
   }
 
   applyContacts(ev: NostrEvent) {
     if (!this.settings.pubkey || ev.pubkey !== this.settings.pubkey) return;
-    if (
-      ev.created_at < this.contactsSeen.createdAt ||
-      (ev.created_at === this.contactsSeen.createdAt && ev.id >= this.contactsSeen.id)
-    )
-      return;
-    this.contactsSeen = { createdAt: ev.created_at, id: ev.id };
+    if (!isNewer(ev, this.contactsSeen)) return;
+    this.contactsSeen = watermarkOf(ev);
     window.clearTimeout(this.contactsTimer);
+    const sweep = this.feedSweepPending;
     this.settings.followees = followeesOf(ev);
     this.deps.save();
     if (this.settings.feed === "follow") {
       const pk = this.settings.pubkey;
       this.pool.setFeedAuthors([...new Set([...this.settings.followees, pk])]);
-      if (this.feedSweepPending) {
-        this.feedSweepPending = false;
-        this.deps.retainAuthors(new Set([...this.settings.followees, pk]));
-      }
+      if (sweep) this.deps.retainAuthors(new Set([...this.settings.followees, pk]));
     }
   }
 
   private applyPubkey(pk: string) {
     this.settings.pubkey = pk;
     delete this.settings.followees;
-    this.contactsSeen = { createdAt: -1, id: "" };
+    this.contactsSeen = NO_EVENT;
     this.contactsTriedFor = null;
     this.deps.save();
     if (this.settings.feed === "follow") this.applyFeed();
-    this.awaitingList = true;
+    this.importPhase = { phase: "awaiting", manual: this.manualArmed };
     this.deps.importNote(onRelays(this.settings).length ? t().pubkeyFetching : t().pubkeySearching);
     this.pool.wantRelayList(pk);
     if (!onRelays(this.settings).length) void this.bootstrapFromLookup(pk);
   }
 
   reset() {
-    this.contactsSeen = { createdAt: -1, id: "" };
-    this.rlistSeen = { createdAt: -1, id: "" };
+    this.contactsSeen = NO_EVENT;
+    this.rlistSeen = NO_EVENT;
     this.contactsTriedFor = null;
-    this.lookupTried = false;
-    this.awaitingList = false;
-    this.feedSweepPending = false;
+    this.bootstrapLookupTried = false;
+    this.importPhase = this.manualArmed ? { phase: "armed" } : { phase: "idle" };
     window.clearTimeout(this.contactsTimer);
   }
 
