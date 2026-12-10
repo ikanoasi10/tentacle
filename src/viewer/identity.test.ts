@@ -460,3 +460,33 @@ describe("IdentityControl contacts lookup result", () => {
     expect(retains).toEqual([[pk2]]);
   });
 });
+
+describe("IdentityControl contacts guard", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", globalThis);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("ignores contacts when no pubkey is set or for another pubkey", () => {
+    const { identity, settings } = harness(["wss://own.example.com"]);
+    const ev = {
+      id: "c1",
+      pubkey: PK,
+      created_at: 100,
+      kind: 3,
+      tags: [["p", "b".repeat(64)]],
+      content: "",
+      sig: "s",
+    };
+    identity.applyContacts(ev);
+    expect(settings.followees).toBeUndefined();
+
+    identity.setPubkey(PK);
+    identity.applyContacts({ ...ev, pubkey: "d".repeat(64) });
+    expect(settings.followees).toBeUndefined();
+    identity.stop();
+  });
+});
