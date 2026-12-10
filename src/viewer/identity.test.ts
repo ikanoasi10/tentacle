@@ -27,7 +27,11 @@ function listEv(id: string, createdAt: number, urls: string[]): NostrEvent {
 }
 
 function harness(relays: string[]) {
-  const settings = { relays: [...relays] } as unknown as Settings;
+  const settings = {
+    v: 2,
+    relays: relays.map((url) => ({ url, on: true })),
+    positions: {},
+  } as unknown as Settings;
   const notes: string[] = [];
   const adds: { url: string; manual: boolean }[] = [];
   const identity = new IdentityControl({
@@ -41,7 +45,10 @@ function harness(relays: string[]) {
     save: () => {},
     addRelay: (url: string, manual?: boolean) => {
       adds.push({ url, manual: !!manual });
-      if (!settings.relays.includes(url)) settings.relays.push(url);
+      const entry = settings.relays.find((r) => r.url === url);
+      if (entry) {
+        if (manual) entry.on = true;
+      } else settings.relays.push({ url, on: true });
     },
     importNote: (text: string) => notes.push(text),
     retainAuthors: () => {},
@@ -92,5 +99,17 @@ describe("IdentityControl relay list import", () => {
 
     identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
     expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
+  });
+
+  it("counts a revived relay as imported on a manual import", () => {
+    const { identity, notes, settings } = harness(["wss://listed.example.com"]);
+    settings.relays[0].on = false;
+    const ev = listEv("ev1", 100, ["wss://listed.example.com"]);
+
+    identity.beginImport();
+    identity.setPubkey(PK);
+    identity.applyRelayList(ev);
+    expect(settings.relays).toEqual([{ url: "wss://listed.example.com", on: true }]);
+    expect(notes.at(-1)).toBe(t().imported);
   });
 });

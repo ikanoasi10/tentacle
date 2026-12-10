@@ -1,6 +1,6 @@
 import { LOGIN_WAIT_MS } from "../constants";
 import type { PoolLike } from "../core/pool";
-import { type Settings } from "./settings";
+import { onRelays, type Settings } from "./settings";
 import { createAddBox, createChip } from "./panel.view";
 
 interface PanelDeps {
@@ -124,7 +124,7 @@ export class SettingsPanel {
       if (e.key === "Enter") submit();
     });
     box.appendChild(add.el);
-    this.settings.relays.forEach((url) => {
+    onRelays(this.settings).forEach((url) => {
       const chip = createChip(url, this.pool.statusOf(url));
       chip.removeButton.addEventListener("action", () => this.removeRelayFn(url));
       box.appendChild(chip.el);

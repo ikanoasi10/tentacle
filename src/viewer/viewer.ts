@@ -15,7 +15,7 @@ import { SettingsPanel } from "./panel";
 import { type BootScreen, startBootScreen } from "./boot";
 import { shellHtml } from "./shell.view";
 
-import { loadSettings } from "./settings";
+import { loadSettings, onRelays } from "./settings";
 import { defaultPos } from "./stage";
 import { ProfileStore, RelayListStore } from "../core/stores";
 import { normalizeRelayUrl, pubkeyFromBech32 } from "../core/text";
@@ -131,9 +131,9 @@ export class TentacleViewer extends HTMLElement {
     this.theme.wire();
     this.feed?.wire();
     this.bomb?.wire();
-    this.pool.setRelays(this.settings.relays);
+    this.pool.setRelays(onRelays(this.settings));
     this.identity.applyFeed();
-    if (this.settings.pubkey && !this.settings.relays.length) {
+    if (this.settings.pubkey && !onRelays(this.settings).length) {
       void this.identity.bootstrapFromLookup(this.settings.pubkey);
     }
     this.updateEmpty();
@@ -156,7 +156,7 @@ export class TentacleViewer extends HTMLElement {
         .split(",")
         .map((s) => normalizeRelayUrl(s))
         .filter((u): u is string => !!u);
-      this.settings.relays = [...new Set(urls)];
+      this.settings.relays = [...new Set(urls)].map((url) => ({ url, on: true }));
     }
     const pkAttr = this.getAttribute("pubkey")?.trim();
     if (pkAttr) {
@@ -277,7 +277,7 @@ export class TentacleViewer extends HTMLElement {
     this.panel.renderChips();
     this.panel.wireImport();
     this.panel.wireSaver();
-    this.settings.relays.forEach((url) => this.mountNode(url));
+    onRelays(this.settings).forEach((url) => this.mountNode(url));
   }
 
   private createCardStage() {
@@ -291,7 +291,7 @@ export class TentacleViewer extends HTMLElement {
         const rec = this.relayLists.get(pubkey);
         return rec ? new Set(rec.relays) : null;
       },
-      ownRelays: () => new Set(this.settings.relays),
+      ownRelays: () => new Set(onRelays(this.settings)),
       dataSaver: () => !!this.settings.dataSaver,
       nodeCenter: (url) => this.nodeCenter(url),
       markRelays: (relays) => {
@@ -343,7 +343,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private async clearLocalData() {
-    [...this.settings.relays].forEach((url) => this.removeRelay(url));
+    onRelays(this.settings).forEach((url) => this.removeRelay(url));
     await this.profiles.clear();
     await this.relayLists.clear();
     this.pool.clearWants();
@@ -483,7 +483,7 @@ export class TentacleViewer extends HTMLElement {
     };
     await fill(pubkeys);
     await fetchProfilesViaOutbox(
-      this.settings.relays,
+      onRelays(this.settings),
       pubkeys,
       (ev) => this.profiles.put(ev),
       listMap,
@@ -498,7 +498,7 @@ export class TentacleViewer extends HTMLElement {
     this.nodes.set(url, el);
     const pos =
       this.settings.positions[url] ??
-      defaultPos([...this.nodes.keys()].indexOf(url), this.settings.relays.length);
+      defaultPos([...this.nodes.keys()].indexOf(url), onRelays(this.settings).length);
     this.nodeFrac.set(url, pos);
     this.placeNode(url);
     el.addEventListener("pointerdown", (e) => this.dragNode(e, url));
@@ -542,31 +542,30 @@ export class TentacleViewer extends HTMLElement {
 
   private addRelay(raw: string, manual = false) {
     const url = normalizeRelayUrl(raw);
-    if (!url || this.settings.relays.includes(url)) return;
-    const ri = this.settings.removed.indexOf(url);
-    if (ri >= 0) {
-      if (!manual) return;
-      this.settings.removed.splice(ri, 1);
-    }
-    this.settings.relays.push(url);
+    if (!url) return;
+    const entry = this.settings.relays.find((r) => r.url === url);
+    if (entry?.on) return;
+    if (entry && !manual) return;
+    if (entry) entry.on = true;
+    else this.settings.relays.push({ url, on: true });
     this.save();
     this.panel.renderChips();
     this.mountNode(url);
     this.cardStage.ownRelaysChanged();
-    this.pool.setRelays(this.settings.relays);
+    this.pool.setRelays(onRelays(this.settings));
     this.updateEmpty();
   }
 
   private removeRelay(url: string) {
-    this.settings.relays = this.settings.relays.filter((u) => u !== url);
-    if (!this.settings.removed.includes(url)) this.settings.removed.push(url);
+    const entry = this.settings.relays.find((r) => r.url === url);
+    if (entry) entry.on = false;
     delete this.settings.positions[url];
     this.save();
     this.panel.renderChips();
     this.nodes.get(url)?.remove();
     this.nodes.delete(url);
     this.nodeFrac.delete(url);
-    this.pool.setRelays(this.settings.relays);
+    this.pool.setRelays(onRelays(this.settings));
     this.aggregator.removeRelay(url);
     this.cardStage.removeRelay(url);
     this.updateEmpty();
@@ -633,12 +632,13 @@ export class TentacleViewer extends HTMLElement {
     el.classList.toggle("hidden", this.cardStage.totalCount() > 0);
     this.stage?.classList.toggle("egg", this.eggOn);
     const hint = el.querySelector(".hint") as HTMLElement | null;
-    if (hint) hint.hidden = this.eggOn ? false : this.settings.relays.length > 0;
+    const hasRelays = onRelays(this.settings).length > 0;
+    if (hint) hint.hidden = this.eggOn ? false : hasRelays;
     this.root
       .querySelector(".toolbar .toolbtn")
       ?.classList.toggle(
         "attention",
-        !this.flavor.relayListOnly && !this.relayPopOpen && this.settings.relays.length === 0,
+        !this.flavor.relayListOnly && !this.relayPopOpen && !hasRelays,
       );
   }
 }

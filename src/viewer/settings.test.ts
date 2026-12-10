@@ -2,15 +2,50 @@
 import { describe, expect, it } from "vitest";
 
 import { SETTINGS_KEY } from "../constants";
-import { loadSettings } from "./settings";
+import { loadSettings, onRelays } from "./settings";
 
 describe("loadSettings dataSaver", () => {
   it("keeps a stored true and drops anything else", () => {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], dataSaver: true }));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ v: 2, relays: [], dataSaver: true }));
     expect(loadSettings().dataSaver).toBe(true);
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], dataSaver: "yes" }));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ v: 2, relays: [], dataSaver: "yes" }));
     expect(loadSettings().dataSaver).toBeUndefined();
     localStorage.removeItem(SETTINGS_KEY);
     expect(loadSettings().dataSaver).toBeUndefined();
+  });
+});
+
+describe("loadSettings relays", () => {
+  it("resets to defaults when the stored shape is not v2", () => {
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({ relays: ["wss://a.example.com"], removed: [], theme: "dark" }),
+    );
+    expect(loadSettings()).toEqual({ v: 2, relays: [], positions: {} });
+  });
+
+  it("keeps valid entries and drops invalid and duplicate ones", () => {
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({
+        v: 2,
+        relays: [
+          { url: "wss://a.example.com", on: true },
+          { url: "wss://b.example.com", on: false },
+          { url: "wss://a.example.com", on: false },
+          { url: "https://c.example.com", on: true },
+          { url: 42, on: true },
+          "wss://d.example.com",
+          { url: "wss://e.example.com" },
+        ],
+      }),
+    );
+    const s = loadSettings();
+    expect(s.relays).toEqual([
+      { url: "wss://a.example.com", on: true },
+      { url: "wss://b.example.com", on: false },
+      { url: "wss://e.example.com", on: false },
+    ]);
+    expect(onRelays(s)).toEqual(["wss://a.example.com"]);
   });
 });
