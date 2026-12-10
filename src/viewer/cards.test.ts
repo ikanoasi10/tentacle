@@ -1528,16 +1528,16 @@ describe("CardStage reactions", () => {
     };
   }
 
-  it("bursts ten star silhouettes for a plus reaction, once per reaction", async () => {
+  it("bursts a star silhouette for a plus reaction, once per reaction", async () => {
     const { stage_, show, reaction, particles, restore } = setup();
     show("evt-1");
     stage_.burstReaction("evt-1", reaction("r-1", "evt-1"));
     await sleep(500);
-    expect(particles()).toHaveLength(10);
+    expect(particles()).toHaveLength(1);
     expect(particles()[0].querySelector(".reaction-glyph")?.textContent).toBe("⭐");
     stage_.burstReaction("evt-1", reaction("r-1", "evt-1"));
     await sleep(500);
-    expect(particles()).toHaveLength(10);
+    expect(particles()).toHaveLength(1);
     restore();
   });
 
@@ -1546,7 +1546,7 @@ describe("CardStage reactions", () => {
     show("evt-cw", [["content-warning", "spoiler"]]);
     stage_.burstReaction("evt-cw", reaction("r-cw", "evt-cw", "🔥"));
     await sleep(500);
-    expect(particles()).toHaveLength(10);
+    expect(particles()).toHaveLength(1);
     restore();
   });
 
