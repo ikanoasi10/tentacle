@@ -16,7 +16,7 @@ describe("loadSettings dataSaver", () => {
 });
 
 describe("loadSettings relays", () => {
-  it("resets to defaults for legacy stored settings", () => {
+  it("resets to defaults when stored settings do not match the current shape", () => {
     localStorage.setItem(
       SETTINGS_KEY,
       JSON.stringify({ relays: ["wss://a.example.com"], removed: [], theme: "dark" }),
@@ -24,7 +24,12 @@ describe("loadSettings relays", () => {
     expect(loadSettings()).toEqual({ relays: [], positions: {} });
     localStorage.setItem(
       SETTINGS_KEY,
-      JSON.stringify({ relays: [], removed: ["wss://a.example.com"], theme: "dark" }),
+      JSON.stringify({ relays: [{ url: "wss://a.example.com" }], theme: "dark" }),
+    );
+    expect(loadSettings()).toEqual({ relays: [], positions: {} });
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({ relays: [{ url: 42, on: true }], theme: "dark" }),
     );
     expect(loadSettings()).toEqual({ relays: [], positions: {} });
   });
@@ -38,8 +43,6 @@ describe("loadSettings relays", () => {
           { url: "wss://b.example.com", on: false },
           { url: "wss://a.example.com", on: false },
           { url: "https://c.example.com", on: true },
-          { url: 42, on: true },
-          { url: "wss://e.example.com" },
         ],
       }),
     );
@@ -47,7 +50,6 @@ describe("loadSettings relays", () => {
     expect(s.relays).toEqual([
       { url: "wss://a.example.com", on: true },
       { url: "wss://b.example.com", on: false },
-      { url: "wss://e.example.com", on: false },
     ]);
     expect(onRelays(s)).toEqual(["wss://a.example.com"]);
   });

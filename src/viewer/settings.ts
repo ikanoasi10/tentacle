@@ -20,20 +20,20 @@ export interface Settings {
 
 export const onRelays = (s: Settings): string[] => s.relays.filter((r) => r.on).map((r) => r.url);
 
-function relayEntries(raw: unknown[]): RelayEntry[] {
-  const seen = new Set<string>();
-  return raw.flatMap((r) => {
-    if (!r || typeof r !== "object") return [];
-    const { url, on } = r as { url?: unknown; on?: unknown };
-    const normalized = typeof url === "string" ? normalizeRelayUrl(url) : null;
-    if (!normalized || seen.has(normalized)) return [];
-    seen.add(normalized);
-    return [{ url: normalized, on: on === true }];
-  });
+function isRelayEntry(r: unknown): r is RelayEntry {
+  if (!r || typeof r !== "object") return false;
+  const { url, on } = r as { url?: unknown; on?: unknown };
+  return typeof url === "string" && typeof on === "boolean";
 }
 
-function isLegacy(p: Record<string, unknown>): boolean {
-  return "removed" in p || (Array.isArray(p.relays) && p.relays.some((r) => typeof r === "string"));
+function relayEntries(raw: RelayEntry[]): RelayEntry[] {
+  const seen = new Set<string>();
+  return raw.flatMap((r) => {
+    const url = normalizeRelayUrl(r.url);
+    if (!url || seen.has(url)) return [];
+    seen.add(url);
+    return [{ url, on: r.on }];
+  });
 }
 
 export function loadSettings(): Settings {
@@ -41,7 +41,7 @@ export function loadSettings(): Settings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
       const p = JSON.parse(raw) as Settings;
-      if (Array.isArray(p.relays) && !isLegacy(p as Record<string, unknown>))
+      if (Array.isArray(p.relays) && p.relays.every(isRelayEntry))
         return {
           relays: relayEntries(p.relays),
           positions: p.positions ?? {},
