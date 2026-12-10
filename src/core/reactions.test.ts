@@ -145,3 +145,31 @@ describe("reactionTargetId", () => {
     expect(reactionTargetId(ev)).toBe("second");
   });
 });
+
+describe("parseReaction edges", () => {
+  it("trims surrounding whitespace", () => {
+    expect(parseReaction(ev(" + "))).toEqual({ type: "glyph", glyph: "⭐" });
+  });
+
+  it("rejects shortcodes with extra text around them", () => {
+    const tags = [
+      ["e", "t"],
+      ["emoji", "foo", "https://example.com/foo.png"],
+    ];
+    expect(parseReaction(ev(":foo:bar", tags))).toBeNull();
+    expect(parseReaction(ev("x:foo:", tags))).toBeNull();
+  });
+
+  it("matches the emoji tag by name, not just any tag", () => {
+    const tags = [
+      ["e", "t"],
+      ["emoji", "other", "https://example.com/other.png"],
+      ["x", "foo", "https://example.com/wrong.png"],
+      ["emoji", "foo", "https://example.com/foo.png"],
+    ];
+    expect(parseReaction(ev(":foo:", tags))).toEqual({
+      type: "image",
+      url: "https://example.com/foo.png",
+    });
+  });
+});
