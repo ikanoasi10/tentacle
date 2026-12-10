@@ -5,7 +5,7 @@ import { fetchContactsViaLookup, fetchRelayListViaLookup } from "../core/query";
 import type { RelayListStore } from "../core/stores";
 import { followeesOf, pubkeyFromBech32, readRelaysOf } from "../core/text";
 import type { NostrEvent } from "../types";
-import type { Settings } from "./settings";
+import { onRelays, type Settings } from "./settings";
 
 export interface IdentityDeps {
   settings: Settings;
@@ -76,11 +76,11 @@ export class IdentityControl {
       return;
     }
     this.rlistSeen = { createdAt: ev.created_at, id: ev.id };
-    const before = this.settings.relays.length;
+    const before = onRelays(this.settings).length;
     const manual = this.importManual;
     this.importManual = false;
     readRelaysOf(ev).forEach((url) => this.deps.addRelay(url, manual));
-    const added = this.settings.relays.length - before;
+    const added = onRelays(this.settings).length - before;
     if (this.awaitingList) {
       this.awaitingList = false;
       this.deps.importNote(added ? t().imported : t().noNewRelays);
@@ -130,8 +130,7 @@ export class IdentityControl {
 
   private ensureContacts(pk: string) {
     this.pool.wantContacts(pk);
-    if (this.contactsTriedFor === pk) return;
-    if (!this.settings.relays.length) {
+    if (!onRelays(this.settings).length) {
       void this.contactsFromLookup(pk);
       return;
     }
@@ -188,9 +187,9 @@ export class IdentityControl {
     this.deps.save();
     if (this.settings.feed === "follow") this.applyFeed();
     this.awaitingList = true;
-    this.deps.importNote(this.settings.relays.length ? t().pubkeyFetching : t().pubkeySearching);
+    this.deps.importNote(onRelays(this.settings).length ? t().pubkeyFetching : t().pubkeySearching);
     this.pool.wantRelayList(pk);
-    if (!this.settings.relays.length) void this.bootstrapFromLookup(pk);
+    if (!onRelays(this.settings).length) void this.bootstrapFromLookup(pk);
   }
 
   reset() {

@@ -2,10 +2,14 @@ import { SETTINGS_KEY } from "../constants";
 import { isPubkeyHex, normalizeRelayUrl } from "../core/text";
 import { isValidCustomTheme, type CustomTheme } from "./custom-theme";
 
+export interface RelayEntry {
+  url: string;
+  on: boolean;
+}
+
 export interface Settings {
-  relays: string[];
+  relays: RelayEntry[];
   positions: Record<string, { x: number; y: number }>;
-  removed: string[];
   pubkey?: string;
   feed?: string;
   followees?: string[];
@@ -14,22 +18,33 @@ export interface Settings {
   dataSaver?: boolean;
 }
 
+export const onRelays = (s: Settings): string[] => s.relays.filter((r) => r.on).map((r) => r.url);
+
+function isRelayEntry(r: unknown): r is RelayEntry {
+  if (!r || typeof r !== "object") return false;
+  const { url, on } = r as { url?: unknown; on?: unknown };
+  return typeof url === "string" && typeof on === "boolean";
+}
+
+function relayEntries(raw: RelayEntry[]): RelayEntry[] {
+  const seen = new Set<string>();
+  return raw.flatMap((r) => {
+    const url = normalizeRelayUrl(r.url);
+    if (!url || seen.has(url)) return [];
+    seen.add(url);
+    return [{ url, on: r.on }];
+  });
+}
+
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
       const p = JSON.parse(raw) as Settings;
-      if (Array.isArray(p.relays))
+      if (Array.isArray(p.relays) && p.relays.every(isRelayEntry))
         return {
-          relays: [
-            ...new Set(p.relays.map((r) => normalizeRelayUrl(r)).filter((u): u is string => !!u)),
-          ],
+          relays: relayEntries(p.relays),
           positions: p.positions ?? {},
-          removed: [
-            ...new Set(
-              (p.removed ?? []).map((r) => normalizeRelayUrl(r)).filter((u): u is string => !!u),
-            ),
-          ],
           pubkey: p.pubkey,
           feed: p.feed === "follow" ? "follow" : undefined,
           followees: Array.isArray(p.followees)
@@ -45,5 +60,5 @@ export function loadSettings(): Settings {
   // allow-comment
   // No relays are baked in: relays are the user's free choice (Nostr is
   // decentralized), so a first run starts empty until they add some.
-  return { relays: [], positions: {}, removed: [] };
+  return { relays: [], positions: {} };
 }

@@ -461,7 +461,7 @@ describe("TentacleViewer follow feed", () => {
   it("subscribes with authors from the pubkey's kind:3 in follow mode", async () => {
     localStorage.setItem(
       "tentacle-settings",
-      JSON.stringify({ relays: [], positions: {}, removed: [], feed: "follow" }),
+      JSON.stringify({ relays: [], positions: {}, feed: "follow" }),
     );
     const me = makeAuthor();
     const other = makeAuthor();
@@ -518,7 +518,7 @@ describe("TentacleViewer cache clear", () => {
   it("clears only Tentacle's own storage, once the guard delay has passed", async () => {
     localStorage.setItem(
       "tentacle-settings",
-      JSON.stringify({ relays: [], positions: {}, removed: [], theme: "dark" }),
+      JSON.stringify({ relays: [], positions: {}, theme: "dark" }),
     );
     localStorage.setItem("host-app-key", "keep-me");
     const { el } = await mount(1);

@@ -1,14 +1,23 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "../core/i18n";
 import type { PoolLike } from "../core/pool";
 import type { RelayListStore } from "../core/stores";
 import type { NostrEvent } from "../types";
+import { CONTACTS_FALLBACK_MS } from "../constants";
 import { IdentityControl } from "./identity";
 import type { Settings } from "./settings";
 
+const lookups = vi.hoisted(() => ({ relayList: 0, contacts: 0 }));
+
 vi.mock("../core/query", () => ({
-  fetchRelayListViaLookup: async () => null,
-  fetchContactsViaLookup: async () => null,
+  fetchRelayListViaLookup: async () => {
+    lookups.relayList += 1;
+    return null;
+  },
+  fetchContactsViaLookup: async () => {
+    lookups.contacts += 1;
+    return null;
+  },
 }));
 
 const PK = "a".repeat(64);
@@ -27,27 +36,35 @@ function listEv(id: string, createdAt: number, urls: string[]): NostrEvent {
 }
 
 function harness(relays: string[]) {
-  const settings = { relays: [...relays] } as unknown as Settings;
+  const settings = {
+    relays: relays.map((url) => ({ url, on: true })),
+    positions: {},
+  } as unknown as Settings;
   const notes: string[] = [];
   const adds: { url: string; manual: boolean }[] = [];
+  const wants: string[] = [];
+  const relayListWants: string[] = [];
   const identity = new IdentityControl({
     settings,
     pool: {
-      wantRelayList: () => {},
-      wantContacts: () => {},
+      wantRelayList: (pk: string) => relayListWants.push(pk),
+      wantContacts: (pk: string) => wants.push(pk),
       setFeedAuthors: () => {},
     } as unknown as PoolLike,
     relayLists: { put: () => {} } as unknown as RelayListStore,
     save: () => {},
     addRelay: (url: string, manual?: boolean) => {
       adds.push({ url, manual: !!manual });
-      if (!settings.relays.includes(url)) settings.relays.push(url);
+      const entry = settings.relays.find((r) => r.url === url);
+      if (entry) {
+        if (manual) entry.on = true;
+      } else settings.relays.push({ url, on: true });
     },
     importNote: (text: string) => notes.push(text),
     retainAuthors: () => {},
     dropBacklog: () => {},
   });
-  return { identity, notes, adds, settings };
+  return { identity, notes, adds, settings, wants, relayListWants };
 }
 
 describe("IdentityControl relay list import", () => {
@@ -92,5 +109,107 @@ describe("IdentityControl relay list import", () => {
 
     identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
     expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
+  });
+
+  it("counts a revived relay as imported on a manual import", () => {
+    const { identity, notes, settings } = harness(["wss://listed.example.com"]);
+    settings.relays[0].on = false;
+    const ev = listEv("ev1", 100, ["wss://listed.example.com"]);
+
+    identity.beginImport();
+    identity.setPubkey(PK);
+    identity.applyRelayList(ev);
+    expect(settings.relays).toEqual([{ url: "wss://listed.example.com", on: true }]);
+    expect(notes.at(-1)).toBe(t().imported);
+  });
+});
+
+describe("IdentityControl pubkey bootstrap notes", () => {
+  it("searches lookup relays when no relay is on, fetches via relays otherwise", () => {
+    const none = harness([]);
+    none.identity.setPubkey(PK);
+    expect(none.notes.at(-1)).toBe(t().pubkeySearching);
+
+    const some = harness(["wss://own.example.com"]);
+    some.identity.setPubkey(PK);
+    expect(some.notes.at(-1)).toBe(t().pubkeyFetching);
+    expect(some.relayListWants).toEqual([PK]);
+  });
+});
+
+describe("IdentityControl contacts fallback", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", globalThis);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("looks contacts up at once when no relay is on, and only once per pubkey", async () => {
+    lookups.contacts = 0;
+    const { identity, settings, wants } = harness([]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    await sleep(20);
+    expect(lookups.contacts).toBe(1);
+    expect(wants).toEqual([PK]);
+
+    identity.applyFeed();
+    await sleep(20);
+    expect(lookups.contacts).toBe(1);
+    expect(wants).toEqual([PK, PK]);
+  });
+
+  it("falls back to lookup when contacts do not arrive in time", async () => {
+    lookups.contacts = 0;
+    vi.useFakeTimers();
+    try {
+      const { identity, settings } = harness(["wss://own.example.com"]);
+      settings.feed = "follow";
+      identity.setPubkey(PK);
+      await vi.advanceTimersByTimeAsync(CONTACTS_FALLBACK_MS - 1);
+      expect(lookups.contacts).toBe(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(lookups.contacts).toBe(1);
+      identity.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not fall back when contacts arrive via the pool first", async () => {
+    lookups.contacts = 0;
+    vi.useFakeTimers();
+    try {
+      const { identity, settings } = harness(["wss://own.example.com"]);
+      settings.feed = "follow";
+      identity.setPubkey(PK);
+      identity.applyContacts({
+        id: "c1",
+        pubkey: PK,
+        created_at: 100,
+        kind: 3,
+        tags: [["p", "b".repeat(64)]],
+        content: "",
+        sig: "s",
+      });
+      await vi.advanceTimersByTimeAsync(CONTACTS_FALLBACK_MS);
+      expect(lookups.contacts).toBe(0);
+      identity.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits for the pool when a relay is on", async () => {
+    lookups.contacts = 0;
+    const { identity, settings, wants } = harness(["wss://own.example.com"]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    await sleep(20);
+    expect(lookups.contacts).toBe(0);
+    expect(wants).toEqual([PK]);
+    identity.stop();
   });
 });
