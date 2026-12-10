@@ -528,3 +528,43 @@ describe("IdentityControl contacts watermark and pubkey apply", () => {
     expect(retains).toEqual([]);
   });
 });
+
+describe("IdentityControl reset", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", globalThis);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("clears watermarks and lookup latches", async () => {
+    lookups.relayList = 0;
+    const { identity, settings, adds } = harness([]);
+    identity.setPubkey(PK);
+    await sleep(20);
+    expect(lookups.relayList).toBe(1);
+    const ev = listEv("ev1", 100, ["wss://listed.example.com"]);
+    identity.applyRelayList(ev);
+    const contacts = {
+      id: "c1",
+      pubkey: PK,
+      created_at: 100,
+      kind: 3,
+      tags: [["p", "b".repeat(64)]],
+      content: "",
+      sig: "s",
+    };
+    identity.applyContacts(contacts);
+    expect(settings.followees).toEqual(["b".repeat(64)]);
+
+    identity.reset();
+    delete settings.followees;
+    identity.applyRelayList(ev);
+    expect(adds).toHaveLength(2);
+    identity.applyContacts(contacts);
+    expect(settings.followees).toEqual(["b".repeat(64)]);
+    await identity.bootstrapFromLookup(PK);
+    expect(lookups.relayList).toBe(2);
+  });
+});
