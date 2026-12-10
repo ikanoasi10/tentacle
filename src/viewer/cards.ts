@@ -228,14 +228,13 @@ export class CardStage {
     const ex = sx + Math.cos(ang) * dist;
     const ey = sy + Math.sin(ang) * dist - dist / 3;
     const dur = REACTION_DUR_MIN_MS + Math.random() * REACTION_DUR_RANGE_MS;
+    const at = (t: number, scale: number) =>
+      `translate(${sx + (ex - sx) * t}px, ${sy + (ey - sy) * t}px) translate(-50%,-50%) scale(${scale})`;
     const frames = [
-      { transform: `translate(${sx}px, ${sy}px) translate(-50%,-50%) scale(0.5)`, opacity: 0 },
-      {
-        transform: `translate(${sx + (ex - sx) * 0.35}px, ${sy + (ey - sy) * 0.35}px) translate(-50%,-50%) scale(1.05)`,
-        opacity: REACTION_PEAK_OPACITY,
-        offset: 0.3,
-      },
-      { transform: `translate(${ex}px, ${ey}px) translate(-50%,-50%) scale(0.9)`, opacity: 0 },
+      { transform: at(0, 0.7), opacity: 0 },
+      { transform: at(0.25, 1), opacity: REACTION_PEAK_OPACITY, offset: 0.25 },
+      { transform: at(0.65, 0.72), opacity: REACTION_PEAK_OPACITY * 0.75, offset: 0.65 },
+      { transform: at(1, 0.45), opacity: 0 },
     ];
     const finish = () => {
       el.remove();
