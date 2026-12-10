@@ -25,6 +25,7 @@ export interface SubNeeds {
   main: number;
   meta: number;
   prof: number;
+  react: number;
 }
 
 export function subAllowances(maxSubs: number | null, needs: SubNeeds): SubNeeds {
@@ -32,7 +33,8 @@ export function subAllowances(maxSubs: number | null, needs: SubNeeds): SubNeeds
   const main = Math.min(needs.main, maxSubs);
   const meta = Math.min(needs.meta, maxSubs - main);
   const prof = Math.min(needs.prof, maxSubs - main - meta);
-  return { main, meta, prof };
+  const react = Math.min(needs.react, maxSubs - main - meta - prof);
+  return { main, meta, prof, react };
 }
 
 export async function fetchMaxSubscriptions(relayUrl: string): Promise<number | null> {

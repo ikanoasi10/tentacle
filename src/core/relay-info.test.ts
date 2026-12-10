@@ -37,17 +37,19 @@ describe("parseMaxSubscriptions", () => {
 });
 
 describe("subAllowances", () => {
-  const needs = { main: 2, meta: 2, prof: 4 };
+  const needs = { main: 2, meta: 2, prof: 4, react: 1 };
 
   it("grants everything when the limit is unknown or large", () => {
     expect(subAllowances(null, needs)).toEqual(needs);
     expect(subAllowances(10, needs)).toEqual(needs);
+    expect(subAllowances(9, needs)).toEqual(needs);
   });
 
-  it("cuts profile subscriptions first, then meta, then main", () => {
-    expect(subAllowances(5, needs)).toEqual({ main: 2, meta: 2, prof: 1 });
-    expect(subAllowances(3, needs)).toEqual({ main: 2, meta: 1, prof: 0 });
-    expect(subAllowances(1, needs)).toEqual({ main: 1, meta: 0, prof: 0 });
+  it("cuts reactions first, then profile, meta, and main", () => {
+    expect(subAllowances(8, needs)).toEqual({ main: 2, meta: 2, prof: 4, react: 0 });
+    expect(subAllowances(5, needs)).toEqual({ main: 2, meta: 2, prof: 1, react: 0 });
+    expect(subAllowances(3, needs)).toEqual({ main: 2, meta: 1, prof: 0, react: 0 });
+    expect(subAllowances(1, needs)).toEqual({ main: 1, meta: 0, prof: 0, react: 0 });
   });
 });
 

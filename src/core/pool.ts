@@ -6,6 +6,7 @@ import {
   PROFILE_DEBOUNCE_MS,
   PROFILE_FLUSH_MAX_WAIT_MS,
   PROFILE_RELAYS_PER_AUTHOR,
+  REACTION_TARGET_DEBOUNCE_MS,
   RECONNECT_BASE_MS,
   RECONNECT_MAX_MS,
   RESUB_BASE_MS,
@@ -13,6 +14,7 @@ import {
   RESUB_MAX_MS,
 } from "../constants";
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from "nostr-tools/pure";
+import { fetchReactions as fetchReactionsViaRelays } from "./query";
 import { fetchMaxSubscriptions, subAllowances, type SubNeeds } from "./relay-info";
 import { type NostrEvent } from "../types";
 
@@ -31,6 +33,7 @@ class RelayConnection {
   private infoStarted = false;
   mainAttempts = 0;
   authResub = false;
+  reactionIssued = false;
   private resubTimer: number | undefined;
 
   constructor(
@@ -47,6 +50,7 @@ class RelayConnection {
         this.maxSubs = max;
         this.sendMainReq();
         this.pool.sendProfileSubs(this);
+        this.pool.sendReactionReq(this);
       });
     }
     this.setStatus("connecting");
@@ -65,6 +69,7 @@ class RelayConnection {
       window.clearTimeout(this.resubTimer);
       this.sendMainReq();
       this.pool.sendProfileSubs(this);
+      this.pool.sendReactionReq(this);
       this.pool.flushRelayList(this);
       this.pool.flushContacts(this);
     };
@@ -166,7 +171,8 @@ class RelayConnection {
       ev.tags.forEach((t) => {
         if (t[0] === "e" && t[1]) this.pool.onDelete(t[1], ev.pubkey);
       });
-    } else if (ev.kind === 0) this.pool.onProfile(ev);
+    } else if (ev.kind === 7) this.pool.onReaction(ev);
+    else if (ev.kind === 0) this.pool.onProfile(ev);
     else if (ev.kind === 3) this.pool.onContacts(ev);
     else if (ev.kind === 10002) this.pool.onRelayList(ev);
   }
@@ -270,6 +276,7 @@ export interface PoolLike {
   onProfileSettled: () => void;
   onRelayList: (ev: NostrEvent) => void;
   onContacts: (ev: NostrEvent) => void;
+  onReaction: (ev: NostrEvent) => void;
   onStatus: (url: string, s: RelayStatus) => void;
   setRelays(urls: string[]): void;
   statusOf(url: string): RelayStatus;
@@ -278,6 +285,8 @@ export interface PoolLike {
   setFeedAuthors(authors: string[] | null): void;
   wantContacts(pubkey: string): void;
   wantRelayList(pubkey: string): void;
+  setReactionTargets(ids: string[]): void;
+  fetchReactions(eventId: string): Promise<NostrEvent[]>;
   clearWants(): void;
 }
 
@@ -337,6 +346,7 @@ export class RelayPool implements PoolLike {
   onProfileSettled: () => void = () => {};
   onRelayList: (ev: NostrEvent) => void = () => {};
   onContacts: (ev: NostrEvent) => void = () => {};
+  onReaction: (ev: NostrEvent) => void = () => {};
   onStatus: (url: string, s: RelayStatus) => void = () => {};
 
   setRelays(urls: string[]) {
@@ -397,6 +407,7 @@ export class RelayPool implements PoolLike {
       main: this.mainReqs(0).length,
       meta: (this.relayListAuthor ? 1 : 0) + (this.contactsAuthor ? 1 : 0),
       prof: this.profileChunksFor(conn).length,
+      react: this.reactionTargets.length ? 1 : 0,
     });
   }
 
@@ -503,6 +514,43 @@ export class RelayPool implements PoolLike {
   clearWants() {
     this.relayListAuthor = null;
     this.contactsAuthor = null;
+    this.setReactionTargets([]);
+  }
+
+  private reactionTargets: string[] = [];
+  private reactionTimer: number | undefined;
+
+  setReactionTargets(ids: string[]) {
+    const next = [...new Set(ids)].sort();
+    if (
+      next.length === this.reactionTargets.length &&
+      next.every((id, i) => id === this.reactionTargets[i])
+    )
+      return;
+    this.reactionTargets = next;
+    window.clearTimeout(this.reactionTimer);
+    this.reactionTimer = window.setTimeout(() => {
+      this.connections.forEach((conn) => this.sendReactionReq(conn));
+    }, REACTION_TARGET_DEBOUNCE_MS);
+  }
+
+  sendReactionReq(conn: RelayConnection) {
+    if (conn.status !== "open") return;
+    if (!this.reactionTargets.length || this.allowancesFor(conn).react < 1) {
+      if (conn.reactionIssued) conn.send(["CLOSE", "tentacle-react"]);
+      conn.reactionIssued = false;
+      return;
+    }
+    conn.reactionIssued = true;
+    conn.send([
+      "REQ",
+      "tentacle-react",
+      { kinds: [7], "#e": this.reactionTargets, since: sinceNow() },
+    ]);
+  }
+
+  fetchReactions(eventId: string): Promise<NostrEvent[]> {
+    return fetchReactionsViaRelays([...this.connections.keys()], eventId);
   }
 
   wantContacts(pubkey: string) {

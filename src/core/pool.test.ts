@@ -1738,3 +1738,41 @@ describe("RelayPool lifecycle and budget mutation gaps", () => {
     pool.setRelays([]);
   });
 });
+
+describe("RelayPool reaction subscription", () => {
+  const reactReqs = (ws: FakeWS) =>
+    ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react");
+
+  it("subscribes to kind:7 for the target ids and closes when cleared", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.setReactionTargets(["id-b", "id-a", "id-a"]);
+    await sleep(400);
+    expect(reactReqs(ws)).toHaveLength(1);
+    const filter = reactReqs(ws)[0][2] as { kinds: number[]; "#e": string[] };
+    expect(filter.kinds).toEqual([7]);
+    expect(filter["#e"]).toEqual(["id-a", "id-b"]);
+    pool.setReactionTargets([]);
+    await sleep(400);
+    expect(ws.sent.filter((m) => m[0] === "CLOSE" && m[1] === "tentacle-react")).toHaveLength(1);
+  });
+
+  it("routes kind:7 events to onReaction", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const seen: string[] = [];
+    pool.onReaction = (ev) => seen.push(ev.id);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const ev = finalizeEvent(
+      { kind: 7, created_at: 1, tags: [["e", "id-a"]], content: "+" },
+      generateSecretKey(),
+    );
+    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-react", ev]) });
+    expect(seen).toEqual([ev.id]);
+  });
+});
