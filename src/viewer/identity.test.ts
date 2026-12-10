@@ -7,7 +7,7 @@ import { CONTACTS_FALLBACK_MS } from "../constants";
 import { IdentityControl } from "./identity";
 import type { Settings } from "./settings";
 
-const lookups = vi.hoisted(() => ({ relayList: 0, contacts: 0 }));
+const lookups = vi.hoisted(() => ({ relayList: 0, contacts: 0, contactsEv: null as unknown }));
 
 vi.mock("../core/query", () => ({
   fetchRelayListViaLookup: async () => {
@@ -16,7 +16,7 @@ vi.mock("../core/query", () => ({
   },
   fetchContactsViaLookup: async () => {
     lookups.contacts += 1;
-    return null;
+    return lookups.contactsEv;
   },
 }));
 
@@ -418,5 +418,45 @@ describe("IdentityControl relay list guard and notes", () => {
     identity.applyRelayList(listEv("ev2", 200, ["wss://other.example.com"]));
     expect(adds).toHaveLength(2);
     expect(notes).toHaveLength(noteCount);
+  });
+});
+
+describe("IdentityControl contacts lookup result", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", globalThis);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    lookups.contactsEv = null;
+  });
+
+  it("applies contacts returned by the lookup", async () => {
+    const f1 = "b".repeat(64);
+    lookups.contactsEv = {
+      id: "c1",
+      pubkey: PK,
+      created_at: 100,
+      kind: 3,
+      tags: [["p", f1]],
+      content: "",
+      sig: "s",
+    };
+    const { identity, settings, retains } = harness([]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    await sleep(20);
+    expect(settings.followees).toEqual([f1]);
+    expect(retains).toEqual([[PK, f1].sort()]);
+  });
+
+  it("does not sweep for a pubkey replaced while the lookup is in flight", async () => {
+    const pk2 = "e".repeat(64);
+    const { identity, settings, retains } = harness([]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    identity.setPubkey(pk2);
+    await sleep(20);
+    expect(retains).toEqual([[pk2]]);
   });
 });
