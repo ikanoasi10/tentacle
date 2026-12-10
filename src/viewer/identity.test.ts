@@ -344,6 +344,15 @@ describe("IdentityControl import settling and clearing", () => {
     expect(adds.at(-1)).toEqual({ url: "wss://listed.example.com", manual: true });
   });
 
+  it("beginImport during an awaiting import keeps awaiting and arms manual", () => {
+    const { identity, notes, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.beginImport();
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: true }]);
+    expect(notes.at(-1)).toBe(t().imported);
+  });
+
   it("clearPubkey drops the pubkey and followees and empties the feed", () => {
     const { identity, settings, retains, feedAuthors } = harness(["wss://own.example.com"]);
     settings.feed = "follow";
