@@ -228,8 +228,10 @@ export class CardStage {
     const ex = sx + Math.cos(ang) * dist;
     const ey = sy + Math.sin(ang) * dist - dist / 3;
     const dur = REACTION_DUR_MIN_MS + Math.random() * REACTION_DUR_RANGE_MS;
+    const rot = (Math.random() - 0.5) * 24;
+    const spin = (Math.random() - 0.5) * 36;
     const at = (t: number, scale: number) =>
-      `translate(${sx + (ex - sx) * t}px, ${sy + (ey - sy) * t}px) translate(-50%,-50%) scale(${scale})`;
+      `translate(${sx + (ex - sx) * t}px, ${sy + (ey - sy) * t}px) translate(-50%,-50%) rotate(${rot + spin * t}deg) scale(${scale})`;
     const frames = [
       { transform: at(0, 0.7), opacity: 0 },
       { transform: at(0.25, 1), opacity: REACTION_PEAK_OPACITY, offset: 0.25 },
