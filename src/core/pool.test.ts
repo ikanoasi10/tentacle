@@ -1790,3 +1790,38 @@ describe("RelayPool reaction subscription on open", () => {
     expect((reqs[0][2] as { "#e": string[] })["#e"]).toEqual(["id-a"]);
   });
 });
+
+describe("RelayPool reaction target changes", () => {
+  const reactReqs = (ws: FakeWS) =>
+    ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react");
+
+  it("does not resubscribe for the same targets and resubscribes on partial overlap", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.setReactionTargets(["id-a", "id-b"]);
+    await sleep(400);
+    pool.setReactionTargets(["id-b", "id-a"]);
+    await sleep(400);
+    expect(reactReqs(ws)).toHaveLength(1);
+    pool.setReactionTargets(["id-a", "id-c"]);
+    await sleep(400);
+    expect(reactReqs(ws)).toHaveLength(2);
+    expect((reactReqs(ws)[1][2] as { "#e": string[] })["#e"]).toEqual(["id-a", "id-c"]);
+  });
+
+  it("closes the reaction subscription on clearWants", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.setReactionTargets(["id-a"]);
+    await sleep(400);
+    pool.clearWants();
+    await sleep(400);
+    expect(ws.sent.filter((m) => m[0] === "CLOSE" && m[1] === "tentacle-react")).toHaveLength(1);
+  });
+});
