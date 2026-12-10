@@ -14,6 +14,7 @@ import {
   LINES_MS,
   PACKET_MS,
   REACTION_BURST_COUNT,
+  REACTION_BURST_SPREAD_RAD,
   REACTION_BURST_STAGGER_MS,
   REACTION_CARD_CAP,
   REACTION_DUR_MIN_MS,
@@ -198,17 +199,24 @@ export class CardStage {
   }
 
   private spawnBurst(card: CardState, glyph: ReactionGlyph, imageUrl: string | null) {
+    const baseAng = Math.random() * Math.PI * 2;
     Array.from({ length: REACTION_BURST_COUNT }, (_, i) => {
+      const ang = baseAng + (Math.random() - 0.5) * REACTION_BURST_SPREAD_RAD;
       card.reactionTimers.push(
         window.setTimeout(
-          () => this.spawnReaction(card, glyph, imageUrl),
+          () => this.spawnReaction(card, glyph, imageUrl, ang),
           REACTION_BURST_STAGGER_MS * i,
         ),
       );
     });
   }
 
-  private spawnReaction(card: CardState, glyph: ReactionGlyph, imageUrl: string | null) {
+  private spawnReaction(
+    card: CardState,
+    glyph: ReactionGlyph,
+    imageUrl: string | null,
+    ang: number,
+  ) {
     const sr = this.stage.getBoundingClientRect();
     const cr = card.el.getBoundingClientRect();
     if (cr.width === 0) return;
@@ -234,7 +242,6 @@ export class CardStage {
     this.stage.appendChild(el);
     const cx = cr.left - sr.left + cr.width / 2;
     const cy = cr.top - sr.top + cr.height / 2;
-    const ang = Math.random() * Math.PI * 2;
     const sx = cx + (Math.cos(ang) * cr.width) / 2;
     const sy = cy + (Math.sin(ang) * cr.height) / 2;
     const dist = REACTION_TRAVEL_MIN_PX + Math.random() * REACTION_TRAVEL_RANGE_PX;

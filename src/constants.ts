@@ -109,6 +109,7 @@ export const REACTION_CARD_CAP = 16;
 export const REACTION_PARTICLE_CAP = 160;
 export const REACTION_BURST_COUNT = 10;
 export const REACTION_BURST_STAGGER_MS = 40;
+export const REACTION_BURST_SPREAD_RAD = 0.9;
 export const REACTION_STAGGER_MS = 260;
 export const REACTION_SIZE_MIN_PX = 10;
 export const REACTION_SIZE_RANGE_PX = 3;
