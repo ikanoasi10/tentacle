@@ -55,6 +55,25 @@ describe("profileFromEvent", () => {
     };
     expect(profileFromEvent(ev, 99)).toBeNull();
   });
+
+  it("keeps only http(s) picture URLs", () => {
+    const base = { id: "e1", pubkey: "pk", created_at: 7, kind: 0, tags: [], sig: "" };
+    const pic = (picture: unknown) =>
+      profileFromEvent({ ...base, content: JSON.stringify({ picture }) }, 99)?.picture;
+    expect(pic("https://example.com/a.png")).toBe("https://example.com/a.png");
+    expect(pic("http://example.com/a.png")).toBe("http://example.com/a.png");
+    expect(pic("javascript:alert(1)")).toBeUndefined();
+    expect(pic("data:image/svg+xml,<svg/>")).toBeUndefined();
+    expect(pic(42)).toBeUndefined();
+  });
+
+  it("ignores non-string names instead of throwing", () => {
+    const base = { id: "e1", pubkey: "pk", created_at: 7, kind: 0, tags: [], sig: "" };
+    expect(profileFromEvent({ ...base, content: '{"display_name":42,"name":"n"}' }, 99)?.name).toBe(
+      "n",
+    );
+    expect(profileFromEvent({ ...base, content: '{"name":42}' }, 99)?.name).toBeUndefined();
+  });
 });
 
 describe("storedProfileFromRaw", () => {
@@ -67,6 +86,13 @@ describe("storedProfileFromRaw", () => {
       eventId: "",
       fetchedAt: 0,
     });
+  });
+
+  it("drops a non-http(s) picture from the cache", () => {
+    expect(storedProfileFromRaw("pk", { picture: "javascript:alert(1)" }).picture).toBeUndefined();
+    expect(storedProfileFromRaw("pk", { picture: "https://example.com/a.png" }).picture).toBe(
+      "https://example.com/a.png",
+    );
   });
 });
 

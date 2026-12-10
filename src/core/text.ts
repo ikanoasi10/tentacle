@@ -31,7 +31,11 @@ export function readableLength(
   return parseMentions(content, tags).reduce((n, seg) => n + segmentLength(seg, nameOf), 0);
 }
 
-const isHttpUrl = (v: string): boolean => v.startsWith("https://") || v.startsWith("http://");
+export const isHttpUrl = (v: unknown): v is string =>
+  typeof v === "string" && (v.startsWith("https://") || v.startsWith("http://"));
+
+export const isPubkeyHex = (v: unknown): v is string =>
+  typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
 
 export function holdMsForLength(len: number): number {
   return Math.min(HOLD_MAX_MS, Math.max(HOLD_MIN_MS, HOLD_BASE_MS + len * HOLD_PER_CHAR_MS));
@@ -63,8 +67,8 @@ const TRAILING_PUNCT = /[)\]」』、。]+$/;
 
 const UNSAFE_NAME_CHARS = /[\p{Cc}\u061C\u200B\u200E\u200F\u2028-\u202E\u2066-\u2069\uFEFF]/gu;
 
-export function sanitizeName(name: string | undefined): string | undefined {
-  if (!name) return undefined;
+export function sanitizeName(name: unknown): string | undefined {
+  if (typeof name !== "string" || !name) return undefined;
   const cleaned = name.replace(UNSAFE_NAME_CHARS, "");
   return cleaned === "" ? undefined : cleaned;
 }
@@ -238,7 +242,7 @@ export function parseMentions(content: string, tags: string[][]): Segment[] {
     }),
     ...hitsFrom(content.matchAll(TAG_RE), (m) => {
       const t = tags[Number(m[1])];
-      return t && t[0] === "p" && t[1] ? { type: "mention", pubkey: t[1] } : null;
+      return t && t[0] === "p" && isPubkeyHex(t[1]) ? { type: "mention", pubkey: t[1] } : null;
     }),
     ...hitsFrom(content.matchAll(QUOTE_RE), (m) => (isQuoteUri(m[1]) ? { type: "quote" } : null)),
     ...(emojis.size
