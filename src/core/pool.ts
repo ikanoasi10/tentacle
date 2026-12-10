@@ -14,7 +14,6 @@ import {
   RESUB_MAX_MS,
 } from "../constants";
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from "nostr-tools/pure";
-import { fetchReactions as fetchReactionsViaRelays } from "./query";
 import { fetchMaxSubscriptions, subAllowances, type SubNeeds } from "./relay-info";
 import { type NostrEvent } from "../types";
 
@@ -286,7 +285,6 @@ export interface PoolLike {
   wantContacts(pubkey: string): void;
   wantRelayList(pubkey: string): void;
   setReactionTargets(ids: string[]): void;
-  fetchReactions(eventId: string): Promise<NostrEvent[]>;
   clearWants(): void;
 }
 
@@ -547,10 +545,6 @@ export class RelayPool implements PoolLike {
       "tentacle-react",
       { kinds: [7], "#e": this.reactionTargets, since: sinceNow() },
     ]);
-  }
-
-  fetchReactions(eventId: string): Promise<NostrEvent[]> {
-    return fetchReactionsViaRelays([...this.connections.keys()], eventId);
   }
 
   wantContacts(pubkey: string) {

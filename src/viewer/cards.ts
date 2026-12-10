@@ -24,6 +24,7 @@ import {
   REACTION_SCALE_MID,
   REACTION_SCALE_START,
   REACTION_SPIN_RANGE_DEG,
+  REACTION_BUFFER_CAP,
   REACTION_CARD_CAP,
   REACTION_DUR_MIN_MS,
   REACTION_DUR_RANGE_MS,
@@ -141,6 +142,7 @@ interface CardStageDeps {
 
 export class CardStage {
   private cards = new Map<string, CardState>();
+  private reactionBuffer = new Map<string, NostrEvent[]>();
   private cardZ = CARD_Z_BASE;
   private focusCard: CardState | null = null;
   private rafLoop = 0;
@@ -188,9 +190,21 @@ export class CardStage {
   }
 
   burstReaction(id: string, ev: NostrEvent) {
-    const card = this.cards.get(id);
-    if (!card || card.phase === "out" || card.splatted) return;
     if (this.deps.dataSaver?.()) return;
+    const card = this.cards.get(id);
+    if (!card) {
+      const held = this.reactionBuffer.get(id) ?? [];
+      if (held.length >= REACTION_CARD_CAP || held.some((h) => h.id === ev.id)) return;
+      held.push(ev);
+      this.reactionBuffer.delete(id);
+      this.reactionBuffer.set(id, held);
+      if (this.reactionBuffer.size > REACTION_BUFFER_CAP) {
+        const oldest = this.reactionBuffer.keys().next().value;
+        if (oldest !== undefined) this.reactionBuffer.delete(oldest);
+      }
+      return;
+    }
+    if (card.phase === "out" || card.splatted) return;
     if (card.reactionSeen.has(ev.id) || card.reactionCount >= REACTION_CARD_CAP) return;
     const glyph = parseReaction(ev);
     if (!glyph) return;
@@ -394,6 +408,11 @@ export class CardStage {
       reactionTimers: [],
     };
     this.cards.set(card.id, card);
+    const held = this.reactionBuffer.get(card.id);
+    if (held) {
+      this.reactionBuffer.delete(card.id);
+      this.scheduleReactions(card.id, held);
+    }
     this.deps.onCardsChanged();
     this.armImageWait(card, imageWait);
     const prof = this.profiles.get(item.event.pubkey);

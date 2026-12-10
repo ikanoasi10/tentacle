@@ -5,8 +5,6 @@ import {
   OUTBOX_TOP_RELAYS,
   PROFILE_CHUNK,
   PROFILE_TIMEOUT_MS,
-  REACTION_FETCH_LIMIT,
-  REACTION_TIMEOUT_MS,
   RELAY_LIST_TIMEOUT_MS,
 } from "../constants";
 import { verifyEvent } from "nostr-tools/pure";
@@ -200,19 +198,4 @@ export async function fetchProfilesViaOutbox(
     await runChunks(chunks);
   });
   return { lists: usable.size, profiles: counter.profiles };
-}
-
-export async function fetchReactions(relays: string[], eventId: string): Promise<NostrEvent[]> {
-  const byId = new Map<string, NostrEvent>();
-  await runLimited(relays, OUTBOX_CONCURRENCY, async (url) => {
-    const evs = await oneShotQuery(
-      url,
-      { kinds: [7], "#e": [eventId], limit: REACTION_FETCH_LIMIT },
-      REACTION_TIMEOUT_MS,
-    );
-    evs.forEach((ev) => {
-      if (ev.kind === 7 && reactionTargetId(ev) === eventId) byId.set(ev.id, ev);
-    });
-  });
-  return [...byId.values()].slice(0, REACTION_FETCH_LIMIT);
 }

@@ -1,4 +1,4 @@
-import { NAP_PROFILE_CHUNK, REACTION_FETCH_LIMIT, REACTION_TARGET_DEBOUNCE_MS } from "../constants";
+import { NAP_PROFILE_CHUNK, REACTION_TARGET_DEBOUNCE_MS } from "../constants";
 import { buildMainReqs, UNKNOWN_RELAY, type PoolLike, type RelayStatus } from "../core/pool";
 import { normalizeRelayUrl } from "../core/text";
 import type { NostrEvent } from "../types";
@@ -130,20 +130,6 @@ export class NapPool implements PoolLike {
       if (result.event.kind === 7) this.onReaction(result.event);
     });
     this.reactionSub = sub;
-  }
-
-  async fetchReactions(eventId: string): Promise<NostrEvent[]> {
-    if (!this.outbox) return [];
-    const gen = this.generation;
-    const result = await this.outbox.query([
-      { kinds: [7], "#e": [eventId], limit: REACTION_FETCH_LIMIT },
-    ]);
-    if (gen !== this.generation) return [];
-    const byId = new Map<string, NostrEvent>();
-    result.events.forEach((r) => {
-      if (r.event.kind === 7) byId.set(r.event.id, r.event);
-    });
-    return [...byId.values()].slice(0, REACTION_FETCH_LIMIT);
   }
 
   private async queryLatest(kind: number, pubkey: string): Promise<NostrEvent | null> {

@@ -1550,6 +1550,18 @@ describe("CardStage reactions", () => {
     restore();
   });
 
+  it("holds reactions arriving before the card shows and bursts them on show", async () => {
+    const { stage_, show, reaction, particles, restore } = setup();
+    stage_.burstReaction("evt-b", reaction("r-1", "evt-b"));
+    stage_.burstReaction("evt-b", reaction("r-1", "evt-b"));
+    stage_.burstReaction("evt-b", reaction("r-2", "evt-b"));
+    expect(particles()).toHaveLength(0);
+    show("evt-b");
+    await sleep(800);
+    expect(particles()).toHaveLength(2);
+    restore();
+  });
+
   it("does not burst on splatted cards or under data saver", async () => {
     const a = setup();
     a.show("evt-2");

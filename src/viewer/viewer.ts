@@ -424,11 +424,6 @@ export class TentacleViewer extends HTMLElement {
     this.aggregator.onShow = (item) => {
       this.cardStage.show(item);
       this.updateReactionTargets();
-      if (!this.settings.dataSaver) {
-        void this.pool
-          .fetchReactions(item.event.id)
-          .then((evs) => this.cardStage.scheduleReactions(item.event.id, evs));
-      }
     };
     this.aggregator.onExtraCopy = (id, relay) => this.cardStage.extraCopy(id, relay);
     this.aggregator.onQueueChanged = () => this.updateReactionTargets();

@@ -1826,28 +1826,7 @@ describe("RelayPool reaction target changes", () => {
   });
 });
 
-describe("RelayPool fetchReactions", () => {
-  it("queries the connected relays and returns deduped reactions", async () => {
-    FakeWS.instances = [];
-    const pool = new RelayPool();
-    pool.setRelays(["wss://r1.example.com"]);
-    open(FakeWS.instances[0]);
-    const ev = finalizeEvent(
-      { kind: 7, created_at: 1, tags: [["e", "id-a"]], content: "+" },
-      generateSecretKey(),
-    );
-    const promise = pool.fetchReactions("id-a");
-    const ws = FakeWS.instances[FakeWS.instances.length - 1];
-    open(ws);
-    const req = ws.sent.find((m) => m[0] === "REQ");
-    expect((req?.[2] as { kinds: number[]; "#e": string[] }).kinds).toEqual([7]);
-    expect((req?.[2] as { "#e": string[] })["#e"]).toEqual(["id-a"]);
-    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-oneshot", ev]) });
-    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-oneshot", ev]) });
-    ws.onmessage?.({ data: JSON.stringify(["EOSE", "tentacle-oneshot"]) });
-    expect((await promise).map((e) => e.id)).toEqual([ev.id]);
-  });
-
+describe("RelayPool reaction targets", () => {
   it("only subscribes once for rapid target changes", async () => {
     FakeWS.instances = [];
     const pool = new RelayPool();

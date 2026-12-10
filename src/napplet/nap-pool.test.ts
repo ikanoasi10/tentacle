@@ -556,19 +556,6 @@ describe("NapPool reactions", () => {
     expect(outbox.subs[0].closed).toBe(true);
     expect(outbox.subs).toHaveLength(1);
   });
-
-  it("fetches existing reactions through the outbox query", async () => {
-    const outbox = new FakeOutbox();
-    const pool = new NapPool(outbox);
-    outbox.queryImpl = () => [
-      { event: ev(7, "r1") },
-      { event: ev(7, "r1") },
-      { event: ev(1, "n1") },
-    ];
-    const evs = await pool.fetchReactions("id-a");
-    expect(evs.map((e) => e.id)).toEqual(["r1"]);
-    expect(outbox.queries[0].filters[0]).toMatchObject({ kinds: [7], "#e": ["id-a"] });
-  });
 });
 
 describe("NapPool reaction edges", () => {
@@ -597,25 +584,6 @@ describe("NapPool reaction edges", () => {
     await sleep(400);
     expect(outbox.subs).toHaveLength(1);
     expect(outbox.subs[0].filters[0]["#e"]).toEqual(["id-c"]);
-  });
-
-  it("returns no reactions without an outbox or after a reset mid-fetch", async () => {
-    const bare = new NapPool(undefined);
-    expect(await bare.fetchReactions("id-a")).toEqual([]);
-    const outbox = new FakeOutbox();
-    const pool = new NapPool(outbox);
-    outbox.queryImpl = () => {
-      pool.clearWants();
-      return [{ event: ev(7, "r1") }];
-    };
-    expect(await pool.fetchReactions("id-a")).toEqual([]);
-  });
-
-  it("caps fetched reactions at the fetch limit", async () => {
-    const outbox = new FakeOutbox();
-    const pool = new NapPool(outbox);
-    outbox.queryImpl = () => Array.from({ length: 35 }, (_, i) => ({ event: ev(7, `r${i}`) }));
-    expect(await pool.fetchReactions("id-a")).toHaveLength(30);
   });
 });
 
