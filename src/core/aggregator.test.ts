@@ -602,3 +602,22 @@ describe("Aggregator mutation-gap coverage", () => {
     }
   });
 });
+
+describe("Aggregator queued ids", () => {
+  it("reports queued ids and queue changes on release and drain", async () => {
+    const agg = new Aggregator(10);
+    const changes: string[][] = [];
+    agg.onQueueChanged = () => changes.push(agg.queuedIds());
+    agg.canShow = () => false;
+    agg.push(noteEv("q1"), "wss://r1.example.com");
+    agg.push(noteEv("q2"), "wss://r1.example.com");
+    await sleep(40);
+    expect(agg.queuedIds()).toEqual(["q1", "q2"]);
+    agg.canShow = () => true;
+    agg.drain();
+    expect(agg.queuedIds()).toEqual([]);
+    expect(changes).toContainEqual(["q1"]);
+    expect(changes).toContainEqual(["q1", "q2"]);
+    expect(changes[changes.length - 1]).toEqual([]);
+  });
+});

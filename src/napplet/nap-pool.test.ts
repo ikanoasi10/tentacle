@@ -531,3 +531,73 @@ describe("NapPool mutation-gap coverage", () => {
     expect(seen2).toEqual(["wss://a.example.com"]);
   });
 });
+
+describe("NapPool reactions", () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it("subscribes to kind:7 for the targets, dedupes, and closes on clear", async () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    const seen: string[] = [];
+    pool.onReaction = (e) => seen.push(e.id);
+    pool.setReactionTargets(["id-b", "id-a", "id-a"]);
+    await sleep(400);
+    expect(outbox.subs).toHaveLength(1);
+    expect(outbox.subs[0].filters[0].kinds).toEqual([7]);
+    expect(outbox.subs[0].filters[0]["#e"]).toEqual(["id-a", "id-b"]);
+    outbox.push({ event: ev(7, "r1") });
+    outbox.push({ event: ev(1, "n1") });
+    expect(seen).toEqual(["r1"]);
+    pool.setReactionTargets(["id-a", "id-b"]);
+    await sleep(400);
+    expect(outbox.subs).toHaveLength(1);
+    pool.clearWants();
+    await sleep(400);
+    expect(outbox.subs[0].closed).toBe(true);
+    expect(outbox.subs).toHaveLength(1);
+  });
+});
+
+describe("NapPool reaction edges", () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it("resubscribes when targets change to different ids of the same length", async () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    pool.setReactionTargets(["id-a"]);
+    await sleep(400);
+    pool.setReactionTargets(["id-b"]);
+    await sleep(400);
+    expect(outbox.subs).toHaveLength(2);
+    expect(outbox.subs[0].closed).toBe(true);
+    expect(outbox.subs[1].filters[0]["#e"]).toEqual(["id-b"]);
+    const since = outbox.subs[1].filters[0].since as number;
+    expect(Math.abs(since - Math.floor(Date.now() / 1000))).toBeLessThanOrEqual(2);
+  });
+
+  it("only subscribes once for rapid target changes", async () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    pool.setReactionTargets(["id-a"]);
+    pool.setReactionTargets(["id-b"]);
+    pool.setReactionTargets(["id-c"]);
+    await sleep(400);
+    expect(outbox.subs).toHaveLength(1);
+    expect(outbox.subs[0].filters[0]["#e"]).toEqual(["id-c"]);
+  });
+});
+
+describe("NapPool reaction partial overlap", () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it("resubscribes when only some target ids stay the same", async () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    pool.setReactionTargets(["id-a", "id-b"]);
+    await sleep(400);
+    pool.setReactionTargets(["id-a", "id-c"]);
+    await sleep(400);
+    expect(outbox.subs).toHaveLength(2);
+    expect(outbox.subs[1].filters[0]["#e"]).toEqual(["id-a", "id-c"]);
+  });
+});

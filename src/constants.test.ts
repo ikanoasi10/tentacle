@@ -13,6 +13,7 @@ import {
   LOOKUP_RELAYS,
   MISS_TTL_MS,
   PROFILE_TTL_MS,
+  REACTION_EASING,
   SETTINGS_KEY,
 } from "./constants";
 
@@ -55,5 +56,11 @@ describe("LOOKUP_RELAYS", () => {
       "wss://user.kindpag.es",
       "wss://indexer.coracle.social",
     ]);
+  });
+});
+
+describe("REACTION_EASING", () => {
+  it("eases out", () => {
+    expect(REACTION_EASING).toBe("cubic-bezier(.22,.61,.36,1)");
   });
 });

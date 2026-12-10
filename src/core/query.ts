@@ -8,6 +8,7 @@ import {
   RELAY_LIST_TIMEOUT_MS,
 } from "../constants";
 import { verifyEvent } from "nostr-tools/pure";
+import { reactionTargetId } from "./reactions";
 import { isNewerProfile, normalizedRelayUrls } from "./stores";
 import { writeRelaysOf } from "./text";
 import { type NostrEvent } from "../types";

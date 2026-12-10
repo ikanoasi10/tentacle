@@ -1,4 +1,4 @@
-import { NAP_PROFILE_CHUNK } from "../constants";
+import { NAP_PROFILE_CHUNK, REACTION_TARGET_DEBOUNCE_MS } from "../constants";
 import { buildMainReqs, UNKNOWN_RELAY, type PoolLike, type RelayStatus } from "../core/pool";
 import { normalizeRelayUrl } from "../core/text";
 import type { NostrEvent } from "../types";
@@ -16,6 +16,7 @@ export class NapPool implements PoolLike {
   onProfileSettled: () => void = () => {};
   onRelayList: (ev: NostrEvent) => void = () => {};
   onContacts: (ev: NostrEvent) => void = () => {};
+  onReaction: (ev: NostrEvent) => void = () => {};
   onStatus: (url: string, s: RelayStatus) => void = () => {};
 
   private authors: string[] | null = null;
@@ -27,6 +28,9 @@ export class NapPool implements PoolLike {
   private own = new Map<string, string>();
   private wantedProfiles = new Set<string>();
   private generation = 0;
+  private reactionTargets: string[] = [];
+  private reactionSub: NappletOutboxSubscription | null = null;
+  private reactionTimer: number | undefined;
 
   constructor(private outbox: NappletOutbox | undefined) {}
 
@@ -100,6 +104,32 @@ export class NapPool implements PoolLike {
   clearWants(): void {
     this.generation++;
     this.wantedProfiles.clear();
+    this.setReactionTargets([]);
+  }
+
+  setReactionTargets(ids: string[]): void {
+    const next = [...new Set(ids)].sort();
+    if (
+      next.length === this.reactionTargets.length &&
+      next.every((id, i) => id === this.reactionTargets[i])
+    )
+      return;
+    this.reactionTargets = next;
+    clearTimeout(this.reactionTimer);
+    this.reactionTimer = setTimeout(() => this.subscribeReactions(), REACTION_TARGET_DEBOUNCE_MS);
+  }
+
+  private subscribeReactions(): void {
+    this.reactionSub?.close();
+    this.reactionSub = null;
+    if (!this.outbox || !this.reactionTargets.length) return;
+    const sub = this.outbox.subscribe([
+      { kinds: [7], "#e": this.reactionTargets, since: Math.floor(Date.now() / 1000) },
+    ]);
+    sub.on("event", (result) => {
+      if (result.event.kind === 7) this.onReaction(result.event);
+    });
+    this.reactionSub = sub;
   }
 
   private async queryLatest(kind: number, pubkey: string): Promise<NostrEvent | null> {

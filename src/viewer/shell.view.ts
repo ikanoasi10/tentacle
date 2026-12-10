@@ -9,7 +9,7 @@ export function shellHtml(hint: string, relayListOnly = false): string {
   return `<style>${css}</style>
       <div class="stage">
         <div class="empty"><div class="brand">Tentacle</div><div class="hint">${hint}</div></div>
-        <svg class="edges"></svg>
+        <svg class="edges"><defs><filter id="tentacle-silhouette" x="-20%" y="-20%" width="140%" height="140%"><feFlood class="silhouette-flood" result="color"/><feComposite in="color" in2="SourceAlpha" operator="in"/></filter></defs></svg>
         <div class="nodes"></div>
         <div class="cards"></div>
         <div class="aboutlayer"></div>

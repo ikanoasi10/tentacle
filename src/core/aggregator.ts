@@ -30,7 +30,12 @@ export class Aggregator {
 
   onShow: (item: ShowItem) => void = () => {};
   onExtraCopy: (eventId: string, relay: string) => void = () => {};
+  onQueueChanged: () => void = () => {};
   canShow: () => boolean = () => true;
+
+  queuedIds(): string[] {
+    return this.queue.map((item) => item.event.id);
+  }
 
   constructor(private windowMs = AGGREGATION_WINDOW_MS) {}
 
@@ -77,6 +82,7 @@ export class Aggregator {
       const dropped = this.queue.splice(0, this.queue.length - QUEUE_MAX);
       dropped.forEach((d) => this.queued.delete(d.event.id));
     }
+    this.onQueueChanged();
     this.drain();
   }
 
@@ -85,6 +91,7 @@ export class Aggregator {
     if (!item || !this.canShow()) return;
     this.queue.shift();
     this.queued.delete(item.event.id);
+    this.onQueueChanged();
     if (Date.now() - item.event.created_at * 1000 <= staleLimitMs(item, this.windowMs))
       this.onShow(item);
     this.drain();

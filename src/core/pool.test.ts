@@ -1738,3 +1738,125 @@ describe("RelayPool lifecycle and budget mutation gaps", () => {
     pool.setRelays([]);
   });
 });
+
+describe("RelayPool reaction subscription", () => {
+  const reactReqs = (ws: FakeWS) =>
+    ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react");
+
+  it("subscribes to kind:7 for the target ids and closes when cleared", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.setReactionTargets(["id-b", "id-a", "id-a"]);
+    await sleep(400);
+    expect(reactReqs(ws)).toHaveLength(1);
+    const filter = reactReqs(ws)[0][2] as { kinds: number[]; "#e": string[] };
+    expect(filter.kinds).toEqual([7]);
+    expect(filter["#e"]).toEqual(["id-a", "id-b"]);
+    pool.setReactionTargets([]);
+    await sleep(400);
+    expect(ws.sent.filter((m) => m[0] === "CLOSE" && m[1] === "tentacle-react")).toHaveLength(1);
+  });
+
+  it("routes kind:7 events to onReaction", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const seen: string[] = [];
+    pool.onReaction = (ev) => seen.push(ev.id);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const ev = finalizeEvent(
+      { kind: 7, created_at: 1, tags: [["e", "id-a"]], content: "+" },
+      generateSecretKey(),
+    );
+    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-react", ev]) });
+    expect(seen).toEqual([ev.id]);
+  });
+});
+
+describe("RelayPool reaction subscription on open", () => {
+  it("sends the reaction REQ when a connection opens with targets set before", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setReactionTargets(["id-a"]);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const reqs = ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react");
+    expect(reqs).toHaveLength(1);
+    expect((reqs[0][2] as { "#e": string[] })["#e"]).toEqual(["id-a"]);
+  });
+});
+
+describe("RelayPool reaction target changes", () => {
+  const reactReqs = (ws: FakeWS) =>
+    ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react");
+
+  it("does not resubscribe for the same targets and resubscribes on partial overlap", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.setReactionTargets(["id-a", "id-b"]);
+    await sleep(400);
+    pool.setReactionTargets(["id-b", "id-a"]);
+    await sleep(400);
+    expect(reactReqs(ws)).toHaveLength(1);
+    pool.setReactionTargets(["id-a", "id-c"]);
+    await sleep(400);
+    expect(reactReqs(ws)).toHaveLength(2);
+    expect((reactReqs(ws)[1][2] as { "#e": string[] })["#e"]).toEqual(["id-a", "id-c"]);
+  });
+
+  it("closes the reaction subscription on clearWants", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.setReactionTargets(["id-a"]);
+    await sleep(400);
+    pool.clearWants();
+    await sleep(400);
+    expect(ws.sent.filter((m) => m[0] === "CLOSE" && m[1] === "tentacle-react")).toHaveLength(1);
+  });
+});
+
+describe("RelayPool reaction targets", () => {
+  it("only subscribes once for rapid target changes", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.setReactionTargets(["id-a"]);
+    pool.setReactionTargets(["id-b"]);
+    await sleep(400);
+    const reqs = ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react");
+    expect(reqs).toHaveLength(1);
+    expect((reqs[0][2] as { "#e": string[] })["#e"]).toEqual(["id-b"]);
+  });
+});
+
+describe("RelayPool reaction budget", () => {
+  it("skips the reaction subscription when the budget has no room", async () => {
+    (globalThis as unknown as { fetch: unknown }).fetch = async () => ({
+      ok: true,
+      json: async () => ({ limitation: { max_subscriptions: 1 } }),
+    });
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    await sleep(200);
+    pool.setReactionTargets(["id-a"]);
+    await sleep(400);
+    expect(ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react")).toHaveLength(0);
+    pool.setRelays([]);
+  });
+});
