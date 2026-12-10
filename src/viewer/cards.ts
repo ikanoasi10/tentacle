@@ -13,9 +13,17 @@ import {
   IMAGE_WAIT_MS,
   LINES_MS,
   PACKET_MS,
-  REACTION_BURST_COUNT,
-  REACTION_BURST_SPREAD_RAD,
-  REACTION_BURST_STAGGER_MS,
+  REACTION_EASING,
+  REACTION_EDGE_OFFSET_RATIO,
+  REACTION_MID_OFFSET,
+  REACTION_MID_OPACITY_RATIO,
+  REACTION_PEAK_OFFSET,
+  REACTION_RISE_RATIO,
+  REACTION_ROT_RANGE_DEG,
+  REACTION_SCALE_END,
+  REACTION_SCALE_MID,
+  REACTION_SCALE_START,
+  REACTION_SPIN_RANGE_DEG,
   REACTION_CARD_CAP,
   REACTION_DUR_MIN_MS,
   REACTION_DUR_RANGE_MS,
@@ -189,34 +197,16 @@ export class CardStage {
     if (this.stage.querySelectorAll(".reaction-particle").length >= REACTION_PARTICLE_CAP) return;
     card.reactionSeen.add(ev.id);
     card.reactionCount++;
-    if (glyph.type === "glyph") this.spawnBurst(card, glyph, null);
+    if (glyph.type === "glyph") this.spawnReaction(card, glyph, null);
     else if (this.deps.resolveImage) {
       void this.deps.resolveImage(glyph.url).then((url) => {
-        if (this.cards.get(id) === card && !card.splatted) this.spawnBurst(card, glyph, url);
+        if (this.cards.get(id) === card && !card.splatted) this.spawnReaction(card, glyph, url);
         else URL.revokeObjectURL(url);
       });
-    } else this.spawnBurst(card, glyph, glyph.url);
+    } else this.spawnReaction(card, glyph, glyph.url);
   }
 
-  private spawnBurst(card: CardState, glyph: ReactionGlyph, imageUrl: string | null) {
-    const baseAng = Math.random() * Math.PI * 2;
-    Array.from({ length: REACTION_BURST_COUNT }, (_, i) => {
-      const ang = baseAng + (Math.random() - 0.5) * REACTION_BURST_SPREAD_RAD;
-      card.reactionTimers.push(
-        window.setTimeout(
-          () => this.spawnReaction(card, glyph, imageUrl, ang),
-          REACTION_BURST_STAGGER_MS * i,
-        ),
-      );
-    });
-  }
-
-  private spawnReaction(
-    card: CardState,
-    glyph: ReactionGlyph,
-    imageUrl: string | null,
-    ang: number,
-  ) {
+  private spawnReaction(card: CardState, glyph: ReactionGlyph, imageUrl: string | null) {
     const sr = this.stage.getBoundingClientRect();
     const cr = card.el.getBoundingClientRect();
     if (cr.width === 0) return;
@@ -240,31 +230,41 @@ export class CardStage {
       el.appendChild(span);
     }
     this.stage.appendChild(el);
+    const ang = Math.random() * Math.PI * 2;
     const cx = cr.left - sr.left + cr.width / 2;
     const cy = cr.top - sr.top + cr.height / 2;
-    const sx = cx + (Math.cos(ang) * cr.width) / 2 + Math.cos(ang) * size * 0.6;
-    const sy = cy + (Math.sin(ang) * cr.height) / 2 + Math.sin(ang) * size * 0.6;
+    const sx =
+      cx + (Math.cos(ang) * cr.width) / 2 + Math.cos(ang) * size * REACTION_EDGE_OFFSET_RATIO;
+    const sy =
+      cy + (Math.sin(ang) * cr.height) / 2 + Math.sin(ang) * size * REACTION_EDGE_OFFSET_RATIO;
     const dist = REACTION_TRAVEL_MIN_PX + Math.random() * REACTION_TRAVEL_RANGE_PX;
     const ex = sx + Math.cos(ang) * dist;
-    const ey = sy + Math.sin(ang) * dist - dist / 3;
+    const ey = sy + Math.sin(ang) * dist - dist * REACTION_RISE_RATIO;
     const dur = REACTION_DUR_MIN_MS + Math.random() * REACTION_DUR_RANGE_MS;
-    const rot = (Math.random() - 0.5) * 24;
-    const spin = (Math.random() - 0.5) * 36;
+    const rot = (Math.random() - 0.5) * REACTION_ROT_RANGE_DEG;
+    const spin = (Math.random() - 0.5) * REACTION_SPIN_RANGE_DEG;
     const at = (t: number, scale: number) =>
       `translate(${sx + (ex - sx) * t}px, ${sy + (ey - sy) * t}px) translate(-50%,-50%) rotate(${rot + spin * t}deg) scale(${scale})`;
     const frames = [
-      { transform: at(0, 0.7), opacity: 0 },
-      { transform: at(0.25, 1), opacity: REACTION_PEAK_OPACITY, offset: 0.25 },
-      { transform: at(0.65, 0.72), opacity: REACTION_PEAK_OPACITY * 0.75, offset: 0.65 },
-      { transform: at(1, 0.45), opacity: 0 },
+      { transform: at(0, REACTION_SCALE_START), opacity: 0 },
+      {
+        transform: at(REACTION_PEAK_OFFSET, 1),
+        opacity: REACTION_PEAK_OPACITY,
+        offset: REACTION_PEAK_OFFSET,
+      },
+      {
+        transform: at(REACTION_MID_OFFSET, REACTION_SCALE_MID),
+        opacity: REACTION_PEAK_OPACITY * REACTION_MID_OPACITY_RATIO,
+        offset: REACTION_MID_OFFSET,
+      },
+      { transform: at(1, REACTION_SCALE_END), opacity: 0 },
     ];
     const finish = () => {
       el.remove();
       if (imageUrl && imageUrl.startsWith("blob:")) URL.revokeObjectURL(imageUrl);
     };
     if (typeof el.animate === "function") {
-      el.animate(frames, { duration: dur, easing: "cubic-bezier(.22,.61,.36,1)" }).onfinish =
-        finish;
+      el.animate(frames, { duration: dur, easing: REACTION_EASING }).onfinish = finish;
     } else {
       window.setTimeout(finish, dur);
     }
@@ -817,6 +817,7 @@ export class CardStage {
       const sr = this.stage.getBoundingClientRect();
       const cr = card.el.getBoundingClientRect();
       if (cr.width === 0) return;
+      const ang = Math.random() * Math.PI * 2;
       const cx = cr.left - sr.left + cr.width / 2;
       const cy = cr.top - sr.top + cr.height / 2;
       this.svg.querySelectorAll(`[data-card="${card.id}"]`).forEach((p) => {
