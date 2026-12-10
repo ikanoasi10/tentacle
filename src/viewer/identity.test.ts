@@ -567,4 +567,22 @@ describe("IdentityControl reset", () => {
     await identity.bootstrapFromLookup(PK);
     expect(lookups.relayList).toBe(2);
   });
+
+  it("keeps an armed manual import across reset, and only an armed one", () => {
+    const { identity, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    const ev = listEv("ev1", 100, ["wss://listed.example.com"]);
+    identity.applyRelayList(ev);
+
+    identity.reset();
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev2", 200, ["wss://other.example.com"]));
+    expect(adds.at(-1)).toEqual({ url: "wss://other.example.com", manual: false });
+
+    identity.beginImport();
+    identity.reset();
+    identity.setPubkey(PK);
+    identity.applyRelayList(ev);
+    expect(adds.at(-1)).toEqual({ url: "wss://listed.example.com", manual: true });
+  });
 });
