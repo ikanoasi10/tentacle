@@ -288,10 +288,10 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
   ui-accordion-trigger button { background:none; border:none; width:100%; text-align:left;
     padding:var(--sp-8) 0; color:var(--t-text); font:inherit; font-size:var(--fs-12); cursor:pointer; }
   pre { white-space:pre-wrap; font-size:var(--fs-11); line-height:1.5; margin:var(--sp-4) 0 var(--sp-8); } }
-.silhouette-flood { flood-color:color-mix(in oklab, var(--t-accent) 62%, var(--t-bg)); }
+.silhouette-flood { flood-color:var(--t-muted); }
 .reaction-particle { position:absolute; z-index:30; pointer-events:none; will-change:transform,opacity; }
 .reaction-glyph { display:block; line-height:1; filter:url(#tentacle-silhouette); }
-.reaction-custom { display:block; background:color-mix(in oklab, var(--t-accent) 62%, var(--t-bg));
+.reaction-custom { display:block; background:var(--t-muted);
   -webkit-mask-size:contain; mask-size:contain;
   -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat;
   -webkit-mask-position:center; mask-position:center; }
