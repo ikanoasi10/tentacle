@@ -25,7 +25,7 @@ describe("contentWarning (NIP-36)", () => {
 });
 
 import { npubEncode, nprofileEncode } from "nostr-tools/nip19";
-import { parseMentions } from "./text";
+import { isPubkeyHex, parseMentions } from "./text";
 
 const PK = "11".repeat(32);
 
@@ -64,6 +64,32 @@ describe("parseMentions", () => {
     ]);
   });
 
+  it("leaves #[n] as text when the p tag value is not a pubkey", () => {
+    expect(parseMentions("hey #[0]", [["p", "admin"]])).toEqual([
+      { type: "text", text: "hey #[0]" },
+    ]);
+    expect(parseMentions("hey #[0]", [["p", "A".repeat(64)]])).toEqual([
+      { type: "text", text: "hey #[0]" },
+    ]);
+    expect(parseMentions("hey #[0]", [["p", "1".repeat(63)]])).toEqual([
+      { type: "text", text: "hey #[0]" },
+    ]);
+    expect(parseMentions("hey #[0]", [["p", "1".repeat(65)]])).toEqual([
+      { type: "text", text: "hey #[0]" },
+    ]);
+    expect(parseMentions("hey #[0]", [["p", `zz${PK}`]])).toEqual([
+      { type: "text", text: "hey #[0]" },
+    ]);
+  });
+
+  it("leaves #[n] as text when the tag is not a p tag even with a pubkey value", () => {
+    expect(parseMentions("hey #[0]", [["e", PK]])).toEqual([{ type: "text", text: "hey #[0]" }]);
+  });
+
+  it("leaves an out-of-range #[n] as text", () => {
+    expect(parseMentions("hey #[5]", [["p", PK]])).toEqual([{ type: "text", text: "hey #[5]" }]);
+  });
+
   it("leaves a bad-checksum npub as text", () => {
     const bad = `${npubEncode(PK).slice(0, -1)}q`;
     expect(parseMentions(bad, [])).toEqual([{ type: "text", text: bad }]);
@@ -71,6 +97,15 @@ describe("parseMentions", () => {
 
   it("returns one text segment when nothing is mentioned", () => {
     expect(parseMentions("plain post", [])).toEqual([{ type: "text", text: "plain post" }]);
+  });
+});
+
+describe("isPubkeyHex", () => {
+  it("accepts only 64-char lowercase hex strings", () => {
+    expect(isPubkeyHex(PK)).toBe(true);
+    expect(isPubkeyHex(undefined)).toBe(false);
+    expect(isPubkeyHex(42)).toBe(false);
+    expect(isPubkeyHex({ toString: () => PK })).toBe(false);
   });
 });
 
@@ -617,10 +652,10 @@ describe("text mutation-gap coverage", () => {
   });
 
   it("resolves a two-digit #[n] reference", () => {
-    const tags = Array.from({ length: 11 }, (_, i) => ["p", `pk-${i}`]);
+    const tags = Array.from({ length: 11 }, (_, i) => ["p", String(i).padStart(64, "0")]);
     expect(parseMentions("hey #[10] !", tags)).toEqual([
       { type: "text", text: "hey " },
-      { type: "mention", pubkey: "pk-10" },
+      { type: "mention", pubkey: "0".repeat(62) + "10" },
       { type: "text", text: " !" },
     ]);
   });

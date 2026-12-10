@@ -1,5 +1,5 @@
 import { SETTINGS_KEY } from "../constants";
-import { normalizeRelayUrl } from "../core/text";
+import { isPubkeyHex, normalizeRelayUrl } from "../core/text";
 import { isValidCustomTheme, type CustomTheme } from "./custom-theme";
 
 export interface Settings {
@@ -33,7 +33,7 @@ export function loadSettings(): Settings {
           pubkey: p.pubkey,
           feed: p.feed === "follow" ? "follow" : undefined,
           followees: Array.isArray(p.followees)
-            ? [...new Set(p.followees.filter((k) => /^[0-9a-f]{64}$/.test(k)))]
+            ? [...new Set(p.followees.filter(isPubkeyHex))]
             : undefined,
           theme:
             p.theme === "light" || p.theme === "dark" || p.theme === "custom" ? p.theme : undefined,

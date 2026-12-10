@@ -1,5 +1,5 @@
 import { DB_NAME, DB_VERSION } from "../constants";
-import { normalizeRelayUrl, sanitizeName, writeRelaysOf } from "./text";
+import { isHttpUrl, normalizeRelayUrl, sanitizeName, writeRelaysOf } from "./text";
 import { type NostrEvent } from "../types";
 
 function openDatabase(): Promise<IDBDatabase | null> {
@@ -145,7 +145,7 @@ export function profileFromEvent(ev: NostrEvent, fetchedAt: number): StoredProfi
   return {
     pubkey: ev.pubkey,
     name: sanitizeName(parsed.display_name) || sanitizeName(parsed.name),
-    picture: parsed.picture,
+    picture: isHttpUrl(parsed.picture) ? parsed.picture : undefined,
     createdAt: ev.created_at,
     eventId: ev.id,
     fetchedAt,
@@ -156,7 +156,7 @@ export function storedProfileFromRaw(pubkey: string, raw: Partial<StoredProfile>
   return {
     pubkey,
     name: sanitizeName(raw.name),
-    picture: raw.picture,
+    picture: isHttpUrl(raw.picture) ? raw.picture : undefined,
     createdAt: raw.createdAt ?? 0,
     eventId: raw.eventId ?? "",
     fetchedAt: raw.fetchedAt ?? 0,
