@@ -570,3 +570,51 @@ describe("NapPool reactions", () => {
     expect(outbox.queries[0].filters[0]).toMatchObject({ kinds: [7], "#e": ["id-a"] });
   });
 });
+
+describe("NapPool reaction edges", () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it("resubscribes when targets change to different ids of the same length", async () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    pool.setReactionTargets(["id-a"]);
+    await sleep(400);
+    pool.setReactionTargets(["id-b"]);
+    await sleep(400);
+    expect(outbox.subs).toHaveLength(2);
+    expect(outbox.subs[0].closed).toBe(true);
+    expect(outbox.subs[1].filters[0]["#e"]).toEqual(["id-b"]);
+    const since = outbox.subs[1].filters[0].since as number;
+    expect(Math.abs(since - Math.floor(Date.now() / 1000))).toBeLessThanOrEqual(2);
+  });
+
+  it("only subscribes once for rapid target changes", async () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    pool.setReactionTargets(["id-a"]);
+    pool.setReactionTargets(["id-b"]);
+    pool.setReactionTargets(["id-c"]);
+    await sleep(400);
+    expect(outbox.subs).toHaveLength(1);
+    expect(outbox.subs[0].filters[0]["#e"]).toEqual(["id-c"]);
+  });
+
+  it("returns no reactions without an outbox or after a reset mid-fetch", async () => {
+    const bare = new NapPool(undefined);
+    expect(await bare.fetchReactions("id-a")).toEqual([]);
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    outbox.queryImpl = () => {
+      pool.clearWants();
+      return [{ event: ev(7, "r1") }];
+    };
+    expect(await pool.fetchReactions("id-a")).toEqual([]);
+  });
+
+  it("caps fetched reactions at the fetch limit", async () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    outbox.queryImpl = () => Array.from({ length: 35 }, (_, i) => ({ event: ev(7, `r${i}`) }));
+    expect(await pool.fetchReactions("id-a")).toHaveLength(30);
+  });
+});
