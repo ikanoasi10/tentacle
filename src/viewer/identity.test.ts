@@ -381,11 +381,12 @@ describe("IdentityControl import settling and clearing", () => {
     lookups.contacts = 0;
     vi.useFakeTimers();
     try {
-      const { identity, settings, retains } = harness(["wss://own.example.com"]);
+      const { identity, settings, retains, feedAuthors } = harness(["wss://own.example.com"]);
       settings.feed = "follow";
       identity.setPubkey(PK);
       settings.feed = undefined;
       identity.applyFeed();
+      expect(feedAuthors.at(-1)).toBeNull();
       await vi.advanceTimersByTimeAsync(CONTACTS_FALLBACK_MS);
       expect(lookups.contacts).toBe(1);
       expect(settings.followees).toBeUndefined();
