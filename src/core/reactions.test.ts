@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { holdReaction, parseReaction, reactionFlight, reactionTargetId } from "./reactions";
+import {
+  extendDeadline,
+  holdReaction,
+  parseReaction,
+  reactionFlight,
+  reactionTargetId,
+} from "./reactions";
 import { type NostrEvent } from "../types";
 
 const ev = (content: string, tags: string[][] = [["e", "target"]]): NostrEvent =>
@@ -171,5 +177,20 @@ describe("parseReaction edges", () => {
       type: "image",
       url: "https://example.com/foo.png",
     });
+  });
+});
+
+describe("extendDeadline", () => {
+  it("extends to at least 2.5s from now", () => {
+    expect(extendDeadline(1000, 0, 900)).toBe(3400);
+  });
+
+  it("keeps a later deadline as is", () => {
+    expect(extendDeadline(5000, 0, 900)).toBe(5000);
+  });
+
+  it("caps at 15s from when the card showed", () => {
+    expect(extendDeadline(14900, 0, 14000)).toBe(15000);
+    expect(extendDeadline(15000, 0, 14900)).toBe(15000);
   });
 });

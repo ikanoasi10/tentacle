@@ -4,6 +4,8 @@ import {
   REACTION_DUR_MIN_MS,
   REACTION_DUR_RANGE_MS,
   REACTION_EDGE_OFFSET_RATIO,
+  REACTION_EXTEND_MS,
+  REACTION_MAX_LIFE_MS,
   REACTION_MID_OFFSET,
   REACTION_MID_OPACITY_RATIO,
   REACTION_PEAK_OFFSET,
@@ -107,4 +109,8 @@ export function holdReaction(
     if (oldest !== undefined) next.delete(oldest);
   }
   return next;
+}
+
+export function extendDeadline(deadline: number, shownAt: number, now: number): number {
+  return Math.min(Math.max(deadline, now + REACTION_EXTEND_MS), shownAt + REACTION_MAX_LIFE_MS);
 }

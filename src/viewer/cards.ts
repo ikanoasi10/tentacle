@@ -26,7 +26,13 @@ import {
   STAGE_IN_FALLBACK_MS,
 } from "../constants";
 import { type Aggregator } from "../core/aggregator";
-import { holdReaction, parseReaction, reactionFlight, type ReactionGlyph } from "../core/reactions";
+import {
+  extendDeadline,
+  holdReaction,
+  parseReaction,
+  reactionFlight,
+  type ReactionGlyph,
+} from "../core/reactions";
 import { UNKNOWN_RELAY } from "../core/pool";
 import { type ProfileStore } from "../core/stores";
 import {
@@ -92,6 +98,7 @@ interface CardState {
   deliveredBy: Set<string>;
   pubkey: string;
   phase: "in" | "hold" | "out";
+  shownAt: number;
   deadline: number;
   remaining: number;
   hovering: boolean;
@@ -185,6 +192,14 @@ export class CardStage {
     if (this.stage.querySelectorAll(".reaction-particle").length >= REACTION_PARTICLE_CAP) return;
     card.reactionSeen.add(ev.id);
     card.reactionCount++;
+    const now = performance.now();
+    const extended = extendDeadline(
+      card.hovering ? now + card.remaining : card.deadline,
+      card.shownAt,
+      now,
+    );
+    if (card.hovering) card.remaining = Math.max(0, extended - now);
+    else card.deadline = extended;
     if (glyph.type === "glyph") this.spawnReaction(card, glyph, null);
     else if (this.deps.resolveImage) {
       void this.deps.resolveImage(glyph.url).then((url) => {
@@ -346,6 +361,7 @@ export class CardStage {
       deliveredBy: new Set(item.deliveredBy),
       pubkey: item.event.pubkey,
       phase: "in",
+      shownAt: performance.now(),
       deadline: performance.now() + LINES_MS + holdMs,
       remaining: LINES_MS + holdMs,
       hovering: false,

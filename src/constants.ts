@@ -126,3 +126,5 @@ export const REACTION_PEAK_OFFSET = 0.25;
 export const REACTION_MID_OFFSET = 0.65;
 export const REACTION_MID_OPACITY_RATIO = 0.75;
 export const REACTION_EASING = "cubic-bezier(.22,.61,.36,1)";
+export const REACTION_EXTEND_MS = 2500;
+export const REACTION_MAX_LIFE_MS = 15000;
