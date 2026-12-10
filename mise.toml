@@ -1,6 +1,5 @@
 [tools]
 node = "26"
-hk = "latest"
 "github:napplet/web" = "@napplet/cli@0.16.0"
 
 [tasks.check]
