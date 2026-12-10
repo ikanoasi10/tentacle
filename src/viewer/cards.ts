@@ -200,6 +200,7 @@ export class CardStage {
     );
     if (card.hovering) card.remaining = Math.max(0, extended - now);
     else card.deadline = extended;
+    this.tickCard(card);
     if (glyph.type === "glyph") this.spawnReaction(card, glyph, null);
     else if (this.deps.resolveImage) {
       void this.deps.resolveImage(glyph.url).then((url) => {
@@ -253,15 +254,21 @@ export class CardStage {
   }
 
   start() {
+    this.pokeEdges();
+  }
+
+  pokeEdges() {
+    if (this.rafLoop) return;
     const loop = () => {
-      this.refreshEdges();
-      this.rafLoop = requestAnimationFrame(loop);
+      this.rafLoop = 0;
+      if (this.refreshEdges()) this.rafLoop = requestAnimationFrame(loop);
     };
     this.rafLoop = requestAnimationFrame(loop);
   }
 
   stop() {
     cancelAnimationFrame(this.rafLoop);
+    this.rafLoop = 0;
   }
 
   private syncMarks() {
@@ -554,10 +561,12 @@ export class CardStage {
     card.el.addEventListener("mouseenter", () => {
       card.hovering = true;
       card.remaining = Math.max(0, card.deadline - performance.now());
+      this.tickCard(card);
     });
     card.el.addEventListener("mouseleave", () => {
       card.hovering = false;
       card.deadline = performance.now() + card.remaining;
+      this.tickCard(card);
     });
     card.el.style.zIndex = String(++this.cardZ);
     card.el.addEventListener("pointerdown", () => {
@@ -594,29 +603,31 @@ export class CardStage {
   }
 
   private tickCard(card: CardState) {
-    const step = () => {
-      if (!this.cards.has(card.id)) return;
-      if (card.phase !== "out") {
-        const now = performance.now();
-        if (now >= card.nextFlowAt) {
-          const due = [...card.deliveredBy].filter(
-            (u) => (card.flowReady.get(u) ?? Infinity) <= now,
-          );
-          if (due.length) {
-            card.nextFlowAt = now + FLOW_INTERVAL_MS;
-            due.forEach(
-              (u, i) => void this.flyPacket(card, u, i * FLOW_STAGGER_MS, false, FLOW_PACKET_MS),
-            );
-          }
-        }
+    window.clearTimeout(card.raf);
+    if (!this.cards.has(card.id) || card.phase === "out") return;
+    const now = performance.now();
+    if (now >= card.nextFlowAt) {
+      const due = [...card.deliveredBy].filter((u) => (card.flowReady.get(u) ?? Infinity) <= now);
+      if (due.length) {
+        card.nextFlowAt = now + FLOW_INTERVAL_MS;
+        due.forEach(
+          (u, i) => void this.flyPacket(card, u, i * FLOW_STAGGER_MS, false, FLOW_PACKET_MS),
+        );
       }
-      if (!card.hovering && performance.now() >= card.deadline) {
-        if (card.phase !== "out") void this.exitCard(card);
-        return;
-      }
-      card.raf = requestAnimationFrame(step);
-    };
-    card.raf = requestAnimationFrame(step);
+    }
+    if (!card.hovering && performance.now() >= card.deadline) {
+      void this.exitCard(card);
+      return;
+    }
+    const flowWaits = [...card.flowReady.values(), card.nextFlowAt].filter((t) => t > now);
+    const nextFlow = flowWaits.length ? Math.min(...flowWaits) : Infinity;
+    const wake = Math.min(nextFlow, card.hovering ? Infinity : card.deadline);
+    if (Number.isFinite(wake)) {
+      card.raf = window.setTimeout(
+        () => this.tickCard(card),
+        Math.max(0, wake - performance.now()),
+      );
+    }
   }
 
   private async exitCard(card: CardState) {
@@ -641,6 +652,7 @@ export class CardStage {
     });
     if (exitState.retractWait > 0) flights.push(sleep(exitState.retractWait));
     card.el.classList.add("gone");
+    this.pokeEdges();
     this.aggregator.drain();
     await Promise.all(flights);
     if (!this.cards.has(card.id)) return;
@@ -689,6 +701,7 @@ export class CardStage {
       path.dataset.born = String(performance.now());
       this.svg.appendChild(path);
       card.declared.add(url);
+      this.pokeEdges();
     });
   }
 
@@ -752,7 +765,7 @@ export class CardStage {
   }
 
   private removeCard(card: CardState) {
-    cancelAnimationFrame(card.raf);
+    window.clearTimeout(card.raf);
     card.reactionTimers.forEach((timer) => window.clearTimeout(timer));
     card.reactionTimers = [];
     card.objectUrls.forEach((u) => URL.revokeObjectURL(u));
@@ -800,12 +813,12 @@ export class CardStage {
     });
   }
 
-  private refreshEdges() {
+  private refreshEdges(): boolean {
+    const state = { animating: false };
+    const sr = this.stage.getBoundingClientRect();
     this.cards.forEach((card) => {
-      const sr = this.stage.getBoundingClientRect();
       const cr = card.el.getBoundingClientRect();
       if (cr.width === 0) return;
-      const ang = Math.random() * Math.PI * 2;
       const cx = cr.left - sr.left + cr.width / 2;
       const cy = cr.top - sr.top + cr.height / 2;
       this.svg.querySelectorAll(`[data-card="${card.id}"]`).forEach((p) => {
@@ -816,6 +829,7 @@ export class CardStage {
         const retract = el.dataset.retract;
         if (retract !== undefined) {
           const t = Math.min(1, Math.max(0, (performance.now() - Number(retract)) / PACKET_MS));
+          if (t < 1) state.animating = true;
           el.setAttribute("d", arcPathFrom(cx, cy, n.x, n.y, t));
           return;
         }
@@ -823,6 +837,7 @@ export class CardStage {
         if (born !== undefined) {
           const age = performance.now() - Number(born);
           if (age < EDGE_DRAW_MS) {
+            state.animating = true;
             const k = age / EDGE_DRAW_MS;
             const eased = 1 - (1 - k) * (1 - k) * (1 - k);
             el.setAttribute("d", arcPathTo(cx, cy, n.x, n.y, eased));
@@ -833,6 +848,7 @@ export class CardStage {
         el.setAttribute("d", arcPath(cx, cy, n.x, n.y));
       });
     });
+    return state.animating;
   }
 
   private fadeEdgesFor(card: CardState) {

@@ -193,6 +193,7 @@ export class TentacleViewer extends HTMLElement {
   private startObservers() {
     this.resizeObs = new ResizeObserver(() => {
       this.nodes.forEach((_el, url) => this.placeNode(url));
+      this.cardStage.pokeEdges();
     });
     this.resizeObs.observe(this.stage);
     this.langObs = new MutationObserver(() => this.refreshLocale());
@@ -548,6 +549,7 @@ export class TentacleViewer extends HTMLElement {
       this.settings.positions[url] = { x: fx, y: fy };
       this.nodeFrac.set(url, { x: fx, y: fy });
       this.placeNode(url);
+      this.cardStage.pokeEdges();
     };
     const up = (ev: PointerEvent) => {
       if (ev.pointerId !== id) return;
