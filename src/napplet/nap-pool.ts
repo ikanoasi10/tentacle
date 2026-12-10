@@ -115,11 +115,8 @@ export class NapPool implements PoolLike {
     )
       return;
     this.reactionTargets = next;
-    window.clearTimeout(this.reactionTimer);
-    this.reactionTimer = window.setTimeout(
-      () => this.subscribeReactions(),
-      REACTION_TARGET_DEBOUNCE_MS,
-    );
+    clearTimeout(this.reactionTimer);
+    this.reactionTimer = setTimeout(() => this.subscribeReactions(), REACTION_TARGET_DEBOUNCE_MS);
   }
 
   private subscribeReactions(): void {

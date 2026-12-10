@@ -531,3 +531,42 @@ describe("NapPool mutation-gap coverage", () => {
     expect(seen2).toEqual(["wss://a.example.com"]);
   });
 });
+
+describe("NapPool reactions", () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it("subscribes to kind:7 for the targets, dedupes, and closes on clear", async () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    const seen: string[] = [];
+    pool.onReaction = (e) => seen.push(e.id);
+    pool.setReactionTargets(["id-b", "id-a", "id-a"]);
+    await sleep(400);
+    expect(outbox.subs).toHaveLength(1);
+    expect(outbox.subs[0].filters[0].kinds).toEqual([7]);
+    expect(outbox.subs[0].filters[0]["#e"]).toEqual(["id-a", "id-b"]);
+    outbox.push({ event: ev(7, "r1") });
+    outbox.push({ event: ev(1, "n1") });
+    expect(seen).toEqual(["r1"]);
+    pool.setReactionTargets(["id-a", "id-b"]);
+    await sleep(400);
+    expect(outbox.subs).toHaveLength(1);
+    pool.clearWants();
+    await sleep(400);
+    expect(outbox.subs[0].closed).toBe(true);
+    expect(outbox.subs).toHaveLength(1);
+  });
+
+  it("fetches existing reactions through the outbox query", async () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    outbox.queryImpl = () => [
+      { event: ev(7, "r1") },
+      { event: ev(7, "r1") },
+      { event: ev(1, "n1") },
+    ];
+    const evs = await pool.fetchReactions("id-a");
+    expect(evs.map((e) => e.id)).toEqual(["r1"]);
+    expect(outbox.queries[0].filters[0]).toMatchObject({ kinds: [7], "#e": ["id-a"] });
+  });
+});
