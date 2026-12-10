@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
       - run: npm ci
       - uses: mizchi/mutator@v0.5.8
         with:
