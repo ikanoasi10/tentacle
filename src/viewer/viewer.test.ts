@@ -798,3 +798,26 @@ describe("TentacleViewer wake lock", () => {
     }
   });
 });
+
+describe("TentacleViewer node separation", () => {
+  it("separates relay nodes dropped on top of each other", async () => {
+    const { el } = await mount(2);
+    const nodes = [...el.shadowRoot!.querySelectorAll<HTMLElement>(".node")];
+    expect(nodes).toHaveLength(2);
+    const pointer = (type: string, x: number, y: number) => {
+      const ev = new Event(type, { bubbles: true }) as PointerEvent;
+      Object.assign(ev, { pointerId: 1, clientX: x, clientY: y });
+      return ev;
+    };
+    const [first, second] = nodes;
+    const targetX = parseFloat(first.style.left);
+    const targetY = parseFloat(first.style.top);
+    second.dispatchEvent(pointer("pointerdown", targetX, targetY));
+    window.dispatchEvent(pointer("pointermove", targetX, targetY));
+    window.dispatchEvent(pointer("pointerup", targetX, targetY));
+    const dx = parseFloat(second.style.left) - parseFloat(first.style.left);
+    const dy = parseFloat(second.style.top) - parseFloat(first.style.top);
+    expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(59);
+    el.remove();
+  });
+});

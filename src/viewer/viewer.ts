@@ -565,6 +565,7 @@ export class TentacleViewer extends HTMLElement {
         const f = this.nodeFrac.get(u)!;
         return { x: f.x * r.width, y: f.y * r.height };
       }),
+      nodeWidth / 2,
     );
     urls.forEach((u, i) => {
       this.nodeFrac.set(u, {
