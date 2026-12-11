@@ -7,7 +7,6 @@ import {
   frameSizeFor,
   localCenter,
   relaxNodes,
-  separateFromNodes,
 } from "./stage";
 
 function parse(d: string) {
@@ -100,37 +99,6 @@ describe("clampCardCenter", () => {
     const { cx, cy } = clampCardCenter(5, 1000, 800, 600, 100, 50);
     expect(cx).toBe(100 + 8);
     expect(cy).toBe(600 - 50 - 8);
-  });
-});
-
-describe("separateFromNodes", () => {
-  it("leaves a point that is far enough alone", () => {
-    expect(separateFromNodes({ x: 200, y: 100 }, [{ x: 100, y: 100 }], 52)).toEqual({
-      x: 200,
-      y: 100,
-    });
-  });
-
-  it("pushes a close point out to the minimum distance", () => {
-    const p = separateFromNodes({ x: 120, y: 100 }, [{ x: 100, y: 100 }], 52);
-    expect(Math.hypot(p.x - 100, p.y - 100)).toBeCloseTo(52);
-    expect(p.y).toBe(100);
-  });
-
-  it("pushes an exactly overlapping point sideways", () => {
-    expect(separateFromNodes({ x: 100, y: 100 }, [{ x: 100, y: 100 }], 52)).toEqual({
-      x: 152,
-      y: 100,
-    });
-  });
-
-  it("satisfies several neighbours at once when possible", () => {
-    const others = [
-      { x: 100, y: 100 },
-      { x: 100, y: 220 },
-    ];
-    const p = separateFromNodes({ x: 110, y: 160 }, others, 52);
-    for (const o of others) expect(Math.hypot(p.x - o.x, p.y - o.y)).toBeGreaterThanOrEqual(51.9);
   });
 });
 

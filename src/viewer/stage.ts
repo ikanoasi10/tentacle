@@ -56,25 +56,6 @@ export function defaultPos(i: number, n: number): { x: number; y: number } {
   };
 }
 
-export function separateFromNodes(
-  point: { x: number; y: number },
-  others: { x: number; y: number }[],
-  minDist: number,
-): { x: number; y: number } {
-  return Array.from({ length: 4 }).reduce<{ x: number; y: number }>(
-    (p) =>
-      others.reduce((q, o) => {
-        const dx = q.x - o.x;
-        const dy = q.y - o.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist >= minDist) return q;
-        if (dist === 0) return { x: o.x + minDist, y: o.y };
-        return { x: o.x + (dx / dist) * minDist, y: o.y + (dy / dist) * minDist };
-      }, p),
-    point,
-  );
-}
-
 export function relaxNodes(
   points: { x: number; y: number }[],
   minDist: number,
