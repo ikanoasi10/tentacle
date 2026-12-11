@@ -1,6 +1,7 @@
 import {
   CARD_Z_BASE,
   EDGE_DRAW_MS,
+  EDGE_FRAME_MS,
   EDGE_SETTLE_MS,
   EXIT_EDGES_MS,
   EXIT_FADE_MS,
@@ -296,11 +297,23 @@ export class CardStage {
     this.pokeEdges();
   }
 
-  pokeEdges() {
+  private edgesDirty = false;
+  private lastEdgeFrame = 0;
+
+  pokeEdges(force = false) {
+    if (force) this.edgesDirty = true;
     if (this.rafLoop) return;
     const loop = () => {
+      const now = Date.now();
       this.rafLoop = 0;
-      if (this.refreshEdges()) this.rafLoop = requestAnimationFrame(loop);
+      if (!this.edgesDirty && now - this.lastEdgeFrame < EDGE_FRAME_MS) {
+        this.rafLoop = requestAnimationFrame(loop);
+        return;
+      }
+      this.lastEdgeFrame = now;
+      const forceNow = this.edgesDirty;
+      this.edgesDirty = false;
+      if (this.refreshEdges(forceNow)) this.rafLoop = requestAnimationFrame(loop);
     };
     this.rafLoop = requestAnimationFrame(loop);
   }
@@ -862,7 +875,7 @@ export class CardStage {
     });
   }
 
-  private refreshEdges(): boolean {
+  private refreshEdges(force: boolean): boolean {
     const state = { animating: false };
     const sr = this.stage.getBoundingClientRect();
     this.cards.forEach((card) => {
@@ -893,8 +906,10 @@ export class CardStage {
             return;
           }
           delete el.dataset.born;
+          el.setAttribute("d", arcPath(cx, cy, n.x, n.y));
+          return;
         }
-        el.setAttribute("d", arcPath(cx, cy, n.x, n.y));
+        if (force) el.setAttribute("d", arcPath(cx, cy, n.x, n.y));
       });
     });
     return state.animating;

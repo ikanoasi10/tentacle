@@ -184,7 +184,7 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
   &:hover { opacity:1; }
   &.attention { border-color:var(--t-accent); opacity:1; position:relative;
     &::after { content:""; position:absolute; inset:calc(var(--sp-2) * -1); border-radius:50%;
-      border:var(--bw-1-5) solid var(--t-accent-clear); pointer-events:none; animation:nodepulse 1.6s ease-out infinite; } } }
+      border:var(--bw-1-5) solid var(--t-accent-clear); pointer-events:none; animation:nodepulse 2.4s ease-out infinite; } } }
 .portal-anchor { position:absolute; inset:0; z-index:39; pointer-events:none; }
 .bar { max-width:min(92vw, var(--sz-panel-w)); max-height:min(75vh, var(--sz-panel-h)); display:none; gap:var(--sp-8); align-items:center; flex-wrap:wrap;
   color:var(--t-text); background:var(--t-panel-bg); border:var(--bw-1) solid var(--t-border); border-radius:var(--r-12); padding:var(--sp-12);
@@ -256,7 +256,7 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
 .chip.down { opacity:.55; }
 .card { position:absolute; width:min(var(--sz-card), 42vw); z-index:20;
   background:var(--t-card-bg); border:var(--bw-1) solid var(--t-border-strong); border-radius:var(--r-12);
-  padding:var(--sp-12) var(--sp-16); box-shadow:0 10px 34px var(--t-shadow); opacity:0;
+  padding:var(--sp-12) var(--sp-16); box-shadow:0 6px 18px var(--t-shadow); opacity:0;
   transform:translate(-50%,-50%) scale(.96); transition:opacity ${FADE_MS}ms ease, transform ${FADE_MS}ms ease, border-color .6s ease;
   &.extended { border-color:var(--t-accent); transition:opacity ${FADE_MS}ms ease, transform ${FADE_MS}ms ease, border-color 0s; }
   &.in { opacity:1; transform:translate(-50%,-50%) scale(1); }
@@ -303,7 +303,7 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
   -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat;
   -webkit-mask-position:center; mask-position:center; }
 .packet { position:absolute; left:0; top:0; width:var(--sz-packet); height:var(--sz-packet); border-radius:50%; z-index:5;
-  background:var(--t-accent); box-shadow:0 0 4px var(--t-accent-glow); opacity:.85;
+  background:var(--t-accent); opacity:.85;
   pointer-events:none; will-change:transform;
   &.weak { width:var(--sz-packet-sm); height:var(--sz-packet-sm); background:var(--t-muted); box-shadow:none; opacity:.55; } }
 .node {

@@ -106,6 +106,7 @@ export function imageBlock(
   img.className = "imgthumb";
   img.alt = meta?.alt ?? "";
   img.loading = "lazy";
+  img.decoding = "async";
   const settleState = { settled: false };
   const settle = () => {
     if (settleState.settled) return;
@@ -164,6 +165,7 @@ export function emojiImage(
   img.className = "emoji";
   img.alt = `:${shortcode}:`;
   img.loading = "lazy";
+  img.decoding = "async";
   const settleState = { settled: false };
   const settle = () => {
     if (settleState.settled) return;
