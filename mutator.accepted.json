@@ -332,7 +332,7 @@
     "where": "src/viewer/custom-theme.ts:143:21 contrastRatio(cand, bgHex) >= 2.5 -> contrastRatio(cand, bgHex) > 2.5"
   },
   "2835l3xbfwj": {
-    "reason": "stage.ts runs in jsdom tests, which the mutator cannot execute; covered by the jsdom suite",
+    "reason": "stage.ts runs in jsdom tests, which the mutator cannot execute, so this stays undetected",
     "where": "src/viewer/stage.ts:168 \"async\" -> \"\""
   },
   "170y8y8usia": {
@@ -340,7 +340,7 @@
     "where": "src/viewer/stage.ts:163 BlockStatement -> {}"
   },
   "1qtlkaret08": {
-    "reason": "stage.ts runs in jsdom tests, which the mutator cannot execute; covered by the jsdom suite",
+    "reason": "stage.ts runs in jsdom tests, which the mutator cannot execute, so this stays undetected",
     "where": "src/viewer/stage.ts:109 \"async\" -> \"\""
   },
   "2ctsemdh6cu": {

@@ -775,7 +775,10 @@ describe("imageBlock placeholder frame", () => {
     const block = imageBlock("https://example.com/pic.png");
     const frame = block.querySelector(".imgframe");
     expect(frame).not.toBeNull();
-    expect(frame?.querySelector("img.imgthumb")).not.toBeNull();
+    const img = frame?.querySelector("img.imgthumb") as HTMLImageElement;
+    expect(img).not.toBeNull();
+    expect(img.loading).toBe("lazy");
+    expect(img.decoding).toBe("async");
     expect(block.querySelector(".imgurl")).toBeNull();
   });
 
