@@ -1541,6 +1541,20 @@ describe("CardStage reactions", () => {
     restore();
   });
 
+  it("extends the card by 3s on tap, once per card", { timeout: 12000 }, async () => {
+    const { root, show, restore } = setup();
+    show("evt-tap");
+    await sleep(500);
+    const card = root.querySelector(".card")!;
+    card.dispatchEvent(new Event("pointerdown"));
+    expect(card.classList.contains("extended")).toBe(true);
+    card.dispatchEvent(new Event("pointerdown"));
+    await sleep(3600);
+    expect(root.querySelector(".card.leaving")).toBeNull();
+    await waitFor(() => root.querySelector(".card.leaving") !== null);
+    restore();
+  });
+
   it("shows reactions on content-warning cards", async () => {
     const { stage_, show, reaction, particles, restore } = setup();
     show("evt-cw", [["content-warning", "spoiler"]]);

@@ -130,3 +130,4 @@ export const REACTION_EASING = "cubic-bezier(.22,.61,.36,1)";
 export const REACTION_EXTEND_MS = 2500;
 export const REACTION_MAX_LIFE_MS = 15000;
 export const REACTION_SILHOUETTE_CACHE_CAP = 128;
+export const TAP_EXTEND_MS = 3000;

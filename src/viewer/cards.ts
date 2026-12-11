@@ -20,6 +20,7 @@ import {
   REACTION_STAGGER_MS,
   REVEAL_MS,
   SHOW_RETRY_MAX,
+  TAP_EXTEND_MS,
   SHOW_RETRY_MS,
   SINGLE_RELAY_LEAN,
   STAGE_CENTER_X,
@@ -113,6 +114,7 @@ interface CardState {
   reactionSeen: Set<string>;
   reactionCount: number;
   reactionTimers: number[];
+  tapExtended: boolean;
 }
 interface CardStageDeps {
   root: ShadowRoot;
@@ -417,6 +419,7 @@ export class CardStage {
       reactionSeen: new Set(),
       reactionCount: 0,
       reactionTimers: [],
+      tapExtended: false,
     };
     this.cards.set(card.id, card);
     const held = this.reactionBuffer.get(card.id);
@@ -608,6 +611,14 @@ export class CardStage {
       card.el.style.zIndex = String(++this.cardZ);
       this.focusCard = card;
       this.syncMarks();
+      if (!card.tapExtended && card.phase !== "out") {
+        card.tapExtended = true;
+        if (card.hovering) card.remaining += TAP_EXTEND_MS;
+        else card.deadline += TAP_EXTEND_MS;
+        card.el.classList.add("extended");
+        window.setTimeout(() => card.el.classList.remove("extended"), 600);
+        this.tickCard(card);
+      }
     });
     this.tickCard(card);
   }
