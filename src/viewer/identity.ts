@@ -42,6 +42,8 @@ export class IdentityControl {
   private rlistSeen: Watermark = NO_EVENT;
   private importPhase: ImportPhase = { phase: "idle" };
   private bootstrapLookupTried = false;
+  private bootstrapping = false;
+  private importWaiters: (() => void)[] = [];
   private contactsSeen: Watermark = NO_EVENT;
   private contactsTriedFor: string | null = null;
   private contactsTimer: number | undefined;
@@ -57,6 +59,22 @@ export class IdentityControl {
       this.importPhase.phase === "armed" ||
       (this.importPhase.phase === "awaiting" && this.importPhase.manual)
     );
+  }
+
+  private get importBusy(): boolean {
+    return this.importPhase.phase === "awaiting" || this.bootstrapping;
+  }
+
+  private notifyImportWaiters() {
+    if (this.importBusy) return;
+    const waiters = this.importWaiters;
+    this.importWaiters = [];
+    waiters.forEach((resolve) => resolve());
+  }
+
+  whenImportSettled(): Promise<void> {
+    if (!this.importBusy) return Promise.resolve();
+    return new Promise((resolve) => this.importWaiters.push(resolve));
   }
 
   private get feedSweepPending(): boolean {
@@ -89,6 +107,7 @@ export class IdentityControl {
   private settleAwaitingList() {
     if (this.importPhase.phase !== "awaiting") return;
     this.importPhase = { phase: "idle" };
+    this.notifyImportWaiters();
     this.deps.importNote(this.rlistSeen.createdAt >= 0 ? t().noNewRelays : t().noRelayList);
   }
 
@@ -104,6 +123,7 @@ export class IdentityControl {
     const before = onRelays(this.settings).length;
     const awaiting = this.importPhase.phase === "awaiting";
     this.importPhase = { phase: "idle" };
+    this.notifyImportWaiters();
     readRelaysOf(ev).forEach((url) => this.deps.addRelay(url, manual));
     const added = onRelays(this.settings).length - before;
     if (awaiting) this.deps.importNote(added ? t().imported : t().noNewRelays);
@@ -115,7 +135,10 @@ export class IdentityControl {
       return;
     }
     this.bootstrapLookupTried = true;
+    this.bootstrapping = true;
     const ev = await fetchRelayListViaLookup(pk);
+    this.bootstrapping = false;
+    this.notifyImportWaiters();
     if (ev) {
       this.applyRelayList(ev);
     } else {
@@ -214,5 +237,8 @@ export class IdentityControl {
 
   stop() {
     window.clearTimeout(this.contactsTimer);
+    this.bootstrapping = false;
+    if (this.importPhase.phase === "awaiting") this.importPhase = { phase: "idle" };
+    this.notifyImportWaiters();
   }
 }

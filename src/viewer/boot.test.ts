@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
+import { BOOT_MAX_MS } from "../constants";
 import { t } from "../core/i18n";
 import { startBootScreen } from "./boot";
 import { installJsdomStubs } from "./test-stubs";
@@ -69,10 +70,14 @@ describe("boot screen", () => {
     boot.stop();
   });
 
-  it("goes away at the cap even if readiness never settles", async () => {
-    const root = bootFixture();
-    const boot = startBootScreen(root);
-    boot.finish(new Promise(() => {}));
-    await waitFor(() => !root.querySelector(".boot"));
-  });
+  it(
+    "goes away at the cap even if readiness never settles",
+    async () => {
+      const root = bootFixture();
+      const boot = startBootScreen(root);
+      boot.finish(new Promise(() => {}));
+      await waitFor(() => !root.querySelector(".boot"), BOOT_MAX_MS + 2000);
+    },
+    BOOT_MAX_MS + 5000,
+  );
 });

@@ -143,7 +143,7 @@ export class TentacleViewer extends HTMLElement {
       Promise.all([
         this.profiles.ready(),
         this.relayLists.ready(),
-        this.flavor.bootReady ?? Promise.resolve(),
+        (this.flavor.bootReady ?? Promise.resolve()).then(() => this.identity.whenImportSettled()),
       ]),
     );
     this.startObservers();

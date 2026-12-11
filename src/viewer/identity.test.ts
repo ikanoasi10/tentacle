@@ -70,6 +70,21 @@ function harness(relays: string[]) {
 }
 
 describe("IdentityControl relay list import", () => {
+  it("holds whenImportSettled until the relay list lands", async () => {
+    const { identity } = harness(["wss://own.example.com"]);
+    await identity.whenImportSettled();
+    identity.setPubkey(PK);
+    let settled = false;
+    const waiting = identity.whenImportSettled().then(() => {
+      settled = true;
+    });
+    await sleep(0);
+    expect(settled).toBe(false);
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    await waiting;
+    expect(settled).toBe(true);
+  });
+
   it("reapplies the same list by hand on a manual import and consumes the flag", () => {
     const { identity, notes, adds } = harness(["wss://own.example.com"]);
     const ev = listEv("ev1", 100, ["wss://listed.example.com"]);
