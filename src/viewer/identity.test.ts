@@ -53,6 +53,7 @@ function harness(relays: string[]) {
   const saves: number[] = [];
   const puts: string[] = [];
   const drops: number[] = [];
+  const busy: boolean[] = [];
   const feedAuthors: (string[] | null)[] = [];
   const identity = new IdentityControl({
     settings,
@@ -73,6 +74,7 @@ function harness(relays: string[]) {
     importNote: (text: string) => notes.push(text),
     retainAuthors: (authors: Set<string>) => retains.push([...authors].sort()),
     dropBacklog: () => drops.push(1),
+    onImportBusy: (b: boolean) => busy.push(b),
   });
   return {
     identity,
@@ -86,6 +88,7 @@ function harness(relays: string[]) {
     saves,
     puts,
     drops,
+    busy,
   };
 }
 
@@ -748,5 +751,121 @@ describe("IdentityControl mutation gaps", () => {
     third.identity.stop();
     await vi.advanceTimersByTimeAsync(CONTACTS_FALLBACK_MS);
     expect(lookups.contacts).toBe(0);
+  });
+});
+
+describe("IdentityControl import busy reporting", () => {
+  beforeEach(() => vi.stubGlobal("window", globalThis));
+  afterEach(() => vi.unstubAllGlobals());
+  it("reports busy from pubkey set until the relay list lands", () => {
+    const { identity, busy } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    expect(busy).toEqual([true]);
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    expect(busy).toEqual([true, false]);
+  });
+
+  it("reports busy during the bootstrap lookup and settles after it", async () => {
+    lookups.relayListEv = null;
+    const { identity, busy } = harness([]);
+    identity.setPubkey(PK);
+    expect(busy).toEqual([true, true]);
+    let settled = false;
+    const waiting = identity.whenImportSettled().then(() => {
+      settled = true;
+    });
+    await sleep(20);
+    await waiting;
+    expect(settled).toBe(true);
+    expect(busy.at(-1)).toBe(false);
+  });
+
+  it("stop ends an awaiting import, releases waiters and reports idle", async () => {
+    const { identity, busy, adds } = harness(["wss://own.example.com"]);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    let settled = false;
+    const waiting = identity.whenImportSettled().then(() => {
+      settled = true;
+    });
+    identity.stop();
+    await waiting;
+    expect(settled).toBe(true);
+    expect(busy.at(-1)).toBe(false);
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
+  });
+
+  it("reset during a non-manual awaiting import drops to idle", () => {
+    const { identity, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.reset();
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
+  });
+
+  it("does not apply a relay list stamped before any real event", () => {
+    const { identity, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("a", -1, ["wss://listed.example.com"]));
+    expect(adds).toEqual([]);
+  });
+});
+
+describe("IdentityControl contacts fallback guards", () => {
+  beforeEach(() => vi.stubGlobal("window", globalThis));
+  afterEach(() => vi.unstubAllGlobals());
+  it("does not fall back when contacts at time zero already arrived", async () => {
+    vi.useFakeTimers();
+    try {
+      lookups.contacts = 0;
+      const { identity, settings } = harness(["wss://own.example.com"]);
+      settings.feed = "follow";
+      identity.setPubkey(PK);
+      identity.applyContacts({
+        id: "c0",
+        pubkey: PK,
+        created_at: 0,
+        kind: 3,
+        tags: [["p", "b".repeat(64)]],
+        content: "",
+        sig: "s",
+      });
+      await vi.advanceTimersByTimeAsync(CONTACTS_FALLBACK_MS + 100);
+      expect(lookups.contacts).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not fall back after the pubkey changed", async () => {
+    vi.useFakeTimers();
+    try {
+      lookups.contacts = 0;
+      const { identity, settings } = harness(["wss://own.example.com"]);
+      settings.feed = "follow";
+      identity.setPubkey(PK);
+      identity.clearPubkey();
+      await vi.advanceTimersByTimeAsync(CONTACTS_FALLBACK_MS + 100);
+      expect(lookups.contacts).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not touch feed authors when contacts land outside the follow feed", () => {
+    const { identity, feedAuthors } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    const before = feedAuthors.length;
+    identity.applyContacts({
+      id: "c1",
+      pubkey: PK,
+      created_at: 100,
+      kind: 3,
+      tags: [["p", "b".repeat(64)]],
+      content: "",
+      sig: "s",
+    });
+    expect(feedAuthors).toHaveLength(before);
   });
 });
