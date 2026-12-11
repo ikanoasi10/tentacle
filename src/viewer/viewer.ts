@@ -17,7 +17,7 @@ import { type BootScreen, startBootScreen } from "./boot";
 import { shellHtml } from "./shell.view";
 
 import { loadSettings, onRelays } from "./settings";
-import { defaultPos, separateFromNodes } from "./stage";
+import { defaultPos, relaxNodes, separateFromNodes } from "./stage";
 import { ProfileStore, RelayListStore } from "../core/stores";
 import { normalizeRelayUrl, pubkeyFromBech32 } from "../core/text";
 import { BombControl } from "./bomb";
@@ -208,6 +208,7 @@ export class TentacleViewer extends HTMLElement {
 
   private startObservers() {
     this.resizeObs = new ResizeObserver(() => {
+      this.relaxNodePositions();
       this.nodes.forEach((_el, url) => this.placeNode(url));
       this.cardStage.pokeEdges(true);
     });
@@ -540,8 +541,29 @@ export class TentacleViewer extends HTMLElement {
       this.settings.positions[url] ??
       defaultPos([...this.nodes.keys()].indexOf(url), onRelays(this.settings).length);
     this.nodeFrac.set(url, pos);
-    this.placeNode(url);
+    this.relaxNodePositions();
+    this.nodes.forEach((_el, u) => this.placeNode(u));
     el.addEventListener("pointerdown", (e) => this.dragNode(e, url));
+  }
+
+  private relaxNodePositions() {
+    if (this.dragging.size) return;
+    const r = this.stage.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const urls = [...this.nodeFrac.keys()];
+    const relaxed = relaxNodes(
+      urls.map((u) => {
+        const f = this.nodeFrac.get(u)!;
+        return { x: f.x * r.width, y: f.y * r.height };
+      }),
+      NODE_MIN_SEPARATION_PX,
+    );
+    urls.forEach((u, i) => {
+      this.nodeFrac.set(u, {
+        x: Math.min(DRAG_MAX_X, Math.max(DRAG_MIN_X, relaxed[i].x / r.width)),
+        y: Math.min(DRAG_MAX_Y, Math.max(DRAG_MIN_Y, relaxed[i].y / r.height)),
+      });
+    });
   }
 
   private placeNode(url: string) {

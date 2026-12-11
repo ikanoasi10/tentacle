@@ -75,6 +75,28 @@ export function separateFromNodes(
   );
 }
 
+export function relaxNodes(
+  points: { x: number; y: number }[],
+  minDist: number,
+): { x: number; y: number }[] {
+  return Array.from({ length: 8 }).reduce(
+    (pts) =>
+      pts.map((p, i) =>
+        pts.reduce((q, o, j) => {
+          if (i === j) return q;
+          const dx = q.x - o.x;
+          const dy = q.y - o.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist >= minDist) return q;
+          if (dist === 0) return { x: q.x + (i < j ? -minDist / 2 : minDist / 2), y: q.y };
+          const push = (minDist - dist) / 2;
+          return { x: q.x + (dx / dist) * push, y: q.y + (dy / dist) * push };
+        }, p),
+      ),
+    points,
+  );
+}
+
 export function localCenter(
   rect: { left: number; top: number; width: number; height: number },
   stage: { left: number; top: number },
