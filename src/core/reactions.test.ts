@@ -88,14 +88,14 @@ describe("reactionFlight", () => {
 
   it("starts outside the card edge and shrinks while flying", () => {
     const flight = reactionFlight(card, stage, [0, 0, 0, 0, 0.5, 0.5]);
-    expect(flight.size).toBe(10);
+    expect(flight.size).toBe(14);
     expect(flight.dur).toBe(1700);
     expect(flight.frames).toHaveLength(4);
-    expect(flight.frames[0].transform).toContain("translate(306px, 100px)");
+    expect(flight.frames[0].transform).toContain("translate(308.4px, 100px)");
     expect(flight.frames[0].transform).toContain("scale(0.7)");
-    expect(flight.frames[3].transform).toContain("translate(324px, 94px)");
+    expect(flight.frames[3].transform).toContain("translate(332.4px, 92px)");
     expect(flight.frames[3].transform).toContain("scale(0.45)");
-    expect(flight.frames[1].opacity).toBe(0.42);
+    expect(flight.frames[1].opacity).toBe(0.6);
   });
 
   it("is deterministic for the same random values", () => {
