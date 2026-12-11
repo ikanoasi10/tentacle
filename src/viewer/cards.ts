@@ -169,7 +169,7 @@ export class CardStage {
   }
 
   displayedIds(): string[] {
-    return [...this.cards.values()].filter((c) => c.phase !== "out").map((c) => c.id);
+    return [...this.cards.values()].map((c) => c.id);
   }
 
   scheduleReactions(id: string, evs: NostrEvent[]) {
@@ -189,22 +189,24 @@ export class CardStage {
       this.reactionBuffer = holdReaction(this.reactionBuffer, id, ev);
       return;
     }
-    if (card.phase === "out" || card.splatted) return;
+    if (card.splatted) return;
     if (card.reactionSeen.has(ev.id) || card.reactionCount >= REACTION_CARD_CAP) return;
     const glyph = parseReaction(ev);
     if (!glyph) return;
     if (this.stage.querySelectorAll(".reaction-particle").length >= REACTION_PARTICLE_CAP) return;
     card.reactionSeen.add(ev.id);
     card.reactionCount++;
-    const now = performance.now();
-    const extended = extendDeadline(
-      card.hovering ? now + card.remaining : card.deadline,
-      card.shownAt,
-      now,
-    );
-    if (card.hovering) card.remaining = Math.max(0, extended - now);
-    else card.deadline = extended;
-    this.tickCard(card);
+    if (card.phase !== "out") {
+      const now = performance.now();
+      const extended = extendDeadline(
+        card.hovering ? now + card.remaining : card.deadline,
+        card.shownAt,
+        now,
+      );
+      if (card.hovering) card.remaining = Math.max(0, extended - now);
+      else card.deadline = extended;
+      this.tickCard(card);
+    }
     if (glyph.type === "glyph") this.spawnReaction(card, glyph, null);
     else if (this.deps.resolveImage) {
       void this.deps.resolveImage(glyph.url).then((url) => {
