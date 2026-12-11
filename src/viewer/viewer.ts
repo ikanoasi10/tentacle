@@ -200,7 +200,7 @@ export class TentacleViewer extends HTMLElement {
       override: this.getAttribute("theme") ?? undefined,
     });
     this.theme.start();
-    this.stopWakeLock = keepScreenAwake();
+    this.syncWakeLock();
     document.addEventListener("visibilitychange", this.onVisibility);
     if (document.hidden) this.hiddenAt = Date.now();
   }
@@ -208,7 +208,7 @@ export class TentacleViewer extends HTMLElement {
   private startObservers() {
     this.resizeObs = new ResizeObserver(() => {
       this.nodes.forEach((_el, url) => this.placeNode(url));
-      this.cardStage.pokeEdges();
+      this.cardStage.pokeEdges(true);
     });
     this.resizeObs.observe(this.stage);
     this.langObs = new MutationObserver(() => this.refreshLocale());
@@ -565,7 +565,7 @@ export class TentacleViewer extends HTMLElement {
       this.settings.positions[url] = { x: fx, y: fy };
       this.nodeFrac.set(url, { x: fx, y: fy });
       this.placeNode(url);
-      this.cardStage.pokeEdges();
+      this.cardStage.pokeEdges(true);
     };
     const up = (ev: PointerEvent) => {
       if (ev.pointerId !== id) return;
@@ -666,7 +666,17 @@ export class TentacleViewer extends HTMLElement {
     }, EGG_FADE_MS);
   }
 
+  private syncWakeLock() {
+    const wanted = onRelays(this.settings).length > 0 || !!this.flavor.relayListOnly;
+    if (wanted && !this.stopWakeLock) this.stopWakeLock = keepScreenAwake();
+    if (!wanted && this.stopWakeLock) {
+      this.stopWakeLock();
+      this.stopWakeLock = null;
+    }
+  }
+
   private updateEmpty() {
+    this.syncWakeLock();
     const el = this.root.querySelector(".empty") as HTMLElement | null;
     if (!el) return;
     el.classList.toggle("hidden", this.cardStage.totalCount() > 0);

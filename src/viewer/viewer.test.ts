@@ -770,3 +770,31 @@ describe("relay add button", () => {
     expect(chips[0]?.textContent).toContain("added.example.com");
   });
 });
+
+describe("TentacleViewer wake lock", () => {
+  it("holds the wake lock only while a relay is set", async () => {
+    const sentinel = {
+      release: vi.fn(async () => {}),
+      addEventListener: () => {},
+    };
+    const request = vi.fn(async () => sentinel);
+    Object.defineProperty(navigator, "wakeLock", {
+      value: { request },
+      configurable: true,
+    });
+    try {
+      const { el } = await mount(0);
+      await sleep(20);
+      expect(request).not.toHaveBeenCalled();
+      el.addRelays(["wss://r0.example.com"]);
+      await sleep(20);
+      expect(request).toHaveBeenCalledTimes(1);
+      el.removeRelay("wss://r0.example.com");
+      await sleep(20);
+      expect(sentinel.release).toHaveBeenCalledTimes(1);
+      el.remove();
+    } finally {
+      Reflect.deleteProperty(navigator, "wakeLock");
+    }
+  });
+});

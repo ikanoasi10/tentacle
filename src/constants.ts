@@ -76,6 +76,7 @@ export const EGG_MESSAGE_MS = 5000;
 export const EGG_FADE_MS = 300;
 export const PACKET_MS = 520;
 export const EDGE_DRAW_MS = 800;
+export const EDGE_FRAME_MS = 33;
 export const EDGE_SETTLE_MS = 50;
 export const ARC_LIFT_MAX = 130;
 export const ARC_LIFT_RATIO = 0.22;
