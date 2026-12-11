@@ -17,7 +17,7 @@ import { type BootScreen, startBootScreen } from "./boot";
 import { shellHtml } from "./shell.view";
 
 import { loadSettings, onRelays } from "./settings";
-import { defaultPos } from "./stage";
+import { defaultPos, separateFromNodes } from "./stage";
 import { ProfileStore, RelayListStore } from "../core/stores";
 import { normalizeRelayUrl, pubkeyFromBech32 } from "../core/text";
 import { BombControl } from "./bomb";
@@ -36,6 +36,7 @@ import {
   DRAG_MAX_Y,
   DRAG_MIN_X,
   DRAG_MIN_Y,
+  NODE_MIN_SEPARATION_PX,
   EGG_FADE_MS,
   EGG_MESSAGE_MS,
   MAX_CARDS,
@@ -560,8 +561,16 @@ export class TentacleViewer extends HTMLElement {
     const move = (ev: PointerEvent) => {
       if (ev.pointerId !== id) return;
       const r = this.stage.getBoundingClientRect();
-      const fx = Math.min(DRAG_MAX_X, Math.max(DRAG_MIN_X, (ev.clientX - r.left) / r.width));
-      const fy = Math.min(DRAG_MAX_Y, Math.max(DRAG_MIN_Y, (ev.clientY - r.top) / r.height));
+      const others = [...this.nodeFrac.entries()]
+        .filter(([u]) => u !== url)
+        .map(([, f]) => ({ x: f.x * r.width, y: f.y * r.height }));
+      const separated = separateFromNodes(
+        { x: ev.clientX - r.left, y: ev.clientY - r.top },
+        others,
+        NODE_MIN_SEPARATION_PX,
+      );
+      const fx = Math.min(DRAG_MAX_X, Math.max(DRAG_MIN_X, separated.x / r.width));
+      const fy = Math.min(DRAG_MAX_Y, Math.max(DRAG_MIN_Y, separated.y / r.height));
       this.settings.positions[url] = { x: fx, y: fy };
       this.nodeFrac.set(url, { x: fx, y: fy });
       this.placeNode(url);
