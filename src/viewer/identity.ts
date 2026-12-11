@@ -16,6 +16,7 @@ export interface IdentityDeps {
   importNote: (text: string) => void;
   retainAuthors: (authors: Set<string>) => void;
   dropBacklog: () => void;
+  onImportBusy?: (busy: boolean) => void;
 }
 
 interface Watermark {
@@ -65,7 +66,12 @@ export class IdentityControl {
     return this.importPhase.phase === "awaiting" || this.bootstrapping;
   }
 
+  private emitImportBusy() {
+    this.deps.onImportBusy?.(this.importBusy);
+  }
+
   private notifyImportWaiters() {
+    this.emitImportBusy();
     if (this.importBusy) return;
     const waiters = this.importWaiters;
     this.importWaiters = [];
@@ -136,6 +142,7 @@ export class IdentityControl {
     }
     this.bootstrapLookupTried = true;
     this.bootstrapping = true;
+    this.emitImportBusy();
     const ev = await fetchRelayListViaLookup(pk);
     this.bootstrapping = false;
     this.notifyImportWaiters();
@@ -221,6 +228,7 @@ export class IdentityControl {
     this.deps.save();
     if (this.settings.feed === "follow") this.applyFeed();
     this.importPhase = { phase: "awaiting", manual: this.manualArmed };
+    this.emitImportBusy();
     this.deps.importNote(onRelays(this.settings).length ? t().pubkeyFetching : t().pubkeySearching);
     this.pool.wantRelayList(pk);
     if (!onRelays(this.settings).length) void this.bootstrapFromLookup(pk);

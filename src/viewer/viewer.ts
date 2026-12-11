@@ -30,6 +30,7 @@ import { ThemeControl } from "./theme";
 import { keepScreenAwake } from "./wake-lock";
 
 import {
+  BOOT_MAX_MS,
   AGGREGATION_WINDOW_MS,
   DRAG_MAX_X,
   DRAG_MAX_Y,
@@ -83,6 +84,7 @@ export class TentacleViewer extends HTMLElement {
   private langObs: MutationObserver | null = null;
   private boot: BootScreen | null = null;
   private bootShown = false;
+  private loaderTimer: number | undefined;
 
   constructor(flavor: ViewerFlavor = browserFlavor) {
     super();
@@ -106,7 +108,20 @@ export class TentacleViewer extends HTMLElement {
       importNote: (text) => this.panel.importNote(text),
       retainAuthors: (authors) => this.cardStage.retainAuthors(authors),
       dropBacklog: () => this.aggregator.dropBacklog(),
+      onImportBusy: (busy) => this.setImportLoader(busy),
     });
+  }
+
+  private setImportLoader(busy: boolean) {
+    const loader = this.root.querySelector<HTMLElement>(".loader");
+    if (!loader) return;
+    window.clearTimeout(this.loaderTimer);
+    loader.hidden = !busy;
+    if (busy) {
+      this.loaderTimer = window.setTimeout(() => {
+        loader.hidden = true;
+      }, BOOT_MAX_MS);
+    }
   }
 
   connectedCallback() {
@@ -224,6 +239,7 @@ export class TentacleViewer extends HTMLElement {
     this.live = false;
     this.langObs?.disconnect();
     this.langObs = null;
+    window.clearTimeout(this.loaderTimer);
     this.boot?.stop();
     this.boot = null;
     this.identity.stop();
