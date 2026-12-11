@@ -6,6 +6,7 @@ import {
   clampCardCenter,
   frameSizeFor,
   localCenter,
+  relaxNodes,
 } from "./stage";
 
 function parse(d: string) {
@@ -98,5 +99,40 @@ describe("clampCardCenter", () => {
     const { cx, cy } = clampCardCenter(5, 1000, 800, 600, 100, 50);
     expect(cx).toBe(100 + 8);
     expect(cy).toBe(600 - 50 - 8);
+  });
+});
+
+describe("relaxNodes", () => {
+  it("separates exactly overlapping nodes", () => {
+    const [a, b] = relaxNodes(
+      [
+        { x: 100, y: 100 },
+        { x: 100, y: 100 },
+      ],
+      52,
+    );
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(51.9);
+  });
+
+  it("leaves distant nodes alone", () => {
+    const pts = [
+      { x: 0, y: 0 },
+      { x: 200, y: 0 },
+    ];
+    expect(relaxNodes(pts, 52)).toEqual(pts);
+  });
+
+  it("spreads a cluster of three", () => {
+    const pts = relaxNodes(
+      [
+        { x: 100, y: 100 },
+        { x: 105, y: 100 },
+        { x: 102, y: 105 },
+      ],
+      52,
+    );
+    for (let i = 0; i < pts.length; i++)
+      for (let j = i + 1; j < pts.length; j++)
+        expect(Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y)).toBeGreaterThanOrEqual(50);
   });
 });

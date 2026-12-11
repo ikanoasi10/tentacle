@@ -17,7 +17,7 @@ import { type BootScreen, startBootScreen } from "./boot";
 import { shellHtml } from "./shell.view";
 
 import { loadSettings, onRelays } from "./settings";
-import { defaultPos } from "./stage";
+import { defaultPos, relaxNodes } from "./stage";
 import { ProfileStore, RelayListStore } from "../core/stores";
 import { normalizeRelayUrl, pubkeyFromBech32 } from "../core/text";
 import { BombControl } from "./bomb";
@@ -78,6 +78,7 @@ export class TentacleViewer extends HTMLElement {
   private svg!: SVGSVGElement;
   private nodeFrac = new Map<string, { x: number; y: number }>();
   private dragging = new Set<string>();
+  private relaxing = false;
   private resizeObs: ResizeObserver | null = null;
   private live = false;
   private stopWakeLock: (() => void) | null = null;
@@ -207,6 +208,7 @@ export class TentacleViewer extends HTMLElement {
 
   private startObservers() {
     this.resizeObs = new ResizeObserver(() => {
+      this.relaxNodePositions();
       this.nodes.forEach((_el, url) => this.placeNode(url));
       this.cardStage.pokeEdges(true);
     });
@@ -539,11 +541,43 @@ export class TentacleViewer extends HTMLElement {
       this.settings.positions[url] ??
       defaultPos([...this.nodes.keys()].indexOf(url), onRelays(this.settings).length);
     this.nodeFrac.set(url, pos);
-    this.placeNode(url);
+    this.relaxNodePositions();
+    this.nodes.forEach((_el, u) => this.placeNode(u));
     el.addEventListener("pointerdown", (e) => this.dragNode(e, url));
   }
 
+  private relaxNodePositions() {
+    if (this.dragging.size || this.relaxing) return;
+    this.relaxing = true;
+    const r = this.stage.getBoundingClientRect();
+    if (!r.width || !r.height) {
+      this.relaxing = false;
+      return;
+    }
+    const urls = [...this.nodeFrac.keys()];
+    const nodeWidth = this.nodes.get(urls[0])?.getBoundingClientRect().width ?? 0;
+    if (!nodeWidth) {
+      this.relaxing = false;
+      return;
+    }
+    const relaxed = relaxNodes(
+      urls.map((u) => {
+        const f = this.nodeFrac.get(u)!;
+        return { x: f.x * r.width, y: f.y * r.height };
+      }),
+      nodeWidth / 2,
+    );
+    urls.forEach((u, i) => {
+      this.nodeFrac.set(u, {
+        x: Math.min(DRAG_MAX_X, Math.max(DRAG_MIN_X, relaxed[i].x / r.width)),
+        y: Math.min(DRAG_MAX_Y, Math.max(DRAG_MIN_Y, relaxed[i].y / r.height)),
+      });
+    });
+    this.relaxing = false;
+  }
+
   private placeNode(url: string) {
+    this.relaxNodePositions();
     const el = this.nodes.get(url);
     const frac = this.nodeFrac.get(url);
     if (!el || !frac) return;
@@ -573,6 +607,10 @@ export class TentacleViewer extends HTMLElement {
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
       this.dragging.delete(url);
+      this.nodes.forEach((_el, u) => this.placeNode(u));
+      const frac = this.nodeFrac.get(url);
+      if (frac) this.settings.positions[url] = { ...frac };
+      this.cardStage.pokeEdges(true);
       this.save();
     };
     window.addEventListener("pointermove", move);
