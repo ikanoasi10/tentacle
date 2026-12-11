@@ -7,12 +7,17 @@ import { CONTACTS_FALLBACK_MS } from "../constants";
 import { IdentityControl } from "./identity";
 import type { Settings } from "./settings";
 
-const lookups = vi.hoisted(() => ({ relayList: 0, contacts: 0, contactsEv: null as unknown }));
+const lookups = vi.hoisted(() => ({
+  relayList: 0,
+  contacts: 0,
+  contactsEv: null as unknown,
+  relayListEv: null as unknown,
+}));
 
 vi.mock("../core/query", () => ({
   fetchRelayListViaLookup: async () => {
     lookups.relayList += 1;
-    return null;
+    return lookups.relayListEv;
   },
   fetchContactsViaLookup: async () => {
     lookups.contacts += 1;
@@ -45,6 +50,9 @@ function harness(relays: string[]) {
   const wants: string[] = [];
   const relayListWants: string[] = [];
   const retains: string[][] = [];
+  const saves: number[] = [];
+  const puts: string[] = [];
+  const drops: number[] = [];
   const feedAuthors: (string[] | null)[] = [];
   const identity = new IdentityControl({
     settings,
@@ -53,8 +61,8 @@ function harness(relays: string[]) {
       wantContacts: (pk: string) => wants.push(pk),
       setFeedAuthors: (authors: string[] | null) => feedAuthors.push(authors),
     } as unknown as PoolLike,
-    relayLists: { put: () => {} } as unknown as RelayListStore,
-    save: () => {},
+    relayLists: { put: (ev: { id: string }) => puts.push(ev.id) } as unknown as RelayListStore,
+    save: () => saves.push(1),
     addRelay: (url: string, manual?: boolean) => {
       adds.push({ url, manual: !!manual });
       const entry = settings.relays.find((r) => r.url === url);
@@ -64,9 +72,21 @@ function harness(relays: string[]) {
     },
     importNote: (text: string) => notes.push(text),
     retainAuthors: (authors: Set<string>) => retains.push([...authors].sort()),
-    dropBacklog: () => {},
+    dropBacklog: () => drops.push(1),
   });
-  return { identity, notes, adds, settings, wants, relayListWants, retains, feedAuthors };
+  return {
+    identity,
+    notes,
+    adds,
+    settings,
+    wants,
+    relayListWants,
+    retains,
+    feedAuthors,
+    saves,
+    puts,
+    drops,
+  };
 }
 
 describe("IdentityControl relay list import", () => {
@@ -584,5 +604,134 @@ describe("IdentityControl reset", () => {
     identity.setPubkey(PK);
     identity.applyRelayList(ev);
     expect(adds.at(-1)).toEqual({ url: "wss://listed.example.com", manual: true });
+  });
+});
+
+describe("IdentityControl mutation gaps", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", globalThis);
+    lookups.relayListEv = null;
+    lookups.contactsEv = null;
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("trims the pubkey and rejects malformed values without side effects", () => {
+    const { identity, settings, notes, saves } = harness(["wss://own.example.com"]);
+    expect(identity.setPubkey("not-a-key")).toBe(false);
+    expect(identity.setPubkey(`x${PK}`)).toBe(false);
+    expect(identity.setPubkey(`${PK}x`)).toBe(false);
+    expect(settings.pubkey).toBeUndefined();
+    expect(notes).toEqual([]);
+    expect(identity.setPubkey(`  ${PK}  `)).toBe(true);
+    expect(settings.pubkey).toBe(PK);
+    expect(saves).toHaveLength(1);
+  });
+
+  it("saves on clearPubkey and stores every relay list it sees", () => {
+    const { identity, saves, puts } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.applyRelayList({ ...listEv("other", 100, []), pubkey: "d".repeat(64) });
+    expect(puts).toEqual(["other"]);
+    const before = saves.length;
+    identity.clearPubkey();
+    expect(saves.length).toBe(before + 1);
+  });
+
+  it("drops the backlog and empties the feed with no pubkey in follow mode", () => {
+    const { identity, settings, feedAuthors, retains, drops } = harness(["wss://own.example.com"]);
+    settings.feed = "follow";
+    identity.applyFeed();
+    expect(drops).toHaveLength(1);
+    expect(feedAuthors.at(-1)).toEqual([]);
+    expect(retains.at(-1)).toEqual([]);
+  });
+
+  it("feeds cached followees plus the pubkey itself, deduplicated", () => {
+    const { identity, settings, feedAuthors, retains } = harness(["wss://own.example.com"]);
+    settings.feed = "follow";
+    settings.pubkey = PK;
+    settings.followees = ["b".repeat(64), PK];
+    identity.applyFeed();
+    expect(feedAuthors.at(-1)).toEqual(["b".repeat(64), PK]);
+    expect(retains.at(-1)).toEqual(["b".repeat(64), PK].sort());
+  });
+
+  it("applies a relay list found by the bootstrap lookup", async () => {
+    lookups.relayListEv = listEv("ev1", 100, ["wss://listed.example.com"]);
+    const { identity, adds } = harness([]);
+    identity.setPubkey(PK);
+    await sleep(20);
+    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
+  });
+
+  it("notes no-new-relays when a list at time zero settles a repeated import", async () => {
+    const { identity, notes } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev0", 0, ["wss://listed.example.com"]));
+    identity.beginImport();
+    identity.setPubkey(PK);
+    await identity.bootstrapFromLookup(PK);
+    expect(notes.at(-1)).toBe(t().noNewRelays);
+  });
+
+  it("saves when contacts land and when the lookup sweep settles", async () => {
+    const { identity, settings, saves } = harness(["wss://own.example.com"]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    const before = saves.length;
+    identity.applyContacts({
+      id: "c1",
+      pubkey: PK,
+      created_at: 100,
+      kind: 3,
+      tags: [["p", "b".repeat(64)]],
+      content: "",
+      sig: "s",
+    });
+    expect(saves.length).toBe(before + 1);
+
+    const second = harness([]);
+    second.settings.feed = "follow";
+    second.identity.setPubkey(PK);
+    await sleep(20);
+    expect(second.settings.followees).toEqual([]);
+    expect(second.saves.length).toBeGreaterThan(1);
+  });
+
+  it("cancels the contacts fallback timer on contacts, reset and stop", async () => {
+    vi.useFakeTimers();
+    const first = harness(["wss://own.example.com"]);
+    first.settings.feed = "follow";
+    first.identity.setPubkey(PK);
+    first.identity.applyContacts({
+      id: "c1",
+      pubkey: PK,
+      created_at: 100,
+      kind: 3,
+      tags: [],
+      content: "",
+      sig: "s",
+    });
+    lookups.contacts = 0;
+    await vi.advanceTimersByTimeAsync(CONTACTS_FALLBACK_MS);
+    expect(lookups.contacts).toBe(0);
+
+    const second = harness(["wss://own.example.com"]);
+    second.settings.feed = "follow";
+    second.identity.setPubkey(PK);
+    second.identity.reset();
+    await vi.advanceTimersByTimeAsync(CONTACTS_FALLBACK_MS);
+    expect(lookups.contacts).toBe(0);
+
+    const third = harness(["wss://own.example.com"]);
+    third.settings.feed = "follow";
+    third.identity.setPubkey(PK);
+    third.identity.stop();
+    await vi.advanceTimersByTimeAsync(CONTACTS_FALLBACK_MS);
+    expect(lookups.contacts).toBe(0);
   });
 });

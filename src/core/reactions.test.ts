@@ -77,6 +77,10 @@ describe("parseReaction", () => {
 
   it("rejects plain text and long content", () => {
     expect(parseReaction(ev("nice"))).toBeNull();
+    expect(parseReaction(ev("🔥🔥🔥🔥🔥🔥🔥🔥"))).toEqual({
+      type: "glyph",
+      glyph: "🔥🔥🔥🔥🔥🔥🔥🔥",
+    });
     expect(parseReaction(ev("🔥🔥🔥🔥🔥🔥🔥🔥🔥"))).toBeNull();
     expect(parseReaction(ev("🔥 fire"))).toBeNull();
   });
@@ -98,6 +102,20 @@ describe("reactionFlight", () => {
     expect(flight.frames[1].opacity).toBe(0.6);
   });
 
+  it("computes the exact flight for mid-range random values", () => {
+    const flight = reactionFlight(card, { left: 10, top: 20 }, [0.5, 0.25, 0.5, 0.5, 1, 1]);
+    expect(flight.size).toBe(16);
+    expect(flight.dur).toBe(2050);
+    expect(flight.frames[0].transform).toBe(
+      "translate(190px, 139.6px) translate(-50%,-50%) rotate(12deg) scale(0.7)",
+    );
+    expect(flight.frames[1].transform).toContain("rotate(16.5deg) scale(1)");
+    expect(flight.frames[2].transform).toContain("rotate(23.700000000000003deg) scale(0.72)");
+    expect(flight.frames[2].opacity).toBeCloseTo(0.45);
+    expect(flight.frames[3].transform).toContain("translate(190px, 164.93333333333334px)");
+    expect(flight.frames[3].transform).toContain("rotate(30deg) scale(0.45)");
+  });
+
   it("is deterministic for the same random values", () => {
     const rand = [0.3, 0.7, 0.2, 0.9, 0.1, 0.8] as const;
     expect(reactionFlight(card, stage, rand)).toEqual(reactionFlight(card, stage, rand));
@@ -115,10 +133,11 @@ describe("holdReaction", () => {
     expect(one.get("a")).toHaveLength(1);
     expect(holdReaction(one, "a", ev("r1")).get("a")).toHaveLength(1);
     const full = Array.from({ length: 16 }, (_, i) => i).reduce(
-      (buf, i) => holdReaction(buf, "a", ev(`r${i}`)),
+      (buf, i) => holdReaction(buf, "a", ev(`s${i}`)),
       one,
     );
     expect(full.get("a")).toHaveLength(16);
+    expect(holdReaction(full, "a", ev("overflow")).get("a")).toHaveLength(16);
   });
 
   it("evicts the oldest target beyond the buffer cap", () => {
@@ -129,6 +148,10 @@ describe("holdReaction", () => {
     expect(filled.size).toBe(64);
     expect(filled.has("t0")).toBe(false);
     expect(filled.has("t64")).toBe(true);
+    const refreshed = holdReaction(filled, "t1", ev("again"));
+    const grown = holdReaction(refreshed, "t65", ev("new"));
+    expect(grown.has("t1")).toBe(true);
+    expect(grown.has("t2")).toBe(false);
   });
 });
 
