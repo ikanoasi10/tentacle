@@ -190,9 +190,9 @@ describe("readableLength", () => {
 });
 
 describe("holdMsForLength", () => {
-  it("clamps between 1.5s and 6s", () => {
-    expect(holdMsForLength(0)).toBe(1500);
-    expect(holdMsForLength(10)).toBe(1600);
+  it("clamps between 3s and 6s", () => {
+    expect(holdMsForLength(0)).toBe(3000);
+    expect(holdMsForLength(10)).toBe(3000);
     expect(holdMsForLength(100)).toBe(5200);
     expect(holdMsForLength(1000)).toBe(6000);
   });
