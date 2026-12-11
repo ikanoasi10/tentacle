@@ -24,7 +24,6 @@ export const css = `
   --t-btn2-border:#2f3d5e;
   --t-accent:#57a7ff;
   --t-accent-bg:#1f6fd6;
-  --t-accent-glow:#57a7ff44;
   --t-accent-fade:#57a7ff77;
   --t-accent-clear:#57a7ff00;
   --t-accent-text:#a9c6f5;
@@ -65,7 +64,6 @@ export const css = `
   --t-btn2-border:#b9cbd4;
   --t-accent:#0d6fc4;
   --t-accent-bg:#0d6fc4;
-  --t-accent-glow:#0d6fc433;
   --t-accent-fade:#0d6fc455;
   --t-accent-clear:#0d6fc400;
   --t-accent-text:#2f6b8a;

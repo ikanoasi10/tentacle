@@ -199,7 +199,6 @@ export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
     "--t-btn2-border": ensureContrast(rampHex(0.24), [c.bg, c.surface], 2),
     "--t-accent": accent,
     "--t-accent-bg": ensureContrast(accent, ["#ffffff"], 4.5),
-    "--t-accent-glow": alpha(accent, 0.24),
     "--t-accent-fade": alpha(accent, 0.4),
     "--t-accent-clear": alpha(accent, 0),
     "--t-accent-text": accentText,

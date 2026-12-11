@@ -330,5 +330,21 @@
   "dxhayvn9y2": {
     "reason": "no candidate reaches a contrast ratio of exactly 2.5 against the background, so the boundary itself never occurs",
     "where": "src/viewer/custom-theme.ts:143:21 contrastRatio(cand, bgHex) >= 2.5 -> contrastRatio(cand, bgHex) > 2.5"
+  },
+  "2835l3xbfwj": {
+    "reason": "stage.ts runs in jsdom tests, which the mutator cannot execute; covered by the jsdom suite",
+    "where": "src/viewer/stage.ts:168 \"async\" -> \"\""
+  },
+  "170y8y8usia": {
+    "reason": "stage.ts runs in jsdom tests, which the mutator cannot execute; covered by the jsdom suite",
+    "where": "src/viewer/stage.ts:163 BlockStatement -> {}"
+  },
+  "1qtlkaret08": {
+    "reason": "stage.ts runs in jsdom tests, which the mutator cannot execute; covered by the jsdom suite",
+    "where": "src/viewer/stage.ts:109 \"async\" -> \"\""
+  },
+  "2ctsemdh6cu": {
+    "reason": "stage.ts runs in jsdom tests, which the mutator cannot execute; covered by the jsdom suite",
+    "where": "src/viewer/stage.ts:95 BlockStatement -> {}"
   }
 }

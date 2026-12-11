@@ -667,7 +667,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private syncWakeLock() {
-    const wanted = onRelays(this.settings).length > 0;
+    const wanted = onRelays(this.settings).length > 0 || !!this.flavor.relayListOnly;
     if (wanted && !this.stopWakeLock) this.stopWakeLock = keepScreenAwake();
     if (!wanted && this.stopWakeLock) {
       this.stopWakeLock();
