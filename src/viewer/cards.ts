@@ -596,12 +596,14 @@ export class CardStage {
     };
     requestAnimationFrame(stageIn);
     window.setTimeout(stageIn, STAGE_IN_FALLBACK_MS);
-    card.el.addEventListener("mouseenter", () => {
+    card.el.addEventListener("pointerenter", (e) => {
+      if (e.pointerType !== "mouse") return;
       card.hovering = true;
       card.remaining = Math.max(0, card.deadline - performance.now());
       this.tickCard(card);
     });
-    card.el.addEventListener("mouseleave", () => {
+    card.el.addEventListener("pointerleave", (e) => {
+      if (e.pointerType !== "mouse" || !card.hovering) return;
       card.hovering = false;
       card.deadline = performance.now() + card.remaining;
       this.tickCard(card);
