@@ -57,7 +57,6 @@ export const DRAG_MIN_X = 0.03;
 export const DRAG_MAX_X = 0.97;
 export const DRAG_MIN_Y = 0.08;
 export const DRAG_MAX_Y = 0.95;
-export const NODE_MIN_SEPARATION_PX = 52;
 export const NODE_ANCHOR_Y = 30;
 export const SHOW_RETRY_MAX = 8;
 export const SHOW_RETRY_MS = 250;

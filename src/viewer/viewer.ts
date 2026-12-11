@@ -36,7 +36,6 @@ import {
   DRAG_MAX_Y,
   DRAG_MIN_X,
   DRAG_MIN_Y,
-  NODE_MIN_SEPARATION_PX,
   EGG_FADE_MS,
   EGG_MESSAGE_MS,
   MAX_CARDS,
@@ -556,12 +555,16 @@ export class TentacleViewer extends HTMLElement {
       return;
     }
     const urls = [...this.nodeFrac.keys()];
+    const nodeWidth = this.nodes.get(urls[0])?.getBoundingClientRect().width ?? 0;
+    if (!nodeWidth) {
+      this.relaxing = false;
+      return;
+    }
     const relaxed = relaxNodes(
       urls.map((u) => {
         const f = this.nodeFrac.get(u)!;
         return { x: f.x * r.width, y: f.y * r.height };
       }),
-      NODE_MIN_SEPARATION_PX,
     );
     urls.forEach((u, i) => {
       this.nodeFrac.set(u, {
