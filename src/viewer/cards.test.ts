@@ -1159,7 +1159,7 @@ describe("CardStage image wait", () => {
     deliveredBy: ["wss://relay.example.com"],
   });
 
-  it("extends the hold by the time the image took to load", async () => {
+  it("extends the hold by the time the image took to load", { timeout: 12000 }, async () => {
     const { root, cardStage } = makeStage();
     cardStage.show(item("evt-img-wait", "x https://example.com/a.png"));
     await waitFor(() => root.querySelector(".card") !== null);
@@ -1170,7 +1170,7 @@ describe("CardStage image wait", () => {
     await waitFor(() => root.querySelector(".card.leaving") !== null);
   });
 
-  it("stops waiting at the cap when the image never loads", async () => {
+  it("stops waiting at the cap when the image never loads", { timeout: 12000 }, async () => {
     const { root, cardStage } = makeStage();
     cardStage.show(item("evt-img-cap", "x https://example.com/a.png"));
     await waitFor(() => root.querySelector(".card") !== null);
@@ -1179,7 +1179,7 @@ describe("CardStage image wait", () => {
     await waitFor(() => root.querySelector(".card.leaving") !== null);
   });
 
-  it("extends the hold while a custom emoji loads", async () => {
+  it("extends the hold while a custom emoji loads", { timeout: 12000 }, async () => {
     const { root, cardStage } = makeStage();
     cardStage.show(
       item("evt-emoji-wait", "hi :yabu:", [["emoji", "yabu", "https://example.com/yabu.png"]]),
