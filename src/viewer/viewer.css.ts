@@ -256,7 +256,7 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
 .card { position:absolute; width:min(var(--sz-card), 42vw); z-index:20;
   background:var(--t-card-bg); border:var(--bw-1) solid var(--t-border-strong); border-radius:var(--r-12);
   padding:var(--sp-12) var(--sp-16); box-shadow:0 10px 34px var(--t-shadow); opacity:0;
-  transform:translate(-50%,-50%) scale(.96); transition:opacity ${FADE_MS}ms ease, transform ${FADE_MS}ms ease;
+  transform:translate(-50%,-50%) scale(.96); transition:opacity ${FADE_MS}ms ease, transform ${FADE_MS}ms ease, border-color .6s ease;
   &.extended { border-color:var(--t-accent); }
   &.in { opacity:1; transform:translate(-50%,-50%) scale(1); }
   &.leaving .inner { opacity:0; transition:opacity .22s ease; }
