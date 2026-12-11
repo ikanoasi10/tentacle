@@ -1885,3 +1885,86 @@ describe("RelayPool.verifyOnce", () => {
     expect(pool.verifyOnce(ev)).toBe(true);
   });
 });
+
+describe("RelayPool mutation gaps (reactions and verification)", () => {
+  it("does not route unknown kinds to the relay list handler", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const lists: string[] = [];
+    pool.onRelayList = (ev) => lists.push(ev.id);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const ev = finalizeEvent(
+      { kind: 2, created_at: 100, tags: [], content: "" },
+      generateSecretKey(),
+    );
+    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", ev]) });
+    expect(lists).toEqual([]);
+    pool.setRelays([]);
+  });
+
+  it("sends no reaction REQ before the connection opens", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    pool.setReactionTargets(["id-a"]);
+    await sleep(400);
+    expect(ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react")).toHaveLength(0);
+    pool.setRelays([]);
+  });
+
+  it("closes the reaction subscription when late relay information trims the budget", async () => {
+    let resolveFetch: (v: unknown) => void = () => {};
+    const pending = new Promise((r) => {
+      resolveFetch = r;
+    });
+    (globalThis as unknown as { fetch: unknown }).fetch = () => pending;
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.setReactionTargets(["id-a"]);
+    await sleep(400);
+    expect(ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react")).toHaveLength(1);
+    resolveFetch({
+      ok: true,
+      json: async () => ({ limitation: { max_subscriptions: 1 } }),
+    });
+    await sleep(100);
+    expect(ws.sent.filter((m) => m[0] === "CLOSE" && m[1] === "tentacle-react")).toHaveLength(1);
+    pool.setRelays([]);
+    (globalThis as unknown as { fetch: unknown }).fetch = async () => ({ ok: false });
+  });
+
+  it("rejects malformed events instead of throwing", () => {
+    const pool = new RelayPool();
+    const ev = finalizeEvent(
+      { kind: 1, created_at: 1, tags: [], content: "hi" },
+      generateSecretKey(),
+    );
+    const raw = JSON.parse(JSON.stringify(ev));
+    expect(pool.verifyOnce({ ...raw, tags: "nope" })).toBe(false);
+    expect(pool.verifyOnce(ev)).toBe(true);
+    const copy = JSON.parse(JSON.stringify(ev));
+    expect(pool.verifyOnce({ ...copy, tags: "nope" })).toBe(false);
+  });
+
+  it("evicts the oldest verified id beyond the cap", () => {
+    const pool = new RelayPool();
+    const sk = generateSecretKey();
+    const first = finalizeEvent({ kind: 1, created_at: 1, tags: [], content: "first" }, sk);
+    expect(pool.verifyOnce(first)).toBe(true);
+    const tamperedSig = () => ({
+      ...JSON.parse(JSON.stringify(first)),
+      sig: "0".repeat(128),
+    });
+    expect(pool.verifyOnce(tamperedSig())).toBe(true);
+    Array.from({ length: 2000 }, (_, i) => i).forEach((i) => {
+      pool.verifyOnce(finalizeEvent({ kind: 1, created_at: 2, tags: [], content: `n${i}` }, sk));
+    });
+    expect(pool.verifyOnce(tamperedSig())).toBe(false);
+  }, 30000);
+});
