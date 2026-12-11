@@ -94,7 +94,7 @@ describe("viewer css", () => {
   });
 
   it("fades the boot screen out over the stage", () => {
-    const boot = css.match(/\.boot, \.loader \{[^}]*\}/)?.[0] ?? "";
+    const boot = css.match(/\.boot \{[^}]*\}/)?.[0] ?? "";
     expect(boot).toContain("position:absolute");
     expect(boot).toContain("transition:opacity");
     const done = css.match(/&\.done \{[^}]*\}/)?.[0] ?? "";

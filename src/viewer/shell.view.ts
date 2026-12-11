@@ -17,7 +17,7 @@ export function shellHtml(hint: string, relayListOnly = false): string {
         <div class="bombbar"></div>
         <div class="portal-anchor"></div>
         <div class="boot"><img src="${iconUrl}" alt="" /><div class="bootmsg"></div></div>
-        <div class="loader" hidden><img src="${iconUrl}" alt="" /><div class="bootmsg on">${t().pubkeyFetching}</div></div>
+        <div class="loader" hidden><div class="spin"></div><div class="loadermsg">${t().pubkeyFetching}</div></div>
         <div class="feedbar"></div>
         <div class="themebar"></div>
         <div class="toolbar">
