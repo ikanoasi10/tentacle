@@ -60,6 +60,10 @@ export function relaxNodes(
   points: { x: number; y: number }[],
   minDist: number,
 ): { x: number; y: number }[] {
+  const crowded = points.some((p, i) =>
+    points.some((o, j) => i < j && Math.hypot(p.x - o.x, p.y - o.y) < minDist),
+  );
+  if (!crowded) return points;
   return Array.from({ length: 8 }).reduce(
     (pts) =>
       pts.map((p, i) =>
