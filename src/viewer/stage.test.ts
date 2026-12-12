@@ -136,3 +136,57 @@ describe("relaxNodes", () => {
         expect(Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y)).toBeGreaterThanOrEqual(50);
   });
 });
+
+describe("relaxNodes exact geometry", () => {
+  it("splits two close nodes symmetrically along their axis", () => {
+    expect(
+      relaxNodes(
+        [
+          { x: 100, y: 100 },
+          { x: 120, y: 100 },
+        ],
+        52,
+      ),
+    ).toEqual([
+      { x: 84, y: 100 },
+      { x: 136, y: 100 },
+    ]);
+  });
+
+  it("splits overlapping nodes left and right by index", () => {
+    expect(
+      relaxNodes(
+        [
+          { x: 100, y: 100 },
+          { x: 100, y: 100 },
+        ],
+        52,
+      ),
+    ).toEqual([
+      { x: 74, y: 100 },
+      { x: 126, y: 100 },
+    ]);
+  });
+
+  it("pushes diagonally along the connecting line", () => {
+    const [a, b] = relaxNodes(
+      [
+        { x: 100, y: 100 },
+        { x: 106, y: 108 },
+      ],
+      52,
+    );
+    expect(a.x).toBeCloseTo(87.4);
+    expect(a.y).toBeCloseTo(83.2);
+    expect(b.x).toBeCloseTo(118.6);
+    expect(b.y).toBeCloseTo(124.8);
+  });
+
+  it("leaves nodes exactly at the minimum distance alone", () => {
+    const pts = [
+      { x: 100, y: 100 },
+      { x: 152, y: 100 },
+    ];
+    expect(relaxNodes(pts, 52)).toEqual(pts);
+  });
+});
