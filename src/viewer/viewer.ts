@@ -17,7 +17,7 @@ import { type BootScreen, startBootScreen } from "./boot";
 import { shellHtml } from "./shell.view";
 
 import { loadSettings, onRelays } from "./settings";
-import { defaultPos, relaxNodes } from "./stage";
+import { defaultPos, pixelShiftOffset, relaxNodes } from "./stage";
 import { ProfileStore, RelayListStore } from "../core/stores";
 import { normalizeRelayUrl, pubkeyFromBech32 } from "../core/text";
 import { BombControl } from "./bomb";
@@ -41,6 +41,7 @@ import {
   MAX_CARDS,
   MISS_TTL_MS,
   NODE_ANCHOR_Y,
+  PIXEL_SHIFT_MS,
   PROFILE_DEBOUNCE_MS,
   PROFILE_TTL_MS,
   REVALIDATE_INTERVAL_MS,
@@ -79,6 +80,8 @@ export class TentacleViewer extends HTMLElement {
   private nodeFrac = new Map<string, { x: number; y: number }>();
   private dragging = new Set<string>();
   private relaxing = false;
+  private pixelShiftTimer: number | null = null;
+  private pixelShiftStep = 0;
   private resizeObs: ResizeObserver | null = null;
   private live = false;
   private stopWakeLock: (() => void) | null = null;
@@ -202,6 +205,12 @@ export class TentacleViewer extends HTMLElement {
     });
     this.theme.start();
     this.syncWakeLock();
+    this.pixelShiftTimer = window.setInterval(() => {
+      if (document.hidden) return;
+      this.pixelShiftStep += 1;
+      const offset = pixelShiftOffset(this.pixelShiftStep);
+      this.stage.style.transform = `translate(${offset.x}px, ${offset.y}px)`;
+    }, PIXEL_SHIFT_MS);
     document.addEventListener("visibilitychange", this.onVisibility);
     if (document.hidden) this.hiddenAt = Date.now();
   }
@@ -245,6 +254,8 @@ export class TentacleViewer extends HTMLElement {
     this.boot?.stop();
     this.boot = null;
     this.identity.stop();
+    if (this.pixelShiftTimer !== null) window.clearInterval(this.pixelShiftTimer);
+    this.pixelShiftTimer = null;
     if (this.eggTimer !== null) window.clearInterval(this.eggTimer);
     this.eggTimer = null;
     if (this.eggSwapTimer !== null) window.clearTimeout(this.eggSwapTimer);

@@ -6,6 +6,7 @@ import {
   clampCardCenter,
   frameSizeFor,
   localCenter,
+  pixelShiftOffset,
   relaxNodes,
 } from "./stage";
 
@@ -188,5 +189,17 @@ describe("relaxNodes exact geometry", () => {
       { x: 152, y: 100 },
     ];
     expect(relaxNodes(pts, 52)).toEqual(pts);
+  });
+});
+
+describe("pixelShiftOffset", () => {
+  it("walks a small circle and repeats every eight steps", () => {
+    const offsets = Array.from({ length: 8 }, (_, i) => pixelShiftOffset(i));
+    expect(offsets[0]).toEqual({ x: 3, y: 0 });
+    expect(offsets[2]).toEqual({ x: 0, y: 3 });
+    expect(offsets[4]).toEqual({ x: -3, y: 0 });
+    expect(offsets[6]).toEqual({ x: 0, y: -3 });
+    expect(pixelShiftOffset(8)).toEqual(offsets[0]);
+    for (const o of offsets) expect(Math.hypot(o.x, o.y)).toBeLessThanOrEqual(3.2);
   });
 });
