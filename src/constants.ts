@@ -132,3 +132,5 @@ export const REACTION_EXTEND_MS = 2500;
 export const REACTION_MAX_LIFE_MS = 15000;
 export const REACTION_SILHOUETTE_CACHE_CAP = 128;
 export const TAP_EXTEND_MS = 3000;
+export const PIXEL_SHIFT_MS = 60000;
+export const PIXEL_SHIFT_PX = 3;

@@ -6,6 +6,7 @@ import {
   IMAGE_FRAME_MAX_W_PX,
   NODE_RING_RX,
   NODE_RING_RY,
+  PIXEL_SHIFT_PX,
   STAGE_CENTER_X,
   STAGE_CENTER_Y,
 } from "../constants";
@@ -80,6 +81,14 @@ export function relaxNodes(
       ),
     points,
   );
+}
+
+export function pixelShiftOffset(step: number): { x: number; y: number } {
+  const angle = (step % 8) * (Math.PI / 4);
+  return {
+    x: Math.round(Math.cos(angle) * PIXEL_SHIFT_PX) + 0,
+    y: Math.round(Math.sin(angle) * PIXEL_SHIFT_PX) + 0,
+  };
 }
 
 export function localCenter(

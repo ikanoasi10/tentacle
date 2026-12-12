@@ -162,7 +162,7 @@ export const css = `
 :host { display:block; position:relative; overflow:hidden; background:
   var(--t-bg);
   color:var(--t-text); font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
-.stage { position:absolute; inset:0;
+.stage { position:absolute; inset:0; transition:transform 2s linear;
   &::before { content:""; position:absolute; top:0; left:0; right:0; height:env(safe-area-inset-top);
     background:var(--t-statusbar-bg); z-index:25; pointer-events:none; } }
 .cards { position:absolute; inset:0; z-index:20; pointer-events:none;
