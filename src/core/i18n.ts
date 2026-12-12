@@ -64,7 +64,7 @@ const ja: Strings = {
   quote: "引用あり",
   imported: "リレーリストから追加しました",
   noNewRelays: "新しいリレーは見つかりませんでした",
-  noRelayList: "リレーリストが見つかりませんでした。右上のリレー設定から追加してください",
+  noRelayList: "読み込みリレーが見つかりませんでした",
   pubkeyFetching: "公開鍵を設定しました。リレーリストを取得しています…",
   pubkeySearching: "公開鍵を設定しました。検索リレーからリレーリストを探しています…",
   loadingMessages: [
@@ -105,7 +105,7 @@ const en: Strings = {
   quote: "has a quote",
   imported: "Added from your relay list",
   noNewRelays: "No new relays were found",
-  noRelayList: "No relay list found. Add relays from the relay settings at the top right",
+  noRelayList: "No read relays were found",
   pubkeyFetching: "Public key set. Fetching your relay list…",
   pubkeySearching: "Public key set. Searching lookup relays for your relay list…",
   loadingMessages: [
