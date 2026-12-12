@@ -687,7 +687,7 @@ describe("ui language", () => {
   it("shows English labels with lang=en", async () => {
     const el = await mountLang("en");
     const root = el.shadowRoot as ShadowRoot;
-    expect(root.querySelector(".loginbtn")?.textContent).toBe("Add from your relay list");
+    expect(root.querySelector(".loginbtn")?.textContent).toBe("Easy add");
     expect(root.querySelector(".toolbar .toolbtn")?.getAttribute("aria-label")).toBe(
       "Relay settings",
     );
@@ -698,13 +698,13 @@ describe("ui language", () => {
     document.documentElement.lang = "en";
     const el = await mountLang(null);
     const root = el.shadowRoot as ShadowRoot;
-    expect(root.querySelector(".loginbtn")?.textContent).toBe("Add from your relay list");
+    expect(root.querySelector(".loginbtn")?.textContent).toBe("Easy add");
   });
 
   it("shows Japanese labels by default", async () => {
     const el = await mountLang(null);
     const root = el.shadowRoot as ShadowRoot;
-    expect(root.querySelector(".loginbtn")?.textContent).toBe("リレーリストから追加");
+    expect(root.querySelector(".loginbtn")?.textContent).toBe("らくらく追加");
     expect(root.querySelector(".toolbar .toolbtn")?.getAttribute("aria-label")).toBe("リレー設定");
   });
 });

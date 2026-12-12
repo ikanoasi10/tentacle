@@ -7,6 +7,7 @@ export interface Strings {
   relayList: string;
   emptyHint: string;
   loginButton: string;
+  loginNote: string;
   dataSaver: string;
   dataSaverNote: string;
   addRelay: string;
@@ -39,7 +40,8 @@ const ja: Strings = {
   relaySettings: "リレー設定",
   relayList: "リレー一覧",
   emptyHint: "右上のリレー設定からリレーを追加してください",
-  loginButton: "リレーリストから追加",
+  loginButton: "らくらく追加",
+  loginNote: "ログインしたユーザーの読み込みリレーを追加します。",
   dataSaver: "データセーバー",
   dataSaverNote: "有効にすると、画像表示を省略します",
   addRelay: "リレーを追加",
@@ -60,11 +62,11 @@ const ja: Strings = {
   about: "Tentacle について",
   splattedByAuthor: "本人が墨塗りしました",
   quote: "引用あり",
-  imported: "リレーリストから追加しました",
-  noNewRelays: "新しいリレーは見つかりませんでした",
-  noRelayList: "リレーリストが見つかりませんでした。右上のリレー設定から追加してください",
-  pubkeyFetching: "公開鍵を設定しました。リレーリストを取得しています…",
-  pubkeySearching: "公開鍵を設定しました。検索リレーからリレーリストを探しています…",
+  imported: "リストを読み込みました",
+  noNewRelays: "リストが見つかりませんでした",
+  noRelayList: "リストが見つかりませんでした",
+  pubkeyFetching: "取得中です…",
+  pubkeySearching: "取得中です…",
   loadingMessages: [
     "網状スプラインを処理しています…",
     "触手をほどいています…",
@@ -79,7 +81,8 @@ const en: Strings = {
   relaySettings: "Relay settings",
   relayList: "Relay list",
   emptyHint: "Add relays from the relay settings at the top right",
-  loginButton: "Add from your relay list",
+  loginButton: "Easy add",
+  loginNote: "Adds the read relays of the logged-in user.",
   dataSaver: "Data saver",
   dataSaverNote: "When on, image display is omitted",
   addRelay: "Add relay",
@@ -100,11 +103,11 @@ const en: Strings = {
   about: "About Tentacle",
   splattedByAuthor: "Splatted by the author",
   quote: "has a quote",
-  imported: "Added from your relay list",
-  noNewRelays: "No new relays were found",
-  noRelayList: "No relay list found. Add relays from the relay settings at the top right",
-  pubkeyFetching: "Public key set. Fetching your relay list…",
-  pubkeySearching: "Public key set. Searching lookup relays for your relay list…",
+  imported: "List loaded",
+  noNewRelays: "No list was found",
+  noRelayList: "No list was found",
+  pubkeyFetching: "Loading…",
+  pubkeySearching: "Loading…",
   loadingMessages: [
     "Reticulating splines…",
     "Untangling tentacles…",
