@@ -57,7 +57,7 @@ export class SettingsPanel {
   }
 
   importNote(text: string) {
-    const note = this.root.querySelector(".import .note") as HTMLElement | null;
+    const note = this.root.querySelector(".import .importnote") as HTMLElement | null;
     if (note) note.textContent = text;
   }
 

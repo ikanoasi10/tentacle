@@ -7,6 +7,7 @@ export interface Strings {
   relayList: string;
   emptyHint: string;
   loginButton: string;
+  loginNote: string;
   dataSaver: string;
   dataSaverNote: string;
   addRelay: string;
@@ -39,7 +40,8 @@ const ja: Strings = {
   relaySettings: "リレー設定",
   relayList: "リレー一覧",
   emptyHint: "右上のリレー設定からリレーを追加してください",
-  loginButton: "リレーリストから追加",
+  loginButton: "らくらく追加",
+  loginNote: "ログインしたユーザーの読み込みリレーを追加します。",
   dataSaver: "データセーバー",
   dataSaverNote: "有効にすると、画像表示を省略します",
   addRelay: "リレーを追加",
@@ -79,7 +81,8 @@ const en: Strings = {
   relaySettings: "Relay settings",
   relayList: "Relay list",
   emptyHint: "Add relays from the relay settings at the top right",
-  loginButton: "Add from your relay list",
+  loginButton: "Easy add",
+  loginNote: "Adds the read relays of the logged-in user.",
   dataSaver: "Data saver",
   dataSaverNote: "When on, image display is omitted",
   addRelay: "Add relay",

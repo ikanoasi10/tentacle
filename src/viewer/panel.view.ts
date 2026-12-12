@@ -7,7 +7,8 @@ export function panelContentHtml(): string {
                 <div class="row">
                   <ui-button class="loginwrap"><button class="loginbtn">${t().loginButton}</button></ui-button>
                 </div>
-                <div class="note"></div>
+                <div class="note loginnote">${t().loginNote}</div>
+                <div class="note importnote"></div>
               </div>
               <div class="saverbox">
                 <div class="row saverrow">
