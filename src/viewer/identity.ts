@@ -229,7 +229,6 @@ export class IdentityControl {
     if (this.settings.feed === "follow") this.applyFeed();
     this.importPhase = { phase: "awaiting", manual: this.manualArmed };
     this.emitImportBusy();
-    this.deps.importNote(onRelays(this.settings).length ? t().pubkeyFetching : t().pubkeySearching);
     this.pool.wantRelayList(pk);
     if (!onRelays(this.settings).length) void this.bootstrapFromLookup(pk);
   }

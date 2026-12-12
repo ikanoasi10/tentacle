@@ -167,15 +167,15 @@ describe("IdentityControl relay list import", () => {
   });
 });
 
-describe("IdentityControl pubkey bootstrap notes", () => {
+describe("IdentityControl pubkey bootstrap", () => {
   it("searches lookup relays when no relay is on, fetches via relays otherwise", () => {
     const none = harness([]);
     none.identity.setPubkey(PK);
-    expect(none.notes.at(-1)).toBe(t().pubkeySearching);
+    expect(none.notes).toEqual([]);
 
     const some = harness(["wss://own.example.com"]);
     some.identity.setPubkey(PK);
-    expect(some.notes.at(-1)).toBe(t().pubkeyFetching);
+    expect(some.notes).toEqual([]);
     expect(some.relayListWants).toEqual([PK]);
   });
 });

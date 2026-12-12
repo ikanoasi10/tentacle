@@ -32,7 +32,6 @@ export interface Strings {
   noNewRelays: string;
   noRelayList: string;
   pubkeyFetching: string;
-  pubkeySearching: string;
   loadingMessages: string[];
 }
 
@@ -66,7 +65,6 @@ const ja: Strings = {
   noNewRelays: "リストを読み込みました",
   noRelayList: "リストが見つかりませんでした",
   pubkeyFetching: "取得中です…",
-  pubkeySearching: "取得中です…",
   loadingMessages: [
     "網状スプラインを処理しています…",
     "触手をほどいています…",
@@ -107,7 +105,6 @@ const en: Strings = {
   noNewRelays: "List loaded",
   noRelayList: "No list was found",
   pubkeyFetching: "Loading…",
-  pubkeySearching: "Loading…",
   loadingMessages: [
     "Reticulating splines…",
     "Untangling tentacles…",
