@@ -40,7 +40,7 @@ function listEv(id: string, createdAt: number, urls: string[]): NostrEvent {
   };
 }
 
-function harness(relays: string[]) {
+function harness(relays: string[], withBusy = true) {
   const settings = {
     relays: relays.map((url) => ({ url, on: true })),
     positions: {},
@@ -74,7 +74,7 @@ function harness(relays: string[]) {
     importNote: (text: string) => notes.push(text),
     retainAuthors: (authors: Set<string>) => retains.push([...authors].sort()),
     dropBacklog: () => drops.push(1),
-    onImportBusy: (b: boolean) => busy.push(b),
+    ...(withBusy ? { onImportBusy: (b: boolean) => busy.push(b) } : {}),
   });
   return {
     identity,
@@ -867,5 +867,14 @@ describe("IdentityControl contacts fallback guards", () => {
       sig: "s",
     });
     expect(feedAuthors).toHaveLength(before);
+  });
+});
+
+describe("IdentityControl without a busy listener", () => {
+  it("imports fine when no onImportBusy is wired", () => {
+    const { identity, adds } = harness(["wss://own.example.com"], false);
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
   });
 });
