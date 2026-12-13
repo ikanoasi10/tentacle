@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { nappletFlavor } from "../napplet/flavor";
 import { installJsdomStubs } from "./test-stubs";
 import { defineViewer } from "./viewer";
-import { sleep } from "../test-helpers";
+import { flush } from "../test-helpers";
 
 installJsdomStubs();
 window.matchMedia = (q: string) =>
@@ -20,7 +20,7 @@ describe("hosted mode", () => {
   it("shows no relay-settings hint on the empty stage", async () => {
     const el = document.createElement("tentacle-viewer");
     document.body.appendChild(el);
-    await sleep(50);
+    await flush();
     const stage = el.shadowRoot?.querySelector(".stage");
     expect(stage?.classList.contains("hosted")).toBe(true);
     expect(el.shadowRoot?.querySelector(".themebar ui-popover")).not.toBeNull();
@@ -34,7 +34,7 @@ describe("hosted mode", () => {
   it("never rings the relay button in hosted mode", async () => {
     const el = document.createElement("tentacle-viewer");
     document.body.appendChild(el);
-    await sleep(50);
+    await flush();
     expect(el.shadowRoot?.querySelector(".toolbar .toolbtn")?.classList.contains("attention")).toBe(
       false,
     );
@@ -57,7 +57,7 @@ describe("hosted mode", () => {
     defineViewer(nappletFlavor(), "tentacle-viewer-stored");
     const el = document.createElement("tentacle-viewer-stored");
     document.body.appendChild(el);
-    await sleep(50);
+    await flush();
     const stage = el.shadowRoot?.querySelector(".stage");
     expect(stage?.classList.contains("hosted")).toBe(true);
     expect(stage?.classList.contains("stored")).toBe(true);
