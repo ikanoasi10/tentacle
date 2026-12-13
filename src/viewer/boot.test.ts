@@ -69,6 +69,18 @@ describe("boot screen", () => {
     boot.stop();
   });
 
+  it("does not hide after stop, even if readiness settles later", async () => {
+    const root = bootFixture();
+    const boot = startBootScreen(root);
+    let settle = () => {};
+    boot.finish(new Promise<void>((resolve) => (settle = resolve)));
+    boot.stop();
+    settle();
+    await sleep(1500);
+    expect(root.querySelector(".boot")).not.toBeNull();
+    expect(root.querySelector(".boot")?.classList.contains("done")).toBe(false);
+  });
+
   it(
     "goes away at the cap even if readiness never settles",
     async () => {
