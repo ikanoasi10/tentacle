@@ -3,7 +3,7 @@ import "fake-indexeddb/auto";
 import { finalizeEvent, generateSecretKey, getPublicKey } from "nostr-tools/pure";
 import { npubEncode } from "nostr-tools/nip19";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { sleep } from "../test-helpers";
+import { flush, sleep } from "../test-helpers";
 
 class FakeWS {
   static OPEN = 1;
@@ -785,13 +785,13 @@ describe("TentacleViewer wake lock", () => {
     });
     try {
       const { el } = await mount(0);
-      await sleep(20);
+      await flush();
       expect(request).not.toHaveBeenCalled();
       el.addRelays(["wss://r0.example.com"]);
-      await sleep(20);
+      await flush();
       expect(request).toHaveBeenCalledTimes(1);
       el.relayControl.remove("wss://r0.example.com");
-      await sleep(20);
+      await flush();
       expect(sentinel.release).toHaveBeenCalledTimes(1);
       el.remove();
     } finally {

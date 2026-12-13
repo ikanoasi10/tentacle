@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { finalizeEvent, generateSecretKey, getPublicKey } from "nostr-tools/pure";
 import { fetchContactsViaLookup, fetchProfilesViaOutbox, fetchRelayListViaLookup } from "./query";
-import { sleep } from "../test-helpers";
+import { flush, sleep } from "../test-helpers";
 
 class FakeWS {
   static OPEN = 1;
@@ -51,7 +51,7 @@ describe("fetchContactsViaLookup", () => {
       sk,
     );
     const promise = fetchContactsViaLookup(pk, ["wss://l1.example.com", "wss://l2.example.com"]);
-    await sleep(10);
+    await flush();
     const [ws1, ws2] = FakeWS.instances;
     ws1.open();
     ws2.open();
@@ -78,7 +78,7 @@ describe("fetchContactsViaLookup", () => {
     );
     const [smaller, larger] = evA.id < evB.id ? [evA, evB] : [evB, evA];
     const promise = fetchContactsViaLookup(pk, ["wss://l1.example.com"]);
-    await sleep(10);
+    await flush();
     const ws = FakeWS.instances[0];
     ws.open();
     ws.push(["EVENT", "tentacle-oneshot", larger]);
@@ -101,7 +101,7 @@ describe("fetchContactsViaLookup", () => {
     );
     const [smaller, larger] = evA.id < evB.id ? [evA, evB] : [evB, evA];
     const promise = fetchContactsViaLookup(pk, ["wss://l1.example.com"]);
-    await sleep(10);
+    await flush();
     const ws = FakeWS.instances[0];
     ws.open();
     ws.push(["EVENT", "tentacle-oneshot", smaller]);
@@ -124,7 +124,7 @@ describe("fetchContactsViaLookup", () => {
     );
     expect(older.id < newer.id).toBe(true);
     const promise = fetchContactsViaLookup(pk, ["wss://l1.example.com"]);
-    await sleep(10);
+    await flush();
     const ws = FakeWS.instances[0];
     ws.open();
     ws.push(["EVENT", "tentacle-oneshot", newer]);
@@ -152,7 +152,7 @@ describe("fetchContactsViaLookup", () => {
   it("returns null when no relay has the event", async () => {
     FakeWS.instances = [];
     const promise = fetchRelayListViaLookup("c".repeat(64), ["wss://l1.example.com"]);
-    await sleep(10);
+    await flush();
     const [ws] = FakeWS.instances;
     ws.open();
     ws.push(["EOSE", "tentacle-oneshot"]);
@@ -207,7 +207,7 @@ describe("one-shot query behaviour", () => {
 
   it("closes the socket exactly once when the query finishes", async () => {
     const { promise, ev, ws } = startContacts();
-    await sleep(10);
+    await flush();
     ws().open();
     ws().push(["EVENT", "tentacle-oneshot", ev]);
     ws().push(["EOSE", "tentacle-oneshot"]);
@@ -231,7 +231,7 @@ describe("one-shot query behaviour", () => {
 
   it("sends its request under the tentacle-oneshot subscription id", async () => {
     const { promise, ws } = startContacts();
-    await sleep(10);
+    await flush();
     ws().open();
     expect(ws().sent[0][0]).toBe("REQ");
     expect(ws().sent[0][1]).toBe("tentacle-oneshot");
@@ -241,7 +241,7 @@ describe("one-shot query behaviour", () => {
 
   it("ignores messages that are not arrays", async () => {
     const { promise, ev, ws } = startContacts();
-    await sleep(10);
+    await flush();
     ws().open();
     ws().onmessage?.({
       data: JSON.stringify({ 0: "EVENT", 1: "tentacle-oneshot", 2: ev }),
@@ -253,7 +253,7 @@ describe("one-shot query behaviour", () => {
   it("finishes on an EOSE frame that carries extra fields", async () => {
     const { promise, ev, ws } = startContacts();
     const state = tracked(promise);
-    await sleep(10);
+    await flush();
     ws().open();
     ws().push(["EVENT", "tentacle-oneshot", ev]);
     ws().push(["EOSE", "tentacle-oneshot", { note: "extra" }]);
@@ -264,7 +264,7 @@ describe("one-shot query behaviour", () => {
 
   it("drops events whose signature does not verify", async () => {
     const { promise, ws } = startContacts();
-    await sleep(10);
+    await flush();
     ws().open();
     ws().push([
       "EVENT",
@@ -286,7 +286,7 @@ describe("one-shot query behaviour", () => {
   it("finishes when the relay closes the subscription", async () => {
     const { promise, ev, ws } = startContacts();
     const state = tracked(promise);
-    await sleep(10);
+    await flush();
     ws().open();
     ws().push(["EVENT", "tentacle-oneshot", ev]);
     ws().push(["CLOSED", "tentacle-oneshot", "restricted: nope"]);
@@ -298,7 +298,7 @@ describe("one-shot query behaviour", () => {
   it("ignores NOTICE frames", async () => {
     const { promise, ev, ws } = startContacts();
     const state = tracked(promise);
-    await sleep(10);
+    await flush();
     ws().open();
     ws().push(["EVENT", "tentacle-oneshot", ev]);
     ws().push(["NOTICE", "hello"]);
@@ -311,7 +311,7 @@ describe("one-shot query behaviour", () => {
   it("resolves when the socket errors", async () => {
     const { promise, ws } = startContacts();
     const state = tracked(promise);
-    await sleep(10);
+    await flush();
     ws().open();
     ws().onerror?.();
     await sleep(30);
@@ -322,7 +322,7 @@ describe("one-shot query behaviour", () => {
   it("resolves when the socket closes", async () => {
     const { promise, ws } = startContacts();
     const state = tracked(promise);
-    await sleep(10);
+    await flush();
     ws().open();
     ws().onclose?.();
     await sleep(30);
@@ -347,7 +347,7 @@ describe("fetchProfilesViaOutbox", () => {
     FakeWS.instances = [];
     const urls = Array.from({ length: 10 }, (_, i) => `wss://b${i + 1}.example.com`);
     const promise = fetchProfilesViaOutbox(urls, ["pk-x"], () => {});
-    await sleep(10);
+    await flush();
     expect(FakeWS.instances).toHaveLength(8);
     await drain(promise);
     await expect(promise).resolves.toEqual({ lists: 0, profiles: 0 });
@@ -358,14 +358,14 @@ describe("fetchProfilesViaOutbox", () => {
     const urls = Array.from({ length: 9 }, (_, i) => `wss://b${i + 1}.example.com`);
     const promise = fetchProfilesViaOutbox(urls, ["pk-x"], () => {});
     const state = tracked(promise);
-    await sleep(10);
+    await flush();
     expect(FakeWS.instances).toHaveLength(8);
     FakeWS.instances.forEach((ws) => ws.open());
     FakeWS.instances[0].push(["EOSE", "tentacle-oneshot"]);
-    await sleep(20);
+    await flush();
     expect(FakeWS.instances).toHaveLength(9);
     FakeWS.instances.slice(1, 8).forEach((ws) => ws.push(["EOSE", "tentacle-oneshot"]));
-    await sleep(20);
+    await flush();
     expect(state.done).toBe(false);
     await drain(promise);
     await expect(promise).resolves.toEqual({ lists: 0, profiles: 0 });
@@ -384,7 +384,7 @@ describe("fetchProfilesViaOutbox", () => {
       undefined,
       (ev) => seen.push(ev.id),
     );
-    await sleep(10);
+    await flush();
     const ws = FakeWS.instances[0];
     ws.open();
     ws.push(["EVENT", "tentacle-oneshot", prof]);
@@ -408,12 +408,12 @@ describe("fetchProfilesViaOutbox", () => {
       undefined,
       (ev) => seen.push(ev.id),
     );
-    await sleep(10);
+    await flush();
     const [ws1, ws2] = FakeWS.instances;
     ws1.open();
     ws1.push(["EVENT", "tentacle-oneshot", newer]);
     ws1.push(["EOSE", "tentacle-oneshot"]);
-    await sleep(10);
+    await flush();
     ws2.open();
     ws2.push(["EVENT", "tentacle-oneshot", older]);
     ws2.push(["EOSE", "tentacle-oneshot"]);
@@ -437,12 +437,12 @@ describe("fetchProfilesViaOutbox", () => {
       undefined,
       (ev) => seen.push(ev.id),
     );
-    await sleep(10);
+    await flush();
     const [ws1, ws2] = FakeWS.instances;
     ws1.open();
     ws1.push(["EVENT", "tentacle-oneshot", older]);
     ws1.push(["EOSE", "tentacle-oneshot"]);
-    await sleep(10);
+    await flush();
     ws2.open();
     ws2.push(["EVENT", "tentacle-oneshot", newer]);
     ws2.push(["EOSE", "tentacle-oneshot"]);
@@ -458,7 +458,7 @@ describe("fetchProfilesViaOutbox", () => {
     const pk = getPublicKey(sk);
     const empty = listEvent(sk, 1000, []);
     const promise = fetchProfilesViaOutbox(["wss://b.example.com"], [pk], () => {});
-    await sleep(10);
+    await flush();
     const ws = FakeWS.instances[0];
     ws.open();
     ws.push(["EVENT", "tentacle-oneshot", empty]);
@@ -471,7 +471,7 @@ describe("fetchProfilesViaOutbox", () => {
   it("works when no cached lists are given", async () => {
     FakeWS.instances = [];
     const promise = fetchProfilesViaOutbox(["wss://b.example.com"], ["pk-x"], () => {});
-    await sleep(10);
+    await flush();
     const ws = FakeWS.instances[0];
     ws.open();
     ws.push(["EOSE", "tentacle-oneshot"]);
@@ -482,7 +482,7 @@ describe("fetchProfilesViaOutbox", () => {
     FakeWS.instances = [];
     const cache: ListCache = new Map([["pk-x", { relays: [], fresh: false }]]);
     const promise = fetchProfilesViaOutbox(["wss://b.example.com"], ["pk-x"], () => {}, cache);
-    await sleep(10);
+    await flush();
     const ws = FakeWS.instances[0];
     ws.open();
     ws.push(["EOSE", "tentacle-oneshot"]);
@@ -494,7 +494,7 @@ describe("fetchProfilesViaOutbox", () => {
     FakeWS.instances = [];
     const cache: ListCache = new Map();
     const promise = fetchProfilesViaOutbox(["wss://b.example.com"], ["pk-x"], () => {}, cache);
-    await sleep(10);
+    await flush();
     const ws = FakeWS.instances[0];
     ws.open();
     ws.push(["EOSE", "tentacle-oneshot"]);
@@ -565,7 +565,7 @@ describe("fetchProfilesViaOutbox", () => {
     const seen: string[] = [];
     const cache = cacheOf([["pk-1", ["wss://a.example.com"]]]);
     const promise = fetchProfilesViaOutbox([], ["pk-1"], (ev) => seen.push(ev.id), cache);
-    await sleep(10);
+    await flush();
     const ws = FakeWS.instances[0];
     ws.open();
     ws.push(["EVENT", "tentacle-oneshot", note]);
@@ -582,10 +582,10 @@ describe("fetchProfilesViaOutbox", () => {
     const cache = cacheOf([["pk-1", ["wss://a.example.com"]]]);
     const promise = fetchProfilesViaOutbox([], ["pk-1"], () => {}, cache);
     const state = tracked(promise);
-    await sleep(10);
+    await flush();
     const ws = FakeWS.instances[0];
     ws.open();
-    await sleep(20);
+    await flush();
     expect(state.done).toBe(false);
     ws.push(["EVENT", "tentacle-oneshot", prof]);
     ws.push(["EOSE", "tentacle-oneshot"]);
@@ -601,11 +601,11 @@ describe("fetchProfilesViaOutbox", () => {
     const cache = cacheOf(pks.map((pk) => [pk, ["wss://a.example.com"]]));
     const promise = fetchProfilesViaOutbox([], pks, () => {}, cache);
     const state = tracked(promise);
-    await sleep(10);
+    await flush();
     const ws1 = FakeWS.instances[0];
     ws1.open();
     ws1.push(["EOSE", "tentacle-oneshot"]);
-    await sleep(20);
+    await flush();
     expect(FakeWS.instances).toHaveLength(2);
     expect(state.done).toBe(false);
     const ws2 = FakeWS.instances[1];
