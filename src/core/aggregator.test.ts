@@ -12,6 +12,7 @@ import { Aggregator, staleLimitMs } from "./aggregator";
 import { holdMsForLength, readableLength } from "./text";
 
 import { type ShowItem } from "../types";
+import { sleep } from "../test-helpers";
 
 (globalThis as unknown as { window: unknown }).window = globalThis;
 
@@ -26,8 +27,6 @@ function noteEv(id: string): NostrEvent {
     sig: "s",
   };
 }
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe("Aggregator", () => {
   it("adds relays from copies that arrive while the item waits in the queue", async () => {

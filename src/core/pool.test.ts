@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildMainReqs, isMainSubId, RelayPool } from "./pool";
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
+import { sleep } from "../test-helpers";
 
 class FakeWS {
   static OPEN = 1;
@@ -22,7 +23,6 @@ class FakeWS {
   }
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const PK_A = "a".repeat(64);
 const PK_B = "b".repeat(64);
 

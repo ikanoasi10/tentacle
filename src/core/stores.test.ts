@@ -12,6 +12,7 @@ import {
 } from "./stores";
 
 import { type NostrEvent } from "../types";
+import { sleep } from "../test-helpers";
 
 describe("isNewerProfile (NIP-01 replaceable rule)", () => {
   it("accepts when nothing is stored", () => {
@@ -192,8 +193,6 @@ describe("normalizedRelayUrls", () => {
   });
 });
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 function profFor(pubkey: string, id: string, createdAt: number, name: string): NostrEvent {
   return {
     id,
@@ -302,8 +301,6 @@ describe("RelayListStore clear", () => {
 });
 
 describe("store ready", () => {
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
   async function expectReadyToWait(ready: () => Promise<void>) {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));

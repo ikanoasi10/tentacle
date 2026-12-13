@@ -5,6 +5,7 @@ import { t } from "../core/i18n";
 import { startBootScreen } from "./boot";
 import { installJsdomStubs } from "./test-stubs";
 import { defineViewer } from "./viewer";
+import { sleep } from "../test-helpers";
 
 installJsdomStubs();
 window.matchMedia = (q: string) =>
@@ -16,8 +17,6 @@ window.matchMedia = (q: string) =>
   }) as MediaQueryList;
 
 defineViewer();
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function waitFor(cond: () => boolean, timeout = 6000): Promise<void> {
   const start = Date.now();

@@ -8,8 +8,7 @@ import { noteEncode } from "nostr-tools/nip19";
 
 import { CardStage } from "./cards";
 import { arcPath, imageBlock } from "../stage";
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+import { sleep } from "../../test-helpers";
 
 async function waitFor(cond: () => boolean, timeout = 9000): Promise<void> {
   const start = Date.now();

@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { finalizeEvent, generateSecretKey, getPublicKey } from "nostr-tools/pure";
 import { fetchContactsViaLookup, fetchProfilesViaOutbox, fetchRelayListViaLookup } from "./query";
+import { sleep } from "../test-helpers";
 
 class FakeWS {
   static OPEN = 1;
@@ -30,8 +31,6 @@ class FakeWS {
     this.onmessage?.({ data: JSON.stringify(frame) });
   }
 }
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 beforeAll(() => {
   (globalThis as unknown as { window: unknown }).window = globalThis;

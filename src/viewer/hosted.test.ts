@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { nappletFlavor } from "../napplet/flavor";
 import { installJsdomStubs } from "./test-stubs";
 import { defineViewer } from "./viewer";
+import { sleep } from "../test-helpers";
 
 installJsdomStubs();
 window.matchMedia = (q: string) =>
@@ -14,8 +15,6 @@ window.matchMedia = (q: string) =>
   }) as MediaQueryList;
 
 defineViewer(nappletFlavor());
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe("hosted mode", () => {
   it("shows no relay-settings hint on the empty stage", async () => {
