@@ -42,6 +42,7 @@ export class IdentityControl {
   private importPhase: ImportPhase = { phase: "idle" };
   private bootstrapLookupTried = false;
   private bootstrapping = false;
+  private relayListGeneration = 0;
   private importWaiters: (() => void)[] = [];
   private contactsSeen: Watermark = NO_EVENT;
   private contactsTriedFor: string | null = null;
@@ -94,6 +95,8 @@ export class IdentityControl {
   }
 
   clearPubkey() {
+    this.relayListGeneration++;
+    this.bootstrapping = false;
     delete this.settings.pubkey;
     delete this.settings.followees;
     this.contactsSeen = NO_EVENT;
@@ -148,7 +151,9 @@ export class IdentityControl {
     this.bootstrapLookupTried = true;
     this.bootstrapping = true;
     this.emitImportBusy();
+    const generation = ++this.relayListGeneration;
     const ev = await fetchRelayListViaLookup(pk);
+    if (generation !== this.relayListGeneration) return;
     this.bootstrapping = false;
     this.notifyImportWaiters();
     if (ev) {
@@ -226,7 +231,11 @@ export class IdentityControl {
   }
 
   private applyPubkey(pk: string) {
-    if (pk !== this.settings.pubkey) this.rlistSeen = NO_EVENT;
+    if (pk !== this.settings.pubkey) {
+      this.rlistSeen = NO_EVENT;
+      this.relayListGeneration++;
+      this.bootstrapping = false;
+    }
     this.settings.pubkey = pk;
     delete this.settings.followees;
     this.contactsSeen = NO_EVENT;
@@ -242,6 +251,9 @@ export class IdentityControl {
   }
 
   reset() {
+    this.relayListGeneration++;
+    this.bootstrapping = false;
+    this.notifyImportWaiters();
     this.contactsSeen = NO_EVENT;
     this.rlistSeen = NO_EVENT;
     this.contactsTriedFor = null;
