@@ -52,7 +52,7 @@ const ja: Strings = {
   switchKey: "切り替え",
   logoutLabel: "ログアウト",
   loggedIn: "ログイン済み",
-  followGuide: "フォロー表示には{login}が必要です",
+  followGuide: "フォロー中のみ表示するには{login}が必要です",
   loginAction: "追加",
   dataSaver: "データセーバー",
   dataSaverNote: "有効にすると、画像表示を省略します",
