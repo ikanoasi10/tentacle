@@ -5,6 +5,7 @@ import type { NostrEvent } from "../types";
 import { CONTACTS_FALLBACK_MS } from "../constants";
 import { IdentityControl } from "./identity";
 import type { Settings } from "./settings";
+import { sleep } from "../test-helpers";
 
 const lookups = vi.hoisted(() => ({
   relayList: 0,
@@ -25,7 +26,6 @@ vi.mock("../core/query", () => ({
 }));
 
 const PK = "a".repeat(64);
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function listEv(id: string, createdAt: number, urls: string[]): NostrEvent {
   return {

@@ -3,6 +3,7 @@ import "fake-indexeddb/auto";
 import { finalizeEvent, generateSecretKey, getPublicKey } from "nostr-tools/pure";
 import { npubEncode } from "nostr-tools/nip19";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sleep } from "../test-helpers";
 
 class FakeWS {
   static OPEN = 1;
@@ -30,8 +31,6 @@ class FakeWS {
     this.onmessage?.({ data: JSON.stringify(frame) });
   }
 }
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function waitFor(cond: () => boolean, timeout = 9000): Promise<void> {
   const start = Date.now();

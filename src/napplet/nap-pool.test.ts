@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { NostrEvent } from "../types";
 import { UNKNOWN_RELAY } from "../core/pool";
 import { NapPool } from "./nap-pool";
+import { sleep } from "../test-helpers";
 import type {
   NappletFilter,
   NappletOutbox,
@@ -533,8 +534,6 @@ describe("NapPool mutation-gap coverage", () => {
 });
 
 describe("NapPool reactions", () => {
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
   it("subscribes to kind:7 for the targets, dedupes, and closes on clear", async () => {
     const outbox = new FakeOutbox();
     const pool = new NapPool(outbox);
@@ -559,8 +558,6 @@ describe("NapPool reactions", () => {
 });
 
 describe("NapPool reaction edges", () => {
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
   it("resubscribes when targets change to different ids of the same length", async () => {
     const outbox = new FakeOutbox();
     const pool = new NapPool(outbox);
@@ -588,8 +585,6 @@ describe("NapPool reaction edges", () => {
 });
 
 describe("NapPool reaction partial overlap", () => {
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
   it("resubscribes when only some target ids stay the same", async () => {
     const outbox = new FakeOutbox();
     const pool = new NapPool(outbox);

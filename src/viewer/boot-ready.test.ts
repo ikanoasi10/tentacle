@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { browserFlavor } from "./browser-flavor";
 import { installJsdomStubs } from "./test-stubs";
 import { defineViewer } from "./viewer";
+import { sleep } from "../test-helpers";
 
 installJsdomStubs();
 window.matchMedia = (q: string) =>
@@ -17,8 +18,6 @@ defineViewer({
   ...browserFlavor,
   bootReady: new Promise((resolve) => setTimeout(resolve, 2000)),
 });
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function waitFor(cond: () => boolean, timeout = 8000): Promise<void> {
   const start = Date.now();
