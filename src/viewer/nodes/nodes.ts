@@ -16,6 +16,7 @@ export class NodeControl {
   private nodes = new Map<string, HTMLElement>();
   private nodeFrac = new Map<string, { x: number; y: number }>();
   private dragging = new Set<string>();
+  private dragCleanups = new Set<() => void>();
   private relaxing = false;
 
   constructor(private deps: NodeDeps) {}
@@ -122,21 +123,32 @@ export class NodeControl {
       this.place(url);
       this.deps.pokeEdges();
     };
+    const cleanupRef: { fn?: () => void } = {};
     const up = (ev: PointerEvent) => {
       if (ev.pointerId !== id) return;
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-      this.dragging.delete(url);
+      cleanupRef.fn?.();
       this.nodes.forEach((_el, u) => this.place(u));
       const frac = this.nodeFrac.get(url);
       if (frac) this.deps.settings().positions[url] = { ...frac };
       this.deps.pokeEdges();
       this.deps.save();
     };
+    const cleanup = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      this.dragging.delete(url);
+      this.dragCleanups.delete(cleanup);
+    };
+    cleanupRef.fn = cleanup;
+    this.dragCleanups.add(cleanup);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
+  }
+
+  stop() {
+    [...this.dragCleanups].forEach((cleanup) => cleanup());
   }
 
   center(url: string): { x: number; y: number } | null {

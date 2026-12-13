@@ -24,6 +24,7 @@ export class AboutControl {
   private line: SVGPathElement | null = null;
   private btn: HTMLElement | null = null;
   private closing = false;
+  private timers = new Set<number>();
   private onResize = () => this.drawLine();
   private onOutside = (e: PointerEvent) => {
     const t = e.target as Node | null;
@@ -40,6 +41,21 @@ export class AboutControl {
     private openExternal?: (url: string, label?: string) => void,
     private buildLabel?: string,
   ) {}
+
+  private later(fn: () => void, ms: number) {
+    const id = window.setTimeout(() => {
+      this.timers.delete(id);
+      fn();
+    }, ms);
+    this.timers.add(id);
+  }
+
+  stop() {
+    this.timers.forEach((id) => window.clearTimeout(id));
+    this.timers.clear();
+    window.removeEventListener("resize", this.onResize);
+    this.root.removeEventListener("pointerdown", this.onOutside);
+  }
 
   wire() {
     const bar = this.root.querySelector(".aboutbar");
@@ -90,7 +106,7 @@ export class AboutControl {
     void path.getBBox();
     path.style.transition = `stroke-dashoffset ${EDGE_DRAW_MS}ms ease-out`;
     path.style.strokeDashoffset = "0";
-    window.setTimeout(() => {
+    this.later(() => {
       path.style.strokeDasharray = "";
       path.style.strokeDashoffset = "";
       path.style.transition = "";
@@ -134,9 +150,9 @@ export class AboutControl {
     this.root.removeEventListener("pointerdown", this.onOutside);
     const line = this.line;
     card.classList.add("leaving");
-    window.setTimeout(() => {
+    this.later(() => {
       card.classList.add("shrink");
-      window.setTimeout(() => {
+      this.later(() => {
         card.classList.add("gone");
         if (line) this.flyToButton(card, line);
         else this.finishClose(card, line);
