@@ -1,5 +1,6 @@
 import { createToolButton } from "../tool-button.view";
 import { createSegmented } from "../segmented.view";
+import { createPopover } from "../popover.view";
 import { t } from "../../core/i18n";
 import { globeIcon, iconElement, keyIcon, peopleIcon } from "../../assets/icons";
 import { withTooltip } from "../tooltip.view";
@@ -21,16 +22,9 @@ export function createFeedControl(): {
   accountName: HTMLElement;
   accountBtn: HTMLButtonElement;
 } {
-  const pop = document.createElement("ui-popover");
-  const trigger = document.createElement("ui-popover-trigger");
+  const { pop, trigger, content } = createPopover("feedpanel", "start");
   const { wrap, btn } = createToolButton("feedbtn", t().feed, feedButtonIcon("public"));
   trigger.appendChild(wrap);
-  const content = document.createElement("ui-popover-content");
-  content.className = "feedpanel";
-  content.setAttribute("side", "bottom");
-  content.setAttribute("align", "start");
-  content.setAttribute("side-offset", "8");
-  content.setAttribute("container", ".portal-anchor");
   const seg = createSegmented(t().feed, SEGMENT_ITEMS);
   const account = document.createElement("div");
   account.className = "feedaccount";
