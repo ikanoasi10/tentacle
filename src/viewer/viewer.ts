@@ -82,24 +82,32 @@ export class TentacleViewer extends HTMLElement {
     settings: () => this.settings,
     host: () => this.host,
     save: () => this.save(),
-    renderChips: () => this.panel.renderChips(),
-    mountNode: (url) => this.nodeControl.mount(url),
-    removeNode: (url) => this.nodeControl.remove(url),
-    ownRelaysChanged: () => this.cardStage.ownRelaysChanged(),
-    setPoolRelays: (urls) => this.pool.setRelays(urls),
-    aggregatorRemoveRelay: (url) => this.aggregator.removeRelay(url),
-    cardRemoveRelay: (url) => this.cardStage.removeRelay(url),
-    updateEmpty: () => this.empty.update(),
+    onAdded: (url, urls) => {
+      this.panel.renderChips();
+      this.nodeControl.mount(url);
+      this.cardStage.ownRelaysChanged();
+      this.pool.setRelays(urls);
+      this.empty.update();
+    },
+    onRemoved: (url, urls) => {
+      this.panel.renderChips();
+      this.nodeControl.remove(url);
+      this.pool.setRelays(urls);
+      this.aggregator.removeRelay(url);
+      this.cardStage.removeRelay(url);
+      this.empty.update();
+    },
   });
   private empty = new EmptyControl({
-    root: () => this.root,
-    stage: () => this.stage,
-    settings: () => this.settings,
-    eggOn: () => this.egg.on,
-    emptyHint: () => !this.flavor.hosted,
-    relayListOnly: () => this.flavor.hosted,
-    relayPopOpen: () => this.relayPopOpen,
-    totalCount: () => this.cardStage.totalCount(),
+    state: () => ({
+      root: this.root,
+      stage: this.stage,
+      settings: this.settings,
+      eggOn: this.egg.on,
+      hosted: this.flavor.hosted,
+      relayPopOpen: this.relayPopOpen,
+      totalCount: this.cardStage?.totalCount() ?? 0,
+    }),
     launchLogin: () => this.panel.launchLogin(),
   });
   private cardStage!: CardStage;

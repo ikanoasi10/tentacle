@@ -5,14 +5,8 @@ interface RelayDeps {
   settings: () => Settings;
   host: () => HostConfig;
   save: () => void;
-  renderChips: () => void;
-  mountNode: (url: string) => void;
-  removeNode: (url: string) => void;
-  ownRelaysChanged: () => void;
-  setPoolRelays: (urls: string[]) => void;
-  aggregatorRemoveRelay: (url: string) => void;
-  cardRemoveRelay: (url: string) => void;
-  updateEmpty: () => void;
+  onAdded: (url: string, urls: string[]) => void;
+  onRemoved: (url: string, urls: string[]) => void;
 }
 
 export class RelayControl {
@@ -30,11 +24,7 @@ export class RelayControl {
     if (entry) entry.on = true;
     else settings.relays.push({ url, on: true });
     this.deps.save();
-    this.deps.renderChips();
-    this.deps.mountNode(url);
-    this.deps.ownRelaysChanged();
-    this.deps.setPoolRelays(onRelays(settings));
-    this.deps.updateEmpty();
+    this.deps.onAdded(url, onRelays(settings));
   }
 
   remove(url: string) {
@@ -43,11 +33,6 @@ export class RelayControl {
     if (entry) entry.on = false;
     delete settings.positions[url];
     this.deps.save();
-    this.deps.renderChips();
-    this.deps.removeNode(url);
-    this.deps.setPoolRelays(onRelays(settings));
-    this.deps.aggregatorRemoveRelay(url);
-    this.deps.cardRemoveRelay(url);
-    this.deps.updateEmpty();
+    this.deps.onRemoved(url, onRelays(settings));
   }
 }

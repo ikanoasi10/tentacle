@@ -2,15 +2,18 @@ import { t } from "../../core/i18n";
 import { onRelays, type Settings } from "../settings";
 import { keepScreenAwake } from "../wake-lock";
 
+interface EmptyState {
+  root: ShadowRoot;
+  stage: HTMLElement | null;
+  settings: Settings;
+  eggOn: boolean;
+  hosted: boolean;
+  relayPopOpen: boolean;
+  totalCount: number;
+}
+
 interface EmptyDeps {
-  root: () => ShadowRoot;
-  stage: () => HTMLElement | null;
-  settings: () => Settings;
-  eggOn: () => boolean;
-  emptyHint: () => boolean;
-  relayListOnly: () => boolean;
-  relayPopOpen: () => boolean;
-  totalCount: () => number;
+  state: () => EmptyState;
   launchLogin: () => void;
 }
 
@@ -31,20 +34,20 @@ export class EmptyControl {
   }
 
   syncWakeLock() {
-    const wanted = onRelays(this.deps.settings()).length > 0 || this.deps.relayListOnly();
+    const state = this.deps.state();
+    const wanted = onRelays(state.settings).length > 0 || state.hosted;
     if (wanted && !this.stopWakeLock) this.stopWakeLock = keepScreenAwake();
     if (!wanted && this.stopWakeLock) this.stop();
   }
 
   update() {
     this.syncWakeLock();
-    const root = this.deps.root();
-    const settings = this.deps.settings();
-    const eggOn = this.deps.eggOn();
+    const state = this.deps.state();
+    const { root, settings, eggOn } = state;
     const el = (this.el ??= root.querySelector(".empty") as HTMLElement | null);
     if (!el) return;
-    el.classList.toggle("hidden", this.deps.totalCount() > 0);
-    this.deps.stage()?.classList.toggle("egg", eggOn);
+    el.classList.toggle("hidden", state.totalCount > 0);
+    state.stage?.classList.toggle("egg", eggOn);
     const hint = (this.hint ??= el.querySelector(".hint") as HTMLElement | null);
     const hasRelays = onRelays(settings).length > 0;
     const followNoKey = settings.feed === "follow" && !settings.pubkey;
@@ -59,11 +62,11 @@ export class EmptyControl {
         wrap.appendChild(link);
         wrap.addEventListener("action", () => this.deps.launchLogin());
         hint.replaceChildren(before ?? "", wrap, after ?? "");
-      } else if (!eggOn) hint.textContent = this.deps.emptyHint() ? t().emptyHint : "";
+      } else if (!eggOn) hint.textContent = state.hosted ? "" : t().emptyHint;
     }
     (this.relayButton ??= root.querySelector(".toolbar .toolbtn"))?.classList.toggle(
       "attention",
-      !this.deps.relayListOnly() && !this.deps.relayPopOpen() && !hasRelays,
+      !state.hosted && !state.relayPopOpen && !hasRelays,
     );
   }
 }
