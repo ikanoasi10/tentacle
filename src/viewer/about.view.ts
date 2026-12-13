@@ -11,7 +11,7 @@ import {
 } from "../constants";
 import iconUrl from "../assets/icon.webp";
 import { createCardElement, ensureAvatarImage } from "./cards.view";
-import { iconHtml } from "./icon.view";
+import { iconHtml } from "../assets/icons";
 import type { HostLicense } from "./flavor";
 
 export const aboutIcon = iconHtml(

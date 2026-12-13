@@ -1,6 +1,6 @@
 import { t } from "../core/i18n";
 import { type RelayStatus } from "../core/pool";
-import { iconHtml } from "./icon.view";
+import { iconHtml } from "../assets/icons";
 import { DB_PATHS } from "./nodes.view";
 
 const leafIcon = iconHtml(

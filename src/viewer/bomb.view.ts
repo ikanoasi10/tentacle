@@ -1,5 +1,5 @@
 import { t } from "../core/i18n";
-import { strokeIcon } from "./icon.view";
+import { strokeIcon } from "../assets/icons";
 import { withTooltip } from "./tooltip.view";
 
 const BOMB_PATH =
