@@ -1,3 +1,4 @@
+import { pubkeyColor } from "../core/pubkey-color";
 import {
   CARD_Z_BASE,
   EDGE_DRAW_MS,
@@ -402,6 +403,7 @@ export class CardStage {
     };
     const cw = this.buildBody(item, view.body, imageWait, onImageSettled, adopt);
     view.npub.textContent = shortNpub(item.event.pubkey);
+    view.npubKey.style.color = pubkeyColor(item.event.pubkey);
     view.name.textContent = shortNpub(item.event.pubkey);
     view.time.textContent = new Date(item.event.created_at * 1000).toLocaleTimeString("ja-JP");
     this.positionCard(layer, el, r, cx, cy);

@@ -64,7 +64,7 @@ export function createAboutCard(
   const av = view.el.querySelector("ui-avatar");
   if (av) ensureAvatarImage(av as HTMLElement).src = iconUrl;
   view.name.textContent = ABOUT_NAME;
-  view.npub.remove();
+  view.npub.parentElement?.remove();
   if (sha) {
     const line = aboutLine(
       ABOUT_VERSION_LABEL,

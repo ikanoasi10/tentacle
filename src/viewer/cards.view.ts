@@ -1,4 +1,4 @@
-import { avatarIcon, quoteIcon, splatIcon } from "../assets/icons";
+import { avatarIcon, keyIcon, quoteIcon, splatIcon } from "../assets/icons";
 
 export function relayCountText(n: number): string {
   return `found on ${n} ${n === 1 ? "relay" : "relays"}`;
@@ -9,6 +9,7 @@ export interface CardView {
   body: HTMLElement;
   name: HTMLElement;
   npub: HTMLElement;
+  npubKey: HTMLElement;
   time: HTMLElement;
 }
 
@@ -21,7 +22,7 @@ export function createCardElement(footerText: string): CardView {
       <ui-avatar class="avatar"><ui-avatar-fallback>${avatarIcon}</ui-avatar-fallback></ui-avatar>
       <span style="min-width:0">
         <div class="name"></div>
-        <div class="npub"></div>
+        <div class="npub"><span class="npubkey">${keyIcon.replace('width="17" height="17"', 'width="11" height="11"')}</span><span class="npubtext"></span></div>
       </span>
     </header>
     <div class="body"></div>
@@ -31,7 +32,8 @@ export function createCardElement(footerText: string): CardView {
     el,
     body: el.querySelector(".body") as HTMLElement,
     name: el.querySelector(".name") as HTMLElement,
-    npub: el.querySelector(".npub") as HTMLElement,
+    npub: el.querySelector(".npubtext") as HTMLElement,
+    npubKey: el.querySelector(".npubkey") as HTMLElement,
     time: el.querySelector(".time") as HTMLElement,
   };
 }

@@ -324,8 +324,9 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
     flex:none; display:flex; align-items:center; justify-content:center; font-size:var(--fs-16); overflow:hidden;
     img { width:100%; height:100%; object-fit:cover; }
     svg { fill:var(--t-avatar-fallback); } }
+  .npubkey { display:inline-flex; flex:none; }
   .name { font-weight:600; font-size:var(--fs-14); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .npub { font-size:var(--fs-11); color:var(--t-faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .npub { display:flex; align-items:center; gap:var(--sp-4); font-size:var(--fs-11); color:var(--t-faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .body { font-size:var(--fs-14); line-height:1.55; white-space:pre-wrap; word-break:break-word;
     display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden;
     &.cw { color:var(--t-cw); font-size:var(--fs-13); letter-spacing:.02em; }
