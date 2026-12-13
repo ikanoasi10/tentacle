@@ -13,13 +13,14 @@ import { locale, resolveLocale, setLocale, t } from "../core/i18n";
 import type { PoolLike } from "../core/pool";
 import { AboutControl } from "./about/about";
 import { CardStage } from "./cards/cards";
-import { createNodeElement, toolbarRelayIcon } from "./nodes/nodes.view";
+import { NodeControl } from "./nodes/nodes";
+import { toolbarRelayIcon } from "./nodes/nodes.view";
 import { SettingsPanel } from "./panel/panel";
 import { type BootScreen, startBootScreen } from "./boot";
 import { shellHtml } from "./shell.view";
 
 import { loadSettings, onRelays, persistedSettings, type HostConfig } from "./settings";
-import { defaultPos, pixelShiftOffset, relaxNodes } from "./stage";
+import { pixelShiftOffset } from "./stage";
 import { ProfileStore, RelayListStore } from "../core/stores";
 import { normalizeRelayUrl, pubkeyFromBech32 } from "../core/text";
 import { BombControl } from "./bomb/bomb";
@@ -35,14 +36,9 @@ import { keepScreenAwake } from "./wake-lock";
 import {
   BOOT_MAX_MS,
   AGGREGATION_WINDOW_MS,
-  DRAG_MAX_X,
-  DRAG_MAX_Y,
-  DRAG_MIN_X,
-  DRAG_MIN_Y,
   EGG_FADE_MS,
   EGG_MESSAGE_MS,
   MAX_CARDS,
-  NODE_ANCHOR_Y,
   PIXEL_SHIFT_MS,
   RESUME_DROP_AFTER_MS,
   SETTINGS_KEY,
@@ -79,13 +75,17 @@ export class TentacleViewer extends HTMLElement {
   private eggTimer: number | null = null;
   private eggSwapTimer: number | null = null;
   private eggIndex = -1;
-  private nodes = new Map<string, HTMLElement>();
+  private nodeControl = new NodeControl({
+    root: () => this.root,
+    stage: () => this.stage,
+    settings: () => this.settings,
+    relayCount: () => onRelays(this.settings).length,
+    pokeEdges: () => this.cardStage.pokeEdges(true),
+    save: () => this.save(),
+  });
   private cardStage!: CardStage;
   private stage!: HTMLElement;
   private svg!: SVGSVGElement;
-  private nodeFrac = new Map<string, { x: number; y: number }>();
-  private dragging = new Set<string>();
-  private relaxing = false;
   private pixelShiftTimer: number | null = null;
   private pixelShiftStep = 0;
   private resizeObs: ResizeObserver | null = null;
@@ -248,8 +248,7 @@ export class TentacleViewer extends HTMLElement {
 
   private startObservers() {
     this.resizeObs = new ResizeObserver(() => {
-      this.relaxNodePositions();
-      this.nodes.forEach((_el, url) => this.placeNode(url));
+      this.nodeControl.placeAll();
       this.cardStage.pokeEdges(true);
     });
     this.resizeObs.observe(this.stage);
@@ -350,7 +349,7 @@ export class TentacleViewer extends HTMLElement {
     this.panel.renderChips();
     this.panel.wireImport();
     this.panel.wireSaver();
-    onRelays(this.settings).forEach((url) => this.mountNode(url));
+    onRelays(this.settings).forEach((url) => this.nodeControl.mount(url));
   }
 
   private createCardStage() {
@@ -366,19 +365,9 @@ export class TentacleViewer extends HTMLElement {
       },
       ownRelays: () => new Set(onRelays(this.settings)),
       dataSaver: () => !!this.settings.dataSaver,
-      nodeCenter: (url) => this.nodeCenter(url),
-      markDeliveredBy: (deliveredBy) => {
-        this.nodes.forEach((el) => el.classList.remove("marked"));
-        if (!deliveredBy) return;
-        deliveredBy.forEach((url) => this.nodes.get(url)?.classList.add("marked"));
-      },
-      pulseNode: (url) => {
-        const db = this.nodes.get(url)?.querySelector(".db");
-        if (!db) return;
-        db.classList.remove("pulse");
-        void (db as HTMLElement).offsetWidth;
-        db.classList.add("pulse");
-      },
+      nodeCenter: (url) => this.nodeControl.center(url),
+      markDeliveredBy: (deliveredBy) => this.nodeControl.markDeliveredBy(deliveredBy),
+      pulseNode: (url) => this.nodeControl.pulse(url),
       onCardsChanged: () => {
         this.updateEmpty();
         this.updateReactionTargets();
@@ -457,12 +446,13 @@ export class TentacleViewer extends HTMLElement {
 
   private wirePool() {
     this.pool.onStatus = (url, s) => {
-      if (this.flavor.discoverNodes && !this.nodes.has(url) && s === "open") this.mountNode(url);
+      if (this.flavor.discoverNodes && !this.nodeControl.has(url) && s === "open")
+        this.nodeControl.mount(url);
       const chip = this.root.querySelector(`.chip[data-url="${CSS.escape(url)}"]`);
       const dot = chip?.querySelector("[data-dot]") as HTMLElement | null;
       if (dot) dot.className = `dot ${s}`;
       if (chip) chip.classList.toggle("down", s === "closed" || s === "error");
-      const node = this.nodes.get(url);
+      const node = this.nodeControl.get(url);
       if (node) node.dataset.status = s;
     };
     this.pool.onProfile = (ev) => this.profiles.put(ev);
@@ -501,92 +491,6 @@ export class TentacleViewer extends HTMLElement {
     this.aggregator.onQueueChanged = () => this.updateReactionTargets();
   }
 
-  private mountNode(url: string) {
-    const layer = this.root.querySelector(".nodes") as HTMLElement;
-    const el = createNodeElement(url);
-    layer.appendChild(el);
-    this.nodes.set(url, el);
-    const pos =
-      this.settings.positions[url] ??
-      defaultPos([...this.nodes.keys()].indexOf(url), onRelays(this.settings).length);
-    this.nodeFrac.set(url, pos);
-    this.relaxNodePositions();
-    this.nodes.forEach((_el, u) => this.placeNode(u));
-    el.addEventListener("pointerdown", (e) => this.dragNode(e, url));
-  }
-
-  private relaxNodePositions() {
-    if (this.dragging.size || this.relaxing) return;
-    this.relaxing = true;
-    const r = this.stage.getBoundingClientRect();
-    if (!r.width || !r.height) {
-      this.relaxing = false;
-      return;
-    }
-    const urls = [...this.nodeFrac.keys()];
-    const nodeWidth = this.nodes.get(urls[0])?.getBoundingClientRect().width ?? 0;
-    if (!nodeWidth) {
-      this.relaxing = false;
-      return;
-    }
-    const relaxed = relaxNodes(
-      urls.map((u) => {
-        const f = this.nodeFrac.get(u)!;
-        return { x: f.x * r.width, y: f.y * r.height };
-      }),
-      nodeWidth / 2,
-    );
-    urls.forEach((u, i) => {
-      this.nodeFrac.set(u, {
-        x: Math.min(DRAG_MAX_X, Math.max(DRAG_MIN_X, relaxed[i].x / r.width)),
-        y: Math.min(DRAG_MAX_Y, Math.max(DRAG_MIN_Y, relaxed[i].y / r.height)),
-      });
-    });
-    this.relaxing = false;
-  }
-
-  private placeNode(url: string) {
-    this.relaxNodePositions();
-    const el = this.nodes.get(url);
-    const frac = this.nodeFrac.get(url);
-    if (!el || !frac) return;
-    const r = this.stage.getBoundingClientRect();
-    el.style.left = `${frac.x * r.width}px`;
-    el.style.top = `${frac.y * r.height}px`;
-  }
-
-  private dragNode(e: PointerEvent, url: string) {
-    e.preventDefault();
-    if (this.dragging.has(url)) return;
-    this.dragging.add(url);
-    const id = e.pointerId;
-    const move = (ev: PointerEvent) => {
-      if (ev.pointerId !== id) return;
-      const r = this.stage.getBoundingClientRect();
-      const fx = Math.min(DRAG_MAX_X, Math.max(DRAG_MIN_X, (ev.clientX - r.left) / r.width));
-      const fy = Math.min(DRAG_MAX_Y, Math.max(DRAG_MIN_Y, (ev.clientY - r.top) / r.height));
-      this.settings.positions[url] = { x: fx, y: fy };
-      this.nodeFrac.set(url, { x: fx, y: fy });
-      this.placeNode(url);
-      this.cardStage.pokeEdges(true);
-    };
-    const up = (ev: PointerEvent) => {
-      if (ev.pointerId !== id) return;
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-      this.dragging.delete(url);
-      this.nodes.forEach((_el, u) => this.placeNode(u));
-      const frac = this.nodeFrac.get(url);
-      if (frac) this.settings.positions[url] = { ...frac };
-      this.cardStage.pokeEdges(true);
-      this.save();
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-  }
-
   private addRelay(raw: string, manual = false) {
     const url = normalizeRelayUrl(raw);
     if (!url) return;
@@ -597,7 +501,7 @@ export class TentacleViewer extends HTMLElement {
     else this.settings.relays.push({ url, on: true });
     this.save();
     this.panel.renderChips();
-    this.mountNode(url);
+    this.nodeControl.mount(url);
     this.cardStage.ownRelaysChanged();
     this.pool.setRelays(onRelays(this.settings));
     this.updateEmpty();
@@ -609,22 +513,11 @@ export class TentacleViewer extends HTMLElement {
     delete this.settings.positions[url];
     this.save();
     this.panel.renderChips();
-    this.nodes.get(url)?.remove();
-    this.nodes.delete(url);
-    this.nodeFrac.delete(url);
+    this.nodeControl.remove(url);
     this.pool.setRelays(onRelays(this.settings));
     this.aggregator.removeRelay(url);
     this.cardStage.removeRelay(url);
     this.updateEmpty();
-  }
-
-  private nodeCenter(url: string): { x: number; y: number } | null {
-    const el = this.nodes.get(url);
-    if (!el) return null;
-    const sr = this.stage.getBoundingClientRect();
-    const nr = el.getBoundingClientRect();
-    if (nr.width === 0) return null;
-    return { x: nr.left - sr.left + nr.width / 2, y: nr.top - sr.top + NODE_ANCHOR_Y };
   }
 
   private hintEl(): HTMLElement | null {
