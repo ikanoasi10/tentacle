@@ -22,18 +22,16 @@ export class BombControl {
       window.clearTimeout(this.timer);
       this.timer = undefined;
       armBtn.disabled = true;
-      armBtn.classList.remove("arming", "armed");
+      armBtn.classList.remove("armed");
     };
     pop.addEventListener("openchange", (e) => {
       this.open = (e as CustomEvent).detail.value as boolean;
       if (this.open) {
         btn.textContent = "×";
         disarm();
-        armBtn.classList.add("arming");
         this.timer = window.setTimeout(() => {
           this.timer = undefined;
           armBtn.disabled = false;
-          armBtn.classList.remove("arming");
           armBtn.classList.add("armed");
         }, CLEAR_DELAY_MS);
       } else {
