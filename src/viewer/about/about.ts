@@ -15,6 +15,10 @@ import { createPacket } from "../cards/cards.view";
 import { arcPath } from "../stage";
 
 export class AboutControl {
+  private stageEl(): Element | null {
+    return this.root.querySelector(".stage");
+  }
+
   private card: HTMLElement | null = null;
   private licPanel: HTMLElement | null = null;
   private line: SVGPathElement | null = null;
@@ -95,7 +99,7 @@ export class AboutControl {
   }
 
   private drawLine() {
-    const stage = this.root.querySelector(".stage");
+    const stage = this.stageEl();
     if (!this.line || !this.card || !this.btn || !stage) return;
     const sr = stage.getBoundingClientRect();
     const cr = this.card.getBoundingClientRect();
@@ -111,7 +115,7 @@ export class AboutControl {
   private toggleLicenses() {
     if (!this.licenses || this.licenses.length === 0) return;
     if (!this.licPanel) {
-      const stage = this.root.querySelector(".stage");
+      const stage = this.stageEl();
       if (!stage) return;
       this.licPanel = createLicensesPanel(this.licenses);
       stage.appendChild(this.licPanel);
@@ -141,7 +145,7 @@ export class AboutControl {
   }
 
   private flyToButton(card: HTMLElement, line: SVGPathElement) {
-    const stage = this.root.querySelector(".stage");
+    const stage = this.stageEl();
     if (!stage) {
       this.finishClose(card, line);
       return;
