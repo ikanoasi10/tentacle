@@ -26,12 +26,14 @@ export function startBootScreen(root: ShadowRoot): BootScreen {
     swapTimer: number | undefined;
     done: boolean;
     removeTimer: number | undefined;
+    finishTimer: number | undefined;
   } = {
     index: Math.floor(Math.random() * t().loadingMessages.length),
     rotate: undefined,
     swapTimer: undefined,
     done: false,
     removeTimer: undefined,
+    finishTimer: undefined,
   };
   const paint = () => {
     msg.textContent = t().loadingMessages[state.index];
@@ -63,6 +65,7 @@ export function startBootScreen(root: ShadowRoot): BootScreen {
   };
   const maxTimer = window.setTimeout(hide, BOOT_MAX_MS);
   const finished = { done: false };
+  const stopped = { done: false };
   return {
     finish(ready) {
       if (finished.done) return;
@@ -70,12 +73,15 @@ export function startBootScreen(root: ShadowRoot): BootScreen {
       void Promise.resolve(ready)
         .catch(() => {})
         .then(() => {
+          if (stopped.done) return;
           const wait = Math.max(0, BOOT_MIN_MS - (performance.now() - started));
-          window.setTimeout(hide, wait);
+          state.finishTimer = window.setTimeout(hide, wait);
         });
     },
     stop() {
+      stopped.done = true;
       clearTimers();
+      if (state.finishTimer !== undefined) window.clearTimeout(state.finishTimer);
       if (state.removeTimer !== undefined) window.clearTimeout(state.removeTimer);
     },
   };
