@@ -155,6 +155,14 @@ export class CardStage {
   private profiles: ProfileStore;
   private aggregator: Aggregator;
 
+  private edgeEl(cardId: string, url: string): Element | null {
+    return this.svg.querySelector(`[data-card="${cardId}"][data-relay="${CSS.escape(url)}"]`);
+  }
+
+  private edgeEls(cardId: string): NodeListOf<Element> {
+    return this.svg.querySelectorAll(`[data-card="${cardId}"]`);
+  }
+
   constructor(private deps: CardStageDeps) {
     this.root = deps.root;
     this.stage = deps.stage;
@@ -374,7 +382,7 @@ export class CardStage {
       this.dropDeclared(card, url);
       if (!card.deliveredBy.delete(url)) return;
       card.flowReady.delete(url);
-      this.svg.querySelector(`[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`)?.remove();
+      this.edgeEl(card.id, url)?.remove();
       const f = footerSpan(card);
       if (f) f.textContent = foundText(card.deliveredBy);
       if (this.focusCard === card) this.syncMarks();
@@ -749,9 +757,7 @@ export class CardStage {
       [...card.declared].forEach((url) => {
         if (own.has(normalizeRelayUrl(url) ?? url)) return;
         card.declared.delete(url);
-        this.svg
-          .querySelector(`[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`)
-          ?.remove();
+        this.edgeEl(card.id, url)?.remove();
       });
       this.drawDeclaredFor(card);
     });
@@ -783,7 +789,7 @@ export class CardStage {
     [...card.declared].forEach((url) => {
       if ((normalizeRelayUrl(url) ?? url) !== key) return;
       card.declared.delete(url);
-      this.svg.querySelector(`[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`)?.remove();
+      this.edgeEl(card.id, url)?.remove();
     });
   }
 
@@ -800,9 +806,7 @@ export class CardStage {
     dur = PACKET_MS,
   ): Promise<void> {
     return new Promise((resolve) => {
-      const path = this.svg.querySelector(
-        `[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`,
-      ) as SVGPathElement | null;
+      const path = this.edgeEl(card.id, url);
       if (!path) return resolve();
       const packet = createPacket(this.weakFor(card, url));
       this.stage.appendChild(packet);
@@ -843,7 +847,7 @@ export class CardStage {
     card.objectUrls.forEach((u) => URL.revokeObjectURL(u));
     card.objectUrls.clear();
     card.el.remove();
-    this.svg.querySelectorAll(`[data-card="${card.id}"]`).forEach((p) => p.remove());
+    this.edgeEls(card.id).forEach((p) => p.remove());
     this.cards.delete(card.id);
     if (this.focusCard === card) {
       this.focusCard = null;
@@ -893,7 +897,7 @@ export class CardStage {
       if (cr.width === 0) return;
       const cx = cr.left - sr.left + cr.width / 2;
       const cy = cr.top - sr.top + cr.height / 2;
-      this.svg.querySelectorAll(`[data-card="${card.id}"]`).forEach((p) => {
+      this.edgeEls(card.id).forEach((p) => {
         const el = p as SVGPathElement;
         const url = el.dataset.relay as string;
         const n = this.deps.nodeCenter(url);
@@ -926,7 +930,7 @@ export class CardStage {
   }
 
   private fadeEdgesFor(card: CardState) {
-    this.svg.querySelectorAll(`[data-card="${card.id}"]`).forEach((p) => {
+    this.edgeEls(card.id).forEach((p) => {
       (p as SVGPathElement).style.transition = `opacity ${FADE_MS}ms ease`;
       (p as SVGPathElement).style.opacity = "0";
     });
