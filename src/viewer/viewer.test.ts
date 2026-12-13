@@ -522,6 +522,7 @@ describe("TentacleViewer cache clear", () => {
     );
     localStorage.setItem("host-app-key", "keep-me");
     const { el } = await mount(1);
+    (el as unknown as { enableLogin: () => void }).enableLogin();
     const root = el.shadowRoot as ShadowRoot;
     expect(root.querySelectorAll(".node")).toHaveLength(1);
     expect(root.querySelectorAll(".chip")).toHaveLength(1);
