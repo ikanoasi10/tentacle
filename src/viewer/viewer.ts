@@ -473,8 +473,7 @@ export class TentacleViewer extends HTMLElement {
     };
     this.pool.onProfile = (ev) => this.profiles.put(ev);
     this.pool.onProfileSettled = () => {
-      this.profileControl.awaiting.forEach((pk) => {
-        this.profileControl.awaiting.delete(pk);
+      this.profileControl.drainAwaiting().forEach((pk) => {
         if (!this.profiles.get(pk)) void this.profiles.putMiss(pk);
       });
     };

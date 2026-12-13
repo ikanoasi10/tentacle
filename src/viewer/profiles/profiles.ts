@@ -20,11 +20,17 @@ export interface ProfileDeps {
 export class ProfileControl {
   constructor(private deps: ProfileDeps) {}
 
-  awaiting = new Set<string>();
+  private awaiting = new Set<string>();
   private sessionSeen = new Set<string>();
   private revalidatePending = new Set<string>();
   private revalidateTimer: number | undefined;
   private stopped = false;
+
+  drainAwaiting(): string[] {
+    const pubkeys = [...this.awaiting];
+    this.awaiting.clear();
+    return pubkeys;
+  }
 
   async ensure(pubkey: string) {
     if (this.stopped) return;
