@@ -804,6 +804,9 @@ export class CardStage {
     this.cards.forEach((card) => {
       if (card.pubkey !== pubkey || isExiting(card)) return;
       card.authorSet = this.deps.authorRelays(pubkey);
+      card.deliveredBy.forEach((url) => {
+        this.edgeEl(card.id, url)?.classList.toggle("weak", this.weakFor(card, url));
+      });
       this.drawDeclaredFor(card);
     });
   }
@@ -817,6 +820,7 @@ export class CardStage {
         card.declared.delete(url);
         this.removeEdge(card.id, url);
       });
+      this.drawEdgesFor(card, true);
       this.drawDeclaredFor(card);
     });
   }

@@ -462,8 +462,10 @@ export class TentacleViewer extends HTMLElement {
 
   private wirePool() {
     this.pool.onStatus = (url, s) => {
-      if (this.flavor.hosted && !this.nodeControl.has(url) && s === "open")
+      if (this.flavor.hosted && !this.nodeControl.has(url) && s === "open") {
         this.nodeControl.mount(url);
+        this.cardStage.ownRelaysChanged();
+      }
       const chip = this.root.querySelector(`.chip[data-url="${CSS.escape(url)}"]`);
       const dot = chip?.querySelector("[data-dot]") as HTMLElement | null;
       if (dot) dot.className = `dot ${s}`;
