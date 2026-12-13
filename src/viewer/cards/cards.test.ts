@@ -8,7 +8,7 @@ import { noteEncode } from "nostr-tools/nip19";
 
 import { CardStage } from "./cards";
 import { arcPath, imageBlock } from "../stage";
-import { sleep } from "../../test-helpers";
+import { flush, sleep } from "../../test-helpers";
 
 async function waitFor(cond: () => boolean, timeout = 9000): Promise<void> {
   const start = Date.now();
@@ -799,7 +799,7 @@ describe("imageBlock placeholder frame", () => {
   it("keeps the frame when the resolver rejects", async () => {
     const block = imageBlock("https://example.com/pic.png", () => Promise.reject(new Error("no")));
     expect(block.querySelector(".imgframe")).not.toBeNull();
-    await sleep(0);
+    await flush();
     expect(block.querySelector(".imgframe")).not.toBeNull();
   });
 });
