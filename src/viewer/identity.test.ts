@@ -109,6 +109,7 @@ describe("IdentityControl importRelays", () => {
     expect(lookups.relayList).toBe(1);
     expect(adds).toEqual([{ url: "wss://listed.example.com", manual: true }]);
     expect(busy.at(-1)).toBe(false);
+    lookups.relayListEv = null;
   });
 });
 
