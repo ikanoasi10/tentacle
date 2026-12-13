@@ -26,6 +26,17 @@ function isRelayEntry(r: unknown): r is RelayEntry {
   return typeof url === "string" && typeof on === "boolean";
 }
 
+function validPositions(raw: unknown): Record<string, { x: number; y: number }> {
+  if (!raw || typeof raw !== "object") return {};
+  return Object.fromEntries(
+    Object.entries(raw as Record<string, unknown>).filter(([, v]) => {
+      if (!v || typeof v !== "object") return false;
+      const { x, y } = v as { x?: unknown; y?: unknown };
+      return Number.isFinite(x) && Number.isFinite(y);
+    }),
+  ) as Record<string, { x: number; y: number }>;
+}
+
 function relayEntries(raw: RelayEntry[]): RelayEntry[] {
   const seen = new Set<string>();
   return raw.flatMap((r) => {
@@ -44,7 +55,7 @@ export function loadSettings(): Settings {
       if (Array.isArray(p.relays) && p.relays.every(isRelayEntry))
         return {
           relays: relayEntries(p.relays),
-          positions: p.positions ?? {},
+          positions: validPositions(p.positions),
           pubkey: isPubkeyHex(p.pubkey) ? p.pubkey : undefined,
           feed: p.feed === "follow" ? "follow" : undefined,
           followees: Array.isArray(p.followees)
