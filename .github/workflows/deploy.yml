@@ -3,20 +3,9 @@ name: deploy-napplet
 on:
   push:
     branches: [main]
-    paths:
-      - "src/**"
-      - "public/**"
-      - "package.json"
-      - "package-lock.json"
-      - "vite.napplet.config.ts"
-      - "gen-licenses.mjs"
-      - ".napplet/**"
-      - ".github/workflows/deploy.yml"
-      - "mise.toml"
-      - "mise.lock"
-      - "scripts/**"
-      - ".npmrc"
-      - ".miserc.toml"
+    paths-ignore:
+      - "README.md"
+      - "README.ja.md"
   workflow_dispatch:
 
 permissions:
