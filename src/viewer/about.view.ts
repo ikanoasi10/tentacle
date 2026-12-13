@@ -11,9 +11,10 @@ import {
 } from "../constants";
 import iconUrl from "../assets/icon.webp";
 import { createCardElement, ensureAvatarImage } from "./cards.view";
+import { aboutIcon } from "../assets/icons";
 import type { HostLicense } from "./flavor";
 
-export const aboutIcon = `<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><path d="M12 7.8h.01" stroke-width="2.4"/></svg>`;
+export { aboutIcon };
 
 function aboutLine(
   label: string,

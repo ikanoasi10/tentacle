@@ -1,37 +1,14 @@
 import { t } from "../core/i18n";
+import { globeIcon, iconElement, peopleIcon } from "../assets/icons";
 import { withTooltip } from "./tooltip.view";
 
-const SVG_NS = "http://www.w3.org/2000/svg";
-
-const GLOBE_PATH =
-  "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M2 12h20 M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z";
-const PEOPLE_PATH =
-  "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75";
-
-function icon(d: string, size: number): SVGElement {
-  const el = document.createElementNS(SVG_NS, "svg");
-  el.setAttribute("viewBox", "0 0 24 24");
-  el.setAttribute("aria-hidden", "true");
-  el.setAttribute("width", String(size));
-  el.setAttribute("height", String(size));
-  const path = document.createElementNS(SVG_NS, "path");
-  path.setAttribute("d", d);
-  path.setAttribute("fill", "none");
-  path.setAttribute("stroke", "currentColor");
-  path.setAttribute("stroke-width", "1.8");
-  path.setAttribute("stroke-linecap", "round");
-  path.setAttribute("stroke-linejoin", "round");
-  el.appendChild(path);
-  return el;
-}
-
 export function feedButtonIcon(feed: string): SVGElement {
-  return icon(feed === "follow" ? PEOPLE_PATH : GLOBE_PATH, 17);
+  return iconElement(feed === "follow" ? peopleIcon : globeIcon);
 }
 
 const SEGMENT_ITEMS = [
-  ["public", "feedPublic", GLOBE_PATH],
-  ["follow", "feedFollow", PEOPLE_PATH],
+  ["public", "feedPublic", globeIcon],
+  ["follow", "feedFollow", peopleIcon],
 ] as const;
 
 export function createFeedControl(): {
@@ -63,7 +40,7 @@ export function createFeedControl(): {
     item.setAttribute("value", value);
     item.setAttribute("aria-label", label);
     item.title = label;
-    item.appendChild(icon(d, 15));
+    item.appendChild(iconElement(d, 15));
     seg.appendChild(item);
   });
   const account = document.createElement("div");

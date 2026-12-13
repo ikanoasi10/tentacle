@@ -1,47 +1,13 @@
 import { t } from "../core/i18n";
+import { bombIcon as bombSvg, burstIcon as burstSvg, iconElement } from "../assets/icons";
 import { withTooltip } from "./tooltip.view";
 
-const SVG_NS = "http://www.w3.org/2000/svg";
-
-const BOMB_PATH =
-  "M9.5 22a7 7 0 1 0 0-14 7 7 0 0 0 0 14z " +
-  "M12.8 9.8 15 7.6M13.5 11.8l2.6-1.2-1.2-2.6-2.6 1.2 " +
-  "M15.6 8c.2-.8.7-1.4 1.4-1.8 " +
-  "M19.5 1.5 20.3 4l2.5-.8-1.6 2.1 2.3 1.2-2.6.6.8 2.5-2.2-1.5-1.5 2.2-.6-2.6-2.6.6 1.6-2.1-2.3-1.2 2.6-.6-.8-2.5 2.2 1.5z";
-
 export function bombIcon(size: number): SVGElement {
-  const el = document.createElementNS(SVG_NS, "svg");
-  el.setAttribute("viewBox", "0 0 24 24");
-  el.setAttribute("width", String(size));
-  el.setAttribute("height", String(size));
-  const path = document.createElementNS(SVG_NS, "path");
-  path.setAttribute("d", BOMB_PATH);
-  path.setAttribute("fill", "none");
-  path.setAttribute("stroke", "currentColor");
-  path.setAttribute("stroke-width", "1.8");
-  path.setAttribute("stroke-linecap", "round");
-  path.setAttribute("stroke-linejoin", "round");
-  el.appendChild(path);
-  return el;
+  return iconElement(bombSvg, size);
 }
 
-const BURST_PATH =
-  "M2.5 20 1.5 11l5.5 2L9.5 4l3 6 4.5-5 .8 7 5.2-.5L21 20 M8 20l-.5-3.5 2.8.8L12 13.5l1.7 3.8 2.8-.8L16 20";
-
 function burstIcon(size: number): SVGElement {
-  const el = document.createElementNS(SVG_NS, "svg");
-  el.setAttribute("viewBox", "0 0 24 24");
-  el.setAttribute("width", String(size));
-  el.setAttribute("height", String(size));
-  const path = document.createElementNS(SVG_NS, "path");
-  path.setAttribute("d", BURST_PATH);
-  path.setAttribute("fill", "none");
-  path.setAttribute("stroke", "currentColor");
-  path.setAttribute("stroke-width", "2.2");
-  path.setAttribute("stroke-linecap", "round");
-  path.setAttribute("stroke-linejoin", "round");
-  el.appendChild(path);
-  return el;
+  return iconElement(burstSvg, size);
 }
 
 export function bombButtonIcon(): SVGElement {
