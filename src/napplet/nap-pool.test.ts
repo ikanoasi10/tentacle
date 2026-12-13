@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { NostrEvent } from "../types";
 import { UNKNOWN_RELAY } from "../core/pool";
 import { NapPool } from "./nap-pool";
-import { sleep } from "../test-helpers";
+import { flush, sleep } from "../test-helpers";
 import type {
   NappletFilter,
   NappletOutbox,
@@ -210,7 +210,6 @@ describe("NapPool deletions", () => {
 });
 
 describe("NapPool mutation-gap coverage", () => {
-  const flush = () => new Promise((r) => setTimeout(r, 0));
   const pk = (n: number) => n.toString(16).padStart(64, "0");
 
   class DeferredOutbox implements NappletOutbox {
