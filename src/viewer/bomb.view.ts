@@ -23,9 +23,9 @@ export function bombIcon(size: number): SVGElement {
 }
 
 const BURST_PATH =
-  "M4 20 2 12.5l4.5 1.5L5.5 6l4 3.5L12 3l2.5 6.5 4-3.5-1 8 4.5-1.5L20 20z " +
-  "M7 20l-1.5-4 3 1-.5-4 2.5 2L12 11.5l1.5 3.5 2.5-2-.5 4 3-1L17 20z " +
-  "M9.5 20l-1-2.5 2 .5-.3-2.5 1.8 1.5 1-2 1 2 1.8-1.5-.3 2.5 2-.5-1 2.5z";
+  "M4 20 2.5 11l5 2L12 4l4.5 9 5-2L20 20z " +
+  "M7.5 20 6.5 14.5l3.5 1.5 2-4.5 2 4.5 3.5-1.5L16.5 20z " +
+  "M10 20l-.8-3 2.8-2 2.8 2-.8 3z";
 
 function burstIcon(size: number): SVGElement {
   const el = document.createElementNS(SVG_NS, "svg");
