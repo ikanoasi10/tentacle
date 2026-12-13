@@ -68,7 +68,7 @@ export class TentacleViewer extends HTMLElement {
   private egg = new EggControl({
     hint: () => this.root.querySelector(".hint") as HTMLElement | null,
     emptyHint: () => !this.flavor.hosted,
-    updateEmpty: () => this.updateEmpty(),
+    updateEmpty: () => this.empty.update(),
   });
   private nodeControl = new NodeControl({
     root: () => this.root,
@@ -89,7 +89,7 @@ export class TentacleViewer extends HTMLElement {
     setPoolRelays: (urls) => this.pool.setRelays(urls),
     aggregatorRemoveRelay: (url) => this.aggregator.removeRelay(url),
     cardRemoveRelay: (url) => this.cardStage.removeRelay(url),
-    updateEmpty: () => this.updateEmpty(),
+    updateEmpty: () => this.empty.update(),
   });
   private empty = new EmptyControl({
     root: () => this.root,
@@ -122,8 +122,8 @@ export class TentacleViewer extends HTMLElement {
       root: this.root,
       settings: this.settings,
       pool: this.pool,
-      addRelay: (url, manual) => this.addRelay(url, manual),
-      removeRelay: (url) => this.removeRelay(url),
+      addRelay: (url, manual) => this.relayControl.add(url, manual),
+      removeRelay: (url) => this.relayControl.remove(url),
       importRelays: () => this.identity.importRelays(),
       beginImport: () => this.identity.beginImport(),
       save: () => this.save(),
@@ -134,7 +134,7 @@ export class TentacleViewer extends HTMLElement {
       pool: this.pool,
       relayLists: this.relayLists,
       save: () => this.save(),
-      addRelay: (url, manual) => this.addRelay(url, manual),
+      addRelay: (url, manual) => this.relayControl.add(url, manual),
       retainAuthors: (authors) => this.cardStage.retainAuthors(authors),
       dropBacklog: () => this.aggregator.dropBacklog(),
       onImportBusy: (busy) => this.loader.setBusy(busy),
@@ -167,7 +167,7 @@ export class TentacleViewer extends HTMLElement {
     this.bomb?.wire();
     this.pool.setRelays(onRelays(this.settings));
     this.identity.applyFeed();
-    this.updateEmpty();
+    this.empty.update();
     this.cardStage.start();
     this.boot?.finish(
       Promise.all([
@@ -216,7 +216,7 @@ export class TentacleViewer extends HTMLElement {
       save: () => this.save(),
       onChange: () => {
         this.identity.applyFeed();
-        this.updateEmpty();
+        this.empty.update();
       },
       onLogin: () => this.panel.launchLogin(),
       onLogout: () => {
@@ -225,7 +225,7 @@ export class TentacleViewer extends HTMLElement {
         this.save();
         this.identity.applyFeed();
         this.feed?.refresh();
-        this.updateEmpty();
+        this.empty.update();
       },
     });
     this.theme = new ThemeControl({
@@ -368,7 +368,7 @@ export class TentacleViewer extends HTMLElement {
       markDeliveredBy: (deliveredBy) => this.nodeControl.markDeliveredBy(deliveredBy),
       pulseNode: (url) => this.nodeControl.pulse(url),
       onCardsChanged: () => {
-        this.updateEmpty();
+        this.empty.update();
         this.updateReactionTargets();
       },
       resolveImage: this.flavor.resolveImage,
@@ -382,7 +382,7 @@ export class TentacleViewer extends HTMLElement {
       const open = (e as CustomEvent).detail.value as boolean;
       btn.innerHTML = open ? "×" : toolbarRelayIcon;
       this.relayPopOpen = open;
-      this.updateEmpty();
+      this.empty.update();
     });
   }
 
@@ -399,7 +399,7 @@ export class TentacleViewer extends HTMLElement {
     if (!this.live) throw new Error("tentacle-viewer: not connected yet");
     const added = urls.map((u) => normalizeRelayUrl(u)).filter((u): u is string => !!u);
     this.host.addedRelays = [...new Set([...(this.host.addedRelays ?? []), ...added])];
-    urls.forEach((u) => this.addRelay(u));
+    urls.forEach((u) => this.relayControl.add(u));
   }
 
   setPubkey(value: string): boolean {
@@ -413,7 +413,7 @@ export class TentacleViewer extends HTMLElement {
     if (!ok && !this.loginEnabled) this.host.pubkey = prevHostPubkey;
     this.panel.syncImport();
     this.feed?.refresh();
-    this.updateEmpty();
+    this.empty.update();
     return ok;
   }
 
@@ -428,12 +428,12 @@ export class TentacleViewer extends HTMLElement {
       this.save();
       this.identity.applyFeed();
       this.feed?.refresh();
-      this.updateEmpty();
+      this.empty.update();
     }
   }
 
   private async clearLocalData() {
-    onRelays(this.settings).forEach((url) => this.removeRelay(url));
+    onRelays(this.settings).forEach((url) => this.relayControl.remove(url));
     await this.profiles.clear();
     await this.relayLists.clear();
     this.pool.clearWants();
@@ -452,7 +452,7 @@ export class TentacleViewer extends HTMLElement {
     this.theme?.refresh();
     this.feed?.refresh();
     this.panel.renderChips();
-    this.updateEmpty();
+    this.empty.update();
   }
 
   private wire() {
@@ -504,18 +504,6 @@ export class TentacleViewer extends HTMLElement {
     };
     this.aggregator.onExtraCopy = (id, relay) => this.cardStage.extraCopy(id, relay);
     this.aggregator.onQueueChanged = () => this.updateReactionTargets();
-  }
-
-  private addRelay(raw: string, manual = false) {
-    this.relayControl.add(raw, manual);
-  }
-
-  private removeRelay(url: string) {
-    this.relayControl.remove(url);
-  }
-
-  private updateEmpty() {
-    this.empty.update();
   }
 }
 
