@@ -16,7 +16,7 @@ export function panelContentHtml(): string {
               <div class="saverbox">
                 <div class="row saverrow">
                   <span class="saverlabel">${leafIcon}${t().dataSaver}</span>
-                  <ui-button class="saverwrap"><button class="saverbtn" role="switch" aria-checked="false"><span class="knob"></span></button></ui-button>
+                  <ui-switch class="saverbtn"><ui-switch-thumb class="knob"></ui-switch-thumb></ui-switch>
                 </div>
                 <div class="note savernote">${t().dataSaverNote}</div>
               </div>`;

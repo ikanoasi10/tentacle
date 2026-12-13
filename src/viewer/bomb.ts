@@ -16,7 +16,7 @@ export class BombControl {
   wire() {
     const bar = this.deps.root.querySelector(".bombbar");
     if (!bar) return;
-    const { pop, btn, armBtn } = createBombControl();
+    const { pop, btn, armBtn, armWrap } = createBombControl();
     this.btn = btn;
     const disarm = () => {
       window.clearTimeout(this.timer);
@@ -39,7 +39,7 @@ export class BombControl {
         disarm();
       }
     });
-    armBtn.addEventListener("click", () => {
+    armWrap.addEventListener("action", () => {
       if (armBtn.disabled) return;
       disarm();
       this.deps.onClear();

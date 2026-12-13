@@ -3,7 +3,9 @@ import "@ui-sdk/web/avatar";
 import "@ui-sdk/web/button";
 import "@ui-sdk/web/input";
 import "@ui-sdk/web/popover";
+import "@ui-sdk/web/progress";
 import "@ui-sdk/web/segmented-control";
+import "@ui-sdk/web/switch";
 import "@ui-sdk/web/tooltip";
 import { Aggregator } from "../core/aggregator";
 import { reactionTargetId } from "../core/reactions";
@@ -762,8 +764,10 @@ export class TentacleViewer extends HTMLElement {
         const link = document.createElement("button");
         link.className = "hintlink";
         link.textContent = t().loginLabel;
-        link.addEventListener("click", () => this.panel.launchLogin());
-        hint.replaceChildren(before ?? "", link, after ?? "");
+        const wrap = document.createElement("ui-button");
+        wrap.appendChild(link);
+        wrap.addEventListener("action", () => this.panel.launchLogin());
+        hint.replaceChildren(before ?? "", wrap, after ?? "");
       } else if (!this.eggOn) hint.textContent = this.flavor.emptyHint ? t().emptyHint : "";
     }
     this.root

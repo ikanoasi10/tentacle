@@ -43,8 +43,10 @@ export class AboutControl {
     btn.innerHTML = aboutIcon;
     btn.setAttribute("aria-label", t().about);
     btn.setAttribute("aria-expanded", "false");
-    btn.addEventListener("click", () => this.toggle());
-    bar.appendChild(withTooltip(btn, t().about, "top"));
+    const wrap = document.createElement("ui-button");
+    wrap.appendChild(btn);
+    wrap.addEventListener("action", () => this.toggle());
+    bar.appendChild(withTooltip(wrap, t().about, "top"));
     this.btn = btn;
   }
 

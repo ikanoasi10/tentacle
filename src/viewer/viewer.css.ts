@@ -221,11 +221,11 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
 .saverrow { display:flex; align-items:center; gap:var(--sp-8); }
 .saverlabel, .loginlabel { display:inline-flex; align-items:center; gap:var(--sp-6); font-size:var(--fs-13); color:var(--t-text);
   svg { color:var(--t-accent-text); } }
-.saverbtn { position:relative; width:var(--sz-switch); height:var(--ctl-sm); padding:0; border-radius:var(--r-pill);
+.saverbtn { display:inline-block; box-sizing:border-box; position:relative; width:var(--sz-switch); height:var(--ctl-sm); padding:0; border-radius:var(--r-pill);
   background:var(--t-chip-bg); border:var(--bw-1) solid var(--t-border-strong); cursor:pointer;
-  .knob { position:absolute; top:var(--sp-2); left:var(--sp-2); width:var(--sz-knob); height:var(--sz-knob); border-radius:50%;
+  .knob { position:absolute; top:50%; transform:translateY(-50%); left:var(--sp-2); width:var(--sz-knob); height:var(--sz-knob); border-radius:50%;
     background:var(--t-muted); transition:left .15s ease, background .15s ease; }
-  &.on { background:var(--t-accent-bg); border-color:transparent;
+  &[data-checked] { background:var(--t-accent-bg); border-color:transparent;
     .knob { left:calc(var(--sz-switch) - var(--bw-1) * 2 - var(--sz-knob) - var(--sp-2)); background:var(--t-on-accent); } } }
 @keyframes spin { to { transform:rotate(360deg); } }
 .chip { display:inline-flex; gap:var(--sp-6); align-items:center; background:var(--t-chip-bg); color:var(--t-chip-text);
@@ -287,7 +287,8 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
 .stage.hosted .import { display:none; }
 .stage.relays-fixed .import { display:none; }
 .stage.hosted:not(.stored) .bombbar { display:none; }
-.card.about .licrow { cursor:pointer; text-decoration:underline; margin-top:var(--sp-2); }
+.card.about .licrow { cursor:pointer; text-decoration:underline; margin-top:var(--sp-2);
+  background:none; border:none; padding:0; color:inherit; font:inherit; }
 .licpanel { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:30;
   width:min(var(--sz-card), 92vw); max-height:62vh; overflow-y:auto; scrollbar-gutter:stable;
   scrollbar-width:thin; scrollbar-color:var(--t-border-strong) transparent;

@@ -35,20 +35,21 @@ export class SettingsPanel {
   }
 
   syncSaverState() {
-    const btn = this.root.querySelector(".saverbtn") as HTMLElement | null;
-    if (!btn) return;
-    btn.classList.toggle("on", !!this.settings.dataSaver);
-    btn.setAttribute("aria-checked", String(!!this.settings.dataSaver));
+    const btn = this.root.querySelector(".saverbtn") as
+      | (HTMLElement & { checked?: boolean })
+      | null;
+    if (btn) btn.checked = !!this.settings.dataSaver;
   }
 
   wireSaver() {
-    const wrap = this.root.querySelector(".saverwrap") as HTMLElement | null;
-    if (!wrap) return;
+    const btn = this.root.querySelector(".saverbtn") as
+      | (HTMLElement & { checked?: boolean })
+      | null;
+    if (!btn) return;
     this.syncSaverState();
-    wrap.addEventListener("action", () => {
-      this.settings.dataSaver = this.settings.dataSaver ? undefined : true;
+    btn.addEventListener("change", () => {
+      this.settings.dataSaver = btn.checked ? true : undefined;
       this.saveFn();
-      this.syncSaverState();
     });
   }
 

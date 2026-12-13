@@ -17,7 +17,7 @@ export function shellHtml(hint: string, relayListOnly = false): string {
         <div class="bombbar"></div>
         <div class="portal-anchor"></div>
         <div class="boot"><img src="${iconUrl}" alt="" /><div class="bootmsg"></div></div>
-        <div class="loader" hidden><div class="spin"></div><div class="loadermsg">${t().pubkeyFetching}</div></div>
+        <div class="loader" hidden><ui-progress class="spin" aria-label="${t().pubkeyFetching}"><ui-progress-track><ui-progress-indicator></ui-progress-indicator></ui-progress-track></ui-progress><div class="loadermsg">${t().pubkeyFetching}</div></div>
         <div class="feedbar"></div>
         <div class="themebar"></div>
         <div class="toolbar">
@@ -25,7 +25,7 @@ export function shellHtml(hint: string, relayListOnly = false): string {
             <ui-tooltip>
               <ui-tooltip-trigger>
                 <ui-popover-trigger>
-                  <button class="toolbtn" aria-label="${relayLabel}">${toolbarRelayIcon}</button>
+                  <ui-button><button class="toolbtn" aria-label="${relayLabel}">${toolbarRelayIcon}</button></ui-button>
                 </ui-popover-trigger>
               </ui-tooltip-trigger>
               <ui-tooltip-content class="tip" side="bottom" container=".portal-anchor">${relayLabel}</ui-tooltip-content>
