@@ -1,7 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildMainReqs, isMainSubId, RelayPool } from "./pool";
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
-import { sleep } from "../test-helpers";
 
 class FakeWS {
   static OPEN = 1;
@@ -22,6 +21,14 @@ class FakeWS {
     this.readyState = 3;
   }
 }
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const PK_A = "a".repeat(64);
 const PK_B = "b".repeat(64);
@@ -55,11 +62,11 @@ describe("RelayPool profile subscriptions", () => {
     const ws = FakeWS.instances[0];
     open(ws);
     pool.wantProfiles([PK_A]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws)).toHaveLength(1);
     expect((profReqs(ws)[0][2] as { authors: string[] }).authors).toEqual([PK_A]);
     pool.wantProfiles([PK_B]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     const reqs = profReqs(ws);
     expect(reqs).toHaveLength(2);
     expect(reqs[1][1]).toBe(reqs[0][1]);
@@ -78,7 +85,7 @@ describe("RelayPool profile subscriptions", () => {
     open(ws);
     const authors = Array.from({ length: 300 }, (_, i) => `author-${i}`);
     pool.wantProfiles(authors);
-    await sleep(600);
+    await vi.advanceTimersByTimeAsync(600);
     const closed = new Set(ws.sent.filter((m) => m[0] === "CLOSE").map((m) => m[1] as string));
     const live = profReqs(ws)
       .map((m) => m[1] as string)
@@ -100,12 +107,12 @@ describe("RelayPool profile subscriptions", () => {
     open(ws);
     pool.setFeedAuthors(Array.from({ length: 1001 }, (_, i) => `f-${i}`));
     pool.wantProfiles(Array.from({ length: 300 }, (_, i) => `author-${i}`));
-    await sleep(700);
+    await vi.advanceTimersByTimeAsync(700);
     resolveFetch({
       ok: true,
       json: async () => ({ limitation: { max_subscriptions: 2 } }),
     });
-    await sleep(100);
+    await vi.advanceTimersByTimeAsync(100);
     const closed = new Set(ws.sent.filter((m) => m[0] === "CLOSE").map((m) => m[1] as string));
     expect(closed.has("tentacle-main-2")).toBe(true);
     expect(closed.has("tentacle-prof-0")).toBe(true);
@@ -131,7 +138,7 @@ describe("RelayPool profile subscriptions", () => {
     );
     ws1.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", note]) });
     pool.wantProfiles([note.pubkey]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws1)).toHaveLength(1);
     expect((profReqs(ws1)[0][2] as { authors: string[] }).authors).toEqual([note.pubkey]);
     expect(profReqs(ws2)).toHaveLength(0);
@@ -152,7 +159,7 @@ describe("RelayPool profile subscriptions", () => {
     for (const ws of [ws1, ws2, ws3])
       ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", note]) });
     pool.wantProfiles([note.pubkey]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws1)).toHaveLength(1);
     expect(profReqs(ws2)).toHaveLength(1);
     expect(profReqs(ws3)).toHaveLength(0);
@@ -170,10 +177,10 @@ describe("RelayPool profile subscriptions", () => {
       generateSecretKey(),
     );
     pool.wantProfiles([note.pubkey]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws2)).toHaveLength(1);
     ws1.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", note]) });
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     const closed = ws2.sent.filter((m) => m[0] === "CLOSE").map((m) => m[1]);
     expect(closed).toContain("tentacle-prof-0");
   });
@@ -191,11 +198,11 @@ describe("RelayPool profile subscriptions", () => {
     );
     ws1.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", note]) });
     pool.wantProfiles([note.pubkey]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws1)).toHaveLength(1);
     expect(profReqs(ws2)).toHaveLength(0);
     ws2.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", note]) });
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws2)).toHaveLength(1);
     const reqs1 = profReqs(ws1);
     expect((reqs1[reqs1.length - 1][2] as { authors: string[] }).authors).toEqual([note.pubkey]);
@@ -216,10 +223,10 @@ describe("RelayPool profile subscriptions", () => {
     for (const ws of [ws1, ws2, ws3])
       ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", note]) });
     pool.wantProfiles([note.pubkey]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws3)).toHaveLength(0);
     pool.setRelays(["wss://r1.example.com", "wss://r3.example.com"]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws3)).toHaveLength(1);
     expect((profReqs(ws3)[0][2] as { authors: string[] }).authors).toEqual([note.pubkey]);
   });
@@ -237,7 +244,7 @@ describe("RelayPool profile subscriptions", () => {
     );
     ws1.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", note]) });
     pool.wantProfiles([note.pubkey]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws2)).toHaveLength(0);
     pool.setRelays(["wss://r9.example.com"]);
     const ws9 = FakeWS.instances[2];
@@ -258,7 +265,7 @@ describe("RelayPool profile subscriptions", () => {
     pool.wantProfiles(notes.map((n) => n.pubkey));
     for (const note of notes.slice(0, 14)) {
       ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", note]) });
-      await sleep(120);
+      await vi.advanceTimersByTimeAsync(120);
     }
     expect(profReqs(ws).length).toBeGreaterThanOrEqual(1);
   });
@@ -283,7 +290,7 @@ describe("RelayPool profile subscriptions", () => {
     );
     ws1.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", note]) });
     pool.wantProfiles([note.pubkey]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws2)).toHaveLength(0);
     Array.from({ length: 1000 }, (_, i) => `flood-${i}`).forEach((pk) =>
       pool.noteAuthorSource(pk, "wss://r1.example.com"),
@@ -293,7 +300,7 @@ describe("RelayPool profile subscriptions", () => {
       generateSecretKey(),
     );
     pool.wantProfiles([other.pubkey]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     const authors2 = profReqs(ws2).flatMap((m) => (m[2] as { authors: string[] }).authors);
     expect(authors2).toContain(other.pubkey);
     expect(authors2).not.toContain(note.pubkey);
@@ -314,21 +321,21 @@ describe("RelayPool profile subscriptions", () => {
     const deliver = (ws: FakeWS) =>
       ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", note]) });
     pool.wantProfiles([note.pubkey]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     deliver(ws1);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     deliver(ws2);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     const snap = [ws1, ws2, ws3].map((w) => w.sent.length);
     deliver(ws3);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect([ws1, ws2, ws3].map((w) => w.sent.length)).toEqual(snap);
     const other = finalizeEvent(
       { kind: 1, created_at: 100, tags: [], content: "yo" },
       generateSecretKey(),
     );
     ws1.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", other]) });
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect([ws1, ws2, ws3].map((w) => w.sent.length)).toEqual(snap);
   });
 
@@ -347,7 +354,7 @@ describe("RelayPool profile subscriptions", () => {
       ws1.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", note]) });
     pool.wantProfiles([note.pubkey]);
     deliver();
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws2)).toHaveLength(0);
     deliver();
     const other = finalizeEvent(
@@ -355,7 +362,7 @@ describe("RelayPool profile subscriptions", () => {
       generateSecretKey(),
     );
     pool.wantProfiles([other.pubkey]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     const authors2 = profReqs(ws2).flatMap((m) => (m[2] as { authors: string[] }).authors);
     expect(authors2).toContain(other.pubkey);
     expect(authors2).not.toContain(note.pubkey);
@@ -377,7 +384,7 @@ describe("RelayPool profile subscriptions", () => {
     pool.noteAuthorSource(pk, "wss://r2.example.com");
     pool.noteAuthorSource("flood-last", "wss://r1.example.com");
     pool.wantProfiles([pk]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws1)).toHaveLength(1);
     expect(profReqs(ws2)).toHaveLength(1);
     expect(profReqs(ws3)).toHaveLength(0);
@@ -398,7 +405,7 @@ describe("RelayPool profile subscriptions", () => {
     );
     pool.noteAuthorSource("flood-last", "wss://r1.example.com");
     pool.wantProfiles([pk]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws1)).toHaveLength(1);
     expect(profReqs(ws2)).toHaveLength(1);
     expect(profReqs(ws3)).toHaveLength(1);
@@ -420,7 +427,7 @@ describe("RelayPool profile subscriptions", () => {
     pool.noteAuthorSource(pk, "wss://r1.example.com");
     pool.noteAuthorSource("flood-last", "wss://r1.example.com");
     pool.wantProfiles([pk]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws1)).toHaveLength(1);
     expect(profReqs(ws2)).toHaveLength(0);
     expect(profReqs(ws3)).toHaveLength(0);
@@ -441,13 +448,13 @@ describe("RelayPool profile subscriptions", () => {
       ws1.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", note]) });
     pool.wantProfiles([note.pubkey]);
     deliver();
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     const snap = [ws1, ws2].map((w) => w.sent.length);
     deliver();
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect([ws1, ws2].map((w) => w.sent.length)).toEqual(snap);
     pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect([ws1, ws2].map((w) => w.sent.length)).toEqual(snap);
   });
 
@@ -458,9 +465,9 @@ describe("RelayPool profile subscriptions", () => {
     const ws = FakeWS.instances[0];
     open(ws);
     pool.wantProfiles([PK_A]);
-    await sleep(150);
+    await vi.advanceTimersByTimeAsync(150);
     expect(profReqs(ws)).toHaveLength(0);
-    await sleep(350);
+    await vi.advanceTimersByTimeAsync(350);
     expect(profReqs(ws)).toHaveLength(1);
   });
 
@@ -480,12 +487,12 @@ describe("RelayPool profile subscriptions", () => {
     ws2.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", note]) });
     ws3.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", note]) });
     pool.wantProfiles([note.pubkey]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws3)).toHaveLength(0);
     pool.setRelays(["wss://r2.example.com", "wss://r3.example.com", "wss://r9.example.com"]);
     const wsNew = FakeWS.instances[3];
     open(wsNew);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws3)).toHaveLength(1);
     expect((profReqs(ws3)[0][2] as { authors: string[] }).authors).toEqual([note.pubkey]);
     expect(profReqs(wsNew)).toHaveLength(0);
@@ -498,7 +505,7 @@ describe("RelayPool profile subscriptions", () => {
     const ws = FakeWS.instances[0];
     open(ws);
     pool.wantProfiles([PK_A]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect((profReqs(ws)[0][2] as { kinds: number[] }).kinds).toEqual([0]);
   });
 
@@ -509,9 +516,9 @@ describe("RelayPool profile subscriptions", () => {
     const ws = FakeWS.instances[0];
     open(ws);
     pool.wantProfiles([PK_A, PK_B]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     pool.wantProfiles([PK_A], true);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     const reqs = profReqs(ws);
     expect(reqs).toHaveLength(2);
     expect((reqs[1][2] as { authors: string[] }).authors).toEqual([PK_B, PK_A]);
@@ -548,7 +555,7 @@ describe("RelayPool profile subscriptions", () => {
     const ws = FakeWS.instances[0];
     open(ws);
     pool.wantProfiles(Array.from({ length: 251 }, (_, i) => i.toString(16).padStart(64, "0")));
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws)).toHaveLength(2);
     eose(ws, "tentacle-prof-0");
     expect(settled).toBe(0);
@@ -566,7 +573,7 @@ describe("RelayPool profile subscriptions", () => {
     open(ws1);
     open(ws2);
     pool.wantProfiles([PK_A]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(settled).toBe(0);
     eose(ws1, "tentacle-prof-0");
     expect(settled).toBe(0);
@@ -580,7 +587,7 @@ describe("RelayPool profile subscriptions", () => {
     pool.setRelays(["wss://r1.example.com"]);
     open(FakeWS.instances[0]);
     pool.wantProfiles([PK_A]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
     const ws2 = FakeWS.instances[1];
     open(ws2);
@@ -758,7 +765,7 @@ describe("RelayPool profile author cap and chunking", () => {
     open(ws);
     const list = pks(251);
     pool.wantProfiles(list);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     const reqs = profReqs(ws);
     expect(reqs).toHaveLength(2);
     expect(reqs.map((m) => m[1])).toEqual(["tentacle-prof-0", "tentacle-prof-1"]);
@@ -773,7 +780,7 @@ describe("RelayPool profile author cap and chunking", () => {
     const ws = FakeWS.instances[0];
     open(ws);
     pool.wantProfiles(pks(1000));
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(allAuthors(ws)).toHaveLength(1000);
   });
 
@@ -785,7 +792,7 @@ describe("RelayPool profile author cap and chunking", () => {
     open(ws);
     const list = pks(1001);
     pool.wantProfiles(list);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     const authors = allAuthors(ws);
     expect(authors).toHaveLength(1000);
     expect(authors).not.toContain(list[0]);
@@ -952,7 +959,7 @@ describe("RelayPool connection lifecycle", () => {
     open(ws1);
     open(ws2);
     pool.wantProfiles([PK_A]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     eose(ws1, "tentacle-prof-0");
     expect(settled).toBe(0);
     ws2.onclose?.();
@@ -1096,13 +1103,13 @@ describe("RelayPool profile author re-adding", () => {
     const ws = FakeWS.instances[0];
     open(ws);
     pool.wantProfiles([PK_A]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws)).toHaveLength(1);
     pool.wantProfiles([PK_A]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws)).toHaveLength(1);
     pool.wantProfiles([PK_A], true);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws)).toHaveLength(2);
   });
 
@@ -1114,9 +1121,9 @@ describe("RelayPool profile author re-adding", () => {
     open(ws);
     const list = Array.from({ length: 1001 }, (_, i) => i.toString(16).padStart(64, "0"));
     pool.wantProfiles(list);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     pool.wantProfiles([list[0]]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     const authors = profReqs(ws).flatMap((m) => (m[2] as { authors: string[] }).authors);
     expect(authors).toContain(list[0]);
   });
@@ -1163,15 +1170,15 @@ describe("RelayPool feed authors", () => {
     const reqs = (id: string) => ws.sent.filter((m) => m[0] === "REQ" && m[1] === id);
     expect(reqs("tentacle-main")).toHaveLength(1);
     pool.setFeedAuthors([PK_A]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     expect(reqs("tentacle-main-0")).toHaveLength(1);
     expect((reqs("tentacle-main-0")[0][2] as { authors: string[] }).authors).toEqual([PK_A]);
     expect(ws.sent.some((m) => m[0] === "CLOSE" && m[1] === "tentacle-main")).toBe(true);
     pool.setFeedAuthors([PK_A]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     expect(reqs("tentacle-main-0")).toHaveLength(1);
     pool.setFeedAuthors(null);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     expect(reqs("tentacle-main")).toHaveLength(2);
     expect(ws.sent.some((m) => m[0] === "CLOSE" && m[1] === "tentacle-main-0")).toBe(true);
   });
@@ -1186,7 +1193,7 @@ describe("RelayPool feed authors", () => {
     pool.setFeedAuthors([PK_A]);
     pool.setFeedAuthors(null);
     pool.setFeedAuthors([PK_B]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     const sent = ws.sent.slice(before);
     const reqs = sent.filter((m) => m[0] === "REQ");
     expect(reqs).toHaveLength(1);
@@ -1337,10 +1344,10 @@ describe("RelayPool mutation-gap coverage", () => {
     open(ws);
     const chunkReqs = () => ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-main-0");
     pool.setFeedAuthors([PK_A, PK_B]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     expect(chunkReqs()).toHaveLength(1);
     pool.setFeedAuthors([PK_A, "c".repeat(64)]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     expect(chunkReqs()).toHaveLength(2);
     expect((chunkReqs()[1][2] as { authors: string[] }).authors).toEqual([PK_A, "c".repeat(64)]);
   });
@@ -1356,7 +1363,7 @@ describe("RelayPool mutation-gap coverage", () => {
     const ws = FakeWS.instances[0];
     open(ws);
     pool.wantProfiles([PK_A]);
-    await sleep(450);
+    await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws)).toHaveLength(1);
     ws.onmessage?.({ data: JSON.stringify(["CLOSED", "tentacle-prof-0", "error: boom"]) });
     expect(settled).toBe(1);
@@ -1713,7 +1720,7 @@ describe("RelayPool lifecycle and budget mutation gaps", () => {
     pool.setRelays(["wss://r1.example.com"]);
     const ws = FakeWS.instances[0];
     open(ws);
-    await sleep(200);
+    await vi.advanceTimersByTimeAsync(200);
     pool.wantRelayList(PK_A);
     expect(reqsFor(ws, "tentacle-rlist")).toHaveLength(0);
     expect(mainReqs(ws).length).toBeGreaterThanOrEqual(1);
@@ -1730,7 +1737,7 @@ describe("RelayPool lifecycle and budget mutation gaps", () => {
     pool.setRelays(["wss://r1.example.com"]);
     const ws = FakeWS.instances[0];
     open(ws);
-    await sleep(200);
+    await vi.advanceTimersByTimeAsync(200);
     pool.wantRelayList(PK_A);
     expect(reqsFor(ws, "tentacle-rlist")).toHaveLength(1);
     pool.wantContacts(PK_B);
@@ -1750,13 +1757,13 @@ describe("RelayPool reaction subscription", () => {
     const ws = FakeWS.instances[0];
     open(ws);
     pool.setReactionTargets(["id-b", "id-a", "id-a"]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     expect(reactReqs(ws)).toHaveLength(1);
     const filter = reactReqs(ws)[0][2] as { kinds: number[]; "#e": string[] };
     expect(filter.kinds).toEqual([7]);
     expect(filter["#e"]).toEqual(["id-a", "id-b"]);
     pool.setReactionTargets([]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     expect(ws.sent.filter((m) => m[0] === "CLOSE" && m[1] === "tentacle-react")).toHaveLength(1);
   });
 
@@ -1802,12 +1809,12 @@ describe("RelayPool reaction target changes", () => {
     const ws = FakeWS.instances[0];
     open(ws);
     pool.setReactionTargets(["id-a", "id-b"]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     pool.setReactionTargets(["id-b", "id-a"]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     expect(reactReqs(ws)).toHaveLength(1);
     pool.setReactionTargets(["id-a", "id-c"]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     expect(reactReqs(ws)).toHaveLength(2);
     expect((reactReqs(ws)[1][2] as { "#e": string[] })["#e"]).toEqual(["id-a", "id-c"]);
   });
@@ -1819,9 +1826,9 @@ describe("RelayPool reaction target changes", () => {
     const ws = FakeWS.instances[0];
     open(ws);
     pool.setReactionTargets(["id-a"]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     pool.clearWants();
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     expect(ws.sent.filter((m) => m[0] === "CLOSE" && m[1] === "tentacle-react")).toHaveLength(1);
   });
 });
@@ -1835,7 +1842,7 @@ describe("RelayPool reaction targets", () => {
     open(ws);
     pool.setReactionTargets(["id-a"]);
     pool.setReactionTargets(["id-b"]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     const reqs = ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react");
     expect(reqs).toHaveLength(1);
     expect((reqs[0][2] as { "#e": string[] })["#e"]).toEqual(["id-b"]);
@@ -1853,9 +1860,9 @@ describe("RelayPool reaction budget", () => {
     pool.setRelays(["wss://r1.example.com"]);
     const ws = FakeWS.instances[0];
     open(ws);
-    await sleep(200);
+    await vi.advanceTimersByTimeAsync(200);
     pool.setReactionTargets(["id-a"]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     expect(ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react")).toHaveLength(0);
     pool.setRelays([]);
   });
@@ -1910,7 +1917,7 @@ describe("RelayPool mutation gaps (reactions and verification)", () => {
     pool.setRelays(["wss://r1.example.com"]);
     const ws = FakeWS.instances[0];
     pool.setReactionTargets(["id-a"]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     expect(ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react")).toHaveLength(0);
     pool.setRelays([]);
   });
@@ -1927,13 +1934,13 @@ describe("RelayPool mutation gaps (reactions and verification)", () => {
     const ws = FakeWS.instances[0];
     open(ws);
     pool.setReactionTargets(["id-a"]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     expect(ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react")).toHaveLength(1);
     resolveFetch({
       ok: true,
       json: async () => ({ limitation: { max_subscriptions: 1 } }),
     });
-    await sleep(100);
+    await vi.advanceTimersByTimeAsync(100);
     expect(ws.sent.filter((m) => m[0] === "CLOSE" && m[1] === "tentacle-react")).toHaveLength(1);
     pool.setRelays([]);
     (globalThis as unknown as { fetch: unknown }).fetch = async () => ({ ok: false });
