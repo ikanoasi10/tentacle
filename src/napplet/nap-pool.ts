@@ -1,5 +1,6 @@
 import { NAP_PROFILE_CHUNK, REACTION_TARGET_DEBOUNCE_MS } from "../constants";
 import { buildMainReqs, UNKNOWN_RELAY, type PoolLike, type RelayStatus } from "../core/pool";
+import { isNewerReplaceable } from "../core/stores";
 import { normalizeRelayUrl } from "../core/text";
 import type { NostrEvent } from "../types";
 import type {
@@ -140,7 +141,13 @@ export class NapPool implements PoolLike {
     });
     if (gen !== this.generation) return null;
     return result.events.reduce<NostrEvent | null>(
-      (best, r) => (!best || r.event.created_at > best.created_at ? r.event : best),
+      (best, r) =>
+        isNewerReplaceable(
+          r.event,
+          best ? { createdAt: best.created_at, eventId: best.id } : undefined,
+        )
+          ? r.event
+          : best,
       null,
     );
   }
