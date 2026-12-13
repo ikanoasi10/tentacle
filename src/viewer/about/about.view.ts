@@ -8,11 +8,11 @@ import {
   COMMIT_SHORT_LEN,
   COMMIT_URL,
   LICENSE_URL,
-} from "../constants";
-import iconUrl from "../assets/app-icon.webp";
-import { createCardElement, ensureAvatarImage } from "./cards.view";
-import { aboutIcon } from "../assets/icons";
-import type { HostLicense } from "./flavor";
+} from "../../constants";
+import iconUrl from "../../assets/app-icon.webp";
+import { createCardElement, ensureAvatarImage } from "../cards/cards.view";
+import { aboutIcon } from "../../assets/icons";
+import type { HostLicense } from "../flavor";
 
 export { aboutIcon };
 

@@ -1,6 +1,6 @@
-import { t } from "../core/i18n";
-import { type RelayStatus } from "../core/pool";
-import { easyAddIcon, leafIcon } from "../assets/icons";
+import { t } from "../../core/i18n";
+import { type RelayStatus } from "../../core/pool";
+import { easyAddIcon, leafIcon } from "../../assets/icons";
 
 export function panelContentHtml(): string {
   return `<div class="chips"></div>

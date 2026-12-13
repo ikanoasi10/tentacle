@@ -1,3 +1,4 @@
+import { createToolButton } from "../tool-button.view";
 import {
   dropletIcon,
   iconElement,
@@ -8,9 +9,9 @@ import {
   moonIcon,
   paletteIcon,
   sunIcon,
-} from "../assets/icons";
-import { t } from "../core/i18n";
-import { withTooltip } from "./tooltip.view";
+} from "../../assets/icons";
+import { t } from "../../core/i18n";
+import { withTooltip } from "../tooltip.view";
 
 export function themeButtonIcon(): SVGElement {
   return iconElement(paletteIcon);
@@ -40,12 +41,7 @@ export function createThemeControl(): {
 } {
   const pop = document.createElement("ui-popover");
   const trigger = document.createElement("ui-popover-trigger");
-  const btn = document.createElement("button");
-  btn.className = "toolbtn themebtn";
-  btn.setAttribute("aria-label", t().theme);
-  btn.appendChild(themeButtonIcon());
-  const wrap = document.createElement("ui-button");
-  wrap.appendChild(btn);
+  const { wrap, btn } = createToolButton("themebtn", t().theme, themeButtonIcon());
   trigger.appendChild(wrap);
   const content = document.createElement("ui-popover-content");
   content.className = "themepanel";

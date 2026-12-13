@@ -1,4 +1,4 @@
-import { pubkeyColor } from "../core/pubkey-color";
+import { pubkeyColor } from "../../core/pubkey-color";
 import {
   CARD_Z_BASE,
   EDGE_DRAW_MS,
@@ -28,17 +28,17 @@ import {
   STAGE_CENTER_X,
   STAGE_CENTER_Y,
   STAGE_IN_FALLBACK_MS,
-} from "../constants";
-import { type Aggregator } from "../core/aggregator";
+} from "../../constants";
+import { type Aggregator } from "../../core/aggregator";
 import {
   extendDeadline,
   holdReaction,
   parseReaction,
   reactionFlight,
   type ReactionGlyph,
-} from "../core/reactions";
-import { UNKNOWN_RELAY } from "../core/pool";
-import { type ProfileStore } from "../core/stores";
+} from "../../core/reactions";
+import { UNKNOWN_RELAY } from "../../core/pool";
+import { type ProfileStore } from "../../core/stores";
 import {
   contentWarning,
   hasQuoteTag,
@@ -49,8 +49,8 @@ import {
   readableLength,
   shortNpub,
   splitBodyText,
-} from "../core/text";
-import { t } from "../core/i18n";
+} from "../../core/text";
+import { t } from "../../core/i18n";
 import { type NostrEvent, type ShowItem } from "../types";
 import {
   arcPath,
@@ -60,7 +60,7 @@ import {
   emojiImage,
   imageBlock,
   localCenter,
-} from "./stage";
+} from "../stage";
 import {
   createCardElement,
   createEdgePath,

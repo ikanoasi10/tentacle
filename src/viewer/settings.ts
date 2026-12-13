@@ -1,6 +1,6 @@
 import { SETTINGS_KEY } from "../constants";
 import { isPubkeyHex, normalizeRelayUrl } from "../core/text";
-import { isValidCustomTheme, type CustomTheme } from "./custom-theme";
+import { isValidCustomTheme, type CustomTheme } from "./theme/custom-theme";
 
 export interface RelayEntry {
   url: string;

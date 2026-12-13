@@ -1,16 +1,18 @@
-import { t } from "../core/i18n";
+import { iconElement } from "../../assets/icons";
+import { createToolButton } from "../tool-button.view";
+import { t } from "../../core/i18n";
 import {
   EDGE_DRAW_MS,
   EDGE_SETTLE_MS,
   EXIT_FADE_MS,
   EXIT_SHRINK_MS,
   PACKET_MS,
-} from "../constants";
-import { withTooltip } from "./tooltip.view";
+} from "../../constants";
+import { withTooltip } from "../tooltip.view";
 import { aboutIcon, createAboutCard, createLicensesPanel } from "./about.view";
-import type { HostLicense } from "./flavor";
-import { createPacket } from "./cards.view";
-import { arcPath } from "./stage";
+import type { HostLicense } from "../flavor";
+import { createPacket } from "../cards/cards.view";
+import { arcPath } from "../stage";
 
 export class AboutControl {
   private card: HTMLElement | null = null;
@@ -38,13 +40,8 @@ export class AboutControl {
   wire() {
     const bar = this.root.querySelector(".aboutbar");
     if (!bar) return;
-    const btn = document.createElement("button");
-    btn.className = "toolbtn aboutbtn";
-    btn.innerHTML = aboutIcon;
-    btn.setAttribute("aria-label", t().about);
+    const { wrap, btn } = createToolButton("aboutbtn", t().about, iconElement(aboutIcon));
     btn.setAttribute("aria-expanded", "false");
-    const wrap = document.createElement("ui-button");
-    wrap.appendChild(btn);
     wrap.addEventListener("action", () => this.toggle());
     bar.appendChild(withTooltip(wrap, t().about, "top"));
     this.btn = btn;
@@ -178,7 +175,7 @@ export class AboutControl {
   private finishClose(card: HTMLElement, line: SVGPathElement | null) {
     line?.remove();
     card.remove();
-    if (this.btn) this.btn.innerHTML = aboutIcon;
+    if (this.btn) this.btn.replaceChildren(iconElement(aboutIcon));
     if (this.card === card) {
       this.card = null;
       this.line = null;

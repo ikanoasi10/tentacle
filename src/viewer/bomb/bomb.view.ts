@@ -1,6 +1,7 @@
-import { t } from "../core/i18n";
-import { bombIcon as bombSvg, burstIcon as burstSvg, iconElement } from "../assets/icons";
-import { withTooltip } from "./tooltip.view";
+import { createToolButton } from "../tool-button.view";
+import { t } from "../../core/i18n";
+import { bombIcon as bombSvg, burstIcon as burstSvg, iconElement } from "../../assets/icons";
+import { withTooltip } from "../tooltip.view";
 
 export function bombIcon(size: number): SVGElement {
   return iconElement(bombSvg, size);
@@ -22,12 +23,7 @@ export function createBombControl(): {
 } {
   const pop = document.createElement("ui-popover");
   const trigger = document.createElement("ui-popover-trigger");
-  const btn = document.createElement("button");
-  btn.className = "toolbtn bombbtn";
-  btn.setAttribute("aria-label", t().bomb);
-  btn.appendChild(bombButtonIcon());
-  const wrap = document.createElement("ui-button");
-  wrap.appendChild(btn);
+  const { wrap, btn } = createToolButton("bombbtn", t().bomb, bombButtonIcon());
   trigger.appendChild(wrap);
   const content = document.createElement("ui-popover-content");
   content.className = "bombpanel";

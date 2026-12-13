@@ -576,7 +576,7 @@ describe("icon accessibility states", () => {
 describe("assembled controls against the SDK pattern checks", () => {
   it("feed segmented control follows the radio-group pattern", async () => {
     const { checkPattern, settle } = await import("@ui-sdk/core/testing");
-    const { createFeedControl } = await import("./feed.view");
+    const { createFeedControl } = await import("./feed/feed.view");
     const view = createFeedControl();
     const host = document.createElement("div");
     host.append(view.seg);
@@ -588,7 +588,7 @@ describe("assembled controls against the SDK pattern checks", () => {
 
   it("theme segmented control follows the radio-group pattern", async () => {
     const { checkPattern, settle } = await import("@ui-sdk/core/testing");
-    const { createThemeControl } = await import("./theme.view");
+    const { createThemeControl } = await import("./theme/theme.view");
     const view = createThemeControl();
     const host = document.createElement("div");
     host.append(view.seg);
