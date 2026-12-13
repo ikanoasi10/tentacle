@@ -35,12 +35,28 @@ export class SettingsPanel {
     this.saveFn = deps.save;
   }
 
+  private saverEl: (HTMLElement & { checked?: boolean }) | null = null;
+  private importElement: HTMLElement | null = null;
+  private chipsEl: HTMLElement | null = null;
+
   private saverBtn(): (HTMLElement & { checked?: boolean }) | null {
-    return this.root.querySelector(".saverbtn") as (HTMLElement & { checked?: boolean }) | null;
+    if (!this.saverEl?.isConnected)
+      this.saverEl = this.root.querySelector(".saverbtn") as
+        | (HTMLElement & { checked?: boolean })
+        | null;
+    return this.saverEl;
   }
 
   private importEl(): HTMLElement | null {
-    return this.root.querySelector(".import") as HTMLElement | null;
+    if (!this.importElement?.isConnected)
+      this.importElement = this.root.querySelector(".import") as HTMLElement | null;
+    return this.importElement;
+  }
+
+  private chipsBox(): HTMLElement | null {
+    if (!this.chipsEl?.isConnected)
+      this.chipsEl = this.root.querySelector(".chips") as HTMLElement | null;
+    return this.chipsEl;
   }
 
   syncSaverState() {
@@ -98,7 +114,7 @@ export class SettingsPanel {
 
   renderChips() {
     this.syncImport();
-    const box = this.root.querySelector(".chips") as HTMLElement;
+    const box = this.chipsBox();
     if (!box) return;
     box.innerHTML = "";
     if (this.deps.readOnly?.()) {
