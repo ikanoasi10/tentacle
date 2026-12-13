@@ -636,7 +636,7 @@ describe("RelayPool main subscription CLOSED handling", () => {
     ws.onmessage?.({ data: JSON.stringify(["AUTH", "challenge-1"]) });
     const auth = ws.sent.find((m) => m[0] === "AUTH");
     expect(auth).toBeTruthy();
-    const authId = (auth?.[1] as { id: string }).id;
+    const authId = (auth![1] as { id: string }).id;
     ws.onmessage?.({ data: JSON.stringify(["OK", authId, true, ""]) });
     expect(mainReqs(ws)).toHaveLength(2);
     vi.advanceTimersByTime(60000);
@@ -652,7 +652,7 @@ describe("RelayPool main subscription CLOSED handling", () => {
     closedMain(ws, "auth-required: we require auth");
     ws.onmessage?.({ data: JSON.stringify(["AUTH", "challenge-1"]) });
     const auth = ws.sent.find((m) => m[0] === "AUTH");
-    const authId = (auth?.[1] as { id: string }).id;
+    const authId = (auth![1] as { id: string }).id;
     ws.onmessage?.({ data: JSON.stringify(["OK", authId, true, ""]) });
     expect(mainReqs(ws)).toHaveLength(2);
     expect(ws.sent.filter((m) => m[0] === "CLOSE")).toHaveLength(0);
@@ -1020,7 +1020,7 @@ describe("RelayPool AUTH completion precision", () => {
     });
     ws.onmessage?.({ data: JSON.stringify(["AUTH", "challenge-1"]) });
     const auth = ws.sent.find((m) => m[0] === "AUTH");
-    return (auth?.[1] as { id: string }).id;
+    return (auth![1] as { id: string }).id;
   };
 
   it("sends a NIP-42 AUTH response carrying the relay url and challenge", () => {
@@ -1060,7 +1060,7 @@ describe("RelayPool AUTH completion precision", () => {
     const { ws } = setup();
     ws.onmessage?.({ data: JSON.stringify(["AUTH", "challenge-1"]) });
     const auth = ws.sent.find((m) => m[0] === "AUTH");
-    const id = (auth?.[1] as { id: string }).id;
+    const id = (auth![1] as { id: string }).id;
     ws.onmessage?.({ data: JSON.stringify(["OK", id, true, ""]) });
     expect(mainReqs(ws)).toHaveLength(1);
   });
@@ -1240,8 +1240,8 @@ describe("RelayPool mutation-gap coverage", () => {
     open(ws);
     const req = ws.sent.find((m) => m[0] === "REQ" && m[1] === "tentacle-contacts");
     expect(req).toBeTruthy();
-    expect((req?.[2] as { kinds: number[]; authors: string[] }).kinds).toEqual([3]);
-    expect((req?.[2] as { kinds: number[]; authors: string[] }).authors).toEqual([PK_A]);
+    expect((req![2] as { kinds: number[]; authors: string[] }).kinds).toEqual([3]);
+    expect((req![2] as { kinds: number[]; authors: string[] }).authors).toEqual([PK_A]);
   });
 
   it("sends no contacts request on open when none was wanted", () => {
@@ -1406,7 +1406,7 @@ describe("RelayPool lifecycle and budget mutation gaps", () => {
   const authChallenge = (ws: FakeWS) => {
     ws.onmessage?.({ data: JSON.stringify(["AUTH", "challenge-1"]) });
     const auth = ws.sent.find((m) => m[0] === "AUTH");
-    return (auth?.[1] as { id: string }).id;
+    return (auth![1] as { id: string }).id;
   };
 
   afterEach(() => {

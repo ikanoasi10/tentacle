@@ -472,7 +472,7 @@ describe("TentacleViewer follow feed", () => {
     ws.push(["EVENT", "tentacle-contacts", signed(me, 3, "", [["p", other.pk]])]);
     await waitFor(() => ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-main-0"));
     const req = ws.sent.find((m) => m[0] === "REQ" && m[1] === "tentacle-main-0");
-    expect((req?.[2] as { authors: string[] }).authors).toEqual([other.pk, me.pk]);
+    expect((req![2] as { authors: string[] }).authors).toEqual([other.pk, me.pk]);
     const saved = JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}") as {
       pubkey?: string;
       followees?: string[];
