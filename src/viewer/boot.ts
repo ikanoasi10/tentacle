@@ -62,8 +62,11 @@ export function startBootScreen(root: ShadowRoot): BootScreen {
     state.removeTimer = window.setTimeout(() => el.remove(), BOOT_FADE_MS);
   };
   const maxTimer = window.setTimeout(hide, BOOT_MAX_MS);
+  const finished = { done: false };
   return {
     finish(ready) {
+      if (finished.done) return;
+      finished.done = true;
       void Promise.resolve(ready)
         .catch(() => {})
         .then(() => {
