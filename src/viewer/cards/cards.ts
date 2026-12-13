@@ -96,6 +96,10 @@ interface ImageWait {
   finish: () => void;
 }
 
+function footerSpan(card: Card): Element | null {
+  return card.el.querySelector("footer span");
+}
+
 function isExiting(card: CardState): boolean {
   return card.phase === "out";
 }
@@ -345,7 +349,7 @@ export class CardStage {
       card.deliveredBy.add(relay);
       this.drawEdgesFor(card, true);
       if (this.focusCard === card) this.syncMarks();
-      const f = card.el.querySelector("footer span");
+      const f = footerSpan(card);
       if (f) f.textContent = foundText(card.deliveredBy);
     }
   }
@@ -371,7 +375,7 @@ export class CardStage {
       if (!card.deliveredBy.delete(url)) return;
       card.flowReady.delete(url);
       this.svg.querySelector(`[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`)?.remove();
-      const f = card.el.querySelector("footer span");
+      const f = footerSpan(card);
       if (f) f.textContent = foundText(card.deliveredBy);
       if (this.focusCard === card) this.syncMarks();
       if (card.deliveredBy.size === 0 && !isExiting(card)) void this.exitCard(card);

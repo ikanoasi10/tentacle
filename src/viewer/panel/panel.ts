@@ -34,17 +34,21 @@ export class SettingsPanel {
     this.saveFn = deps.save;
   }
 
+  private saverBtn(): (HTMLElement & { checked?: boolean }) | null {
+    return this.root.querySelector(".saverbtn") as (HTMLElement & { checked?: boolean }) | null;
+  }
+
+  private importEl(): HTMLElement | null {
+    return this.root.querySelector(".import") as HTMLElement | null;
+  }
+
   syncSaverState() {
-    const btn = this.root.querySelector(".saverbtn") as
-      | (HTMLElement & { checked?: boolean })
-      | null;
+    const btn = this.saverBtn();
     if (btn) btn.checked = !!this.settings.dataSaver;
   }
 
   wireSaver() {
-    const btn = this.root.querySelector(".saverbtn") as
-      | (HTMLElement & { checked?: boolean })
-      | null;
+    const btn = this.saverBtn();
     if (!btn) return;
     this.syncSaverState();
     btn.addEventListener("change", () => {
@@ -57,12 +61,12 @@ export class SettingsPanel {
 
   showLogin() {
     this.loginEnabled = true;
-    const el = this.root.querySelector(".import") as HTMLElement | null;
+    const el = this.importEl();
     if (el) el.hidden = false;
   }
 
   syncImport() {
-    const el = this.root.querySelector(".import") as HTMLElement | null;
+    const el = this.importEl();
     if (el && this.loginEnabled) el.hidden = false;
   }
 
