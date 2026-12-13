@@ -44,7 +44,9 @@ export function createThemeControl(): {
   btn.className = "toolbtn themebtn";
   btn.setAttribute("aria-label", t().theme);
   btn.appendChild(themeButtonIcon());
-  trigger.appendChild(btn);
+  const wrap = document.createElement("ui-button");
+  wrap.appendChild(btn);
+  trigger.appendChild(wrap);
   const content = document.createElement("ui-popover-content");
   content.className = "themepanel";
   content.setAttribute("side", "bottom");

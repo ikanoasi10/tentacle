@@ -81,11 +81,13 @@ export function createAboutCard(
     aboutLine(ABOUT_LICENCE_LABEL, ABOUT_LICENCE_NAME, licenseUrl, build.openExternal),
   );
   if (build.licenses && build.licenses.length > 0) {
-    const row = document.createElement("div");
+    const row = document.createElement("button");
     row.className = "licrow";
     row.textContent = ABOUT_LICENSES_LABEL;
+    const wrap = document.createElement("ui-button");
+    wrap.appendChild(row);
     row.addEventListener("click", () => onLicenses());
-    view.body.appendChild(row);
+    view.body.appendChild(wrap);
   }
   return view.el;
 }

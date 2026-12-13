@@ -59,11 +59,11 @@ export class FeedControl {
   wire() {
     const bar = this.deps.root.querySelector(".feedbar");
     if (!bar) return;
-    const { pop, btn, seg, account, accountName, accountBtn } = createFeedControl();
+    const { pop, btn, seg, account, accountName, accountBtn, accountWrap } = createFeedControl();
     this.account = account;
     this.accountName = accountName;
     this.accountBtn = accountBtn;
-    accountBtn.addEventListener("click", () =>
+    accountWrap.addEventListener("action", () =>
       this.deps.settings.pubkey ? this.deps.onLogout() : this.deps.onLogin(),
     );
     this.btn = btn;

@@ -18,6 +18,7 @@ export function createBombControl(): {
   pop: HTMLElement;
   btn: HTMLButtonElement;
   armBtn: HTMLButtonElement;
+  armWrap: HTMLElement;
 } {
   const pop = document.createElement("ui-popover");
   const trigger = document.createElement("ui-popover-trigger");
@@ -25,7 +26,9 @@ export function createBombControl(): {
   btn.className = "toolbtn bombbtn";
   btn.setAttribute("aria-label", t().bomb);
   btn.appendChild(bombButtonIcon());
-  trigger.appendChild(btn);
+  const wrap = document.createElement("ui-button");
+  wrap.appendChild(btn);
+  trigger.appendChild(wrap);
   const content = document.createElement("ui-popover-content");
   content.className = "bombpanel";
   content.setAttribute("side", "top");
@@ -39,7 +42,9 @@ export function createBombControl(): {
   label.className = "armlabel";
   label.textContent = t().bombButton;
   armBtn.append(burstIcon(14), label);
-  content.append(armBtn);
+  const armWrap = document.createElement("ui-button");
+  armWrap.appendChild(armBtn);
+  content.append(armWrap);
   pop.append(withTooltip(trigger, t().bomb, "top"), content);
-  return { pop, btn, armBtn };
+  return { pop, btn, armBtn, armWrap };
 }

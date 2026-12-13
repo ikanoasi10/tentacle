@@ -25,7 +25,9 @@ export function createFeedControl(): {
   btn.className = "toolbtn feedbtn";
   btn.setAttribute("aria-label", t().feed);
   btn.appendChild(feedButtonIcon("public"));
-  trigger.appendChild(btn);
+  const wrap = document.createElement("ui-button");
+  wrap.appendChild(btn);
+  trigger.appendChild(wrap);
   const content = document.createElement("ui-popover-content");
   content.className = "feedpanel";
   content.setAttribute("side", "bottom");
@@ -52,9 +54,19 @@ export function createFeedControl(): {
     keyIcon.replace('width="17" height="17"', 'width="13" height="13"') + "<span></span>";
   const accountBtn = document.createElement("button");
   accountBtn.className = "hintlink";
-  account.append(accountName, accountBtn);
+  const accountWrap = document.createElement("ui-button");
+  accountWrap.appendChild(accountBtn);
+  account.append(accountName, accountWrap);
   content.append(seg, account);
   pop.appendChild(withTooltip(trigger, t().feed, "bottom"));
   pop.appendChild(content);
-  return { pop, btn, seg: seg as unknown as HTMLElement, account, accountName, accountBtn };
+  return {
+    pop,
+    btn,
+    seg: seg as unknown as HTMLElement,
+    account,
+    accountName,
+    accountBtn,
+    accountWrap,
+  };
 }
