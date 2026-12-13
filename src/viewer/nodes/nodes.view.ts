@@ -1,4 +1,4 @@
-import { relayIcon } from "../assets/icons";
+import { relayIcon } from "../../assets/icons";
 
 const dbIcon = relayIcon.replace(/ width="17" height="17"/, "");
 export const toolbarRelayIcon = relayIcon;

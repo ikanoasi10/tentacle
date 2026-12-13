@@ -13,7 +13,7 @@ import { locale, resolveLocale, setLocale, t } from "../core/i18n";
 import type { PoolLike } from "../core/pool";
 import { AboutControl } from "./about/about";
 import { CardStage } from "./cards/cards";
-import { createNodeElement, toolbarRelayIcon } from "./nodes.view";
+import { createNodeElement, toolbarRelayIcon } from "./nodes/nodes.view";
 import { SettingsPanel } from "./panel/panel";
 import { type BootScreen, startBootScreen } from "./boot";
 import { shellHtml } from "./shell.view";
