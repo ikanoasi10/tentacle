@@ -325,7 +325,8 @@ export class TentacleViewer extends HTMLElement {
       this.flavor.relayListOnly,
     );
     this.stage = this.root.querySelector(".stage") as HTMLElement;
-    if (this.flavor.stageClass) this.stage.classList.add(...this.flavor.stageClass.split(" "));
+    if (this.flavor.hosted) this.stage.classList.add("hosted");
+    if (this.flavor.stored) this.stage.classList.add("stored");
     if (this.getAttribute("relays")) this.stage.classList.add("relays-fixed");
     this.svg = this.root.querySelector("svg.edges") as unknown as SVGSVGElement;
     this.cardStage = this.createCardStage();

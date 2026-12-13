@@ -4,7 +4,7 @@ import { browserFlavor } from "./browser-flavor";
 
 describe("browser flavor", () => {
   it("carries the standalone capabilities", () => {
-    expect(browserFlavor.stageClass).toBeUndefined();
+    expect(browserFlavor.hosted).toBeUndefined();
     expect(browserFlavor.buildLabel).toBeUndefined();
     expect(browserFlavor.emptyHint).toBe(true);
     expect(browserFlavor.discoverNodes).toBe(false);

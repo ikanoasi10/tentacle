@@ -14,7 +14,8 @@ export function nappletFlavor(): ViewerFlavor {
     resolveImage: resource
       ? async (url) => URL.createObjectURL(await resource.bytes(url))
       : undefined,
-    stageClass: window.napplet?.storage ? "hosted stored" : "hosted",
+    hosted: true,
+    stored: Boolean(window.napplet?.storage),
     buildLabel: "napplet",
     emptyHint: false,
     discoverNodes: true,

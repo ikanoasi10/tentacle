@@ -10,7 +10,8 @@ afterEach(() => {
 describe("napplet flavor", () => {
   it("carries the hosted capabilities", () => {
     const f = nappletFlavor();
-    expect(f.stageClass).toBe("hosted");
+    expect(f.hosted).toBe(true);
+    expect(f.stored).toBe(false);
     expect(f.buildLabel).toBe("napplet");
     expect(f.emptyHint).toBe(false);
     expect(f.discoverNodes).toBe(true);
@@ -32,11 +33,13 @@ describe("napplet flavor", () => {
         keys: () => Promise.resolve([]),
       },
     };
-    expect(nappletFlavor().stageClass).toBe("hosted stored");
+    expect(nappletFlavor().hosted).toBe(true);
+    expect(nappletFlavor().stored).toBe(true);
   });
 
   it("marks the stage as plain hosted without a storage domain", () => {
-    expect(nappletFlavor().stageClass).toBe("hosted");
+    expect(nappletFlavor().hosted).toBe(true);
+    expect(nappletFlavor().stored).toBe(false);
   });
 
   it("resolves images through the resource domain when offered", async () => {
