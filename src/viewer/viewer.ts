@@ -160,6 +160,7 @@ export class TentacleViewer extends HTMLElement {
       this.bootShown = true;
       this.boot = startBootScreen(this.root);
     }
+    this.profileControl.start();
     this.wire();
     this.theme.wire();
     this.feed?.wire();
@@ -282,6 +283,10 @@ export class TentacleViewer extends HTMLElement {
     this.identity.stop();
     this.pixelShift.stop();
     this.egg.stop();
+    this.profileControl.stop();
+    this.bomb?.stop();
+    this.about?.stop();
+    this.nodeControl.stop();
     this.cardStage?.stop();
     this.theme?.stop();
     this.empty.stop();

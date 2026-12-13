@@ -16,6 +16,11 @@ export class EggControl {
   constructor(private deps: EggDeps) {}
 
   stop() {
+    this.on = false;
+    this.stopTimers();
+  }
+
+  private stopTimers() {
     if (this.timer !== null) window.clearInterval(this.timer);
     this.timer = null;
     if (this.swapTimer !== null) window.clearTimeout(this.swapTimer);
@@ -24,7 +29,7 @@ export class EggControl {
 
   toggle() {
     this.on = !this.on;
-    this.stop();
+    this.stopTimers();
     if (this.on) {
       this.rotate(true);
       this.timer = window.setInterval(() => this.rotate(), EGG_MESSAGE_MS);

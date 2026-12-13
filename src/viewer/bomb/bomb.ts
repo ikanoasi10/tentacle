@@ -13,6 +13,11 @@ export class BombControl {
 
   constructor(private deps: BombDeps) {}
 
+  stop() {
+    window.clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+
   wire() {
     const bar = this.deps.root.querySelector(".bombbar");
     if (!bar) return;
