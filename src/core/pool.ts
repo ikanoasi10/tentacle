@@ -425,11 +425,11 @@ export class RelayPool implements PoolLike {
     );
   }
 
-  private allowancesFor(conn: RelayConnection): SubNeeds {
+  private allowancesFor(conn: RelayConnection, profChunks?: number): SubNeeds {
     return subAllowances(conn.maxSubs, {
       main: this.mainReqs(0).length,
       meta: (this.relayListAuthor ? 1 : 0) + (this.contactsAuthor ? 1 : 0),
-      prof: this.profileChunksFor(conn).length,
+      prof: profChunks ?? this.profileChunksFor(conn).length,
       react: this.reactionTargets.length ? 1 : 0,
     });
   }
@@ -440,7 +440,8 @@ export class RelayPool implements PoolLike {
 
   sendProfileSubs(conn: RelayConnection) {
     if (conn.status !== "open") return;
-    const chunks = this.profileChunksFor(conn).slice(0, this.allowancesFor(conn).prof);
+    const all = this.profileChunksFor(conn);
+    const chunks = all.slice(0, this.allowancesFor(conn, all.length).prof);
     const issued = new Set(chunks.map((c) => c.subId));
     this.profileSubs.get(conn)?.issued.forEach((id) => {
       if (!issued.has(id)) conn.send(["CLOSE", id]);
