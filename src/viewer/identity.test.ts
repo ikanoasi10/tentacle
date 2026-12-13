@@ -845,6 +845,45 @@ describe("IdentityControl import busy reporting", () => {
     expect(busy.at(-1)).toBe(false);
   });
 
+  it("a second manual import looks up again after the first settles", async () => {
+    lookups.relayList = 0;
+    lookups.relayListEv = null;
+    const { identity, settings } = harness([]);
+    settings.pubkey = PK;
+    identity.importRelays();
+    await flush();
+    expect(lookups.relayList).toBe(1);
+    identity.importRelays();
+    await flush();
+    expect(lookups.relayList).toBe(2);
+  });
+
+  it("manual import during the bootstrap lookup does not look up twice", async () => {
+    lookups.relayList = 0;
+    lookups.relayListEv = null;
+    const { identity, settings } = harness([]);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    settings.pubkey = PK;
+    identity.importRelays();
+    await flush();
+    expect(lookups.relayList).toBe(1);
+  });
+
+  it("clearing the pubkey during the lookup lets a later import look up", async () => {
+    lookups.relayList = 0;
+    lookups.relayListEv = null;
+    const { identity, settings } = harness([]);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    identity.clearPubkey();
+    await flush();
+    settings.pubkey = PK;
+    identity.importRelays();
+    await flush();
+    expect(lookups.relayList).toBe(2);
+  });
+
   it("reset during a non-manual awaiting import drops to idle", () => {
     const { identity, adds } = harness(["wss://own.example.com"]);
     identity.setPubkey(PK);
