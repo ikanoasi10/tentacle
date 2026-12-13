@@ -941,6 +941,35 @@ describe("IdentityControl contacts fallback guards", () => {
     }
   });
 
+  it("falls back to lookup when contacts never arrive", async () => {
+    vi.useFakeTimers();
+    try {
+      lookups.contacts = 0;
+      lookups.contactsEv = null;
+      const { identity, settings } = harness(["wss://own.example.com"]);
+      settings.feed = "follow";
+      identity.setPubkey(PK);
+      await vi.advanceTimersByTimeAsync(CONTACTS_FALLBACK_MS + 100);
+      expect(lookups.contacts).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("looks up contacts again after reset", async () => {
+    lookups.contacts = 0;
+    lookups.contactsEv = null;
+    const { identity, settings } = harness([]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    await flush();
+    expect(lookups.contacts).toBe(1);
+    identity.reset();
+    identity.applyFeed();
+    await flush();
+    expect(lookups.contacts).toBe(2);
+  });
+
   it("does not touch feed authors when contacts land outside the follow feed", () => {
     const { identity, feedAuthors } = harness(["wss://own.example.com"]);
     identity.setPubkey(PK);
