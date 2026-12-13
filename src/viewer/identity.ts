@@ -35,6 +35,10 @@ const isSame = (ev: NostrEvent, mark: Watermark): boolean =>
 type ImportPhase = { phase: "idle" } | { phase: "armed" } | { phase: "awaiting"; manual: boolean };
 
 export class IdentityControl {
+  private isAwaiting(): boolean {
+    return this.importPhase.phase === "awaiting";
+  }
+
   private settings: Settings;
   private pool: PoolLike;
   private relayLists: RelayListStore;
@@ -55,14 +59,11 @@ export class IdentityControl {
   }
 
   private get manualArmed(): boolean {
-    return (
-      this.importPhase.phase === "armed" ||
-      (this.importPhase.phase === "awaiting" && this.importPhase.manual)
-    );
+    return this.importPhase.phase === "armed" || (this.isAwaiting() && this.importPhase.manual);
   }
 
   private get importBusy(): boolean {
-    return this.importPhase.phase === "awaiting" || this.bootstrapping;
+    return this.isAwaiting() || this.bootstrapping;
   }
 
   private emitImportBusy() {
@@ -106,10 +107,7 @@ export class IdentityControl {
   }
 
   beginImport() {
-    this.importPhase =
-      this.importPhase.phase === "awaiting"
-        ? { phase: "awaiting", manual: true }
-        : { phase: "armed" };
+    this.importPhase = this.isAwaiting() ? { phase: "awaiting", manual: true } : { phase: "armed" };
   }
 
   importRelays() {
@@ -124,7 +122,7 @@ export class IdentityControl {
   }
 
   private settleAwaitingList() {
-    if (this.importPhase.phase !== "awaiting") return;
+    if (!this.isAwaiting()) return;
     this.importPhase = this.manualArmed ? { phase: "armed" } : { phase: "idle" };
     this.notifyImportWaiters();
   }
@@ -265,7 +263,7 @@ export class IdentityControl {
   stop() {
     window.clearTimeout(this.contactsTimer);
     this.bootstrapping = false;
-    if (this.importPhase.phase === "awaiting") this.importPhase = { phase: "idle" };
+    if (this.isAwaiting()) this.importPhase = { phase: "idle" };
     this.notifyImportWaiters();
   }
 }
