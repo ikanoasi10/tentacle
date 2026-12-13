@@ -387,6 +387,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   addRelays(urls: string[]) {
+    if (!this.live) throw new Error("tentacle-viewer: not connected yet");
     if (this.inert) return;
     urls.forEach((u) => this.addRelay(u));
   }
@@ -402,6 +403,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   clearPubkey() {
+    if (!this.live) throw new Error("tentacle-viewer: not connected yet");
     if (this.inert) return;
     this.identity.clearPubkey();
   }
