@@ -10,7 +10,8 @@ export interface HostLicense {
 export interface ViewerFlavor {
   createPool(): PoolLike;
   openExternal?: (url: string, label?: string) => void;
-  stageClass?: string;
+  hosted?: boolean;
+  stored?: boolean;
   buildLabel?: string;
   resolveImage?: (url: string) => Promise<string>;
   emptyHint: boolean;
