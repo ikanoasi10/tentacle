@@ -34,6 +34,10 @@ const isSame = (ev: NostrEvent, mark: Watermark): boolean =>
 
 type ImportPhase = { phase: "idle" } | { phase: "armed" } | { phase: "awaiting"; manual: boolean };
 
+const IDLE: ImportPhase = { phase: "idle" };
+const ARMED: ImportPhase = { phase: "armed" };
+const awaiting = (manual: boolean): ImportPhase => ({ phase: "awaiting", manual });
+
 export class IdentityControl {
   private isAwaiting(): boolean {
     return this.importPhase.phase === "awaiting";
@@ -43,7 +47,7 @@ export class IdentityControl {
   private pool: PoolLike;
   private relayLists: RelayListStore;
   private rlistSeen: Watermark = NO_EVENT;
-  private importPhase: ImportPhase = { phase: "idle" };
+  private importPhase: ImportPhase = IDLE;
   private bootstrapLookupTried = false;
   private bootstrapping = false;
   private relayListGeneration = 0;
@@ -110,7 +114,7 @@ export class IdentityControl {
   }
 
   beginImport() {
-    this.importPhase = this.isAwaiting() ? { phase: "awaiting", manual: true } : { phase: "armed" };
+    this.importPhase = this.isAwaiting() ? awaiting(true) : ARMED;
   }
 
   importRelays() {
@@ -118,7 +122,7 @@ export class IdentityControl {
     if (!pk) return;
     this.beginImport();
     this.bootstrapLookupTried = false;
-    this.importPhase = { phase: "awaiting", manual: true };
+    this.importPhase = awaiting(true);
     this.emitImportBusy();
     this.pool.wantRelayList(pk);
     if (!onRelays(this.settings).length) void this.bootstrapFromLookup(pk);
@@ -126,7 +130,7 @@ export class IdentityControl {
 
   private settleAwaitingList() {
     if (!this.isAwaiting()) return;
-    this.importPhase = this.manualArmed ? { phase: "armed" } : { phase: "idle" };
+    this.importPhase = this.manualArmed ? ARMED : IDLE;
     this.notifyImportWaiters();
   }
 
@@ -139,7 +143,7 @@ export class IdentityControl {
       return;
     }
     this.rlistSeen = watermarkOf(ev);
-    this.importPhase = { phase: "idle" };
+    this.importPhase = IDLE;
     this.notifyImportWaiters();
     readRelaysOf(ev).forEach((url) => this.deps.addRelay(url, manual));
   }
@@ -245,7 +249,7 @@ export class IdentityControl {
     if (this.settings.feed === "follow") this.applyFeed();
     if (!this.manualArmed) return;
     this.bootstrapLookupTried = false;
-    this.importPhase = { phase: "awaiting", manual: this.manualArmed };
+    this.importPhase = awaiting(this.manualArmed);
     this.emitImportBusy();
     this.pool.wantRelayList(pk);
     if (!onRelays(this.settings).length) void this.bootstrapFromLookup(pk);
@@ -259,14 +263,14 @@ export class IdentityControl {
     this.rlistSeen = NO_EVENT;
     this.contactsTriedFor = null;
     this.bootstrapLookupTried = false;
-    this.importPhase = this.manualArmed ? { phase: "armed" } : { phase: "idle" };
+    this.importPhase = this.manualArmed ? ARMED : IDLE;
     window.clearTimeout(this.contactsTimer);
   }
 
   stop() {
     window.clearTimeout(this.contactsTimer);
     this.bootstrapping = false;
-    if (this.isAwaiting()) this.importPhase = { phase: "idle" };
+    if (this.isAwaiting()) this.importPhase = IDLE;
     this.notifyImportWaiters();
   }
 }
