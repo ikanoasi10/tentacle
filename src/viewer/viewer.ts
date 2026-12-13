@@ -225,14 +225,18 @@ export class TentacleViewer extends HTMLElement {
     });
     this.theme.start();
     this.syncWakeLock();
+    this.startPixelShift();
+    document.addEventListener("visibilitychange", this.onVisibility);
+    if (document.hidden) this.hiddenAt = Date.now();
+  }
+
+  private startPixelShift() {
     this.pixelShiftTimer = window.setInterval(() => {
       if (document.hidden) return;
       this.pixelShiftStep += 1;
       const offset = pixelShiftOffset(this.pixelShiftStep);
       this.stage.style.transform = `translate(${offset.x}px, ${offset.y}px)`;
     }, PIXEL_SHIFT_MS);
-    document.addEventListener("visibilitychange", this.onVisibility);
-    if (document.hidden) this.hiddenAt = Date.now();
   }
 
   private startObservers() {
