@@ -810,6 +810,41 @@ describe("IdentityControl import busy reporting", () => {
     expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
   });
 
+  it("clearPubkey during the bootstrap lookup reports idle and ignores the result", async () => {
+    lookups.relayListEv = listEv("ev1", 100, ["wss://listed.example.com"]);
+    const { identity, adds } = harness([]);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    identity.clearPubkey();
+    await sleep(20);
+    expect(adds).toEqual([]);
+    lookups.relayListEv = null;
+  });
+
+  it("stop during the bootstrap lookup reports idle", async () => {
+    lookups.relayListEv = null;
+    const { identity, busy } = harness([]);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    identity.stop();
+    expect(busy.at(-1)).toBe(false);
+    await sleep(20);
+    expect(busy.at(-1)).toBe(false);
+  });
+
+  it("importRelays during the bootstrap lookup keeps busy until it settles", async () => {
+    lookups.relayListEv = null;
+    const { identity, busy, settings } = harness([]);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    settings.pubkey = PK;
+    identity.importRelays();
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    expect(busy.at(-1)).toBe(true);
+    await sleep(20);
+    expect(busy.at(-1)).toBe(false);
+  });
+
   it("reset during a non-manual awaiting import drops to idle", () => {
     const { identity, adds } = harness(["wss://own.example.com"]);
     identity.setPubkey(PK);
