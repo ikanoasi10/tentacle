@@ -11,6 +11,7 @@ interface PanelDeps {
   importRelays: () => void;
   beginImport: () => void;
   save: () => void;
+  readOnly?: () => boolean;
 }
 
 export class SettingsPanel {
@@ -23,7 +24,7 @@ export class SettingsPanel {
   private beginImportFn: () => void;
   private saveFn: () => void;
 
-  constructor(deps: PanelDeps) {
+  constructor(private deps: PanelDeps) {
     this.root = deps.root;
     this.settings = deps.settings;
     this.pool = deps.pool;
@@ -71,6 +72,7 @@ export class SettingsPanel {
   }
 
   wireImport() {
+    if (this.deps.readOnly?.()) return;
     const easy = this.root.querySelector(".easywrap") as HTMLElement | null;
     easy?.addEventListener("action", () => {
       if (this.settings.pubkey) this.importRelaysFn();
@@ -99,6 +101,14 @@ export class SettingsPanel {
     const box = this.root.querySelector(".chips") as HTMLElement;
     if (!box) return;
     box.innerHTML = "";
+    if (this.deps.readOnly?.()) {
+      onRelays(this.settings).forEach((url) => {
+        const chip = createChip(url, this.pool.statusOf(url));
+        chip.removeButton.remove();
+        box.appendChild(chip.el);
+      });
+      return;
+    }
     const add = createAddBox();
     const submit = () => {
       const v = add.input.value.trim();

@@ -90,6 +90,7 @@ export class TentacleViewer extends HTMLElement {
   private pixelShiftStep = 0;
   private resizeObs: ResizeObserver | null = null;
   private live = false;
+  private loginEnabled = false;
   private stopWakeLock: (() => void) | null = null;
   private langObs: MutationObserver | null = null;
   private boot: BootScreen | null = null;
@@ -109,6 +110,7 @@ export class TentacleViewer extends HTMLElement {
       importRelays: () => this.identity.importRelays(),
       beginImport: () => this.identity.beginImport(),
       save: () => this.save(),
+      readOnly: () => !!this.host.relays,
     });
     this.identity = new IdentityControl({
       settings: this.settings,
@@ -173,6 +175,8 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private readAttributes() {
+    const themeAttr = this.getAttribute("theme");
+    if (themeAttr) this.host.theme = themeAttr;
     const attr = this.getAttribute("relays");
     if (attr) {
       const urls = attr
@@ -223,7 +227,7 @@ export class TentacleViewer extends HTMLElement {
       root: this.root,
       settings: this.settings,
       save: () => this.save(),
-      override: this.getAttribute("theme") ?? undefined,
+      override: this.host.theme,
     });
     this.theme.start();
     this.syncWakeLock();
@@ -278,6 +282,7 @@ export class TentacleViewer extends HTMLElement {
     if (this.inert) return;
     if (activeViewer.current === this) activeViewer.current = null;
     this.live = false;
+    this.loginEnabled = false;
     this.langObs?.disconnect();
     this.langObs = null;
     window.clearTimeout(this.loaderTimer);
@@ -307,11 +312,10 @@ export class TentacleViewer extends HTMLElement {
   };
 
   private save() {
+    const persisted = persistedSettings(this.settings, this.host, this.stored);
     try {
-      localStorage.setItem(
-        SETTINGS_KEY,
-        JSON.stringify(persistedSettings(this.settings, this.host, this.stored)),
-      );
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(persisted));
+      this.stored = persisted;
     } catch {}
     this.updateReactionTargets();
   }
@@ -333,7 +337,10 @@ export class TentacleViewer extends HTMLElement {
     this.stage = this.root.querySelector(".stage") as HTMLElement;
     if (this.flavor.hosted) this.stage.classList.add("hosted");
     if (this.flavor.stored) this.stage.classList.add("stored");
-    if (this.getAttribute("relays")) this.stage.classList.add("relays-fixed");
+    if (this.host.relays) {
+      this.stage.classList.add("relays-fixed");
+      this.root.querySelector(".import")?.remove();
+    }
     this.svg = this.root.querySelector("svg.edges") as unknown as SVGSVGElement;
     this.cardStage = this.createCardStage();
     this.about = new AboutControl(
@@ -390,6 +397,7 @@ export class TentacleViewer extends HTMLElement {
   enableLogin() {
     if (this.inert) return;
     if (!this.live) throw new Error("tentacle-viewer: not connected yet");
+    this.loginEnabled = true;
     this.panel.showLogin();
     this.feed?.showLogin();
   }
@@ -397,13 +405,20 @@ export class TentacleViewer extends HTMLElement {
   addRelays(urls: string[]) {
     if (this.inert) return;
     if (!this.live) throw new Error("tentacle-viewer: not connected yet");
+    const added = urls.map((u) => normalizeRelayUrl(u)).filter((u): u is string => !!u);
+    this.host.addedRelays = [...new Set([...(this.host.addedRelays ?? []), ...added])];
     urls.forEach((u) => this.addRelay(u));
   }
 
   setPubkey(value: string): boolean {
     if (this.inert) return false;
     if (!this.live) throw new Error("tentacle-viewer: not connected yet");
+    const v = value.trim();
+    const pk = /^[0-9a-f]{64}$/.test(v) ? v : pubkeyFromBech32(v);
+    const prevHostPubkey = this.host.pubkey;
+    if (pk && !this.loginEnabled) this.host.pubkey = pk;
     const ok = this.identity.setPubkey(value);
+    if (!ok && !this.loginEnabled) this.host.pubkey = prevHostPubkey;
     this.panel.syncImport();
     this.feed?.refresh();
     this.updateEmpty();
@@ -414,6 +429,15 @@ export class TentacleViewer extends HTMLElement {
     if (this.inert) return;
     if (!this.live) throw new Error("tentacle-viewer: not connected yet");
     this.identity.clearPubkey();
+    if (this.host.pubkey) {
+      this.host.pubkey = undefined;
+      this.settings.pubkey = this.stored.pubkey;
+      this.settings.followees = this.stored.followees;
+      this.save();
+      this.identity.applyFeed();
+      this.feed?.refresh();
+      this.updateEmpty();
+    }
   }
 
   private async clearLocalData() {
@@ -494,6 +518,8 @@ export class TentacleViewer extends HTMLElement {
   private addRelay(raw: string, manual = false) {
     const url = normalizeRelayUrl(raw);
     if (!url) return;
+    if (manual && this.host.addedRelays)
+      this.host.addedRelays = this.host.addedRelays.filter((u) => u !== url);
     const entry = this.settings.relays.find((r) => r.url === url);
     if (entry?.on) return;
     if (entry && !manual) return;

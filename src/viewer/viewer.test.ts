@@ -474,9 +474,11 @@ describe("TentacleViewer follow feed", () => {
     const req = ws.sent.find((m) => m[0] === "REQ" && m[1] === "tentacle-main-0");
     expect((req?.[2] as { authors: string[] }).authors).toEqual([other.pk, me.pk]);
     const saved = JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}") as {
+      pubkey?: string;
       followees?: string[];
     };
-    expect(saved.followees).toEqual([other.pk]);
+    expect(saved.pubkey).toBeUndefined();
+    expect(saved.followees).toBeUndefined();
   });
 
   it("defers the card sweep on the first switch until kind:3 arrives", async () => {
