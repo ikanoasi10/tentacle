@@ -25,9 +25,7 @@ async function fetchLatestViaLookup(
   });
   return all.reduce<NostrEvent | null>(
     (best, ev) =>
-      !best ||
-      ev.created_at > best.created_at ||
-      (ev.created_at === best.created_at && ev.id < best.id)
+      isNewerProfile(ev, best ? { createdAt: best.created_at, eventId: best.id } : undefined)
         ? ev
         : best,
     null,
