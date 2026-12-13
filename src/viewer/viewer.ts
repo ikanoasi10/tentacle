@@ -28,6 +28,7 @@ import type { ViewerFlavor } from "./flavor";
 import { licenses } from "./licenses.generated";
 import { FeedControl } from "./feed/feed";
 import { IdentityControl } from "./identity";
+import { ProfileControl } from "./profiles/profiles";
 import { ThemeControl } from "./theme/theme";
 import { keepScreenAwake } from "./wake-lock";
 
@@ -41,17 +42,11 @@ import {
   EGG_FADE_MS,
   EGG_MESSAGE_MS,
   MAX_CARDS,
-  MISS_TTL_MS,
   NODE_ANCHOR_Y,
   PIXEL_SHIFT_MS,
-  PROFILE_DEBOUNCE_MS,
-  PROFILE_TTL_MS,
-  REVALIDATE_INTERVAL_MS,
-  REVALIDATE_SESSION_CAP,
   RESUME_DROP_AFTER_MS,
   SETTINGS_KEY,
 } from "../constants";
-import { fetchProfilesViaOutbox } from "../core/query";
 
 const activeViewer: { current: TentacleViewer | null } = { current: null };
 
@@ -65,6 +60,13 @@ export class TentacleViewer extends HTMLElement {
   private aggregator = new Aggregator(AGGREGATION_WINDOW_MS);
   private profiles = new ProfileStore();
   private relayLists = new RelayListStore();
+  private profileControl = new ProfileControl({
+    profiles: this.profiles,
+    relayLists: this.relayLists,
+    pool: () => this.pool,
+    directProfileFetch: () => this.flavor.directProfileFetch,
+    relays: () => onRelays(this.settings),
+  });
   private panel: SettingsPanel;
   private identity: IdentityControl;
   private inert = false;
@@ -465,8 +467,8 @@ export class TentacleViewer extends HTMLElement {
     };
     this.pool.onProfile = (ev) => this.profiles.put(ev);
     this.pool.onProfileSettled = () => {
-      this.awaitingProfiles.forEach((pk) => {
-        this.awaitingProfiles.delete(pk);
+      this.profileControl.awaiting.forEach((pk) => {
+        this.profileControl.awaiting.delete(pk);
         if (!this.profiles.get(pk)) void this.profiles.putMiss(pk);
       });
     };
@@ -478,7 +480,7 @@ export class TentacleViewer extends HTMLElement {
     this.profiles.onUpdate = (pubkey, p) => this.cardStage.fillAuthor(pubkey, p.name, p.picture);
     this.pool.onEvent = (ev, relay) => {
       this.aggregator.push(ev, relay);
-      void this.ensureProfile(ev.pubkey);
+      void this.profileControl.ensure(ev.pubkey);
     };
     this.pool.onDelete = (id, pubkey) => {
       if (this.aggregator.retract(id, pubkey)) this.cardStage.splat(id, pubkey);
@@ -497,90 +499,6 @@ export class TentacleViewer extends HTMLElement {
     };
     this.aggregator.onExtraCopy = (id, relay) => this.cardStage.extraCopy(id, relay);
     this.aggregator.onQueueChanged = () => this.updateReactionTargets();
-  }
-
-  private awaitingProfiles = new Set<string>();
-  private sessionSeen = new Set<string>();
-  private revalidatePending = new Set<string>();
-  private revalidateTimer: number | undefined;
-
-  private async ensureProfile(pubkey: string) {
-    const stale = (fetchedAt: number) => Date.now() - fetchedAt > PROFILE_TTL_MS;
-    const firstSight = !this.sessionSeen.has(pubkey);
-    if (firstSight) this.sessionSeen.add(pubkey);
-    const mem = this.profiles.get(pubkey);
-    if (mem) {
-      const revalidated = firstSight && this.revalidate(pubkey);
-      if (!revalidated && stale(mem.fetchedAt)) this.pool.wantProfiles([pubkey], true);
-      return;
-    }
-    const cached = await this.profiles.load(pubkey);
-    if (cached) {
-      const revalidated = firstSight && this.revalidate(pubkey);
-      if (!revalidated && stale(cached.fetchedAt)) this.pool.wantProfiles([pubkey], true);
-      return;
-    }
-    const miss = await this.profiles.missAt(pubkey);
-    if (miss && Date.now() - miss < MISS_TTL_MS) {
-      if (firstSight) this.revalidate(pubkey);
-      return;
-    }
-    this.awaitingProfiles.add(pubkey);
-    this.pool.wantProfiles([pubkey]);
-  }
-
-  private revalidateCount = 0;
-  private revalidateLastFlush = 0;
-
-  private revalidate(pubkey: string): boolean {
-    if (this.revalidateCount >= REVALIDATE_SESSION_CAP) return false;
-    this.revalidateCount++;
-    if (!this.flavor.directProfileFetch) {
-      this.pool.wantProfiles([pubkey], true);
-      return true;
-    }
-    this.revalidatePending.add(pubkey);
-    this.scheduleRevalidate();
-    return true;
-  }
-
-  private scheduleRevalidate() {
-    if (this.revalidateTimer !== undefined) return;
-    const wait = Math.max(
-      PROFILE_DEBOUNCE_MS,
-      this.revalidateLastFlush + REVALIDATE_INTERVAL_MS - Date.now(),
-    );
-    this.revalidateTimer = window.setTimeout(() => {
-      this.revalidateTimer = undefined;
-      this.revalidateLastFlush = Date.now();
-      void this.flushRevalidate();
-    }, wait);
-  }
-
-  private async flushRevalidate() {
-    const pubkeys = [...this.revalidatePending];
-    this.revalidatePending.clear();
-    if (!pubkeys.length) return;
-    const listMap = new Map<string, { relays: string[]; fresh: boolean }>();
-    const fill = async (pks: string[]): Promise<void> => {
-      const [pk, ...rest] = pks;
-      if (pk === undefined) return;
-      const rec = this.relayLists.get(pk) ?? (await this.relayLists.load(pk));
-      if (rec)
-        listMap.set(pk, {
-          relays: rec.relays,
-          fresh: Date.now() - rec.fetchedAt <= PROFILE_TTL_MS,
-        });
-      await fill(rest);
-    };
-    await fill(pubkeys);
-    await fetchProfilesViaOutbox(
-      onRelays(this.settings),
-      pubkeys,
-      (ev) => this.profiles.put(ev),
-      listMap,
-      (ev) => this.relayLists.put(ev),
-    );
   }
 
   private mountNode(url: string) {
