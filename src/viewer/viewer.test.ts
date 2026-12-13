@@ -525,6 +525,8 @@ describe("TentacleViewer cache clear", () => {
     const root = el.shadowRoot as ShadowRoot;
     expect(root.querySelectorAll(".node")).toHaveLength(1);
     expect(root.querySelectorAll(".chip")).toHaveLength(1);
+    let loggedOut = false;
+    document.addEventListener("nlLogout", () => (loggedOut = true), { once: true });
     const pop = root.querySelector(".bombbar ui-popover") as HTMLElement;
     const armBtn = root.querySelector(".armbtn") as HTMLButtonElement;
     expect(armBtn).not.toBeNull();
@@ -540,6 +542,7 @@ describe("TentacleViewer cache clear", () => {
     expect(localStorage.getItem("host-app-key")).toBe("keep-me");
     await waitFor(() => root.querySelectorAll(".node").length === 0);
     expect(root.querySelectorAll(".chip")).toHaveLength(0);
+    expect(loggedOut).toBe(true);
   }, 20000);
 });
 
