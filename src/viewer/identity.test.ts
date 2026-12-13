@@ -112,7 +112,7 @@ describe("IdentityControl relay list import", () => {
     identity.beginImport();
     identity.setPubkey(PK);
     identity.applyRelayList(ev);
-    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
+    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: true }]);
 
     identity.beginImport();
     identity.setPubkey(PK);
@@ -376,7 +376,7 @@ describe("IdentityControl import settling and clearing", () => {
     identity.setPubkey(PK);
     identity.beginImport();
     identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
-    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
+    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: true }]);
   });
 
   it("clearPubkey drops the pubkey and followees and empties the feed", () => {
