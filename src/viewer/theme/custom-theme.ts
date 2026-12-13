@@ -203,6 +203,8 @@ export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
     "--t-accent-clear": alpha(accent, 0),
     "--t-accent-text": accentText,
     "--t-muted": ensureContrast(rampHex(0.62), [c.bg, c.surface], 4.5),
+    "--t-badge-bg": "rgba(0,0,0,.55)",
+    "--t-badge-text": "#fff",
     "--t-faint": ensureContrast(rampHex(0.5), [c.bg, c.surface], 4.5),
     "--t-chip-btn": ensureContrast(rampHex(0.55), [c.bg, c.surface], 4.5),
     "--t-dot-off": rampHex(0.4),
