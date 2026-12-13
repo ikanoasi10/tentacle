@@ -171,8 +171,21 @@ export class CardStage {
   }
 
   private addEdge(cardId: string, url: string, path: SVGPathElement) {
+    this.edgeEl(cardId, url)?.remove();
     this.edges.set(this.edgeKey(cardId, url), path);
     this.svg.appendChild(path);
+  }
+
+  private clearCardTimers(card: CardState) {
+    window.clearTimeout(card.raf);
+    card.reactionTimers.forEach((timer) => window.clearTimeout(timer));
+    card.reactionTimers = [];
+  }
+
+  private disposeCard(card: CardState) {
+    this.clearCardTimers(card);
+    card.objectUrls.forEach((u) => URL.revokeObjectURL(u));
+    card.objectUrls.clear();
   }
 
   private removeEdge(cardId: string, url: string) {
@@ -328,6 +341,7 @@ export class CardStage {
   }
 
   start() {
+    this.cards.forEach((card) => this.tickCard(card));
     this.pokeEdges();
   }
 
@@ -355,6 +369,7 @@ export class CardStage {
   stop() {
     cancelAnimationFrame(this.rafLoop);
     this.rafLoop = 0;
+    this.cards.forEach((card) => this.clearCardTimers(card));
   }
 
   private syncMarks() {
@@ -858,11 +873,7 @@ export class CardStage {
   }
 
   private removeCard(card: CardState) {
-    window.clearTimeout(card.raf);
-    card.reactionTimers.forEach((timer) => window.clearTimeout(timer));
-    card.reactionTimers = [];
-    card.objectUrls.forEach((u) => URL.revokeObjectURL(u));
-    card.objectUrls.clear();
+    this.disposeCard(card);
     card.el.remove();
     this.edgeEls(card.id).forEach((p) => p.remove());
     [...this.edges.keys()]
