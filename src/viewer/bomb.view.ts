@@ -6,7 +6,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const BOMB_PATH =
   "M10.5 21.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15z " +
   "M13.8 8.2 16.5 5.5M14.6 10.2l3-1.4-1.4-3-3 1.4 " +
-  "M17.6 5.6c.6-1.6 1.8-2.6 3.4-3 M21.8 1v1.4M19.6 1.4l.8 1.1M23.2 3.4l-1.3.5";
+  "M17.6 5.6c.6-1.6 1.8-2.6 3.4-3 M21.5.5v2.4M18.8.8l1.3 1.9M23.5 4.6l-2.2.8M23.8 1.2l-1.8 1.6";
 
 export function bombIcon(size: number): SVGElement {
   const el = document.createElementNS(SVG_NS, "svg");
