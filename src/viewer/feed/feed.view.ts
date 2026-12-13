@@ -1,4 +1,5 @@
 import { createToolButton } from "../tool-button.view";
+import { createSegmented } from "../segmented.view";
 import { t } from "../../core/i18n";
 import { globeIcon, iconElement, keyIcon, peopleIcon } from "../../assets/icons";
 import { withTooltip } from "../tooltip.view";
@@ -30,17 +31,7 @@ export function createFeedControl(): {
   content.setAttribute("align", "start");
   content.setAttribute("side-offset", "8");
   content.setAttribute("container", ".portal-anchor");
-  const seg = document.createElement("ui-segmented-control");
-  seg.setAttribute("aria-label", t().feed);
-  SEGMENT_ITEMS.forEach(([value, labelKey, d]) => {
-    const label = t()[labelKey];
-    const item = document.createElement("ui-segmented-control-item");
-    item.setAttribute("value", value);
-    item.setAttribute("aria-label", label);
-    item.title = label;
-    item.appendChild(iconElement(d, 15));
-    seg.appendChild(item);
-  });
+  const seg = createSegmented(t().feed, SEGMENT_ITEMS);
   const account = document.createElement("div");
   account.className = "feedaccount";
   account.hidden = true;
@@ -59,7 +50,7 @@ export function createFeedControl(): {
   return {
     pop,
     btn,
-    seg: seg as unknown as HTMLElement,
+    seg,
     account,
     accountName,
     accountBtn,

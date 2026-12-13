@@ -1,4 +1,5 @@
 import { createToolButton } from "../tool-button.view";
+import { createSegmented } from "../segmented.view";
 import {
   dropletIcon,
   iconElement,
@@ -49,17 +50,7 @@ export function createThemeControl(): {
   content.setAttribute("align", "end");
   content.setAttribute("side-offset", "8");
   content.setAttribute("container", ".portal-anchor");
-  const seg = document.createElement("ui-segmented-control");
-  seg.setAttribute("aria-label", t().theme);
-  SEGMENT_ITEMS.forEach(([value, labelKey, d]) => {
-    const label = t()[labelKey];
-    const item = document.createElement("ui-segmented-control-item");
-    item.setAttribute("value", value);
-    item.setAttribute("aria-label", label);
-    item.title = label;
-    item.appendChild(iconElement(d, 15));
-    seg.appendChild(item);
-  });
+  const seg = createSegmented(t().theme, SEGMENT_ITEMS);
   const customBox = document.createElement("div");
   customBox.className = "customtheme";
   customBox.hidden = true;
@@ -89,5 +80,5 @@ export function createThemeControl(): {
   content.appendChild(customBox);
   pop.appendChild(withTooltip(trigger, t().theme, "bottom"));
   pop.appendChild(content);
-  return { pop, btn, seg: seg as unknown as HTMLElement, customBox, inputs };
+  return { pop, btn, seg, customBox, inputs };
 }
