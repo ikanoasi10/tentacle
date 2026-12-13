@@ -152,6 +152,7 @@ export class CardStage {
   private focusCard: CardState | null = null;
   private rafLoop = 0;
   private generation = 0;
+  private stageTimers = new Set<number>();
   private root: ShadowRoot;
   private stage: HTMLElement;
   private svg: SVGSVGElement;
@@ -391,6 +392,8 @@ export class CardStage {
 
   stop() {
     this.generation++;
+    this.stageTimers.forEach((timer) => window.clearTimeout(timer));
+    this.stageTimers.clear();
     cancelAnimationFrame(this.rafLoop);
     this.rafLoop = 0;
     this.cards.forEach((card) => this.clearCardTimers(card));
@@ -450,7 +453,11 @@ export class CardStage {
     const layer = this.root.querySelector(".cards") as HTMLElement;
     const r = this.stage.getBoundingClientRect();
     if ((r.width === 0 || r.height === 0) && retry < SHOW_RETRY_MAX) {
-      window.setTimeout(() => this.show(item, retry + 1), SHOW_RETRY_MS);
+      const timer = window.setTimeout(() => {
+        this.stageTimers.delete(timer);
+        this.show(item, retry + 1);
+      }, SHOW_RETRY_MS);
+      this.stageTimers.add(timer);
       return;
     }
     if (r.width === 0 || r.height === 0) return;
@@ -938,12 +945,16 @@ export class CardStage {
         void path.getBBox();
         path.style.transition = `stroke-dashoffset ${EDGE_DRAW_MS}ms ease-out`;
         path.style.strokeDashoffset = "0";
-        window.setTimeout(() => {
-          path.style.strokeDasharray = "";
-          path.style.strokeDashoffset = "";
-          path.style.transition = "";
-          path.removeAttribute("pathLength");
-        }, EDGE_DRAW_MS + EDGE_SETTLE_MS);
+        this.ownTimer(
+          card,
+          () => {
+            path.style.strokeDasharray = "";
+            path.style.strokeDashoffset = "";
+            path.style.transition = "";
+            path.removeAttribute("pathLength");
+          },
+          EDGE_DRAW_MS + EDGE_SETTLE_MS,
+        );
       }
     });
   }
