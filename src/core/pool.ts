@@ -54,6 +54,7 @@ class RelayConnection {
       void fetchMaxSubscriptions(this.url).then((max) => {
         if (max === null) return;
         this.maxSubs = max;
+        this.pool.invalidatePlans();
         this.sendMainReq();
         this.pool.sendProfileSubs(this);
         this.pool.sendReactionReq(this);
@@ -344,7 +345,10 @@ export class RelayPool implements PoolLike {
           .slice(0, excess)
           .forEach((k) => this.authorSources.delete(k));
     }
-    if (affects) this.scheduleProfileSubs();
+    if (affects) {
+      this.invalidatePlans();
+      this.scheduleProfileSubs();
+    }
   }
 
   private profileChunksFor(conn: RelayConnection) {
@@ -385,7 +389,10 @@ export class RelayPool implements PoolLike {
       this.connections.set(url, conn);
       conn.connect();
     });
-    if (removed.length + added.length > 0) this.scheduleProfileSubs();
+    if (removed.length + added.length > 0) {
+      this.invalidatePlans();
+      this.scheduleProfileSubs();
+    }
   }
 
   statusOf(url: string): RelayStatus {
@@ -406,7 +413,10 @@ export class RelayPool implements PoolLike {
     if (overflow > 0) {
       this.profileAuthors.splice(0, overflow).forEach((old) => this.profileAuthorSet.delete(old));
     }
-    if (changed) this.scheduleProfileSubs();
+    if (changed) {
+      this.invalidatePlans();
+      this.scheduleProfileSubs();
+    }
   }
 
   private profilePendingSince: number | undefined;
@@ -425,27 +435,43 @@ export class RelayPool implements PoolLike {
     );
   }
 
-  private needsFor(conn: RelayConnection, profChunkCount?: number): SubNeeds {
-    return {
-      main: this.mainReqs(0).length,
-      meta: (this.relayListAuthor ? 1 : 0) + (this.contactsAuthor ? 1 : 0),
-      prof: profChunkCount ?? this.profileChunksFor(conn).length,
-      react: this.reactionTargets.length ? 1 : 0,
-    };
+  private planGeneration = 0;
+  private planCache = new Map<
+    RelayConnection,
+    { generation: number; plan: ReturnType<RelayPool["buildPlan"]> }
+  >();
+
+  invalidatePlans() {
+    this.planGeneration++;
   }
 
-  private allowancesFor(conn: RelayConnection, profChunkCount?: number): SubNeeds {
-    return subAllowances(conn.maxSubs, this.needsFor(conn, profChunkCount));
+  private planFor(conn: RelayConnection) {
+    const cached = this.planCache.get(conn);
+    if (cached && cached.generation === this.planGeneration) return cached.plan;
+    const plan = this.buildPlan(conn);
+    this.planCache.set(conn, { generation: this.planGeneration, plan });
+    return plan;
+  }
+
+  private buildPlan(conn: RelayConnection) {
+    const profileChunks = this.profileChunksFor(conn);
+    const needs: SubNeeds = {
+      main: this.mainReqs(0).length,
+      meta: (this.relayListAuthor ? 1 : 0) + (this.contactsAuthor ? 1 : 0),
+      prof: profileChunks.length,
+      react: this.reactionTargets.length ? 1 : 0,
+    };
+    return { allowances: subAllowances(conn.maxSubs, needs), profileChunks };
   }
 
   mainAllowance(conn: RelayConnection): number {
-    return this.allowancesFor(conn).main;
+    return this.planFor(conn).allowances.main;
   }
 
   sendProfileSubs(conn: RelayConnection) {
     if (conn.status !== "open") return;
-    const all = this.profileChunksFor(conn);
-    const chunks = all.slice(0, this.allowancesFor(conn, all.length).prof);
+    const plan = this.planFor(conn);
+    const chunks = plan.profileChunks.slice(0, plan.allowances.prof);
     const issued = new Set(chunks.map((c) => c.subId));
     this.profileSubs.get(conn)?.issued.forEach((id) => {
       if (!issued.has(id)) conn.send(["CLOSE", id]);
@@ -471,6 +497,7 @@ export class RelayPool implements PoolLike {
     if (cur === authors) return;
     if (cur && authors && cur.length === authors.length && cur.every((a, i) => a === authors[i]))
       return;
+    this.invalidatePlans();
     this.feedAuthors = authors ? [...authors] : null;
     this.feedAuthorSet = authors ? new Set(authors) : null;
     window.clearTimeout(this.feedTimer);
@@ -523,13 +550,14 @@ export class RelayPool implements PoolLike {
   private relayListAuthor: string | null = null;
 
   wantRelayList(pubkey: string) {
+    this.invalidatePlans();
     this.relayListAuthor = pubkey;
     this.connections.forEach((conn) => this.flushRelayList(conn));
   }
 
   flushRelayList(conn: RelayConnection) {
     if (conn.status !== "open" || !this.relayListAuthor) return;
-    if (this.allowancesFor(conn).meta < 1) return;
+    if (this.planFor(conn).allowances.meta < 1) return;
     conn.send([
       "REQ",
       "tentacle-rlist",
@@ -540,6 +568,7 @@ export class RelayPool implements PoolLike {
   private contactsAuthor: string | null = null;
 
   clearWants() {
+    this.invalidatePlans();
     this.relayListAuthor = null;
     this.contactsAuthor = null;
     this.setReactionTargets([]);
@@ -555,6 +584,7 @@ export class RelayPool implements PoolLike {
       next.every((id, i) => id === this.reactionTargets[i])
     )
       return;
+    this.invalidatePlans();
     this.reactionTargets = next;
     window.clearTimeout(this.reactionTimer);
     this.reactionTimer = window.setTimeout(() => {
@@ -564,7 +594,7 @@ export class RelayPool implements PoolLike {
 
   sendReactionReq(conn: RelayConnection) {
     if (conn.status !== "open") return;
-    if (!this.reactionTargets.length || this.allowancesFor(conn).react < 1) {
+    if (!this.reactionTargets.length || this.planFor(conn).allowances.react < 1) {
       if (conn.reactionIssued) conn.send(["CLOSE", "tentacle-react"]);
       conn.reactionIssued = false;
       return;
@@ -578,13 +608,14 @@ export class RelayPool implements PoolLike {
   }
 
   wantContacts(pubkey: string) {
+    this.invalidatePlans();
     this.contactsAuthor = pubkey;
     this.connections.forEach((conn) => this.flushContacts(conn));
   }
 
   flushContacts(conn: RelayConnection) {
     if (conn.status !== "open" || !this.contactsAuthor) return;
-    if (this.allowancesFor(conn).meta < (this.relayListAuthor ? 2 : 1)) return;
+    if (this.planFor(conn).allowances.meta < (this.relayListAuthor ? 2 : 1)) return;
     conn.send([
       "REQ",
       "tentacle-contacts",
