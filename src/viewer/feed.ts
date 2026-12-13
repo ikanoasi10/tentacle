@@ -37,6 +37,9 @@ export class FeedControl {
         !this.loginEnabled || this.current() !== "follow" || !this.deps.settings.pubkey;
     const nameText = this.accountName?.querySelector("span");
     if (nameText) nameText.textContent = t().loggedIn;
+    const keyIcon = this.accountName?.querySelector("svg") as SVGElement | null;
+    if (keyIcon && this.deps.settings.pubkey)
+      keyIcon.style.color = "#" + this.deps.settings.pubkey.slice(0, 6);
     if (this.accountBtn) this.accountBtn.textContent = t().logoutLabel;
     if (this.btn && !this.open) this.btn.replaceChildren(feedButtonIcon(this.current()));
     if (!this.seg) return;
