@@ -1,5 +1,4 @@
 import { CONTACTS_FALLBACK_MS } from "../constants";
-import { t } from "../core/i18n";
 import type { PoolLike } from "../core/pool";
 import { fetchContactsViaLookup, fetchRelayListViaLookup } from "../core/query";
 import type { RelayListStore } from "../core/stores";

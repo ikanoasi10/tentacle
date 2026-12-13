@@ -6,11 +6,15 @@ node = "26"
 
 [tasks.check]
 description = "Lint + format + typecheck via Vite+"
+run = "./node_modules/.bin/vp check"
+
+[tasks.fix]
+description = "Lint + format with autofix via Vite+"
 run = "./node_modules/.bin/vp check --fix"
 
 [tasks.test]
 description = "Run tests via Vite+ (Vitest)"
-run = "./node_modules/.bin/vp test run --passWithNoTests"
+run = "./node_modules/.bin/vp test run"
 
 [tasks.deploy-check]
 description = "Preview the napplet deployment plan without publishing"

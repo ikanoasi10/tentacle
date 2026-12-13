@@ -3,7 +3,7 @@ amends "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Config.
 local linters = new Mapping {
     ["check"] {
         check = "mise run check"
-        fix = "mise run check"
+        fix = "mise run fix"
     }
     ["test"] {
         check = "mise run test"

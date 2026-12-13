@@ -14,6 +14,7 @@ export default defineConfig({
     rules: {
       "functional/no-let": "error",
       "functional/no-loop-statements": "error",
+      "no-unused-vars": "error",
     },
     overrides: [
       {
