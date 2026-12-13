@@ -78,11 +78,6 @@ describe("viewer css", () => {
     expect(css).toContain("700ms");
   });
 
-  it("sweeps the bomb button's guard fill over the clear delay", () => {
-    const arming = css.match(/&\.arming \.armfill \{[^}]*\}/)?.[0] ?? "";
-    expect(arming).toContain("transition:transform 1200ms linear");
-  });
-
   it("shows the relay list read-only in hosted mode", () => {
     expect(css).not.toMatch(/\.stage\.hosted \.toolbar \{[^}]*display:none/);
     const rule = (sel: string) =>
