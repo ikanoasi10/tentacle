@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { keepScreenAwake } from "./wake-lock";
-
-const flush = () => new Promise((r) => setTimeout(r, 0));
+import { flush } from "../test-helpers";
 
 function fakeSentinel() {
   let onRelease: (() => void) | null = null;
