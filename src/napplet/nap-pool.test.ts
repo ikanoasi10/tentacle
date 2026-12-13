@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NostrEvent } from "../types";
 import { UNKNOWN_RELAY } from "../core/pool";
 import { NapPool } from "./nap-pool";
-import { flush, sleep } from "../test-helpers";
+import { flush } from "../test-helpers";
 import type {
   NappletFilter,
   NappletOutbox,
@@ -533,13 +533,19 @@ describe("NapPool mutation-gap coverage", () => {
 });
 
 describe("NapPool reactions", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   it("subscribes to kind:7 for the targets, dedupes, and closes on clear", async () => {
     const outbox = new FakeOutbox();
     const pool = new NapPool(outbox);
     const seen: string[] = [];
     pool.onReaction = (e) => seen.push(e.id);
     pool.setReactionTargets(["id-b", "id-a", "id-a"]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     expect(outbox.subs).toHaveLength(1);
     expect(outbox.subs[0].filters[0].kinds).toEqual([7]);
     expect(outbox.subs[0].filters[0]["#e"]).toEqual(["id-a", "id-b"]);
@@ -547,23 +553,29 @@ describe("NapPool reactions", () => {
     outbox.push({ event: ev(1, "n1") });
     expect(seen).toEqual(["r1"]);
     pool.setReactionTargets(["id-a", "id-b"]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     expect(outbox.subs).toHaveLength(1);
     pool.clearWants();
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     expect(outbox.subs[0].closed).toBe(true);
     expect(outbox.subs).toHaveLength(1);
   });
 });
 
 describe("NapPool reaction edges", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   it("resubscribes when targets change to different ids of the same length", async () => {
     const outbox = new FakeOutbox();
     const pool = new NapPool(outbox);
     pool.setReactionTargets(["id-a"]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     pool.setReactionTargets(["id-b"]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     expect(outbox.subs).toHaveLength(2);
     expect(outbox.subs[0].closed).toBe(true);
     expect(outbox.subs[1].filters[0]["#e"]).toEqual(["id-b"]);
@@ -577,20 +589,26 @@ describe("NapPool reaction edges", () => {
     pool.setReactionTargets(["id-a"]);
     pool.setReactionTargets(["id-b"]);
     pool.setReactionTargets(["id-c"]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     expect(outbox.subs).toHaveLength(1);
     expect(outbox.subs[0].filters[0]["#e"]).toEqual(["id-c"]);
   });
 });
 
 describe("NapPool reaction partial overlap", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   it("resubscribes when only some target ids stay the same", async () => {
     const outbox = new FakeOutbox();
     const pool = new NapPool(outbox);
     pool.setReactionTargets(["id-a", "id-b"]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     pool.setReactionTargets(["id-a", "id-c"]);
-    await sleep(400);
+    await vi.advanceTimersByTimeAsync(400);
     expect(outbox.subs).toHaveLength(2);
     expect(outbox.subs[1].filters[0]["#e"]).toEqual(["id-a", "id-c"]);
   });
