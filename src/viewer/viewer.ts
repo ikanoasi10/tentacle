@@ -239,6 +239,11 @@ export class TentacleViewer extends HTMLElement {
     }, PIXEL_SHIFT_MS);
   }
 
+  private stopPixelShift() {
+    if (this.pixelShiftTimer !== null) window.clearInterval(this.pixelShiftTimer);
+    this.pixelShiftTimer = null;
+  }
+
   private startObservers() {
     this.resizeObs = new ResizeObserver(() => {
       this.relaxNodePositions();
@@ -278,8 +283,7 @@ export class TentacleViewer extends HTMLElement {
     this.boot?.stop();
     this.boot = null;
     this.identity.stop();
-    if (this.pixelShiftTimer !== null) window.clearInterval(this.pixelShiftTimer);
-    this.pixelShiftTimer = null;
+    this.stopPixelShift();
     this.stopEggTimers();
     this.cardStage?.stop();
     this.theme?.stop();
