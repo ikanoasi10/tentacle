@@ -1,5 +1,5 @@
 import { t } from "../core/i18n";
-import { globeIcon, iconElement, peopleIcon } from "../assets/icons";
+import { globeIcon, iconElement, keyIcon, peopleIcon } from "../assets/icons";
 import { withTooltip } from "./tooltip.view";
 
 export function feedButtonIcon(feed: string): SVGElement {
@@ -48,7 +48,8 @@ export function createFeedControl(): {
   account.hidden = true;
   const accountName = document.createElement("span");
   accountName.className = "feedaccount-name";
-  accountName.innerHTML = `<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4.5"/><path d="m11.2 11.8 8.3-8.3M16 7l3 3M13.5 9.5l2.5 2.5"/></svg><span></span>`;
+  accountName.innerHTML =
+    keyIcon.replace('width="17" height="17"', 'width="13" height="13"') + "<span></span>";
   const accountBtn = document.createElement("button");
   accountBtn.className = "hintlink";
   account.append(accountName, accountBtn);
