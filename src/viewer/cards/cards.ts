@@ -124,6 +124,7 @@ interface CardState {
   reactionSeen: Set<string>;
   reactionCount: number;
   reactionTimers: number[];
+  timers: Set<number>;
   tapExtended: boolean;
 }
 interface CardStageDeps {
@@ -150,6 +151,7 @@ export class CardStage {
   private cardZ = CARD_Z_BASE;
   private focusCard: CardState | null = null;
   private rafLoop = 0;
+  private generation = 0;
   private root: ShadowRoot;
   private stage: HTMLElement;
   private svg: SVGSVGElement;
@@ -176,10 +178,20 @@ export class CardStage {
     this.svg.appendChild(path);
   }
 
+  private ownTimer(card: CardState, fn: () => void, ms: number) {
+    const timer = window.setTimeout(() => {
+      card.timers.delete(timer);
+      fn();
+    }, ms);
+    card.timers.add(timer);
+  }
+
   private clearCardTimers(card: CardState) {
     window.clearTimeout(card.raf);
     card.reactionTimers.forEach((timer) => window.clearTimeout(timer));
     card.reactionTimers = [];
+    card.timers.forEach((timer) => window.clearTimeout(timer));
+    card.timers.clear();
   }
 
   private disposeCard(card: CardState) {
@@ -341,7 +353,18 @@ export class CardStage {
   }
 
   start() {
-    this.cards.forEach((card) => this.tickCard(card));
+    this.cards.forEach((card) => {
+      if (isExiting(card)) {
+        void this.exitCard(card);
+        return;
+      }
+      if (!card.el.classList.contains("reveal")) {
+        card.el.classList.add("in", "reveal");
+        this.drawEdgesFor(card, true);
+        this.drawDeclaredFor(card);
+      }
+      this.tickCard(card);
+    });
     this.pokeEdges();
   }
 
@@ -367,6 +390,7 @@ export class CardStage {
   }
 
   stop() {
+    this.generation++;
     cancelAnimationFrame(this.rafLoop);
     this.rafLoop = 0;
     this.cards.forEach((card) => this.clearCardTimers(card));
@@ -484,6 +508,7 @@ export class CardStage {
       reactionSeen: new Set(),
       reactionCount: 0,
       reactionTimers: [],
+      timers: new Set(),
       tapExtended: false,
     };
     this.cards.set(card.id, card);
@@ -638,7 +663,7 @@ export class CardStage {
       imageWait.finish = () => {
         if (imageWait.pending <= 0) finishWait();
       };
-      window.setTimeout(finishWait, IMAGE_WAIT_MS);
+      this.ownTimer(card, finishWait, IMAGE_WAIT_MS);
       imageWait.finish();
     }
   }
@@ -649,18 +674,18 @@ export class CardStage {
       if (stageState.staged || !this.cards.has(card.id)) return;
       stageState.staged = true;
       card.el.classList.add("in");
-      window.setTimeout(() => {
-        if (this.cards.has(card.id)) card.el.classList.add("reveal");
-      }, REVEAL_MS);
-      window.setTimeout(() => {
-        if (this.cards.has(card.id)) {
+      this.ownTimer(card, () => card.el.classList.add("reveal"), REVEAL_MS);
+      this.ownTimer(
+        card,
+        () => {
           this.drawEdgesFor(card, true);
           this.drawDeclaredFor(card);
-        }
-      }, LINES_MS);
+        },
+        LINES_MS,
+      );
     };
     requestAnimationFrame(stageIn);
-    window.setTimeout(stageIn, STAGE_IN_FALLBACK_MS);
+    this.ownTimer(card, stageIn, STAGE_IN_FALLBACK_MS);
     card.el.addEventListener("pointerenter", (e) => {
       if (e.pointerType !== "mouse") return;
       card.hovering = true;
@@ -683,7 +708,7 @@ export class CardStage {
         if (card.hovering) card.remaining += TAP_EXTEND_MS;
         else card.deadline += TAP_EXTEND_MS;
         card.el.classList.add("extended");
-        window.setTimeout(() => card.el.classList.remove("extended"), 600);
+        this.ownTimer(card, () => card.el.classList.remove("extended"), 600);
         this.tickCard(card);
       }
     });
@@ -744,14 +769,15 @@ export class CardStage {
   }
 
   private async exitCard(card: CardState) {
+    const generation = this.generation;
     card.phase = "out";
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     card.el.classList.add("leaving");
     await sleep(EXIT_FADE_MS);
-    if (!this.cards.has(card.id)) return;
+    if (!this.cards.has(card.id) || generation !== this.generation) return;
     card.el.classList.add("shrink");
     await sleep(EXIT_SHRINK_MS);
-    if (!this.cards.has(card.id)) return;
+    if (!this.cards.has(card.id) || generation !== this.generation) return;
     const flights = [...card.deliveredBy].map((url, i) =>
       this.flyPacket(card, url, i * EXIT_STAGGER_MS),
     );
@@ -768,10 +794,10 @@ export class CardStage {
     this.pokeEdges();
     this.aggregator.drain();
     await Promise.all(flights);
-    if (!this.cards.has(card.id)) return;
+    if (!this.cards.has(card.id) || generation !== this.generation) return;
     this.fadeEdgesFor(card);
     await sleep(EXIT_EDGES_MS);
-    this.removeCard(card);
+    if (generation === this.generation) this.removeCard(card);
   }
 
   authorListUpdated(pubkey: string) {
