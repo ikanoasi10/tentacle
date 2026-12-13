@@ -1,4 +1,4 @@
-import iconUrl from "../assets/icon.webp";
+import iconUrl from "../assets/app-icon.webp";
 import { t } from "../core/i18n";
 import { toolbarRelayIcon } from "./nodes.view";
 import { panelContentHtml } from "./panel.view";

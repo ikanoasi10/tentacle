@@ -9,7 +9,7 @@ import {
   COMMIT_URL,
   LICENSE_URL,
 } from "../constants";
-import iconUrl from "../assets/icon.webp";
+import iconUrl from "../assets/app-icon.webp";
 import { createCardElement, ensureAvatarImage } from "./cards.view";
 import { aboutIcon } from "../assets/icons";
 import type { HostLicense } from "./flavor";
