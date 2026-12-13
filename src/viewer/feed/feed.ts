@@ -41,7 +41,7 @@ export class FeedControl {
     if (keyIcon && this.deps.settings.pubkey)
       keyIcon.style.color = pubkeyColor(this.deps.settings.pubkey);
     if (this.accountBtn)
-      this.accountBtn.textContent = this.deps.settings.pubkey ? t().logoutLabel : t().loginAction2;
+      this.accountBtn.textContent = this.deps.settings.pubkey ? t().logoutLabel : t().loginVerb;
     if (this.btn && !this.open) this.btn.replaceChildren(feedButtonIcon(this.current()));
     if (!this.seg) return;
     const seg = this.seg as unknown as { value?: string };
