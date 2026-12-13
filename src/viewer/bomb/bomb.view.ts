@@ -1,4 +1,5 @@
 import { createToolButton } from "../tool-button.view";
+import { createPopover } from "../popover.view";
 import { t } from "../../core/i18n";
 import { bombIcon as bombSvg, burstIcon as burstSvg, iconElement } from "../../assets/icons";
 import { withTooltip } from "../tooltip.view";
@@ -21,16 +22,9 @@ export function createBombControl(): {
   armBtn: HTMLButtonElement;
   armWrap: HTMLElement;
 } {
-  const pop = document.createElement("ui-popover");
-  const trigger = document.createElement("ui-popover-trigger");
+  const { pop, trigger, content } = createPopover("bombpanel", "start", "top");
   const { wrap, btn } = createToolButton("bombbtn", t().bomb, bombButtonIcon());
   trigger.appendChild(wrap);
-  const content = document.createElement("ui-popover-content");
-  content.className = "bombpanel";
-  content.setAttribute("side", "top");
-  content.setAttribute("align", "start");
-  content.setAttribute("side-offset", "8");
-  content.setAttribute("container", ".portal-anchor");
   const armBtn = document.createElement("button");
   armBtn.className = "armbtn";
   armBtn.disabled = true;
