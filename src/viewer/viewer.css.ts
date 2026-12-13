@@ -218,7 +218,7 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
   display:flex; flex-direction:column; gap:var(--sp-6);
   .note { font-size:var(--fs-11); color:var(--t-muted); } }
 .saverrow { display:flex; align-items:center; gap:var(--sp-8); }
-.saverlabel { font-size:var(--fs-13); color:var(--t-text); }
+.saverlabel, .loginlabel { font-size:var(--fs-13); color:var(--t-text); }
 .saverbtn { position:relative; width:var(--sz-switch); height:var(--ctl-sm); padding:0; border-radius:var(--r-pill);
   background:var(--t-chip-bg); border:var(--bw-1) solid var(--t-border-strong); cursor:pointer;
   .knob { position:absolute; top:var(--sp-2); left:var(--sp-2); width:var(--sz-knob); height:var(--sz-knob); border-radius:50%;

@@ -56,11 +56,6 @@ export class SettingsPanel {
     if (el) el.hidden = false;
   }
 
-  importNote(text: string) {
-    const note = this.root.querySelector(".import .note") as HTMLElement | null;
-    if (note) note.textContent = text;
-  }
-
   wireImport() {
     const login = this.root.querySelector(".loginwrap") as HTMLElement;
     login.addEventListener("action", () => {

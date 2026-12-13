@@ -45,7 +45,6 @@ function harness(relays: string[], withBusy = true) {
     relays: relays.map((url) => ({ url, on: true })),
     positions: {},
   } as unknown as Settings;
-  const notes: string[] = [];
   const adds: { url: string; manual: boolean }[] = [];
   const wants: string[] = [];
   const relayListWants: string[] = [];
@@ -71,14 +70,12 @@ function harness(relays: string[], withBusy = true) {
         if (manual) entry.on = true;
       } else settings.relays.push({ url, on: true });
     },
-    importNote: (text: string) => notes.push(text),
     retainAuthors: (authors: Set<string>) => retains.push([...authors].sort()),
     dropBacklog: () => drops.push(1),
     ...(withBusy ? { onImportBusy: (b: boolean) => busy.push(b) } : {}),
   });
   return {
     identity,
-    notes,
     adds,
     settings,
     wants,
@@ -109,14 +106,13 @@ describe("IdentityControl relay list import", () => {
   });
 
   it("reapplies the same list by hand on a manual import and consumes the flag", () => {
-    const { identity, notes, adds } = harness(["wss://own.example.com"]);
+    const { identity, adds } = harness(["wss://own.example.com"]);
     const ev = listEv("ev1", 100, ["wss://listed.example.com"]);
 
     identity.beginImport();
     identity.setPubkey(PK);
     identity.applyRelayList(ev);
     expect(adds).toEqual([{ url: "wss://listed.example.com", manual: true }]);
-    expect(notes.at(-1)).toBe(t().imported);
 
     identity.beginImport();
     identity.setPubkey(PK);
@@ -125,7 +121,6 @@ describe("IdentityControl relay list import", () => {
       { url: "wss://listed.example.com", manual: true },
       { url: "wss://listed.example.com", manual: true },
     ]);
-    expect(notes.at(-1)).toBe(t().noNewRelays);
 
     const newer = listEv("ev2", 200, ["wss://other.example.com"]);
     identity.applyRelayList(newer);
@@ -137,17 +132,15 @@ describe("IdentityControl relay list import", () => {
 
   it("settles a repeated import with no relays and consumes the manual flag", async () => {
     lookups.relayList = 0;
-    const { identity, notes, adds } = harness([]);
+    const { identity, adds } = harness([]);
     identity.beginImport();
     identity.setPubkey(PK);
     await sleep(20);
-    expect(notes.at(-1)).toBe(t().noRelayList);
     expect(lookups.relayList).toBe(1);
 
     identity.beginImport();
     identity.setPubkey(PK);
     await sleep(20);
-    expect(notes.at(-1)).toBe(t().noRelayList);
     expect(lookups.relayList).toBe(1);
 
     identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
@@ -155,7 +148,7 @@ describe("IdentityControl relay list import", () => {
   });
 
   it("counts a revived relay as imported on a manual import", () => {
-    const { identity, notes, settings } = harness(["wss://listed.example.com"]);
+    const { identity, settings } = harness(["wss://listed.example.com"]);
     settings.relays[0].on = false;
     const ev = listEv("ev1", 100, ["wss://listed.example.com"]);
 
@@ -163,19 +156,16 @@ describe("IdentityControl relay list import", () => {
     identity.setPubkey(PK);
     identity.applyRelayList(ev);
     expect(settings.relays).toEqual([{ url: "wss://listed.example.com", on: true }]);
-    expect(notes.at(-1)).toBe(t().imported);
   });
 });
 
-describe("IdentityControl pubkey bootstrap notes", () => {
+describe("IdentityControl pubkey bootstrap", () => {
   it("searches lookup relays when no relay is on, fetches via relays otherwise", () => {
     const none = harness([]);
     none.identity.setPubkey(PK);
-    expect(none.notes.at(-1)).toBe(t().pubkeySearching);
 
     const some = harness(["wss://own.example.com"]);
     some.identity.setPubkey(PK);
-    expect(some.notes.at(-1)).toBe(t().pubkeyFetching);
     expect(some.relayListWants).toEqual([PK]);
   });
 });
@@ -338,25 +328,23 @@ describe("IdentityControl relay list watermark", () => {
   });
 
   it("does not reapply a same-timestamp list with a different id by hand", () => {
-    const { identity, notes, adds } = harness(["wss://own.example.com"]);
+    const { identity, adds } = harness(["wss://own.example.com"]);
     identity.setPubkey(PK);
     identity.applyRelayList(listEv("ev2", 200, ["wss://other.example.com"]));
     identity.beginImport();
     identity.setPubkey(PK);
     identity.applyRelayList(listEv("ev9", 200, ["wss://listed.example.com"]));
     expect(adds).toEqual([{ url: "wss://other.example.com", manual: false }]);
-    expect(notes.at(-1)).toBe(t().noNewRelays);
   });
 
   it("does not reapply an older list with the same id by hand", () => {
-    const { identity, notes, adds } = harness(["wss://own.example.com"]);
+    const { identity, adds } = harness(["wss://own.example.com"]);
     identity.setPubkey(PK);
     identity.applyRelayList(listEv("ev2", 200, ["wss://other.example.com"]));
     identity.beginImport();
     identity.setPubkey(PK);
     identity.applyRelayList(listEv("ev2", 100, ["wss://listed.example.com"]));
     expect(adds).toEqual([{ url: "wss://other.example.com", manual: false }]);
-    expect(notes.at(-1)).toBe(t().noNewRelays);
   });
 });
 
@@ -370,15 +358,13 @@ describe("IdentityControl import settling and clearing", () => {
   });
 
   it("does not settle or disarm a manual import on a stale list", () => {
-    const { identity, notes, adds } = harness(["wss://own.example.com"]);
+    const { identity, adds } = harness(["wss://own.example.com"]);
     identity.setPubkey(PK);
     const ev = listEv("ev2", 200, ["wss://listed.example.com"]);
     identity.applyRelayList(ev);
-    const noteCount = notes.length;
 
     identity.beginImport();
     identity.applyRelayList(listEv("ev1", 100, ["wss://other.example.com"]));
-    expect(notes).toHaveLength(noteCount);
 
     identity.setPubkey(PK);
     identity.applyRelayList(ev);
@@ -386,12 +372,11 @@ describe("IdentityControl import settling and clearing", () => {
   });
 
   it("beginImport during an awaiting import keeps awaiting and arms manual", () => {
-    const { identity, notes, adds } = harness(["wss://own.example.com"]);
+    const { identity, adds } = harness(["wss://own.example.com"]);
     identity.setPubkey(PK);
     identity.beginImport();
     identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
     expect(adds).toEqual([{ url: "wss://listed.example.com", manual: true }]);
-    expect(notes.at(-1)).toBe(t().imported);
   });
 
   it("clearPubkey drops the pubkey and followees and empties the feed", () => {
@@ -436,7 +421,7 @@ describe("IdentityControl import settling and clearing", () => {
   });
 });
 
-describe("IdentityControl relay list guard and notes", () => {
+describe("IdentityControl relay list guard", () => {
   it("ignores relay lists when no pubkey is set or for another pubkey", () => {
     const { identity, adds } = harness(["wss://own.example.com"]);
     identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
@@ -448,14 +433,12 @@ describe("IdentityControl relay list guard and notes", () => {
     expect(adds).toEqual([]);
   });
 
-  it("does not note a relay list applied outside an awaiting import", () => {
-    const { identity, notes, adds } = harness(["wss://own.example.com"]);
+  it("applies a relay list outside an awaiting import", () => {
+    const { identity, adds } = harness(["wss://own.example.com"]);
     identity.setPubkey(PK);
     identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
-    const noteCount = notes.length;
     identity.applyRelayList(listEv("ev2", 200, ["wss://other.example.com"]));
     expect(adds).toHaveLength(2);
-    expect(notes).toHaveLength(noteCount);
   });
 });
 
@@ -638,12 +621,11 @@ describe("IdentityControl mutation gaps", () => {
   });
 
   it("trims the pubkey and rejects malformed values without side effects", () => {
-    const { identity, settings, notes, saves } = harness(["wss://own.example.com"]);
+    const { identity, settings, saves } = harness(["wss://own.example.com"]);
     expect(identity.setPubkey("not-a-key")).toBe(false);
     expect(identity.setPubkey(`x${PK}`)).toBe(false);
     expect(identity.setPubkey(`${PK}x`)).toBe(false);
     expect(settings.pubkey).toBeUndefined();
-    expect(notes).toEqual([]);
     expect(identity.setPubkey(`  ${PK}  `)).toBe(true);
     expect(settings.pubkey).toBe(PK);
     expect(saves).toHaveLength(1);
@@ -686,14 +668,13 @@ describe("IdentityControl mutation gaps", () => {
     expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
   });
 
-  it("notes no-new-relays when a list at time zero settles a repeated import", async () => {
-    const { identity, notes } = harness(["wss://own.example.com"]);
+  it("settles a repeated import when a list at time zero arrives", async () => {
+    const { identity } = harness(["wss://own.example.com"]);
     identity.setPubkey(PK);
     identity.applyRelayList(listEv("ev0", 0, ["wss://listed.example.com"]));
     identity.beginImport();
     identity.setPubkey(PK);
     await identity.bootstrapFromLookup(PK);
-    expect(notes.at(-1)).toBe(t().noNewRelays);
   });
 
   it("saves when contacts land and when the lookup sweep settles", async () => {

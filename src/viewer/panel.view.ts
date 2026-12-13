@@ -4,10 +4,11 @@ import { type RelayStatus } from "../core/pool";
 export function panelContentHtml(): string {
   return `<div class="chips"></div>
               <div class="import" hidden>
-                <div class="row">
-                  <ui-button class="loginwrap"><button class="loginbtn">${t().loginButton}</button></ui-button>
+                <div class="row loginrow">
+                  <span class="loginlabel">${t().loginButton}</span>
+                  <ui-button class="loginwrap"><button class="loginbtn">${t().loginAction}</button></ui-button>
                 </div>
-                <div class="note"></div>
+                <div class="note loginnote">${t().loginNote}</div>
               </div>
               <div class="saverbox">
                 <div class="row saverrow">
