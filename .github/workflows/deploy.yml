@@ -16,6 +16,7 @@ on:
       - "mise.lock"
       - "scripts/**"
       - ".npmrc"
+      - ".miserc.toml"
   workflow_dispatch:
 
 permissions:
