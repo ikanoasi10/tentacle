@@ -30,8 +30,8 @@ The element needs an explicit height.
 
 ### Attributes
 
-- `relays`: comma-separated relay URLs. When set, they become the relay set on every load. When omitted, the settings saved on the same origin (what was added or removed in the UI) are used
-- `pubkey`: hex or npub. When the relay set is empty, that person's kind:10002 (relay list) is imported via lookup relays
+- `relays`: comma-separated relay URLs. When set, they are the relay set and cannot be changed in the UI. When omitted, the settings saved on the same origin (what was added or removed in the UI) are used
+- `pubkey`: hex or npub. Fixes whose follow feed is shown; no login UI is shown
 - `theme`: fixes the theme to `light` / `dark` (the theme switch button is not shown)
 - `lang`: UI language (`ja` / `en`). When omitted, it follows the page's `<html lang>`, and falls back to Japanese if that is absent too. Unsupported languages fall back to English
 
@@ -39,7 +39,7 @@ Even without attributes, viewers can change relays in the UI. The login button i
 
 ### Methods
 
-The embedding page's script can call these methods.
+The embedding page's script can call these methods after the element is connected to the page; calling them before that throws an error.
 
 - `setPubkey(pubkey)` / `clearPubkey()`: set and clear the public key
 - `addRelays(urls)`: add relays

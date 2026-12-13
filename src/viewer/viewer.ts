@@ -380,20 +380,21 @@ export class TentacleViewer extends HTMLElement {
   }
 
   enableLogin() {
-    if (!this.live) throw new Error("tentacle-viewer: not connected yet");
     if (this.inert) return;
+    if (!this.live) throw new Error("tentacle-viewer: not connected yet");
     this.panel.showLogin();
     this.feed?.showLogin();
   }
 
   addRelays(urls: string[]) {
     if (this.inert) return;
+    if (!this.live) throw new Error("tentacle-viewer: not connected yet");
     urls.forEach((u) => this.addRelay(u));
   }
 
   setPubkey(value: string): boolean {
-    if (!this.live) throw new Error("tentacle-viewer: not connected yet");
     if (this.inert) return false;
+    if (!this.live) throw new Error("tentacle-viewer: not connected yet");
     const ok = this.identity.setPubkey(value);
     this.panel.syncImport();
     this.feed?.refresh();
@@ -403,6 +404,7 @@ export class TentacleViewer extends HTMLElement {
 
   clearPubkey() {
     if (this.inert) return;
+    if (!this.live) throw new Error("tentacle-viewer: not connected yet");
     this.identity.clearPubkey();
   }
 
