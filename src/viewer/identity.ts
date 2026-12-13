@@ -98,6 +98,7 @@ export class IdentityControl {
     delete this.settings.pubkey;
     delete this.settings.followees;
     this.contactsSeen = NO_EVENT;
+    this.rlistSeen = NO_EVENT;
     this.deps.save();
     this.applyFeed();
   }
@@ -226,6 +227,7 @@ export class IdentityControl {
   }
 
   private applyPubkey(pk: string) {
+    if (pk !== this.settings.pubkey) this.rlistSeen = NO_EVENT;
     this.settings.pubkey = pk;
     delete this.settings.followees;
     this.contactsSeen = NO_EVENT;
