@@ -709,6 +709,10 @@ export class TentacleViewer extends HTMLElement {
     return { x: nr.left - sr.left + nr.width / 2, y: nr.top - sr.top + NODE_ANCHOR_Y };
   }
 
+  private hintEl(): HTMLElement | null {
+    return this.root.querySelector(".hint") as HTMLElement | null;
+  }
+
   private stopEggTimers() {
     if (this.eggTimer !== null) window.clearInterval(this.eggTimer);
     this.eggTimer = null;
@@ -723,7 +727,7 @@ export class TentacleViewer extends HTMLElement {
       this.rotateEggMessage(true);
       this.eggTimer = window.setInterval(() => this.rotateEggMessage(), EGG_MESSAGE_MS);
     } else {
-      const hint = this.root.querySelector(".hint") as HTMLElement | null;
+      const hint = this.hintEl();
       if (hint) {
         hint.classList.remove("fading");
         hint.textContent = this.flavor.emptyHint ? t().emptyHint : "";
@@ -733,7 +737,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private rotateEggMessage(immediate = false) {
-    const hint = this.root.querySelector(".hint") as HTMLElement | null;
+    const hint = this.hintEl();
     if (!hint) return;
     const msgs = t().loadingMessages;
     const roll = (): number => Math.floor(Math.random() * msgs.length);
