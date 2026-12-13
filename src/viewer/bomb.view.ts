@@ -26,8 +26,7 @@ export function bombIcon(size: number): SVGElement {
 }
 
 const BURST_PATH =
-  "M3.5 21 .8 10l6 2.2L9.5 2.5l3.2 6.3 4.8-5 .9 8 5.8-.6L21 21z " +
-  "M7.3 21 6.2 15l4 1.4 2-4.8 2.7 4.3 3.8-1.5L17.5 21z";
+  "M2.5 20 1.5 11l5.5 2L9.5 4l3 6 4.5-5 .8 7 5.2-.5L21 20 M8 20l-.5-3.5 2.8.8L12 13.5l1.7 3.8 2.8-.8L16 20";
 
 function burstIcon(size: number): SVGElement {
   const el = document.createElementNS(SVG_NS, "svg");
@@ -36,8 +35,11 @@ function burstIcon(size: number): SVGElement {
   el.setAttribute("height", String(size));
   const path = document.createElementNS(SVG_NS, "path");
   path.setAttribute("d", BURST_PATH);
-  path.setAttribute("fill", "currentColor");
-  path.setAttribute("fill-rule", "evenodd");
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "2.2");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
   el.appendChild(path);
   return el;
 }
