@@ -93,6 +93,7 @@ describe("IdentityControl relay list import", () => {
   it("holds whenImportSettled until the relay list lands", async () => {
     const { identity } = harness(["wss://own.example.com"]);
     await identity.whenImportSettled();
+    identity.beginImport();
     identity.setPubkey(PK);
     let settled = false;
     const waiting = identity.whenImportSettled().then(() => {
@@ -144,7 +145,7 @@ describe("IdentityControl relay list import", () => {
     expect(lookups.relayList).toBe(2);
 
     identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
-    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
+    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: true }]);
   });
 
   it("counts a revived relay as imported on a manual import", () => {
@@ -162,9 +163,11 @@ describe("IdentityControl relay list import", () => {
 describe("IdentityControl pubkey bootstrap", () => {
   it("searches lookup relays when no relay is on, fetches via relays otherwise", () => {
     const none = harness([]);
+    none.identity.beginImport();
     none.identity.setPubkey(PK);
 
     const some = harness(["wss://own.example.com"]);
+    some.identity.beginImport();
     some.identity.setPubkey(PK);
     expect(some.relayListWants).toEqual([PK]);
   });
@@ -406,6 +409,7 @@ describe("IdentityControl import settling and clearing", () => {
     try {
       const { identity, settings, retains, feedAuthors } = harness(["wss://own.example.com"]);
       settings.feed = "follow";
+      identity.beginImport();
       identity.setPubkey(PK);
       settings.feed = undefined;
       identity.applyFeed();
@@ -427,6 +431,7 @@ describe("IdentityControl relay list guard", () => {
     identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
     expect(adds).toEqual([]);
 
+    identity.beginImport();
     identity.setPubkey(PK);
     const other = { ...listEv("ev2", 200, ["wss://other.example.com"]), pubkey: "d".repeat(64) };
     identity.applyRelayList(other);
@@ -435,6 +440,7 @@ describe("IdentityControl relay list guard", () => {
 
   it("applies a relay list outside an awaiting import", () => {
     const { identity, adds } = harness(["wss://own.example.com"]);
+    identity.beginImport();
     identity.setPubkey(PK);
     identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
     identity.applyRelayList(listEv("ev2", 200, ["wss://other.example.com"]));
@@ -562,6 +568,7 @@ describe("IdentityControl reset", () => {
   it("clears watermarks and lookup latches", async () => {
     lookups.relayList = 0;
     const { identity, settings, adds } = harness([]);
+    identity.beginImport();
     identity.setPubkey(PK);
     await sleep(20);
     expect(lookups.relayList).toBe(1);
@@ -663,9 +670,10 @@ describe("IdentityControl mutation gaps", () => {
   it("applies a relay list found by the bootstrap lookup", async () => {
     lookups.relayListEv = listEv("ev1", 100, ["wss://listed.example.com"]);
     const { identity, adds } = harness([]);
+    identity.beginImport();
     identity.setPubkey(PK);
     await sleep(20);
-    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
+    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: true }]);
   });
 
   it("settles a repeated import when a list at time zero arrives", async () => {
@@ -740,6 +748,7 @@ describe("IdentityControl import busy reporting", () => {
   afterEach(() => vi.unstubAllGlobals());
   it("reports busy from pubkey set until the relay list lands", () => {
     const { identity, busy } = harness(["wss://own.example.com"]);
+    identity.beginImport();
     identity.setPubkey(PK);
     expect(busy).toEqual([true]);
     identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
@@ -749,6 +758,7 @@ describe("IdentityControl import busy reporting", () => {
   it("reports busy during the bootstrap lookup and settles after it", async () => {
     lookups.relayListEv = null;
     const { identity, busy } = harness([]);
+    identity.beginImport();
     identity.setPubkey(PK);
     expect(busy).toEqual([true, true]);
     let settled = false;

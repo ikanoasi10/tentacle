@@ -208,6 +208,9 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
   &[hidden] { display:none; }
   .row { display:flex; gap:var(--sp-6); align-items:center; }
   .note { font-size:var(--fs-11); color:var(--t-muted); min-height:var(--sz-note-line); } }
+.hintlink { pointer-events:auto; background:none; border:none; padding:0; font:inherit; color:var(--t-accent-text); text-decoration:underline; cursor:pointer; }
+.feedaccount-name { display:inline-flex; gap:var(--sp-4); align-items:center; }
+.feedaccount { display:flex; flex-direction:column; gap:var(--sp-4); align-items:flex-start; margin-top:var(--sp-6); font-size:var(--fs-11); color:var(--t-muted); &[hidden] { display:none; } } }
 .loginbtn { background:var(--t-btn-bg); color:var(--t-btn-text); border:var(--bw-1) solid var(--t-border-strong); border-radius:var(--r-8);
   padding:var(--sp-4) var(--sp-8); font-size:var(--fs-13); cursor:pointer;
   &.loading { opacity:.75; pointer-events:none;

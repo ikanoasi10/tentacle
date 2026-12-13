@@ -100,6 +100,7 @@ export class TentacleViewer extends HTMLElement {
       pool: this.pool,
       addRelay: (url, manual) => this.addRelay(url, manual),
       removeRelay: (url) => this.removeRelay(url),
+      importRelays: () => this.identity.importRelays(),
       beginImport: () => this.identity.beginImport(),
       save: () => this.save(),
     });
@@ -152,9 +153,6 @@ export class TentacleViewer extends HTMLElement {
     this.bomb?.wire();
     this.pool.setRelays(onRelays(this.settings));
     this.identity.applyFeed();
-    if (this.settings.pubkey && !onRelays(this.settings).length) {
-      void this.identity.bootstrapFromLookup(this.settings.pubkey);
-    }
     this.updateEmpty();
     this.cardStage.start();
     this.boot?.finish(
@@ -193,7 +191,19 @@ export class TentacleViewer extends HTMLElement {
       root: this.root,
       settings: this.settings,
       save: () => this.save(),
-      onChange: () => this.identity.applyFeed(),
+      onChange: () => {
+        this.identity.applyFeed();
+        this.updateEmpty();
+      },
+      onLogin: () => this.panel.launchLogin(),
+      onLogout: () => {
+        this.identity.clearPubkey();
+        this.settings.feed = undefined;
+        this.save();
+        this.identity.applyFeed();
+        this.feed?.refresh();
+        this.updateEmpty();
+      },
     });
     this.theme = new ThemeControl({
       host: this,
@@ -368,6 +378,7 @@ export class TentacleViewer extends HTMLElement {
   enableLogin() {
     if (this.inert) return;
     this.panel.showLogin();
+    this.feed?.showLogin();
   }
 
   addRelays(urls: string[]) {
@@ -377,7 +388,11 @@ export class TentacleViewer extends HTMLElement {
 
   setPubkey(value: string): boolean {
     if (this.inert) return false;
-    return this.identity.setPubkey(value);
+    const ok = this.identity.setPubkey(value);
+    this.panel.syncImport();
+    this.feed?.refresh();
+    this.updateEmpty();
+    return ok;
   }
 
   clearPubkey() {
@@ -731,7 +746,18 @@ export class TentacleViewer extends HTMLElement {
     this.stage?.classList.toggle("egg", this.eggOn);
     const hint = el.querySelector(".hint") as HTMLElement | null;
     const hasRelays = onRelays(this.settings).length > 0;
-    if (hint) hint.hidden = this.eggOn ? false : hasRelays;
+    const followNoKey = this.settings.feed === "follow" && !this.settings.pubkey;
+    if (hint) {
+      hint.hidden = this.eggOn ? false : hasRelays && !followNoKey;
+      if (!this.eggOn && followNoKey) {
+        const [before, after] = t().followGuide.split("{login}");
+        const link = document.createElement("button");
+        link.className = "hintlink";
+        link.textContent = t().loginLabel;
+        link.addEventListener("click", () => this.panel.launchLogin());
+        hint.replaceChildren(before ?? "", link, after ?? "");
+      } else if (!this.eggOn) hint.textContent = this.flavor.emptyHint ? t().emptyHint : "";
+    }
     this.root
       .querySelector(".toolbar .toolbtn")
       ?.classList.toggle(

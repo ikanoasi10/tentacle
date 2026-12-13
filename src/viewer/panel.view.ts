@@ -9,11 +9,13 @@ const easyAddIcon = `<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden
 export function panelContentHtml(): string {
   return `<div class="chips"></div>
               <div class="import" hidden>
-                <div class="row loginrow">
-                  <span class="loginlabel">${easyAddIcon}${t().loginButton}</span>
-                  <ui-button class="loginwrap"><button class="loginbtn">${t().loginAction}</button></ui-button>
+                <div class="easybox">
+                  <div class="row loginrow">
+                    <span class="loginlabel">${easyAddIcon}${t().loginButton}</span>
+                    <ui-button class="easywrap"><button class="loginbtn easybtn">${t().loginAction}</button></ui-button>
+                  </div>
+                  <div class="note loginnote">${t().loginNote}</div>
                 </div>
-                <div class="note loginnote">${t().loginNote}</div>
               </div>
               <div class="saverbox">
                 <div class="row saverrow">
