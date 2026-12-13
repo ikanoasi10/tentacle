@@ -9,24 +9,21 @@ export async function installNappletStorage(storage: NappletStorage | undefined)
       if (saved !== null) mem.set(SETTINGS_KEY, saved);
     } catch {}
   }
-  const state: { timer: number | undefined; pending: string | null; hasPending: boolean } = {
+  const state: { timer: number | undefined; pending: { v: string | null } | undefined } = {
     timer: undefined,
-    pending: null,
-    hasPending: false,
+    pending: undefined,
   };
   const flush = () => {
     state.timer = undefined;
-    if (!storage || !state.hasPending) return;
-    state.hasPending = false;
-    const v = state.pending;
-    state.pending = null;
+    if (!storage || !state.pending) return;
+    const v = state.pending.v;
+    state.pending = undefined;
     if (v === null) void storage.removeItem(SETTINGS_KEY).catch(() => {});
     else void storage.setItem(SETTINGS_KEY, v).catch(() => {});
   };
   const persist = (v: string | null) => {
     if (!storage) return;
-    state.pending = v;
-    state.hasPending = true;
+    state.pending = { v };
     if (state.timer === undefined) state.timer = window.setTimeout(flush, PERSIST_DELAY_MS);
   };
   const ls: Storage = {
