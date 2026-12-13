@@ -83,3 +83,22 @@ describe("persistedSettings", () => {
     );
   });
 });
+
+describe("loadSettings pubkey and positions", () => {
+  it("drops an invalid pubkey and invalid positions", () => {
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({
+        relays: [],
+        pubkey: "not-a-key",
+        positions: { "wss://a.example.com": { x: 1, y: 2 }, "wss://b.example.com": { x: "no" } },
+      }),
+    );
+    const s = loadSettings();
+    expect(s.pubkey).toBeUndefined();
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], pubkey: "a".repeat(64) }));
+    expect(loadSettings().pubkey).toBe("a".repeat(64));
+    expect(s.positions).toEqual({ "wss://a.example.com": { x: 1, y: 2 } });
+    localStorage.removeItem(SETTINGS_KEY);
+  });
+});
