@@ -1,9 +1,10 @@
 import { t } from "../core/i18n";
 import { type RelayStatus } from "../core/pool";
+import { DB_PATHS } from "./nodes.view";
 
 const leafIcon = `<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 18.5C5.5 11 10.5 5.5 19 5c.3 8.5-4.7 13.5-12 13.5"/><path d="M5.5 18.5C8 14 11.5 10.5 16 8"/></svg>`;
 
-const easyAddIcon = `<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="5.5" rx="1.8"/><rect x="3" y="13.5" width="13" height="5.5" rx="1.8"/><path d="M6.2 8.75h.01" stroke-width="2.4"/><path d="M6.2 16.25h.01" stroke-width="2.4"/><path d="M19.5 13v6M16.5 16h6"/><path d="M19.8 2.8l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7z"/></svg>`;
+const easyAddIcon = `<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(-2.5 1.5) scale(.78)">${DB_PATHS}</g><path d="M19.5 13.5v6M16.5 16.5h6"/><path d="M19.8 2.8l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7z"/></svg>`;
 
 export function panelContentHtml(): string {
   return `<div class="chips"></div>
