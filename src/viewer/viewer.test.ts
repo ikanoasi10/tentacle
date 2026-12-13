@@ -82,7 +82,7 @@ function signed(a: Author, kind: number, content: string, tags: string[][] = [])
 
 type ViewerEl = HTMLElement & {
   addRelays: (urls: string[]) => void;
-  removeRelay: (url: string) => void;
+  relayControl: { remove: (url: string) => void };
 };
 
 async function mount(relayCount = 1): Promise<{ el: ViewerEl; sockets: FakeWS[] }> {
@@ -301,7 +301,7 @@ describe("TentacleViewer card lifecycle (characterization)", () => {
       signed(a, 1, "a much longer post that would normally stay on screen for a while"),
     ]);
     await waitFor(() => cards(el).length === 1);
-    el.removeRelay("wss://r0.example.com");
+    el.relayControl.remove("wss://r0.example.com");
     await waitFor(() => cards(el).length === 0, 6000);
   }, 20000);
 });
@@ -737,7 +737,7 @@ describe("TentacleViewer relay button attention", () => {
     const { el } = await mount(0);
     el.addRelays(["wss://r0.example.com"]);
     expect(relayButton(el)?.classList.contains("attention")).toBe(false);
-    el.removeRelay("wss://r0.example.com");
+    el.relayControl.remove("wss://r0.example.com");
     expect(relayButton(el)?.classList.contains("attention")).toBe(true);
   });
 });
@@ -790,7 +790,7 @@ describe("TentacleViewer wake lock", () => {
       el.addRelays(["wss://r0.example.com"]);
       await sleep(20);
       expect(request).toHaveBeenCalledTimes(1);
-      el.removeRelay("wss://r0.example.com");
+      el.relayControl.remove("wss://r0.example.com");
       await sleep(20);
       expect(sentinel.release).toHaveBeenCalledTimes(1);
       el.remove();
