@@ -12,7 +12,7 @@ import {
 } from "./stores";
 
 import { type NostrEvent } from "../types";
-import { sleep } from "../test-helpers";
+import { flush } from "../test-helpers";
 
 describe("isNewerReplaceable (NIP-01 replaceable rule)", () => {
   it("accepts when nothing is stored", () => {
@@ -219,7 +219,7 @@ describe("ProfileStore IndexedDB round-trip", () => {
   it("loads a stored profile from a fresh instance", async () => {
     const a = new ProfileStore();
     a.put(profFor("rt-a", "ev-a", 100, "alice"));
-    await sleep(30);
+    await flush();
     const b = new ProfileStore();
     const got = await b.load("rt-a");
     expect(got?.name).toBe("alice");
@@ -246,7 +246,7 @@ describe("ProfileStore IndexedDB round-trip", () => {
     const a = new ProfileStore();
     await a.putMiss("rt-clear");
     a.put(profFor("rt-clear", "ev-c", 100, "carol"));
-    await sleep(30);
+    await flush();
     const b = new ProfileStore();
     expect(await b.missAt("rt-clear")).toBeUndefined();
   });
@@ -261,9 +261,9 @@ describe("ProfileStore clear", () => {
     const a = new ProfileStore();
     a.put(profFor("clr-p", "ev-clr", 100, "erin"));
     await a.putMiss("clr-m");
-    await sleep(30);
+    await flush();
     await a.clear();
-    await sleep(30);
+    await flush();
     expect(a.get("clr-p")).toBeUndefined();
     expect(await a.missAt("clr-m")).toBeUndefined();
     const b = new ProfileStore();
@@ -282,7 +282,7 @@ describe("RelayListStore IndexedDB round-trip", () => {
         ["r", "wss://w3.example.com", "read"],
       ]),
     );
-    await sleep(30);
+    await flush();
     const b = new RelayListStore();
     const got = await b.load("rt-list");
     expect(got?.relays).toEqual(["wss://w1.example.com", "wss://w2.example.com"]);
@@ -301,9 +301,9 @@ describe("RelayListStore clear", () => {
   it("empties lists from memory and IndexedDB", async () => {
     const a = new RelayListStore();
     a.put(listEv("clr-l", "ev-cl", 100, [["r", "wss://w1.example.com"]]));
-    await sleep(30);
+    await flush();
     await a.clear();
-    await sleep(30);
+    await flush();
     expect(a.get("clr-l")).toBeUndefined();
     const b = new RelayListStore();
     expect(await b.load("clr-l")).toBeUndefined();
@@ -332,7 +332,7 @@ describe("store ready", () => {
       const p = ready().then(() => {
         settled = true;
       });
-      await sleep(50);
+      await flush();
       expect(settled).toBe(false);
       release();
       await p;
@@ -445,7 +445,7 @@ describe("stores mutation-gap coverage", () => {
   it("resolves ready when the database open request fails", async () => {
     failingDb();
     const state = tracked(new ProfileStore().ready());
-    await sleep(30);
+    await flush();
     expect(state.done).toBe(true);
   });
 
@@ -457,7 +457,7 @@ describe("stores mutation-gap coverage", () => {
     } as unknown as IDBFactory;
     const store = new RelayListStore();
     const state = tracked(store.ready());
-    await sleep(30);
+    await flush();
     expect(state.done).toBe(true);
     await expect(store.load("mg-throw")).resolves.toBeUndefined();
   });
@@ -517,7 +517,7 @@ describe("stores mutation-gap coverage", () => {
   it("caches lists loaded from the database", async () => {
     const a = new RelayListStore();
     a.put(listEv("mg-cache-l", "ev-cl", 100, [["r", "wss://w1.example.com"]]));
-    await sleep(30);
+    await flush();
     const b = new RelayListStore();
     expect((await b.load("mg-cache-l"))?.relays).toEqual(["wss://w1.example.com"]);
     await deleteRaw("lists", "mg-cache-l");
@@ -527,7 +527,7 @@ describe("stores mutation-gap coverage", () => {
   it("caches profiles loaded from the database", async () => {
     const a = new ProfileStore();
     a.put(profFor("mg-cache-p", "ev-cp", 100, "pam"));
-    await sleep(30);
+    await flush();
     const b = new ProfileStore();
     expect((await b.load("mg-cache-p"))?.name).toBe("pam");
     await deleteRaw("profiles", "mg-cache-p");
@@ -547,35 +547,35 @@ describe("stores mutation-gap coverage", () => {
   it("resolves list load when the record request fails", async () => {
     installDb(errorGetDb);
     const state = tracked(new RelayListStore().load("mg-err"));
-    await sleep(30);
+    await flush();
     expect(state.done).toBe(true);
   });
 
   it("resolves list load when the transaction cannot start", async () => {
     installDb(throwingDb);
     const state = tracked(new RelayListStore().load("mg-err2"));
-    await sleep(30);
+    await flush();
     expect(state.done).toBe(true);
   });
 
   it("resolves profile load when the record request fails", async () => {
     installDb(errorGetDb);
     const state = tracked(new ProfileStore().load("mg-err3"));
-    await sleep(30);
+    await flush();
     expect(state.done).toBe(true);
   });
 
   it("resolves missAt when the record request fails", async () => {
     installDb(errorGetDb);
     const state = tracked(new ProfileStore().missAt("mg-err4"));
-    await sleep(30);
+    await flush();
     expect(state.done).toBe(true);
   });
 
   it("resolves missAt when the transaction cannot start", async () => {
     installDb(throwingDb);
     const state = tracked(new ProfileStore().missAt("mg-err5"));
-    await sleep(30);
+    await flush();
     expect(state.done).toBe(true);
   });
 
@@ -591,7 +591,7 @@ describe("stores mutation-gap coverage", () => {
     const store = new ProfileStore();
     await store.putMiss("mg-clear");
     store.put(profFor("mg-clear", "ev-cm", 100, "cleo"));
-    await sleep(30);
+    await flush();
     expect(await store.missAt("mg-clear")).toBeUndefined();
   });
 });

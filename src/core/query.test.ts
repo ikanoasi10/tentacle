@@ -257,7 +257,7 @@ describe("one-shot query behaviour", () => {
     ws().open();
     ws().push(["EVENT", "tentacle-oneshot", ev]);
     ws().push(["EOSE", "tentacle-oneshot", { note: "extra" }]);
-    await sleep(30);
+    await flush();
     expect(state.done).toBe(true);
     await expect(promise).resolves.toEqual(ev);
   });
@@ -290,7 +290,7 @@ describe("one-shot query behaviour", () => {
     ws().open();
     ws().push(["EVENT", "tentacle-oneshot", ev]);
     ws().push(["CLOSED", "tentacle-oneshot", "restricted: nope"]);
-    await sleep(30);
+    await flush();
     expect(state.done).toBe(true);
     await expect(promise).resolves.toEqual(ev);
   });
@@ -302,7 +302,7 @@ describe("one-shot query behaviour", () => {
     ws().open();
     ws().push(["EVENT", "tentacle-oneshot", ev]);
     ws().push(["NOTICE", "hello"]);
-    await sleep(30);
+    await flush();
     expect(state.done).toBe(false);
     ws().push(["EOSE", "tentacle-oneshot"]);
     await expect(promise).resolves.toEqual(ev);
@@ -314,7 +314,7 @@ describe("one-shot query behaviour", () => {
     await flush();
     ws().open();
     ws().onerror?.();
-    await sleep(30);
+    await flush();
     expect(state.done).toBe(true);
     await expect(promise).resolves.toBeNull();
   });
@@ -325,7 +325,7 @@ describe("one-shot query behaviour", () => {
     await flush();
     ws().open();
     ws().onclose?.();
-    await sleep(30);
+    await flush();
     expect(state.done).toBe(true);
     await expect(promise).resolves.toBeNull();
   });
