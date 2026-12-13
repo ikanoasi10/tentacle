@@ -14,13 +14,17 @@ import type { PoolLike } from "../core/pool";
 import { AboutControl } from "./about/about";
 import { CardStage } from "./cards/cards";
 import { NodeControl } from "./nodes/nodes";
+import { RelayControl } from "./relays/relays";
+import { EggControl } from "./egg/egg";
+import { EmptyControl } from "./empty/empty";
+import { PixelShiftControl } from "./pixel-shift";
+import { LoaderControl } from "./loader/loader";
 import { toolbarRelayIcon } from "./nodes/nodes.view";
 import { SettingsPanel } from "./panel/panel";
 import { type BootScreen, startBootScreen } from "./boot";
 import { shellHtml } from "./shell.view";
 
 import { loadSettings, onRelays, persistedSettings, type HostConfig } from "./settings";
-import { pixelShiftOffset } from "./stage";
 import { ProfileStore, RelayListStore } from "../core/stores";
 import { normalizeRelayUrl, pubkeyFromBech32 } from "../core/text";
 import { BombControl } from "./bomb/bomb";
@@ -31,18 +35,8 @@ import { FeedControl } from "./feed/feed";
 import { IdentityControl } from "./identity";
 import { ProfileControl } from "./profiles/profiles";
 import { ThemeControl } from "./theme/theme";
-import { keepScreenAwake } from "./wake-lock";
 
-import {
-  BOOT_MAX_MS,
-  AGGREGATION_WINDOW_MS,
-  EGG_FADE_MS,
-  EGG_MESSAGE_MS,
-  MAX_CARDS,
-  PIXEL_SHIFT_MS,
-  RESUME_DROP_AFTER_MS,
-  SETTINGS_KEY,
-} from "../constants";
+import { AGGREGATION_WINDOW_MS, MAX_CARDS, RESUME_DROP_AFTER_MS, SETTINGS_KEY } from "../constants";
 
 const activeViewer: { current: TentacleViewer | null } = { current: null };
 
@@ -70,11 +64,12 @@ export class TentacleViewer extends HTMLElement {
   private feed: FeedControl | null = null;
   private bomb: BombControl | null = null;
   private about: AboutControl | null = null;
-  private eggOn = false;
   private relayPopOpen = false;
-  private eggTimer: number | null = null;
-  private eggSwapTimer: number | null = null;
-  private eggIndex = -1;
+  private egg = new EggControl({
+    hint: () => this.root.querySelector(".hint") as HTMLElement | null,
+    emptyHint: () => !!this.flavor.emptyHint,
+    updateEmpty: () => this.updateEmpty(),
+  });
   private nodeControl = new NodeControl({
     root: () => this.root,
     stage: () => this.stage,
@@ -83,19 +78,41 @@ export class TentacleViewer extends HTMLElement {
     pokeEdges: () => this.cardStage.pokeEdges(true),
     save: () => this.save(),
   });
+  private relayControl = new RelayControl({
+    settings: () => this.settings,
+    host: () => this.host,
+    save: () => this.save(),
+    renderChips: () => this.panel.renderChips(),
+    mountNode: (url) => this.nodeControl.mount(url),
+    removeNode: (url) => this.nodeControl.remove(url),
+    ownRelaysChanged: () => this.cardStage.ownRelaysChanged(),
+    setPoolRelays: (urls) => this.pool.setRelays(urls),
+    aggregatorRemoveRelay: (url) => this.aggregator.removeRelay(url),
+    cardRemoveRelay: (url) => this.cardStage.removeRelay(url),
+    updateEmpty: () => this.updateEmpty(),
+  });
+  private empty = new EmptyControl({
+    root: () => this.root,
+    stage: () => this.stage,
+    settings: () => this.settings,
+    eggOn: () => this.egg.on,
+    emptyHint: () => !!this.flavor.emptyHint,
+    relayListOnly: () => !!this.flavor.relayListOnly,
+    relayPopOpen: () => this.relayPopOpen,
+    totalCount: () => this.cardStage.totalCount(),
+    launchLogin: () => this.panel.launchLogin(),
+  });
   private cardStage!: CardStage;
   private stage!: HTMLElement;
   private svg!: SVGSVGElement;
-  private pixelShiftTimer: number | null = null;
-  private pixelShiftStep = 0;
+  private pixelShift = new PixelShiftControl(() => this.stage);
+  private loader = new LoaderControl(() => this.root);
   private resizeObs: ResizeObserver | null = null;
   private live = false;
   private loginEnabled = false;
-  private stopWakeLock: (() => void) | null = null;
   private langObs: MutationObserver | null = null;
   private boot: BootScreen | null = null;
   private bootShown = false;
-  private loaderTimer: number | undefined;
 
   constructor(flavor: ViewerFlavor = browserFlavor) {
     super();
@@ -120,20 +137,8 @@ export class TentacleViewer extends HTMLElement {
       addRelay: (url, manual) => this.addRelay(url, manual),
       retainAuthors: (authors) => this.cardStage.retainAuthors(authors),
       dropBacklog: () => this.aggregator.dropBacklog(),
-      onImportBusy: (busy) => this.setImportLoader(busy),
+      onImportBusy: (busy) => this.loader.setBusy(busy),
     });
-  }
-
-  private setImportLoader(busy: boolean) {
-    const loader = this.root.querySelector<HTMLElement>(".loader");
-    if (!loader) return;
-    window.clearTimeout(this.loaderTimer);
-    loader.hidden = !busy;
-    if (busy) {
-      this.loaderTimer = window.setTimeout(() => {
-        loader.hidden = true;
-      }, BOOT_MAX_MS);
-    }
   }
 
   connectedCallback() {
@@ -230,24 +235,10 @@ export class TentacleViewer extends HTMLElement {
       override: this.host.theme,
     });
     this.theme.start();
-    this.syncWakeLock();
-    this.startPixelShift();
+    this.empty.syncWakeLock();
+    this.pixelShift.start();
     document.addEventListener("visibilitychange", this.onVisibility);
     if (document.hidden) this.hiddenAt = Date.now();
-  }
-
-  private startPixelShift() {
-    this.pixelShiftTimer = window.setInterval(() => {
-      if (document.hidden) return;
-      this.pixelShiftStep += 1;
-      const offset = pixelShiftOffset(this.pixelShiftStep);
-      this.stage.style.transform = `translate(${offset.x}px, ${offset.y}px)`;
-    }, PIXEL_SHIFT_MS);
-  }
-
-  private stopPixelShift() {
-    if (this.pixelShiftTimer !== null) window.clearInterval(this.pixelShiftTimer);
-    this.pixelShiftTimer = null;
   }
 
   private startObservers() {
@@ -285,16 +276,15 @@ export class TentacleViewer extends HTMLElement {
     this.loginEnabled = false;
     this.langObs?.disconnect();
     this.langObs = null;
-    window.clearTimeout(this.loaderTimer);
+    this.loader.stop();
     this.boot?.stop();
     this.boot = null;
     this.identity.stop();
-    this.stopPixelShift();
-    this.stopEggTimers();
+    this.pixelShift.stop();
+    this.egg.stop();
     this.cardStage?.stop();
     this.theme?.stop();
-    this.stopWakeLock?.();
-    this.stopWakeLock = null;
+    this.empty.stop();
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.resizeObs?.disconnect();
     this.pool.setRelays([]);
@@ -345,8 +335,8 @@ export class TentacleViewer extends HTMLElement {
     this.cardStage = this.createCardStage();
     this.about = new AboutControl(
       this.root,
-      () => this.toggleEgg(),
-      () => this.eggOn,
+      () => this.egg.toggle(),
+      () => this.egg.on,
       licenses,
       this.flavor.openExternal,
       this.flavor.buildLabel,
@@ -516,123 +506,15 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private addRelay(raw: string, manual = false) {
-    const url = normalizeRelayUrl(raw);
-    if (!url) return;
-    if (manual && this.host.addedRelays)
-      this.host.addedRelays = this.host.addedRelays.filter((u) => u !== url);
-    const entry = this.settings.relays.find((r) => r.url === url);
-    if (entry?.on) return;
-    if (entry && !manual) return;
-    if (entry) entry.on = true;
-    else this.settings.relays.push({ url, on: true });
-    this.save();
-    this.panel.renderChips();
-    this.nodeControl.mount(url);
-    this.cardStage.ownRelaysChanged();
-    this.pool.setRelays(onRelays(this.settings));
-    this.updateEmpty();
+    this.relayControl.add(raw, manual);
   }
 
   private removeRelay(url: string) {
-    const entry = this.settings.relays.find((r) => r.url === url);
-    if (entry) entry.on = false;
-    delete this.settings.positions[url];
-    this.save();
-    this.panel.renderChips();
-    this.nodeControl.remove(url);
-    this.pool.setRelays(onRelays(this.settings));
-    this.aggregator.removeRelay(url);
-    this.cardStage.removeRelay(url);
-    this.updateEmpty();
-  }
-
-  private hintEl(): HTMLElement | null {
-    return this.root.querySelector(".hint") as HTMLElement | null;
-  }
-
-  private stopEggTimers() {
-    if (this.eggTimer !== null) window.clearInterval(this.eggTimer);
-    this.eggTimer = null;
-    if (this.eggSwapTimer !== null) window.clearTimeout(this.eggSwapTimer);
-    this.eggSwapTimer = null;
-  }
-
-  private toggleEgg() {
-    this.eggOn = !this.eggOn;
-    this.stopEggTimers();
-    if (this.eggOn) {
-      this.rotateEggMessage(true);
-      this.eggTimer = window.setInterval(() => this.rotateEggMessage(), EGG_MESSAGE_MS);
-    } else {
-      const hint = this.hintEl();
-      if (hint) {
-        hint.classList.remove("fading");
-        hint.textContent = this.flavor.emptyHint ? t().emptyHint : "";
-      }
-    }
-    this.updateEmpty();
-  }
-
-  private rotateEggMessage(immediate = false) {
-    const hint = this.hintEl();
-    if (!hint) return;
-    const msgs = t().loadingMessages;
-    const roll = (): number => Math.floor(Math.random() * msgs.length);
-    const pick = (): number => {
-      const n = roll();
-      return msgs.length > 1 && n === this.eggIndex ? pick() : n;
-    };
-    const next = pick();
-    this.eggIndex = next;
-    if (immediate) {
-      hint.textContent = msgs[next];
-      return;
-    }
-    hint.classList.add("fading");
-    this.eggSwapTimer = window.setTimeout(() => {
-      this.eggSwapTimer = null;
-      hint.textContent = msgs[next];
-      hint.classList.remove("fading");
-    }, EGG_FADE_MS);
-  }
-
-  private syncWakeLock() {
-    const wanted = onRelays(this.settings).length > 0 || !!this.flavor.relayListOnly;
-    if (wanted && !this.stopWakeLock) this.stopWakeLock = keepScreenAwake();
-    if (!wanted && this.stopWakeLock) {
-      this.stopWakeLock();
-      this.stopWakeLock = null;
-    }
+    this.relayControl.remove(url);
   }
 
   private updateEmpty() {
-    this.syncWakeLock();
-    const el = this.root.querySelector(".empty") as HTMLElement | null;
-    if (!el) return;
-    el.classList.toggle("hidden", this.cardStage.totalCount() > 0);
-    this.stage?.classList.toggle("egg", this.eggOn);
-    const hint = el.querySelector(".hint") as HTMLElement | null;
-    const hasRelays = onRelays(this.settings).length > 0;
-    const followNoKey = this.settings.feed === "follow" && !this.settings.pubkey;
-    if (hint) {
-      hint.hidden = this.eggOn ? false : hasRelays && !followNoKey;
-      if (!this.eggOn && followNoKey) {
-        const [before, after] = t().followGuide.split("{login}");
-        const link = document.createElement("button");
-        link.className = "hintlink";
-        link.textContent = t().loginLabel;
-        const wrap = document.createElement("ui-button");
-        wrap.appendChild(link);
-        wrap.addEventListener("action", () => this.panel.launchLogin());
-        hint.replaceChildren(before ?? "", wrap, after ?? "");
-      } else if (!this.eggOn) hint.textContent = this.flavor.emptyHint ? t().emptyHint : "";
-    }
-    this.root
-      .querySelector(".toolbar .toolbtn")
-      ?.classList.toggle(
-        "attention",
-        !this.flavor.relayListOnly && !this.relayPopOpen && !hasRelays,
-      );
+    this.empty.update();
   }
 }
 
