@@ -27,6 +27,8 @@ export const css = `
   --t-accent-clear:#57a7ff00;
   --t-accent-text:#a9c6f5;
   --t-muted:#6f87ad;
+  --t-badge-bg:rgba(0,0,0,.55);
+  --t-badge-text:#fff;
   --t-faint:#7d8aa0;
   --t-chip-btn:#8b98ad;
   --t-dot-off:#666;
@@ -67,6 +69,8 @@ export const css = `
   --t-accent-clear:#0d6fc400;
   --t-accent-text:#2f6b8a;
   --t-muted:#536471;
+  --t-badge-bg:rgba(0,0,0,.55);
+  --t-badge-text:#fff;
   --t-faint:#52667a;
   --t-chip-btn:#536471;
   --t-dot-off:#a8bec9;
@@ -346,7 +350,7 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
     transition:opacity .25s ease;
     &.ready { opacity:1; } }
   .imgbadge { position:absolute; right:var(--sp-6); bottom:var(--sp-6); padding:0 var(--sp-6); border-radius:var(--r-pill);
-    background:rgba(0,0,0,.55); color:#fff; font-size:var(--fs-11); line-height:1.6; }
+    background:var(--t-badge-bg); color:var(--t-badge-text); font-size:var(--fs-11); line-height:1.6; }
   footer { margin-top:var(--sp-8); font-size:var(--fs-11); color:var(--t-muted); display:flex; justify-content:space-between; } }
 .aboutbar { position:absolute; right:max(var(--sp-12), env(safe-area-inset-right)); bottom:max(var(--sp-8), env(safe-area-inset-bottom)); z-index:40; }
 .bombbar { position:absolute; left:max(var(--sp-12), env(safe-area-inset-left)); bottom:max(var(--sp-8), env(safe-area-inset-bottom)); z-index:40; }
