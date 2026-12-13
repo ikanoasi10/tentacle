@@ -24,8 +24,10 @@ export class ProfileControl {
   private sessionSeen = new Set<string>();
   private revalidatePending = new Set<string>();
   private revalidateTimer: number | undefined;
+  private stopped = false;
 
   async ensure(pubkey: string) {
+    if (this.stopped) return;
     const stale = (fetchedAt: number) => Date.now() - fetchedAt > PROFILE_TTL_MS;
     const firstSight = !this.sessionSeen.has(pubkey);
     if (firstSight) this.sessionSeen.add(pubkey);
@@ -65,8 +67,20 @@ export class ProfileControl {
     return true;
   }
 
+  stop() {
+    this.stopped = true;
+    window.clearTimeout(this.revalidateTimer);
+    this.revalidateTimer = undefined;
+    this.revalidatePending.clear();
+    this.awaiting.clear();
+  }
+
+  start() {
+    this.stopped = false;
+  }
+
   private scheduleRevalidate() {
-    if (this.revalidateTimer !== undefined) return;
+    if (this.stopped || this.revalidateTimer !== undefined) return;
     const wait = Math.max(
       PROFILE_DEBOUNCE_MS,
       this.revalidateLastFlush + REVALIDATE_INTERVAL_MS - Date.now(),
