@@ -178,15 +178,19 @@ export class ProfileStore extends BaseStore {
     const db = await this.open();
     if (!db) return undefined;
     return new Promise((resolve) => {
-      const req = db.transaction("profiles").objectStore("profiles").get(pubkey);
-      req.onsuccess = () => {
-        const raw = req.result as Partial<StoredProfile> | undefined;
-        if (!raw) return resolve(undefined);
-        const v = storedProfileFromRaw(pubkey, raw);
-        this.mem.set(pubkey, v);
-        resolve(v);
-      };
-      req.onerror = () => resolve(undefined);
+      try {
+        const req = db.transaction("profiles").objectStore("profiles").get(pubkey);
+        req.onsuccess = () => {
+          const raw = req.result as Partial<StoredProfile> | undefined;
+          if (!raw) return resolve(undefined);
+          const v = storedProfileFromRaw(pubkey, raw);
+          this.mem.set(pubkey, v);
+          resolve(v);
+        };
+        req.onerror = () => resolve(undefined);
+      } catch {
+        resolve(undefined);
+      }
     });
   }
 
@@ -199,7 +203,9 @@ export class ProfileStore extends BaseStore {
     this.onUpdate(ev.pubkey, rec);
     void this.open().then((db) => {
       if (!db) return;
-      db.transaction("profiles", "readwrite").objectStore("profiles").put(rec);
+      try {
+        db.transaction("profiles", "readwrite").objectStore("profiles").put(rec);
+      } catch {}
       try {
         db.transaction("misses", "readwrite").objectStore("misses").delete(ev.pubkey);
       } catch {}
