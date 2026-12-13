@@ -15,11 +15,7 @@ export function nappletFlavor(): ViewerFlavor {
       ? async (url) => URL.createObjectURL(await resource.bytes(url))
       : undefined,
     hosted: true,
-    stored: Boolean(window.napplet?.storage),
+    hasStorage: Boolean(window.napplet?.storage),
     buildLabel: "napplet",
-    emptyHint: false,
-    discoverNodes: true,
-    relayListOnly: true,
-    directProfileFetch: false,
   };
 }
