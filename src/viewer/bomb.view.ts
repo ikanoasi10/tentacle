@@ -22,6 +22,25 @@ export function bombIcon(size: number): SVGElement {
   return el;
 }
 
+const BURST_PATH =
+  "M12 2.5 14 8l5.5-2.5L16.5 11l5 2.5-5.5 1.5 2 5.5L13 17l-1 5-2-5-5 3.5 2-5.5L1.5 13.5l5-2.5-3-5.5L9 8z";
+
+function burstIcon(size: number): SVGElement {
+  const el = document.createElementNS(SVG_NS, "svg");
+  el.setAttribute("viewBox", "0 0 24 24");
+  el.setAttribute("width", String(size));
+  el.setAttribute("height", String(size));
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", BURST_PATH);
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "1.8");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  el.appendChild(path);
+  return el;
+}
+
 export function bombButtonIcon(): SVGElement {
   return bombIcon(17);
 }
@@ -52,7 +71,7 @@ export function createBombControl(): {
   const label = document.createElement("span");
   label.className = "armlabel";
   label.textContent = t().bombButton;
-  armBtn.append(fill, bombIcon(15), label);
+  armBtn.append(fill, burstIcon(15), label);
   content.append(armBtn);
   pop.append(withTooltip(trigger, t().bomb, "top"), content);
   return { pop, btn, armBtn };
