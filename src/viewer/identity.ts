@@ -227,10 +227,10 @@ export class IdentityControl {
   }
 
   private applyPubkey(pk: string) {
+    if (pk !== this.settings.pubkey) this.rlistSeen = NO_EVENT;
     this.settings.pubkey = pk;
     delete this.settings.followees;
     this.contactsSeen = NO_EVENT;
-    this.rlistSeen = NO_EVENT;
     this.contactsTriedFor = null;
     this.deps.save();
     if (this.settings.feed === "follow") this.applyFeed();
