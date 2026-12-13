@@ -6,6 +6,7 @@ export interface Strings {
   relaySettings: string;
   relayList: string;
   emptyHint: string;
+  followGuide: string;
   loginButton: string;
   loginNote: string;
   loginAction: string;
@@ -37,6 +38,7 @@ const ja: Strings = {
   relaySettings: "リレー設定",
   relayList: "リレー一覧",
   emptyHint: "右上のリレー設定からリレーを追加してください",
+  followGuide: "フォロー表示にはログインが必要です。右上のリレー設定かららくらく追加してください",
   loginButton: "らくらく追加",
   loginNote: "ログインしたユーザーの読み込みリレーを追加します",
   loginAction: "追加",
@@ -75,6 +77,7 @@ const en: Strings = {
   relaySettings: "Relay settings",
   relayList: "Relay list",
   emptyHint: "Add relays from the relay settings at the top right",
+  followGuide: "The follow feed needs a login. Use Easy add in the relay settings at the top right",
   loginButton: "Easy add",
   loginNote: "Adds the read relays of the logged-in user",
   loginAction: "Add",

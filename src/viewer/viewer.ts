@@ -731,7 +731,11 @@ export class TentacleViewer extends HTMLElement {
     this.stage?.classList.toggle("egg", this.eggOn);
     const hint = el.querySelector(".hint") as HTMLElement | null;
     const hasRelays = onRelays(this.settings).length > 0;
-    if (hint) hint.hidden = this.eggOn ? false : hasRelays;
+    const followNoKey = this.settings.feed === "follow" && !this.settings.pubkey;
+    if (hint) {
+      hint.hidden = this.eggOn ? false : hasRelays && !followNoKey;
+      if (!this.eggOn) hint.textContent = followNoKey ? t().followGuide : t().emptyHint;
+    }
     this.root
       .querySelector(".toolbar .toolbtn")
       ?.classList.toggle(
