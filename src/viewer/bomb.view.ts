@@ -4,7 +4,10 @@ import { withTooltip } from "./tooltip.view";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const BOMB_PATH =
-  "M11 20.5a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M15.2 7.4 17.4 5.2 M17.4 5.2c1-1.5 2.2-2.2 3.6-2.2 M21 1v1.2 M18.9 1.6l.7.9 M23.1 1.6l-.7.9";
+  "M9.5 22a7 7 0 1 0 0-14 7 7 0 0 0 0 14z " +
+  "M12.8 9.8 15 7.6M13.5 11.8l2.6-1.2-1.2-2.6-2.6 1.2 " +
+  "M15.6 8c.2-.8.7-1.4 1.4-1.8 " +
+  "M19.5 1.5 20.3 4l2.5-.8-1.6 2.1 2.3 1.2-2.6.6.8 2.5-2.2-1.5-1.5 2.2-.6-2.6-2.6.6 1.6-2.1-2.3-1.2 2.6-.6-.8-2.5 2.2 1.5z";
 
 export function bombIcon(size: number): SVGElement {
   const el = document.createElementNS(SVG_NS, "svg");
@@ -18,6 +21,23 @@ export function bombIcon(size: number): SVGElement {
   path.setAttribute("stroke-width", "1.8");
   path.setAttribute("stroke-linecap", "round");
   path.setAttribute("stroke-linejoin", "round");
+  el.appendChild(path);
+  return el;
+}
+
+const BURST_PATH =
+  "M3.5 21 .8 10l6 2.2L9.5 2.5l3.2 6.3 4.8-5 .9 8 5.8-.6L21 21z " +
+  "M7.3 21 6.2 15l4 1.4 2-4.8 2.7 4.3 3.8-1.5L17.5 21z";
+
+function burstIcon(size: number): SVGElement {
+  const el = document.createElementNS(SVG_NS, "svg");
+  el.setAttribute("viewBox", "0 0 24 24");
+  el.setAttribute("width", String(size));
+  el.setAttribute("height", String(size));
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", BURST_PATH);
+  path.setAttribute("fill", "currentColor");
+  path.setAttribute("fill-rule", "evenodd");
   el.appendChild(path);
   return el;
 }
@@ -52,7 +72,7 @@ export function createBombControl(): {
   const label = document.createElement("span");
   label.className = "armlabel";
   label.textContent = t().bombButton;
-  armBtn.append(fill, bombIcon(15), label);
+  armBtn.append(fill, burstIcon(17), label);
   content.append(armBtn);
   pop.append(withTooltip(trigger, t().bomb, "top"), content);
   return { pop, btn, armBtn };
