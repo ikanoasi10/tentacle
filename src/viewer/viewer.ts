@@ -178,7 +178,10 @@ export class TentacleViewer extends HTMLElement {
     const pkAttr = this.getAttribute("pubkey")?.trim();
     if (pkAttr) {
       const pk = /^[0-9a-f]{64}$/.test(pkAttr) ? pkAttr : pubkeyFromBech32(pkAttr);
-      if (pk) this.settings.pubkey = pk;
+      if (pk && pk !== this.settings.pubkey) {
+        this.settings.pubkey = pk;
+        delete this.settings.followees;
+      }
     }
   }
 
@@ -312,6 +315,7 @@ export class TentacleViewer extends HTMLElement {
     );
     this.stage = this.root.querySelector(".stage") as HTMLElement;
     if (this.flavor.stageClass) this.stage.classList.add(...this.flavor.stageClass.split(" "));
+    if (this.getAttribute("relays")) this.stage.classList.add("relays-fixed");
     this.svg = this.root.querySelector("svg.edges") as unknown as SVGSVGElement;
     this.cardStage = this.createCardStage();
     this.about = new AboutControl(
@@ -376,6 +380,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   enableLogin() {
+    if (!this.live) throw new Error("tentacle-viewer: not connected yet");
     if (this.inert) return;
     this.panel.showLogin();
     this.feed?.showLogin();
@@ -387,6 +392,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   setPubkey(value: string): boolean {
+    if (!this.live) throw new Error("tentacle-viewer: not connected yet");
     if (this.inert) return false;
     const ok = this.identity.setPubkey(value);
     this.panel.syncImport();
