@@ -425,13 +425,17 @@ export class RelayPool implements PoolLike {
     );
   }
 
-  private allowancesFor(conn: RelayConnection, profChunkCount?: number): SubNeeds {
-    return subAllowances(conn.maxSubs, {
+  private needsFor(conn: RelayConnection, profChunkCount?: number): SubNeeds {
+    return {
       main: this.mainReqs(0).length,
       meta: (this.relayListAuthor ? 1 : 0) + (this.contactsAuthor ? 1 : 0),
       prof: profChunkCount ?? this.profileChunksFor(conn).length,
       react: this.reactionTargets.length ? 1 : 0,
-    });
+    };
+  }
+
+  private allowancesFor(conn: RelayConnection, profChunkCount?: number): SubNeeds {
+    return subAllowances(conn.maxSubs, this.needsFor(conn, profChunkCount));
   }
 
   mainAllowance(conn: RelayConnection): number {
