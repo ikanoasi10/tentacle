@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   HOLD_MAX_MS,
@@ -12,9 +12,16 @@ import { Aggregator, staleLimitMs } from "./aggregator";
 import { holdMsForLength, readableLength } from "./text";
 
 import { type ShowItem } from "../types";
-import { sleep } from "../test-helpers";
 
 (globalThis as unknown as { window: unknown }).window = globalThis;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 function noteEv(id: string): NostrEvent {
   return {
@@ -35,7 +42,7 @@ describe("Aggregator", () => {
     agg.onShow = (item) => shownItems.push(item);
     agg.canShow = () => false;
     agg.push(noteEv("a"), "wss://r1.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     agg.push(noteEv("a"), "wss://r2.example.com");
     agg.canShow = () => true;
     agg.drain();
@@ -48,7 +55,7 @@ describe("Aggregator", () => {
     const extra: [string, string][] = [];
     agg.onExtraCopy = (id, relay) => extra.push([id, relay]);
     agg.push(noteEv("b"), "wss://r1.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     agg.push(noteEv("b"), "wss://r2.example.com");
     expect(extra).toEqual([["b", "wss://r2.example.com"]]);
   });
@@ -59,7 +66,7 @@ describe("Aggregator", () => {
     agg.onShow = (item) => shownItems.push(item);
     agg.canShow = () => false;
     for (let i = 0; i < 31; i++) agg.push(noteEv(`e${i}`), "wss://r1.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     agg.push(noteEv("e0"), "wss://r2.example.com");
     agg.canShow = () => true;
     agg.drain();
@@ -73,7 +80,7 @@ describe("Aggregator", () => {
     const extra: string[] = [];
     agg.onExtraCopy = (id) => extra.push(id);
     for (let i = 0; i < QUEUE_MAX + 1; i++) agg.push(noteEv(`q${i}`), "wss://r1.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     agg.push(noteEv("q0"), "wss://r2.example.com");
     expect(extra).toEqual(["q0"]);
   });
@@ -84,10 +91,10 @@ describe("Aggregator", () => {
     agg.onShow = (item) => shownItems.push(item);
     agg.push(noteEv("c"), "wss://r1.example.com");
     agg.dropBacklog();
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(shownItems).toHaveLength(0);
     agg.push(noteEv("c"), "wss://r1.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(shownItems).toHaveLength(1);
   });
 
@@ -97,7 +104,7 @@ describe("Aggregator", () => {
     agg.onShow = (item) => shownItems.push(item);
     agg.canShow = () => false;
     agg.push(noteEv("d"), "wss://r1.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     agg.dropBacklog();
     agg.canShow = () => true;
     agg.drain();
@@ -109,7 +116,7 @@ describe("Aggregator", () => {
     const extra: [string, string][] = [];
     agg.onExtraCopy = (id, relay) => extra.push([id, relay]);
     agg.push(noteEv("e"), "wss://r1.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     agg.dropBacklog();
     agg.push(noteEv("e"), "wss://r2.example.com");
     expect(extra).toEqual([["e", "wss://r2.example.com"]]);
@@ -126,7 +133,7 @@ describe("Aggregator removeRelay", () => {
     agg.onShow = (item) => shown.push(item);
     agg.push(noteEv("a"), A);
     agg.removeRelay(A);
-    await sleep(70);
+    await vi.advanceTimersByTimeAsync(70);
     expect(shown).toEqual([]);
   });
 
@@ -137,7 +144,7 @@ describe("Aggregator removeRelay", () => {
     agg.push(noteEv("a"), A);
     agg.push(noteEv("a"), B);
     agg.removeRelay(A);
-    await sleep(70);
+    await vi.advanceTimersByTimeAsync(70);
     expect(shown.map((i) => i.deliveredBy)).toEqual([[B]]);
   });
 
@@ -147,7 +154,7 @@ describe("Aggregator removeRelay", () => {
     agg.onShow = (item) => shown.push(item);
     agg.canShow = () => false;
     agg.push(noteEv("a"), A);
-    await sleep(70);
+    await vi.advanceTimersByTimeAsync(70);
     agg.removeRelay(A);
     agg.canShow = () => true;
     agg.drain();
@@ -160,7 +167,7 @@ describe("Aggregator removeRelay", () => {
     const extra: string[] = [];
     agg.onExtraCopy = (id) => extra.push(id);
     agg.push(noteEv("a"), "wss://r1.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     agg.removeRelay("wss://r1.example.com");
     agg.push(noteEv("a"), "wss://r2.example.com");
     expect(extra).toEqual(["a"]);
@@ -173,7 +180,7 @@ describe("Aggregator removeRelay", () => {
     agg.canShow = () => false;
     agg.push(noteEv("a"), A);
     agg.push(noteEv("a"), B);
-    await sleep(70);
+    await vi.advanceTimersByTimeAsync(70);
     agg.removeRelay(A);
     agg.canShow = () => true;
     agg.drain();
@@ -205,7 +212,7 @@ describe("Aggregator stale drop", () => {
     stale.created_at =
       Math.floor(Date.now() / 1000) - Math.ceil(staleLimitMs(itemOf(stale), 10) / 1000) - 60;
     agg.push(stale, "wss://r1.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     agg.drain();
     expect(shownItems).toHaveLength(0);
   });
@@ -217,7 +224,7 @@ describe("Aggregator stale drop", () => {
     const fresh = noteEv("fresh");
     fresh.created_at = Math.floor(Date.now() / 1000) - 5;
     agg.push(fresh, "wss://r1.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(shownItems.map((i) => i.event.id)).toEqual(["fresh"]);
   });
 });
@@ -420,7 +427,7 @@ describe("Aggregator deletions", () => {
     agg.onShow = (item) => shownItems.push(item);
     agg.push(noteEv("a"), "wss://r1.example.com");
     expect(agg.retract("a", "pk-a")).toBe(false);
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(shownItems).toHaveLength(0);
   });
 
@@ -430,7 +437,7 @@ describe("Aggregator deletions", () => {
     agg.onShow = (item) => shownItems.push(item);
     agg.push(noteEv("a"), "wss://r1.example.com");
     expect(agg.retract("a", "pk-other")).toBe(false);
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(shownItems).toHaveLength(1);
   });
 
@@ -440,7 +447,7 @@ describe("Aggregator deletions", () => {
     agg.onShow = (item) => shownItems.push(item);
     agg.canShow = () => false;
     agg.push(noteEv("a"), "wss://r1.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(agg.retract("a", "pk-a")).toBe(false);
     agg.canShow = () => true;
     agg.drain();
@@ -453,11 +460,11 @@ describe("Aggregator deletions", () => {
     agg.onShow = (item) => shownItems.push(item);
     expect(agg.retract("a", "pk-a")).toBe(false);
     agg.push(noteEv("a"), "wss://r1.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(shownItems).toHaveLength(0);
     expect(agg.retract("b", "pk-other")).toBe(false);
     agg.push(noteEv("b"), "wss://r1.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(shownItems.map((i) => i.event.id)).toEqual(["b"]);
   });
 
@@ -467,7 +474,7 @@ describe("Aggregator deletions", () => {
     agg.onShow = () => {};
     agg.onExtraCopy = (id, relay) => extra.push([id, relay]);
     agg.push(noteEv("a"), "wss://r1.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(agg.retract("a", "pk-a")).toBe(true);
     agg.push(noteEv("a"), "wss://r2.example.com");
     expect(extra).toEqual([]);
@@ -482,7 +489,7 @@ describe("Aggregator deletion guards", () => {
     agg.canShow = () => false;
     agg.push(noteEv("a"), "wss://r1.example.com");
     agg.push(noteEv("b"), "wss://r1.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(agg.retract("a", "pk-a")).toBe(false);
     agg.canShow = () => true;
     agg.drain();
@@ -495,7 +502,7 @@ describe("Aggregator deletion guards", () => {
     agg.onShow = (item) => shownItems.push(item);
     agg.canShow = () => false;
     agg.push(noteEv("a"), "wss://r1.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(agg.retract("a", "pk-other")).toBe(false);
     agg.canShow = () => true;
     agg.drain();
@@ -509,10 +516,10 @@ describe("Aggregator deletion guards", () => {
     for (let i = 0; i < TOMBSTONE_CAP; i++) agg.retract(`t${i}`, `pk-t${i}`);
     agg.retract(`t${TOMBSTONE_CAP}`, `pk-t${TOMBSTONE_CAP}`);
     agg.push(noteEv("t1"), "wss://r1.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(shownItems).toHaveLength(0);
     agg.push(noteEv("t0"), "wss://r1.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(shownItems.map((item) => item.event.id)).toEqual(["t0"]);
   });
 
@@ -523,7 +530,7 @@ describe("Aggregator deletion guards", () => {
     agg.push(noteEv("a"), "wss://r1.example.com");
     expect(agg.retract("a", "pk-a")).toBe(false);
     agg.push(noteEv("a"), "wss://r2.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(shownItems).toHaveLength(0);
   });
 });
@@ -552,12 +559,12 @@ describe("Aggregator mutation-gap coverage", () => {
     const shown: ShowItem[] = [];
     agg.onShow = (item) => shown.push(item);
     agg.push(noteEv("q"), "wss://r1.example.com");
-    await sleep(30);
+    await vi.advanceTimersByTimeAsync(30);
     expect(agg.retract("q", "pk-q")).toBe(false);
     agg.push(noteEv("q"), "wss://r2.example.com");
     agg.canShow = () => true;
     agg.drain();
-    await sleep(30);
+    await vi.advanceTimersByTimeAsync(30);
     expect(shown).toEqual([]);
   });
 
@@ -610,7 +617,7 @@ describe("Aggregator queued ids", () => {
     agg.canShow = () => false;
     agg.push(noteEv("q1"), "wss://r1.example.com");
     agg.push(noteEv("q2"), "wss://r1.example.com");
-    await sleep(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(agg.queuedIds()).toEqual(["q1", "q2"]);
     agg.canShow = () => true;
     agg.drain();
