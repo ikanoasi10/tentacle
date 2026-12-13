@@ -53,9 +53,16 @@ export class IdentityControl {
   private bootstrap: BootstrapState = "not-tried";
   private relayListGeneration = 0;
   private importWaiters: (() => void)[] = [];
-  private contactsSeen: Watermark = NO_EVENT;
-  private contactsTriedFor: string | null = null;
-  private contactsTimer: number | undefined;
+  private contacts: {
+    seen: Watermark;
+    triedFor: string | null;
+    timer: number | undefined;
+  } = { seen: NO_EVENT, triedFor: null, timer: undefined };
+
+  private resetContacts() {
+    this.contacts.seen = NO_EVENT;
+    this.contacts.triedFor = null;
+  }
 
   constructor(private deps: IdentityDeps) {
     this.settings = deps.settings;
@@ -108,7 +115,7 @@ export class IdentityControl {
     if (this.bootstrap === "running") this.bootstrap = "tried";
     delete this.settings.pubkey;
     delete this.settings.followees;
-    this.contactsSeen = NO_EVENT;
+    this.contacts.seen = NO_EVENT;
     this.rlistSeen = NO_EVENT;
     this.deps.save();
     this.applyFeed();
@@ -197,16 +204,16 @@ export class IdentityControl {
       void this.contactsFromLookup(pk);
       return;
     }
-    window.clearTimeout(this.contactsTimer);
-    this.contactsTimer = window.setTimeout(() => {
-      if (this.settings.pubkey === pk && this.contactsSeen.createdAt < 0)
+    window.clearTimeout(this.contacts.timer);
+    this.contacts.timer = window.setTimeout(() => {
+      if (this.settings.pubkey === pk && this.contacts.seen.createdAt < 0)
         void this.contactsFromLookup(pk);
     }, CONTACTS_FALLBACK_MS);
   }
 
   private async contactsFromLookup(pk: string) {
-    if (this.contactsTriedFor === pk) return;
-    this.contactsTriedFor = pk;
+    if (this.contacts.triedFor === pk) return;
+    this.contacts.triedFor = pk;
     const ev = await fetchContactsViaLookup(pk);
     if (ev) {
       this.applyContacts(ev);
@@ -222,9 +229,9 @@ export class IdentityControl {
 
   applyContacts(ev: NostrEvent) {
     if (!this.settings.pubkey || ev.pubkey !== this.settings.pubkey) return;
-    if (!isNewer(ev, this.contactsSeen)) return;
-    this.contactsSeen = watermarkOf(ev);
-    window.clearTimeout(this.contactsTimer);
+    if (!isNewer(ev, this.contacts.seen)) return;
+    this.contacts.seen = watermarkOf(ev);
+    window.clearTimeout(this.contacts.timer);
     const sweep = this.feedSweepPending;
     this.settings.followees = followeesOf(ev);
     this.deps.save();
@@ -243,8 +250,7 @@ export class IdentityControl {
     }
     this.settings.pubkey = pk;
     delete this.settings.followees;
-    this.contactsSeen = NO_EVENT;
-    this.contactsTriedFor = null;
+    this.resetContacts();
     this.deps.save();
     if (this.settings.feed === "follow") this.applyFeed();
     if (!this.manualArmed) return;
@@ -259,15 +265,14 @@ export class IdentityControl {
     this.relayListGeneration++;
     this.bootstrap = "not-tried";
     this.notifyImportWaiters();
-    this.contactsSeen = NO_EVENT;
+    this.resetContacts();
     this.rlistSeen = NO_EVENT;
-    this.contactsTriedFor = null;
     this.importPhase = this.manualArmed ? ARMED : IDLE;
-    window.clearTimeout(this.contactsTimer);
+    window.clearTimeout(this.contacts.timer);
   }
 
   stop() {
-    window.clearTimeout(this.contactsTimer);
+    window.clearTimeout(this.contacts.timer);
     if (this.bootstrap === "running") this.bootstrap = "tried";
     if (this.isAwaiting()) this.importPhase = IDLE;
     this.notifyImportWaiters();
