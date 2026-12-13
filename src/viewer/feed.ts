@@ -1,4 +1,5 @@
 import { t } from "../core/i18n";
+import { pubkeyColor } from "../core/pubkey-color";
 import type { Settings } from "./settings";
 import { createFeedControl, feedButtonIcon } from "./feed.view";
 
@@ -38,7 +39,7 @@ export class FeedControl {
     if (nameText) nameText.textContent = t().loggedIn;
     const keyIcon = this.accountName?.querySelector("svg") as SVGElement | null;
     if (keyIcon && this.deps.settings.pubkey)
-      keyIcon.style.color = "#" + this.deps.settings.pubkey.slice(0, 6);
+      keyIcon.style.color = pubkeyColor(this.deps.settings.pubkey);
     if (this.accountBtn)
       this.accountBtn.textContent = this.deps.settings.pubkey ? t().logoutLabel : t().loginAction2;
     if (this.btn && !this.open) this.btn.replaceChildren(feedButtonIcon(this.current()));
