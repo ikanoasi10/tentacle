@@ -34,6 +34,8 @@ const isSame = (ev: NostrEvent, mark: Watermark): boolean =>
 
 type ImportPhase = { phase: "idle" } | { phase: "armed" } | { phase: "awaiting"; manual: boolean };
 
+type BootstrapState = "not-tried" | "running" | "tried";
+
 const IDLE: ImportPhase = { phase: "idle" };
 const ARMED: ImportPhase = { phase: "armed" };
 const awaiting = (manual: boolean): ImportPhase => ({ phase: "awaiting", manual });
@@ -48,8 +50,7 @@ export class IdentityControl {
   private relayLists: RelayListStore;
   private rlistSeen: Watermark = NO_EVENT;
   private importPhase: ImportPhase = IDLE;
-  private bootstrapLookupTried = false;
-  private bootstrapping = false;
+  private bootstrap: BootstrapState = "not-tried";
   private relayListGeneration = 0;
   private importWaiters: (() => void)[] = [];
   private contactsSeen: Watermark = NO_EVENT;
@@ -70,7 +71,7 @@ export class IdentityControl {
   }
 
   private get importBusy(): boolean {
-    return this.isAwaiting() || this.bootstrapping;
+    return this.isAwaiting() || this.bootstrap === "running";
   }
 
   private emitImportBusy() {
@@ -104,7 +105,7 @@ export class IdentityControl {
 
   clearPubkey() {
     this.relayListGeneration++;
-    this.bootstrapping = false;
+    if (this.bootstrap === "running") this.bootstrap = "tried";
     delete this.settings.pubkey;
     delete this.settings.followees;
     this.contactsSeen = NO_EVENT;
@@ -121,7 +122,7 @@ export class IdentityControl {
     const pk = this.settings.pubkey;
     if (!pk) return;
     this.beginImport();
-    this.bootstrapLookupTried = false;
+    if (this.bootstrap !== "running") this.bootstrap = "not-tried";
     this.importPhase = awaiting(true);
     this.emitImportBusy();
     this.pool.wantRelayList(pk);
@@ -149,17 +150,16 @@ export class IdentityControl {
   }
 
   async bootstrapFromLookup(pk: string) {
-    if (this.bootstrapLookupTried) {
+    if (this.bootstrap !== "not-tried") {
       this.settleAwaitingList();
       return;
     }
-    this.bootstrapLookupTried = true;
-    this.bootstrapping = true;
+    this.bootstrap = "running";
     this.emitImportBusy();
     const generation = ++this.relayListGeneration;
     const ev = await fetchRelayListViaLookup(pk);
     if (generation !== this.relayListGeneration) return;
-    this.bootstrapping = false;
+    this.bootstrap = "tried";
     this.notifyImportWaiters();
     if (ev) {
       this.applyRelayList(ev);
@@ -239,7 +239,7 @@ export class IdentityControl {
     if (pk !== this.settings.pubkey) {
       this.rlistSeen = NO_EVENT;
       this.relayListGeneration++;
-      this.bootstrapping = false;
+      if (this.bootstrap === "running") this.bootstrap = "tried";
     }
     this.settings.pubkey = pk;
     delete this.settings.followees;
@@ -248,7 +248,7 @@ export class IdentityControl {
     this.deps.save();
     if (this.settings.feed === "follow") this.applyFeed();
     if (!this.manualArmed) return;
-    this.bootstrapLookupTried = false;
+    if (this.bootstrap !== "running") this.bootstrap = "not-tried";
     this.importPhase = awaiting(this.manualArmed);
     this.emitImportBusy();
     this.pool.wantRelayList(pk);
@@ -257,19 +257,18 @@ export class IdentityControl {
 
   reset() {
     this.relayListGeneration++;
-    this.bootstrapping = false;
+    this.bootstrap = "not-tried";
     this.notifyImportWaiters();
     this.contactsSeen = NO_EVENT;
     this.rlistSeen = NO_EVENT;
     this.contactsTriedFor = null;
-    this.bootstrapLookupTried = false;
     this.importPhase = this.manualArmed ? ARMED : IDLE;
     window.clearTimeout(this.contactsTimer);
   }
 
   stop() {
     window.clearTimeout(this.contactsTimer);
-    this.bootstrapping = false;
+    if (this.bootstrap === "running") this.bootstrap = "tried";
     if (this.isAwaiting()) this.importPhase = IDLE;
     this.notifyImportWaiters();
   }
