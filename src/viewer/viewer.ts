@@ -54,7 +54,7 @@ export class TentacleViewer extends HTMLElement {
     profiles: this.profiles,
     relayLists: this.relayLists,
     pool: () => this.pool,
-    directProfileFetch: () => this.flavor.directProfileFetch,
+    directProfileFetch: () => !this.flavor.hosted,
     relays: () => onRelays(this.settings),
   });
   private panel: SettingsPanel;
@@ -67,7 +67,7 @@ export class TentacleViewer extends HTMLElement {
   private relayPopOpen = false;
   private egg = new EggControl({
     hint: () => this.root.querySelector(".hint") as HTMLElement | null,
-    emptyHint: () => !!this.flavor.emptyHint,
+    emptyHint: () => !this.flavor.hosted,
     updateEmpty: () => this.updateEmpty(),
   });
   private nodeControl = new NodeControl({
@@ -96,8 +96,8 @@ export class TentacleViewer extends HTMLElement {
     stage: () => this.stage,
     settings: () => this.settings,
     eggOn: () => this.egg.on,
-    emptyHint: () => !!this.flavor.emptyHint,
-    relayListOnly: () => !!this.flavor.relayListOnly,
+    emptyHint: () => !this.flavor.hosted,
+    relayListOnly: () => this.flavor.hosted,
     relayPopOpen: () => this.relayPopOpen,
     totalCount: () => this.cardStage.totalCount(),
     launchLogin: () => this.panel.launchLogin(),
@@ -325,13 +325,10 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private render() {
-    this.root.innerHTML = shellHtml(
-      this.flavor.emptyHint ? t().emptyHint : "",
-      this.flavor.relayListOnly,
-    );
+    this.root.innerHTML = shellHtml(!this.flavor.hosted ? t().emptyHint : "", this.flavor.hosted);
     this.stage = this.root.querySelector(".stage") as HTMLElement;
     if (this.flavor.hosted) this.stage.classList.add("hosted");
-    if (this.flavor.stored) this.stage.classList.add("stored");
+    if (this.flavor.hasStorage) this.stage.classList.add("stored");
     if (this.host.relays) {
       this.stage.classList.add("relays-fixed");
       this.root.querySelector(".import")?.remove();
@@ -465,7 +462,7 @@ export class TentacleViewer extends HTMLElement {
 
   private wirePool() {
     this.pool.onStatus = (url, s) => {
-      if (this.flavor.discoverNodes && !this.nodeControl.has(url) && s === "open")
+      if (this.flavor.hosted && !this.nodeControl.has(url) && s === "open")
         this.nodeControl.mount(url);
       const chip = this.root.querySelector(`.chip[data-url="${CSS.escape(url)}"]`);
       const dot = chip?.querySelector("[data-dot]") as HTMLElement | null;
