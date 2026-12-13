@@ -4,9 +4,10 @@ import { withTooltip } from "./tooltip.view";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const BOMB_PATH =
-  "M10.5 21.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15z " +
-  "M13.8 8.2 16.5 5.5M14.6 10.2l3-1.4-1.4-3-3 1.4 " +
-  "M17.6 5.6c.6-1.6 1.8-2.6 3.4-3 M21.5.5v2.4M18.8.8l1.3 1.9M23.5 4.6l-2.2.8M23.8 1.2l-1.8 1.6";
+  "M10 21.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15z " +
+  "M13.5 8.5 15.8 6.2M14.3 10.5l2.8-1.3-1.3-2.8-2.8 1.3 " +
+  "M16.4 6.6c.3-1 .9-1.7 1.8-2.2 " +
+  "M20.5.5v3M17.6 1.2l1.7 2.4M23.5 4.8l-2.8 1M23.6 1l-2.3 2";
 
 export function bombIcon(size: number): SVGElement {
   const el = document.createElementNS(SVG_NS, "svg");
