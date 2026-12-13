@@ -109,7 +109,6 @@ export class TentacleViewer extends HTMLElement {
       relayLists: this.relayLists,
       save: () => this.save(),
       addRelay: (url, manual) => this.addRelay(url, manual),
-      importNote: (text) => this.panel.importNote(text),
       retainAuthors: (authors) => this.cardStage.retainAuthors(authors),
       dropBacklog: () => this.aggregator.dropBacklog(),
       onImportBusy: (busy) => this.setImportLoader(busy),

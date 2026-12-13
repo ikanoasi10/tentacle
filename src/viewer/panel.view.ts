@@ -9,7 +9,6 @@ export function panelContentHtml(): string {
                   <ui-button class="loginwrap"><button class="loginbtn">${t().loginAction}</button></ui-button>
                 </div>
                 <div class="note loginnote">${t().loginNote}</div>
-                <div class="note importnote"></div>
               </div>
               <div class="saverbox">
                 <div class="row saverrow">

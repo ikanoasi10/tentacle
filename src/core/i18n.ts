@@ -29,9 +29,6 @@ export interface Strings {
   about: string;
   splattedByAuthor: string;
   quote: string;
-  imported: string;
-  noNewRelays: string;
-  noRelayList: string;
   pubkeyFetching: string;
   loadingMessages: string[];
 }
@@ -63,9 +60,6 @@ const ja: Strings = {
   about: "Tentacle について",
   splattedByAuthor: "本人が墨塗りしました",
   quote: "引用あり",
-  imported: "リストを読み込みました",
-  noNewRelays: "リストを読み込みました",
-  noRelayList: "リストが見つかりませんでした",
   pubkeyFetching: "取得中です…",
   loadingMessages: [
     "網状スプラインを処理しています…",
@@ -104,9 +98,6 @@ const en: Strings = {
   about: "About Tentacle",
   splattedByAuthor: "Splatted by the author",
   quote: "has a quote",
-  imported: "List loaded",
-  noNewRelays: "List loaded",
-  noRelayList: "No list was found",
   pubkeyFetching: "Loading…",
   loadingMessages: [
     "Reticulating splines…",

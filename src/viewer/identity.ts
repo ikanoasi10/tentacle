@@ -13,7 +13,6 @@ export interface IdentityDeps {
   relayLists: RelayListStore;
   save: () => void;
   addRelay: (url: string, manual?: boolean) => void;
-  importNote: (text: string) => void;
   retainAuthors: (authors: Set<string>) => void;
   dropBacklog: () => void;
   onImportBusy?: (busy: boolean) => void;
@@ -114,7 +113,6 @@ export class IdentityControl {
     if (this.importPhase.phase !== "awaiting") return;
     this.importPhase = { phase: "idle" };
     this.notifyImportWaiters();
-    this.deps.importNote(this.rlistSeen.createdAt >= 0 ? t().noNewRelays : t().noRelayList);
   }
 
   applyRelayList(ev: NostrEvent) {
@@ -126,13 +124,9 @@ export class IdentityControl {
       return;
     }
     this.rlistSeen = watermarkOf(ev);
-    const before = onRelays(this.settings).length;
-    const awaiting = this.importPhase.phase === "awaiting";
     this.importPhase = { phase: "idle" };
     this.notifyImportWaiters();
     readRelaysOf(ev).forEach((url) => this.deps.addRelay(url, manual));
-    const added = onRelays(this.settings).length - before;
-    if (awaiting) this.deps.importNote(added ? t().imported : t().noNewRelays);
   }
 
   async bootstrapFromLookup(pk: string) {
