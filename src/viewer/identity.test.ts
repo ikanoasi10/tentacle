@@ -970,6 +970,63 @@ describe("IdentityControl contacts fallback guards", () => {
     expect(lookups.contacts).toBe(2);
   });
 
+  it("does not want a relay list before manual import is armed", async () => {
+    lookups.relayList = 0;
+    const { identity, relayListWants } = harness([]);
+    identity.setPubkey(PK);
+    await flush();
+    expect(relayListWants).toEqual([]);
+    expect(lookups.relayList).toBe(0);
+  });
+
+  it("looks up contacts again after the key is reapplied", async () => {
+    lookups.contacts = 0;
+    lookups.contactsEv = null;
+    const { identity, settings } = harness([]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    await flush();
+    expect(lookups.contacts).toBe(1);
+    identity.setPubkey(PK);
+    await flush();
+    expect(lookups.contacts).toBe(2);
+  });
+
+  it("does not fall back when contacts at time zero were seen", async () => {
+    vi.useFakeTimers();
+    try {
+      lookups.contacts = 0;
+      const { identity, settings } = harness(["wss://own.example.com"]);
+      settings.feed = "follow";
+      identity.setPubkey(PK);
+      identity.applyContacts({
+        id: "c0",
+        pubkey: PK,
+        created_at: 0,
+        kind: 3,
+        tags: [],
+        content: "",
+        sig: "s",
+      });
+      identity.applyFeed();
+      await vi.advanceTimersByTimeAsync(CONTACTS_FALLBACK_MS + 100);
+      expect(lookups.contacts).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not look up twice when the key is reapplied during bootstrap", async () => {
+    lookups.relayList = 0;
+    lookups.relayListEv = null;
+    const { identity } = harness([]);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    identity.setPubkey(PK);
+    await flush();
+    expect(lookups.relayList).toBe(1);
+  });
+
   it("does not touch feed authors when contacts land outside the follow feed", () => {
     const { identity, feedAuthors } = harness(["wss://own.example.com"]);
     identity.setPubkey(PK);
