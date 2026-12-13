@@ -1,7 +1,7 @@
 import { CONTACTS_FALLBACK_MS } from "../constants";
 import type { PoolLike } from "../core/pool";
 import { fetchContactsViaLookup, fetchRelayListViaLookup } from "../core/query";
-import type { RelayListStore } from "../core/stores";
+import { isNewerReplaceable, type RelayListStore } from "../core/stores";
 import { followeesOf, pubkeyFromBech32, readRelaysOf } from "../core/text";
 import type { NostrEvent } from "../types";
 import { onRelays, type Settings } from "./settings";
@@ -27,7 +27,7 @@ const NO_EVENT: Watermark = { createdAt: -1, id: "" };
 const watermarkOf = (ev: NostrEvent): Watermark => ({ createdAt: ev.created_at, id: ev.id });
 
 const isNewer = (ev: NostrEvent, mark: Watermark): boolean =>
-  ev.created_at > mark.createdAt || (ev.created_at === mark.createdAt && ev.id < mark.id);
+  isNewerReplaceable(ev, { createdAt: mark.createdAt, eventId: mark.id });
 
 const isSame = (ev: NostrEvent, mark: Watermark): boolean =>
   ev.created_at === mark.createdAt && ev.id === mark.id;
