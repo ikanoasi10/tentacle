@@ -1,4 +1,4 @@
-import { CLEAR_DELAY_MS } from "../constants";
+import { CLEAR_DELAY_MS } from "../../constants";
 import { bombButtonIcon, createBombControl } from "./bomb.view";
 
 interface BombDeps {

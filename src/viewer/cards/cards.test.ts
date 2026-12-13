@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { type Aggregator } from "../core/aggregator";
-import { type ProfileStore } from "../core/stores";
-import { EDGE_DRAW_MS, PACKET_MS } from "../constants";
+import { type Aggregator } from "../../core/aggregator";
+import { type ProfileStore } from "../../core/stores";
+import { EDGE_DRAW_MS, PACKET_MS } from "../../constants";
 import { type ShowItem } from "../types";
 import { noteEncode } from "nostr-tools/nip19";
 
 import { CardStage } from "./cards";
-import { arcPath, imageBlock } from "./stage";
+import { arcPath, imageBlock } from "../stage";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

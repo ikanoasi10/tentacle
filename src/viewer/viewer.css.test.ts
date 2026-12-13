@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { css } from "./viewer.css";
 import { IMAGE_FRAME_MAX_H_PX, IMAGE_FRAME_MAX_W_PX } from "../constants";
-import { contrastRatio } from "./custom-theme";
+import { contrastRatio } from "./theme/custom-theme";
 
 describe("viewer css", () => {
   it("has no unresolved interpolations", () => {

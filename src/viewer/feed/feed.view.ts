@@ -1,6 +1,7 @@
-import { t } from "../core/i18n";
-import { globeIcon, iconElement, keyIcon, peopleIcon } from "../assets/icons";
-import { withTooltip } from "./tooltip.view";
+import { createToolButton } from "../tool-button.view";
+import { t } from "../../core/i18n";
+import { globeIcon, iconElement, keyIcon, peopleIcon } from "../../assets/icons";
+import { withTooltip } from "../tooltip.view";
 
 export function feedButtonIcon(feed: string): SVGElement {
   return iconElement(feed === "follow" ? peopleIcon : globeIcon);
@@ -21,12 +22,7 @@ export function createFeedControl(): {
 } {
   const pop = document.createElement("ui-popover");
   const trigger = document.createElement("ui-popover-trigger");
-  const btn = document.createElement("button");
-  btn.className = "toolbtn feedbtn";
-  btn.setAttribute("aria-label", t().feed);
-  btn.appendChild(feedButtonIcon("public"));
-  const wrap = document.createElement("ui-button");
-  wrap.appendChild(btn);
+  const { wrap, btn } = createToolButton("feedbtn", t().feed, feedButtonIcon("public"));
   trigger.appendChild(wrap);
   const content = document.createElement("ui-popover-content");
   content.className = "feedpanel";

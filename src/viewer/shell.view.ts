@@ -1,7 +1,7 @@
 import iconUrl from "../assets/app-icon.webp";
 import { t } from "../core/i18n";
 import { toolbarRelayIcon } from "./nodes.view";
-import { panelContentHtml } from "./panel.view";
+import { panelContentHtml } from "./panel/panel.view";
 import { css } from "./viewer.css";
 
 export function shellHtml(hint: string, relayListOnly = false): string {

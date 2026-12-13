@@ -1,5 +1,5 @@
-import type { PoolLike } from "../core/pool";
-import { onRelays, type Settings } from "./settings";
+import type { PoolLike } from "../../core/pool";
+import { onRelays, type Settings } from "../settings";
 import { createAddBox, createChip } from "./panel.view";
 
 interface PanelDeps {

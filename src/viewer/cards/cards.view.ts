@@ -1,4 +1,4 @@
-import { avatarIcon, keyIcon, quoteIcon, splatIcon } from "../assets/icons";
+import { avatarIcon, keyIcon, quoteIcon, splatIcon } from "../../assets/icons";
 
 export function relayCountText(n: number): string {
   return `found on ${n} ${n === 1 ? "relay" : "relays"}`;

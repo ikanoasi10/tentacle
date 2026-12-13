@@ -1,4 +1,4 @@
-import { type Settings } from "./settings";
+import { type Settings } from "../settings";
 import { customColorScheme, DEFAULT_CUSTOM_THEME, deriveCustomTokens } from "./custom-theme";
 import { createThemeControl, themeButtonIcon } from "./theme.view";
 

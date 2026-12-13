@@ -11,10 +11,10 @@ import { Aggregator } from "../core/aggregator";
 import { reactionTargetId } from "../core/reactions";
 import { locale, resolveLocale, setLocale, t } from "../core/i18n";
 import type { PoolLike } from "../core/pool";
-import { AboutControl } from "./about";
-import { CardStage } from "./cards";
+import { AboutControl } from "./about/about";
+import { CardStage } from "./cards/cards";
 import { createNodeElement, toolbarRelayIcon } from "./nodes.view";
-import { SettingsPanel } from "./panel";
+import { SettingsPanel } from "./panel/panel";
 import { type BootScreen, startBootScreen } from "./boot";
 import { shellHtml } from "./shell.view";
 
@@ -22,13 +22,13 @@ import { loadSettings, onRelays } from "./settings";
 import { defaultPos, pixelShiftOffset, relaxNodes } from "./stage";
 import { ProfileStore, RelayListStore } from "../core/stores";
 import { normalizeRelayUrl, pubkeyFromBech32 } from "../core/text";
-import { BombControl } from "./bomb";
+import { BombControl } from "./bomb/bomb";
 import { browserFlavor } from "./browser-flavor";
 import type { ViewerFlavor } from "./flavor";
 import { licenses } from "./licenses.generated";
-import { FeedControl } from "./feed";
+import { FeedControl } from "./feed/feed";
 import { IdentityControl } from "./identity";
-import { ThemeControl } from "./theme";
+import { ThemeControl } from "./theme/theme";
 import { keepScreenAwake } from "./wake-lock";
 
 import {

@@ -1,6 +1,6 @@
-import { t } from "../core/i18n";
-import { pubkeyColor } from "../core/pubkey-color";
-import type { Settings } from "./settings";
+import { t } from "../../core/i18n";
+import { pubkeyColor } from "../../core/pubkey-color";
+import type { Settings } from "../settings";
 import { createFeedControl, feedButtonIcon } from "./feed.view";
 
 interface FeedDeps {
