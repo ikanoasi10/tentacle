@@ -23,8 +23,8 @@ export function bombIcon(size: number): SVGElement {
 }
 
 const BURST_PATH =
-  "M4 20 1.8 11.5l5.2 2L9 4.5l2.8 5.5 4.2-4.5.8 7 5.2-.5-2.5 8z " +
-  "M7.5 20 6.5 15l3.5 1.2 1.8-4.2 2.4 3.8 3.3-1.3-1 5.5z";
+  "M3.5 21 .8 10l6 2.2L9.5 2.5l3.2 6.3 4.8-5 .9 8 5.8-.6L21 21z " +
+  "M7.3 21 6.2 15l4 1.4 2-4.8 2.7 4.3 3.8-1.5L17.5 21z";
 
 function burstIcon(size: number): SVGElement {
   const el = document.createElementNS(SVG_NS, "svg");
@@ -69,7 +69,7 @@ export function createBombControl(): {
   const label = document.createElement("span");
   label.className = "armlabel";
   label.textContent = t().bombButton;
-  armBtn.append(fill, burstIcon(15), label);
+  armBtn.append(fill, burstIcon(17), label);
   content.append(armBtn);
   pop.append(withTooltip(trigger, t().bomb, "top"), content);
   return { pop, btn, armBtn };
