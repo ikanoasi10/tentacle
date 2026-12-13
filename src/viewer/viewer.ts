@@ -276,10 +276,7 @@ export class TentacleViewer extends HTMLElement {
     this.identity.stop();
     if (this.pixelShiftTimer !== null) window.clearInterval(this.pixelShiftTimer);
     this.pixelShiftTimer = null;
-    if (this.eggTimer !== null) window.clearInterval(this.eggTimer);
-    this.eggTimer = null;
-    if (this.eggSwapTimer !== null) window.clearTimeout(this.eggSwapTimer);
-    this.eggSwapTimer = null;
+    this.stopEggTimers();
     this.cardStage?.stop();
     this.theme?.stop();
     this.stopWakeLock?.();
@@ -704,16 +701,16 @@ export class TentacleViewer extends HTMLElement {
     return { x: nr.left - sr.left + nr.width / 2, y: nr.top - sr.top + NODE_ANCHOR_Y };
   }
 
+  private stopEggTimers() {
+    if (this.eggTimer !== null) window.clearInterval(this.eggTimer);
+    this.eggTimer = null;
+    if (this.eggSwapTimer !== null) window.clearTimeout(this.eggSwapTimer);
+    this.eggSwapTimer = null;
+  }
+
   private toggleEgg() {
     this.eggOn = !this.eggOn;
-    if (this.eggTimer !== null) {
-      window.clearInterval(this.eggTimer);
-      this.eggTimer = null;
-    }
-    if (this.eggSwapTimer !== null) {
-      window.clearTimeout(this.eggSwapTimer);
-      this.eggSwapTimer = null;
-    }
+    this.stopEggTimers();
     if (this.eggOn) {
       this.rotateEggMessage(true);
       this.eggTimer = window.setInterval(() => this.rotateEggMessage(), EGG_MESSAGE_MS);
