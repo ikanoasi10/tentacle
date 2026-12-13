@@ -94,8 +94,6 @@ export const css = `
   --sp-8:8px;
   --sp-12:12px;
   --sp-16:16px;
-  --sp-24:24px;
-  --sp-32:32px;
   --fs-11:11px;
   --fs-12:12px;
   --fs-13:13px;

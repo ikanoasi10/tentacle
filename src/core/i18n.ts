@@ -9,13 +9,13 @@ export interface Strings {
   loginButton: string;
   loginNote: string;
   loginLabel: string;
-  loginAction2: string;
+  loginVerb: string;
   loginGuide: string;
   switchKey: string;
   logoutLabel: string;
   loggedIn: string;
   followGuide: string;
-  loginAction: string;
+  easyAddAction: string;
   dataSaver: string;
   dataSaverNote: string;
   addRelay: string;
@@ -47,13 +47,13 @@ const ja: Strings = {
   loginButton: "らくらく追加",
   loginNote: "ログインしたユーザーの読み込みリレーを追加します",
   loginLabel: "ログイン",
-  loginAction2: "ログインする",
+  loginVerb: "ログインする",
   loginGuide: "公開鍵を取得します",
   switchKey: "切り替え",
   logoutLabel: "ログアウトする",
   loggedIn: "ログイン済み",
   followGuide: "フォロー中のみ表示するには{login}が必要です",
-  loginAction: "追加",
+  easyAddAction: "追加",
   dataSaver: "データセーバー",
   dataSaverNote: "有効にすると、画像表示を省略します",
   addRelay: "リレーを追加",
@@ -92,13 +92,13 @@ const en: Strings = {
   loginButton: "Easy add",
   loginNote: "Adds the read relays of the logged-in user",
   loginLabel: "Login",
-  loginAction2: "Log in",
+  loginVerb: "Log in",
   loginGuide: "Gets your public key",
   switchKey: "Switch",
   logoutLabel: "Log out",
   loggedIn: "Logged in",
   followGuide: "The follow feed needs a {login}",
-  loginAction: "Add",
+  easyAddAction: "Add",
   dataSaver: "Data saver",
   dataSaverNote: "When on, image display is omitted",
   addRelay: "Add relay",
