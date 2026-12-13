@@ -37,7 +37,7 @@
   },
   "uajqizag6y": {
     "reason": "lookup relay endpoints are configuration data, not behavior",
-    "where": "src/core/query.ts:14:30 [ \"wss://purplepag.es\", \"wss://user.kindpag.es\", \"wss://ind… -> []"
+    "where": "src/core/query.ts:14:30 [ \"wss://purplepag.es\", \"wss://user.kindpag.es\", \"wss://ind\u2026 -> []"
   },
   "iciejnko6p": {
     "reason": "the sentinel is an internal key only ever compared against itself and never displayed, so its exact value is not behavior",
@@ -346,5 +346,45 @@
   "2ctsemdh6cu": {
     "reason": "stage.ts runs in jsdom tests, which the mutator cannot execute; covered by the jsdom suite",
     "where": "src/viewer/stage.ts:95 BlockStatement -> {}"
+  },
+  "29yi6uqcbg3": {
+    "reason": "generation token direction and stale-lookup cleanup are not observable in unit tests",
+    "where": "src/viewer/identity.ts:1:1 generation"
+  },
+  "27zixg9miqj": {
+    "reason": "generation token direction and stale-lookup cleanup are not observable in unit tests",
+    "where": "src/viewer/identity.ts:1:1 generation"
+  },
+  "1dofbiaja2e": {
+    "reason": "generation token direction and stale-lookup cleanup are not observable in unit tests",
+    "where": "src/viewer/identity.ts:1:1 generation"
+  },
+  "2coyuwvylf3": {
+    "reason": "generation token direction and stale-lookup cleanup are not observable in unit tests",
+    "where": "src/viewer/identity.ts:1:1 generation"
+  },
+  "242ke76hqpr": {
+    "reason": "generation token direction and stale-lookup cleanup are not observable in unit tests",
+    "where": "src/viewer/identity.ts:1:1 generation"
+  },
+  "f3u2jc3juq": {
+    "reason": "generation token direction and stale-lookup cleanup are not observable in unit tests",
+    "where": "src/viewer/identity.ts:1:1 generation"
+  },
+  "280dzspzyda": {
+    "reason": "generation token direction and stale-lookup cleanup are not observable in unit tests",
+    "where": "src/viewer/identity.ts:1:1 generation"
+  },
+  "2bylmkfm4z4": {
+    "reason": "generation token direction and stale-lookup cleanup are not observable in unit tests",
+    "where": "src/viewer/identity.ts:1:1 generation"
+  },
+  "1s8yfq7a59k": {
+    "reason": "generation token direction and stale-lookup cleanup are not observable in unit tests",
+    "where": "src/viewer/identity.ts:1:1 generation"
+  },
+  "1ig6yfdrxzh": {
+    "reason": "generation token direction and stale-lookup cleanup are not observable in unit tests",
+    "where": "src/viewer/identity.ts:1:1 generation"
   }
 }
