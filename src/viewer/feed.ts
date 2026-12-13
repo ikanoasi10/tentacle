@@ -72,8 +72,8 @@ export class FeedControl {
     };
     pop.addEventListener("openchange", (e) => {
       this.open = (e as CustomEvent).detail.value as boolean;
+      this.refresh();
       if (this.open) btn.textContent = "×";
-      else this.refresh();
     });
     seg.addEventListener("change", sync);
     seg.addEventListener("input", sync);
