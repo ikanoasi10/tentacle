@@ -89,6 +89,29 @@ function harness(relays: string[], withBusy = true) {
   };
 }
 
+describe("IdentityControl importRelays", () => {
+  it("does nothing without a pubkey", () => {
+    const { identity, relayListWants, busy } = harness([]);
+    identity.importRelays();
+    expect(relayListWants).toEqual([]);
+    expect(busy).toEqual([]);
+  });
+
+  it("imports as manual with a pubkey and reports busy", async () => {
+    lookups.relayList = 0;
+    lookups.relayListEv = listEv("ev1", 100, ["wss://listed.example.com"]);
+    const { identity, settings, adds, relayListWants, busy } = harness([]);
+    settings.pubkey = PK;
+    identity.importRelays();
+    expect(relayListWants).toEqual([PK]);
+    expect(busy).toEqual([true, true]);
+    await sleep(20);
+    expect(lookups.relayList).toBe(1);
+    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: true }]);
+    expect(busy.at(-1)).toBe(false);
+  });
+});
+
 describe("IdentityControl relay list import", () => {
   it("holds whenImportSettled until the relay list lands", async () => {
     const { identity } = harness(["wss://own.example.com"]);
