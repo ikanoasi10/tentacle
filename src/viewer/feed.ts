@@ -32,15 +32,15 @@ export class FeedControl {
   }
 
   refresh() {
-    if (this.account)
-      this.account.hidden =
-        !this.loginEnabled || this.current() !== "follow" || !this.deps.settings.pubkey;
+    if (this.account) this.account.hidden = !this.loginEnabled || this.current() !== "follow";
+    if (this.accountName) this.accountName.hidden = !this.deps.settings.pubkey;
     const nameText = this.accountName?.querySelector("span");
     if (nameText) nameText.textContent = t().loggedIn;
     const keyIcon = this.accountName?.querySelector("svg") as SVGElement | null;
     if (keyIcon && this.deps.settings.pubkey)
       keyIcon.style.color = "#" + this.deps.settings.pubkey.slice(0, 6);
-    if (this.accountBtn) this.accountBtn.textContent = t().logoutLabel;
+    if (this.accountBtn)
+      this.accountBtn.textContent = this.deps.settings.pubkey ? t().logoutLabel : t().loginAction2;
     if (this.btn && !this.open) this.btn.replaceChildren(feedButtonIcon(this.current()));
     if (!this.seg) return;
     const seg = this.seg as unknown as { value?: string };
@@ -62,7 +62,9 @@ export class FeedControl {
     this.account = account;
     this.accountName = accountName;
     this.accountBtn = accountBtn;
-    accountBtn.addEventListener("click", () => this.deps.onLogout());
+    accountBtn.addEventListener("click", () =>
+      this.deps.settings.pubkey ? this.deps.onLogout() : this.deps.onLogin(),
+    );
     this.btn = btn;
     const sync = () => {
       const v = (seg as unknown as { value?: string }).value;
@@ -70,8 +72,8 @@ export class FeedControl {
     };
     pop.addEventListener("openchange", (e) => {
       this.open = (e as CustomEvent).detail.value as boolean;
+      this.refresh();
       if (this.open) btn.textContent = "×";
-      else this.refresh();
     });
     seg.addEventListener("change", sync);
     seg.addEventListener("input", sync);
