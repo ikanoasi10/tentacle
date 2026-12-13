@@ -144,6 +144,7 @@ interface CardStageDeps {
 
 export class CardStage {
   private cards = new Map<string, CardState>();
+  private edges = new Map<string, SVGPathElement>();
   private reactionBuffer = new Map<string, NostrEvent[]>();
   private silhouetteCache = new Map<string, string>();
   private cardZ = CARD_Z_BASE;
@@ -155,12 +156,28 @@ export class CardStage {
   private profiles: ProfileStore;
   private aggregator: Aggregator;
 
-  private edgeEl(cardId: string, url: string): Element | null {
-    return this.svg.querySelector(`[data-card="${cardId}"][data-relay="${CSS.escape(url)}"]`);
+  private edgeKey(cardId: string, url: string): string {
+    return `${cardId}\n${url}`;
   }
 
-  private edgeEls(cardId: string): NodeListOf<Element> {
-    return this.svg.querySelectorAll(`[data-card="${cardId}"]`);
+  private edgeEl(cardId: string, url: string): SVGPathElement | null {
+    return this.edges.get(this.edgeKey(cardId, url)) ?? null;
+  }
+
+  private edgeEls(cardId: string): SVGPathElement[] {
+    return [...this.edges.entries()]
+      .filter(([key]) => key.startsWith(`${cardId}\n`))
+      .map(([, el]) => el);
+  }
+
+  private addEdge(cardId: string, url: string, path: SVGPathElement) {
+    this.edges.set(this.edgeKey(cardId, url), path);
+    this.svg.appendChild(path);
+  }
+
+  private removeEdge(cardId: string, url: string) {
+    this.edgeEl(cardId, url)?.remove();
+    this.edges.delete(this.edgeKey(cardId, url));
   }
 
   constructor(private deps: CardStageDeps) {
@@ -382,7 +399,7 @@ export class CardStage {
       this.dropDeclared(card, url);
       if (!card.deliveredBy.delete(url)) return;
       card.flowReady.delete(url);
-      this.edgeEl(card.id, url)?.remove();
+      this.removeEdge(card.id, url);
       const f = footerSpan(card);
       if (f) f.textContent = foundText(card.deliveredBy);
       if (this.focusCard === card) this.syncMarks();
@@ -724,13 +741,13 @@ export class CardStage {
       this.flyPacket(card, url, i * EXIT_STAGGER_MS),
     );
     const exitState = { i: card.deliveredBy.size, retractWait: 0 };
-    this.svg.querySelectorAll(`[data-card="${card.id}"].dotted`).forEach((p) => {
-      (p as SVGPathElement).dataset.retract = String(
-        performance.now() + exitState.i * EXIT_STAGGER_MS,
-      );
-      exitState.retractWait = exitState.i * EXIT_STAGGER_MS + PACKET_MS;
-      exitState.i++;
-    });
+    this.edgeEls(card.id)
+      .filter((p) => p.classList.contains("dotted"))
+      .forEach((p) => {
+        p.dataset.retract = String(performance.now() + exitState.i * EXIT_STAGGER_MS);
+        exitState.retractWait = exitState.i * EXIT_STAGGER_MS + PACKET_MS;
+        exitState.i++;
+      });
     if (exitState.retractWait > 0) flights.push(sleep(exitState.retractWait));
     card.el.classList.add("gone");
     this.pokeEdges();
@@ -757,7 +774,7 @@ export class CardStage {
       [...card.declared].forEach((url) => {
         if (own.has(normalizeRelayUrl(url) ?? url)) return;
         card.declared.delete(url);
-        this.edgeEl(card.id, url)?.remove();
+        this.removeEdge(card.id, url);
       });
       this.drawDeclaredFor(card);
     });
@@ -778,7 +795,7 @@ export class CardStage {
       if (!n) return;
       const path = createEdgePath(arcPath(cx, cy, n.x, n.y), card.id, url, false, true);
       path.dataset.born = String(performance.now());
-      this.svg.appendChild(path);
+      this.addEdge(card.id, url, path);
       card.declared.add(url);
       this.pokeEdges();
     });
@@ -789,7 +806,7 @@ export class CardStage {
     [...card.declared].forEach((url) => {
       if ((normalizeRelayUrl(url) ?? url) !== key) return;
       card.declared.delete(url);
-      this.edgeEl(card.id, url)?.remove();
+      this.removeEdge(card.id, url);
     });
   }
 
@@ -848,6 +865,9 @@ export class CardStage {
     card.objectUrls.clear();
     card.el.remove();
     this.edgeEls(card.id).forEach((p) => p.remove());
+    [...this.edges.keys()]
+      .filter((key) => key.startsWith(`${card.id}\n`))
+      .forEach((key) => this.edges.delete(key));
     this.cards.delete(card.id);
     if (this.focusCard === card) {
       this.focusCard = null;
@@ -863,14 +883,12 @@ export class CardStage {
     if (cr.width === 0) return;
     const { x: cx, y: cy } = localCenter(cr, sr);
     card.deliveredBy.forEach((url) => {
-      const existing = this.svg.querySelector(
-        `[data-card="${card.id}"][data-relay="${CSS.escape(url)}"]`,
-      );
+      const existing = this.edgeEl(card.id, url);
       if (existing) return;
       const n = this.deps.nodeCenter(url);
       if (!n) return;
       const path = createEdgePath(arcPath(cx, cy, n.x, n.y), card.id, url, this.weakFor(card, url));
-      this.svg.appendChild(path);
+      this.addEdge(card.id, url, path);
       card.flowReady.set(url, performance.now() + (animate ? EDGE_DRAW_MS + EDGE_SETTLE_MS : 0));
       if (animate) {
         path.setAttribute("pathLength", "1");
