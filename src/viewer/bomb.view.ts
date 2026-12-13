@@ -35,12 +35,10 @@ export function createBombControl(): {
   const armBtn = document.createElement("button");
   armBtn.className = "armbtn";
   armBtn.disabled = true;
-  const fill = document.createElement("span");
-  fill.className = "armfill";
   const label = document.createElement("span");
   label.className = "armlabel";
   label.textContent = t().bombButton;
-  armBtn.append(fill, burstIcon(17), label);
+  armBtn.append(burstIcon(14), label);
   content.append(armBtn);
   pop.append(withTooltip(trigger, t().bomb, "top"), content);
   return { pop, btn, armBtn };

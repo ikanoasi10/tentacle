@@ -192,13 +192,11 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
   &::-webkit-scrollbar { width:var(--sp-8); }
   &::-webkit-scrollbar-thumb { background:var(--t-border-strong); border-radius:var(--r-4); }
   &::-webkit-scrollbar-track { background:transparent; } }
-.bombpanel { padding:var(--sp-12); }
-.armbtn { position:relative; overflow:hidden; display:inline-flex; align-items:center; gap:var(--sp-8);
-  background:var(--t-btn-bg); color:var(--t-btn-text); border:var(--bw-1) solid var(--t-border-strong); border-radius:var(--r-8);
-  padding:var(--sp-8) var(--sp-12); font-size:var(--fs-13); cursor:pointer; opacity:.55;
-  .armfill { position:absolute; inset:0; background:var(--t-accent); opacity:.35; transform:scaleX(0);
-    transform-origin:left center; }
-  &.arming .armfill { transform:scaleX(1); transition:transform ${CLEAR_DELAY_MS}ms linear; }
+.bombpanel { padding:var(--sp-8) var(--sp-12); }
+.armbtn { position:relative; overflow:hidden; display:inline-flex; align-items:center; gap:var(--sp-6);
+  background:none; color:var(--t-muted); border:none; border-radius:var(--r-4);
+  padding:var(--sp-4); font:inherit; font-size:var(--fs-12); cursor:pointer; opacity:.55;
+  .armlabel { text-decoration:underline; }
   &.armed { opacity:1; }
   .armlabel { position:relative; }
   svg { display:block; position:relative; } }
