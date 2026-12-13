@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SETTINGS_KEY } from "../constants";
-import { loadSettings, onRelays } from "./settings";
+import { loadSettings, onRelays, persistedSettings } from "./settings";
 
 describe("loadSettings dataSaver", () => {
   it("keeps a stored true and drops anything else", () => {
@@ -52,5 +52,34 @@ describe("loadSettings relays", () => {
       { url: "wss://b.example.com", on: false },
     ]);
     expect(onRelays(s)).toEqual(["wss://a.example.com"]);
+  });
+});
+
+describe("persistedSettings", () => {
+  it("keeps stored values for host-provided fields", () => {
+    const settings = {
+      relays: [{ url: "wss://host.example.com", on: true }],
+      positions: {},
+      pubkey: "a".repeat(64),
+    };
+    const stored = {
+      relays: [{ url: "wss://user.example.com", on: true }],
+      positions: {},
+      pubkey: "b".repeat(64),
+    };
+    const out = persistedSettings(
+      settings,
+      { relays: settings.relays, pubkey: settings.pubkey },
+      stored,
+    );
+    expect(out.relays).toEqual(stored.relays);
+    expect(out.pubkey).toBe(stored.pubkey);
+  });
+
+  it("saves current values without host config", () => {
+    const settings = { relays: [{ url: "wss://user.example.com", on: true }], positions: {} };
+    expect(persistedSettings(settings, {}, { relays: [], positions: {} }).relays).toEqual(
+      settings.relays,
+    );
   });
 });

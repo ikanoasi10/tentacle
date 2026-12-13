@@ -18,7 +18,7 @@ import { SettingsPanel } from "./panel/panel";
 import { type BootScreen, startBootScreen } from "./boot";
 import { shellHtml } from "./shell.view";
 
-import { loadSettings, onRelays } from "./settings";
+import { loadSettings, onRelays, persistedSettings, type HostConfig } from "./settings";
 import { defaultPos, pixelShiftOffset, relaxNodes } from "./stage";
 import { ProfileStore, RelayListStore } from "../core/stores";
 import { normalizeRelayUrl, pubkeyFromBech32 } from "../core/text";
@@ -58,6 +58,8 @@ const activeViewer: { current: TentacleViewer | null } = { current: null };
 export class TentacleViewer extends HTMLElement {
   private root = this.attachShadow({ mode: "open" });
   private settings = loadSettings();
+  private stored = loadSettings();
+  private host: HostConfig = {};
   private flavor: ViewerFlavor;
   private pool: PoolLike;
   private aggregator = new Aggregator(AGGREGATION_WINDOW_MS);
@@ -175,14 +177,18 @@ export class TentacleViewer extends HTMLElement {
         .split(",")
         .map((s) => normalizeRelayUrl(s))
         .filter((u): u is string => !!u);
-      this.settings.relays = [...new Set(urls)].map((url) => ({ url, on: true }));
+      this.host.relays = [...new Set(urls)].map((url) => ({ url, on: true }));
+      this.settings.relays = this.host.relays.map((r) => ({ ...r }));
     }
     const pkAttr = this.getAttribute("pubkey")?.trim();
     if (pkAttr) {
       const pk = /^[0-9a-f]{64}$/.test(pkAttr) ? pkAttr : pubkeyFromBech32(pkAttr);
-      if (pk && pk !== this.settings.pubkey) {
-        this.settings.pubkey = pk;
-        delete this.settings.followees;
+      if (pk) {
+        this.host.pubkey = pk;
+        if (pk !== this.settings.pubkey) {
+          this.settings.pubkey = pk;
+          delete this.settings.followees;
+        }
       }
     }
   }
@@ -296,7 +302,10 @@ export class TentacleViewer extends HTMLElement {
 
   private save() {
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
+      localStorage.setItem(
+        SETTINGS_KEY,
+        JSON.stringify(persistedSettings(this.settings, this.host, this.stored)),
+      );
     } catch {}
     this.updateReactionTargets();
   }
@@ -419,6 +428,7 @@ export class TentacleViewer extends HTMLElement {
       localStorage.removeItem(SETTINGS_KEY);
     } catch {}
     const fresh = loadSettings();
+    this.stored = loadSettings();
     const bag = this.settings as unknown as Record<string, unknown>;
     Object.keys(bag).forEach((k) => delete bag[k]);
     Object.assign(this.settings, fresh);

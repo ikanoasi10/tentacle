@@ -62,3 +62,21 @@ export function loadSettings(): Settings {
   // decentralized), so a first run starts empty until they add some.
   return { relays: [], positions: {} };
 }
+
+export interface HostConfig {
+  relays?: RelayEntry[];
+  pubkey?: string;
+}
+
+export function persistedSettings(
+  settings: Settings,
+  host: HostConfig,
+  stored: Settings,
+): Settings {
+  return {
+    ...settings,
+    relays: host.relays ? stored.relays : settings.relays,
+    pubkey: host.pubkey ? stored.pubkey : settings.pubkey,
+    followees: host.pubkey ? stored.followees : settings.followees,
+  };
+}
