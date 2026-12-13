@@ -385,6 +385,12 @@ describe("custom emoji (NIP-30)", () => {
     ]);
   });
 
+  it("skips a mention overlapping an earlier emoji segment", () => {
+    const code = npubEncode("a".repeat(64));
+    const segs = parseMentions(`:${code}:`, [["emoji", code, "https://example.com/n.png"]]);
+    expect(segs).toEqual([{ type: "emoji", shortcode: code, url: "https://example.com/n.png" }]);
+  });
+
   it("leaves an untagged shortcode as text", () => {
     expect(parseMentions("hi :yabu: !", [])).toEqual([{ type: "text", text: "hi :yabu: !" }]);
   });
