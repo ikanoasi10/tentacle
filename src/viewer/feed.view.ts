@@ -1,16 +1,14 @@
 import { t } from "../core/i18n";
-import { GLOBE_PATH, PEOPLE_PATH, strokeIcon } from "../assets/icons";
+import { globeIcon, iconElement, peopleIcon } from "../assets/icons";
 import { withTooltip } from "./tooltip.view";
 
-const icon = strokeIcon;
-
 export function feedButtonIcon(feed: string): SVGElement {
-  return icon(feed === "follow" ? PEOPLE_PATH : GLOBE_PATH, 17);
+  return iconElement(feed === "follow" ? peopleIcon : globeIcon);
 }
 
 const SEGMENT_ITEMS = [
-  ["public", "feedPublic", GLOBE_PATH],
-  ["follow", "feedFollow", PEOPLE_PATH],
+  ["public", "feedPublic", globeIcon],
+  ["follow", "feedFollow", peopleIcon],
 ] as const;
 
 export function createFeedControl(): {
@@ -39,7 +37,7 @@ export function createFeedControl(): {
     item.setAttribute("value", value);
     item.setAttribute("aria-label", label);
     item.title = label;
-    item.appendChild(icon(d, 15));
+    item.appendChild(iconElement(d, 15));
     seg.appendChild(item);
   });
   content.appendChild(seg);

@@ -1,16 +1,6 @@
 import { t } from "../core/i18n";
 import { type RelayStatus } from "../core/pool";
-import { DB_PATHS, iconHtml } from "../assets/icons";
-
-const leafIcon = iconHtml(
-  `<path d="M5.5 18.5C5.5 11 10.5 5.5 19 5c.3 8.5-4.7 13.5-12 13.5"/><path d="M5.5 18.5C8 14 11.5 10.5 16 8"/>`,
-  17,
-);
-
-const easyAddIcon = iconHtml(
-  `<mask id="easy-add-cut"><rect width="24" height="24" fill="#fff"/><g stroke="#000" stroke-width="3.8"><path d="M19 16.2v5.6M16.2 19h5.6"/></g></mask><g transform="translate(-1.5 .5) scale(.92)" mask="url(#easy-add-cut)">${DB_PATHS}</g><path d="M19 16.2v5.6M16.2 19h5.6"/>`,
-  17,
-);
+import { easyAddIcon, leafIcon } from "../assets/icons";
 
 export function panelContentHtml(): string {
   return `<div class="chips"></div>

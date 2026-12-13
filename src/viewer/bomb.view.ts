@@ -1,13 +1,13 @@
 import { t } from "../core/i18n";
-import { BOMB_PATH, BURST_PATH, strokeIcon } from "../assets/icons";
+import { bombIcon as bombSvg, burstIcon as burstSvg, iconElement } from "../assets/icons";
 import { withTooltip } from "./tooltip.view";
 
 export function bombIcon(size: number): SVGElement {
-  return strokeIcon(BOMB_PATH, size);
+  return iconElement(bombSvg, size);
 }
 
 function burstIcon(size: number): SVGElement {
-  return strokeIcon(BURST_PATH, size, 2.2);
+  return iconElement(burstSvg, size);
 }
 
 export function bombButtonIcon(): SVGElement {

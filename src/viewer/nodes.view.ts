@@ -1,7 +1,7 @@
-import { DB_PATHS, iconHtml } from "../assets/icons";
+import { relayIcon } from "../assets/icons";
 
-const dbIcon = `<svg viewBox="0 0 24 24" aria-hidden="true">${DB_PATHS}</svg>`;
-export const toolbarRelayIcon = iconHtml(DB_PATHS, 17);
+const dbIcon = relayIcon.replace(/ width="17" height="17"/, "");
+export const toolbarRelayIcon = relayIcon;
 
 export function createNodeElement(url: string): HTMLElement {
   const el = document.createElement("div");

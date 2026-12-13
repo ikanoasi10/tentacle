@@ -11,13 +11,10 @@ import {
 } from "../constants";
 import iconUrl from "../assets/icon.webp";
 import { createCardElement, ensureAvatarImage } from "./cards.view";
-import { iconHtml } from "../assets/icons";
+import { aboutIcon } from "../assets/icons";
 import type { HostLicense } from "./flavor";
 
-export const aboutIcon = iconHtml(
-  `<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><path d="M12 7.8h.01" stroke-width="2.4"/>`,
-  17,
-);
+export { aboutIcon };
 
 function aboutLine(
   label: string,
