@@ -221,6 +221,7 @@ export class IdentityControl {
     this.contactsTriedFor = null;
     this.deps.save();
     if (this.settings.feed === "follow") this.applyFeed();
+    if (this.manualArmed) this.bootstrapLookupTried = false;
     this.importPhase = { phase: "awaiting", manual: this.manualArmed };
     this.emitImportBusy();
     this.pool.wantRelayList(pk);
