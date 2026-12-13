@@ -109,9 +109,20 @@ export class IdentityControl {
         : { phase: "armed" };
   }
 
+  importRelays() {
+    const pk = this.settings.pubkey;
+    if (!pk) return;
+    this.beginImport();
+    this.bootstrapLookupTried = false;
+    this.importPhase = { phase: "awaiting", manual: true };
+    this.emitImportBusy();
+    this.pool.wantRelayList(pk);
+    if (!onRelays(this.settings).length) void this.bootstrapFromLookup(pk);
+  }
+
   private settleAwaitingList() {
     if (this.importPhase.phase !== "awaiting") return;
-    this.importPhase = { phase: "idle" };
+    this.importPhase = this.manualArmed ? { phase: "armed" } : { phase: "idle" };
     this.notifyImportWaiters();
   }
 
@@ -221,7 +232,8 @@ export class IdentityControl {
     this.contactsTriedFor = null;
     this.deps.save();
     if (this.settings.feed === "follow") this.applyFeed();
-    if (this.manualArmed) this.bootstrapLookupTried = false;
+    if (!this.manualArmed) return;
+    this.bootstrapLookupTried = false;
     this.importPhase = { phase: "awaiting", manual: this.manualArmed };
     this.emitImportBusy();
     this.pool.wantRelayList(pk);

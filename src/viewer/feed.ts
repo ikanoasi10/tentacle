@@ -1,3 +1,4 @@
+import { t } from "../core/i18n";
 import type { Settings } from "./settings";
 import { createFeedControl, feedButtonIcon } from "./feed.view";
 
@@ -6,12 +7,18 @@ interface FeedDeps {
   settings: Settings;
   save: () => void;
   onChange: () => void;
+  onLogin: () => void;
+  onLogout: () => void;
 }
 
 export class FeedControl {
   private seg: HTMLElement | null = null;
   private btn: HTMLButtonElement | null = null;
   private open = false;
+  private account: HTMLElement | null = null;
+  private accountName: HTMLElement | null = null;
+  private accountBtn: HTMLButtonElement | null = null;
+  private loginEnabled = false;
 
   constructor(private deps: FeedDeps) {}
 
@@ -19,7 +26,18 @@ export class FeedControl {
     return this.deps.settings.feed === "follow" ? "follow" : "public";
   }
 
+  showLogin() {
+    this.loginEnabled = true;
+    this.refresh();
+  }
+
   refresh() {
+    if (this.account)
+      this.account.hidden =
+        !this.loginEnabled || this.current() !== "follow" || !this.deps.settings.pubkey;
+    const nameText = this.accountName?.querySelector("span");
+    if (nameText) nameText.textContent = t().loggedIn;
+    if (this.accountBtn) this.accountBtn.textContent = t().logoutLabel;
     if (this.btn && !this.open) this.btn.replaceChildren(feedButtonIcon(this.current()));
     if (!this.seg) return;
     const seg = this.seg as unknown as { value?: string };
@@ -37,7 +55,11 @@ export class FeedControl {
   wire() {
     const bar = this.deps.root.querySelector(".feedbar");
     if (!bar) return;
-    const { pop, btn, seg } = createFeedControl();
+    const { pop, btn, seg, account, accountName, accountBtn } = createFeedControl();
+    this.account = account;
+    this.accountName = accountName;
+    this.accountBtn = accountBtn;
+    accountBtn.addEventListener("click", () => this.deps.onLogout());
     this.btn = btn;
     const sync = () => {
       const v = (seg as unknown as { value?: string }).value;

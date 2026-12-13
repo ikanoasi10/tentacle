@@ -1,4 +1,3 @@
-import { LOGIN_WAIT_MS } from "../constants";
 import type { PoolLike } from "../core/pool";
 import { onRelays, type Settings } from "./settings";
 import { createAddBox, createChip } from "./panel.view";
@@ -9,6 +8,7 @@ interface PanelDeps {
   pool: PoolLike;
   addRelay: (url: string, manual?: boolean) => void;
   removeRelay: (url: string) => void;
+  importRelays: () => void;
   beginImport: () => void;
   save: () => void;
 }
@@ -19,9 +19,9 @@ export class SettingsPanel {
   private pool: PoolLike;
   private addRelayFn: (url: string, manual?: boolean) => void;
   private removeRelayFn: (url: string) => void;
+  private importRelaysFn: () => void;
   private beginImportFn: () => void;
   private saveFn: () => void;
-  private loginWait = 0;
 
   constructor(deps: PanelDeps) {
     this.root = deps.root;
@@ -29,6 +29,7 @@ export class SettingsPanel {
     this.pool = deps.pool;
     this.addRelayFn = deps.addRelay;
     this.removeRelayFn = deps.removeRelay;
+    this.importRelaysFn = deps.importRelays;
     this.beginImportFn = deps.beginImport;
     this.saveFn = deps.save;
   }
@@ -51,60 +52,45 @@ export class SettingsPanel {
     });
   }
 
+  private loginEnabled = false;
+
   showLogin() {
+    this.loginEnabled = true;
     const el = this.root.querySelector(".import") as HTMLElement | null;
     if (el) el.hidden = false;
   }
 
+  syncImport() {
+    const el = this.root.querySelector(".import") as HTMLElement | null;
+    if (el && this.loginEnabled) el.hidden = false;
+  }
+
   wireImport() {
-    const login = this.root.querySelector(".loginwrap") as HTMLElement;
-    login.addEventListener("action", () => {
-      this.beginImportFn();
-      const nl = window as unknown as {
-        tentacleNostrLogin?: boolean;
-        tentacleNostrLoginLaunch?: () => void;
-      };
-      this.setLoginLoading(true);
-      if (nl.tentacleNostrLoginLaunch) {
-        nl.tentacleNostrLoginLaunch();
-        return;
+    const easy = this.root.querySelector(".easywrap") as HTMLElement | null;
+    easy?.addEventListener("action", () => {
+      if (this.settings.pubkey) this.importRelaysFn();
+      else {
+        this.beginImportFn();
+        this.launchLogin();
       }
-      if (nl.tentacleNostrLogin) {
-        document.dispatchEvent(new CustomEvent("nlLaunch", { detail: "welcome-login" }));
-        return;
-      }
-      this.setLoginLoading(false);
     });
   }
 
-  private setLoginLoading(on: boolean) {
-    const btn = this.root.querySelector(".loginbtn") as HTMLButtonElement | null;
-    if (btn) {
-      btn.classList.toggle("loading", on);
-      btn.disabled = on;
-    }
-    window.clearTimeout(this.loginWait);
-    if (!on) return;
-    const obs = new MutationObserver(() => {
-      if (document.querySelector("dialog")) {
-        obs.disconnect();
-        this.setLoginLoading(false);
-      }
-    });
-    obs.observe(document.body, { childList: true });
-    const onAuth = () => {
-      obs.disconnect();
-      this.setLoginLoading(false);
+  launchLogin() {
+    const nl = window as unknown as {
+      tentacleNostrLogin?: boolean;
+      tentacleNostrLoginLaunch?: () => void;
     };
-    document.addEventListener("nlAuth", onAuth, { once: true });
-    this.loginWait = window.setTimeout(() => {
-      obs.disconnect();
-      document.removeEventListener("nlAuth", onAuth);
-      this.setLoginLoading(false);
-    }, LOGIN_WAIT_MS);
+    if (nl.tentacleNostrLoginLaunch) {
+      nl.tentacleNostrLoginLaunch();
+      return;
+    }
+    if (nl.tentacleNostrLogin)
+      document.dispatchEvent(new CustomEvent("nlLaunch", { detail: "welcome-login" }));
   }
 
   renderChips() {
+    this.syncImport();
     const box = this.root.querySelector(".chips") as HTMLElement;
     if (!box) return;
     box.innerHTML = "";

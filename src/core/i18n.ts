@@ -8,6 +8,13 @@ export interface Strings {
   emptyHint: string;
   loginButton: string;
   loginNote: string;
+  loginLabel: string;
+  loginAction2: string;
+  loginGuide: string;
+  switchKey: string;
+  logoutLabel: string;
+  loggedIn: string;
+  followGuide: string;
   loginAction: string;
   dataSaver: string;
   dataSaverNote: string;
@@ -39,6 +46,13 @@ const ja: Strings = {
   emptyHint: "右上のリレー設定からリレーを追加してください",
   loginButton: "らくらく追加",
   loginNote: "ログインしたユーザーの読み込みリレーを追加します",
+  loginLabel: "ログイン",
+  loginAction2: "ログイン",
+  loginGuide: "公開鍵を取得します",
+  switchKey: "切り替え",
+  logoutLabel: "ログアウト",
+  loggedIn: "ログイン済み",
+  followGuide: "フォロー表示には{login}が必要です",
   loginAction: "追加",
   dataSaver: "データセーバー",
   dataSaverNote: "有効にすると、画像表示を省略します",
@@ -77,6 +91,13 @@ const en: Strings = {
   emptyHint: "Add relays from the relay settings at the top right",
   loginButton: "Easy add",
   loginNote: "Adds the read relays of the logged-in user",
+  loginLabel: "Login",
+  loginAction2: "Log in",
+  loginGuide: "Gets your public key",
+  switchKey: "Switch",
+  logoutLabel: "Log out",
+  loggedIn: "Logged in",
+  followGuide: "The follow feed needs a {login}",
   loginAction: "Add",
   dataSaver: "Data saver",
   dataSaverNote: "When on, image display is omitted",
