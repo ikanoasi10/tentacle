@@ -1,7 +1,6 @@
 import { t } from "../core/i18n";
 import { type RelayStatus } from "../core/pool";
-import { iconHtml } from "../assets/icons";
-import { DB_PATHS } from "./nodes.view";
+import { DB_PATHS, iconHtml } from "../assets/icons";
 
 const leafIcon = iconHtml(
   `<path d="M5.5 18.5C5.5 11 10.5 5.5 19 5c.3 8.5-4.7 13.5-12 13.5"/><path d="M5.5 18.5C8 14 11.5 10.5 16 8"/>`,
