@@ -9,25 +9,35 @@ export function themeButtonIcon(): SVGElement {
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("width", "17");
   svg.setAttribute("height", "17");
-  const circle = document.createElementNS(SVG_NS, "circle");
-  circle.setAttribute("cx", "12");
-  circle.setAttribute("cy", "12");
-  circle.setAttribute("r", "8");
-  circle.setAttribute("fill", "none");
-  circle.setAttribute("stroke", "currentColor");
-  circle.setAttribute("stroke-width", "1.6");
-  svg.appendChild(circle);
+  const body = document.createElementNS(SVG_NS, "path");
+  body.setAttribute(
+    "d",
+    "M12 3.5c5 0 8.5 3.4 8.5 7.8 0 3.2-2.3 5.2-5.2 5.2h-2.1c-1.5 0-2.4 1-2 2.3.3 1-.5 2-1.7 2C5.7 20.8 3.5 17.3 3.5 12.6 3.5 7.6 7.3 3.5 12 3.5z",
+  );
+  body.setAttribute("fill", "none");
+  body.setAttribute("stroke", "currentColor");
+  body.setAttribute("stroke-width", "1.6");
+  body.setAttribute("stroke-linejoin", "round");
+  svg.appendChild(body);
+  const hole = document.createElementNS(SVG_NS, "circle");
+  hole.setAttribute("cx", "8");
+  hole.setAttribute("cy", "15.5");
+  hole.setAttribute("r", "1.7");
+  hole.setAttribute("fill", "none");
+  hole.setAttribute("stroke", "currentColor");
+  hole.setAttribute("stroke-width", "1.4");
+  svg.appendChild(hole);
   (
     [
-      [9, 9.3],
-      [14.8, 9],
-      [10, 14.8],
+      [8.2, 8.2],
+      [13, 7.2],
+      [16.8, 10],
     ] as const
   ).forEach(([cx, cy]) => {
     const dot = document.createElementNS(SVG_NS, "circle");
     dot.setAttribute("cx", String(cx));
     dot.setAttribute("cy", String(cy));
-    dot.setAttribute("r", "1.4");
+    dot.setAttribute("r", "1.5");
     dot.setAttribute("fill", "currentColor");
     svg.appendChild(dot);
   });
