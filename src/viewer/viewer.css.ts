@@ -281,9 +281,11 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
 .stage.hosted .chip .dot { display:none; }
 .stage.hosted .chip ui-button { display:none; }
 .stage.hosted .chip.down { opacity:1; }
-.stage.hosted .addbox, .stage.relays-fixed .addbox { display:none; }
+.stage.hosted .addbox { display:none; }
+.stage.relays-fixed .addbox { display:none; }
 .stage.relays-fixed .chip ui-button { display:none; }
-.stage.hosted .import, .stage.relays-fixed .import { display:none; }
+.stage.hosted .import { display:none; }
+.stage.relays-fixed .import { display:none; }
 .stage.hosted:not(.stored) .bombbar { display:none; }
 .card.about .licrow { cursor:pointer; text-decoration:underline; margin-top:var(--sp-2); }
 .licpanel { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:30;
