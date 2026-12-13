@@ -8,7 +8,7 @@ import {
   RELAY_LIST_TIMEOUT_MS,
 } from "../constants";
 import { verifyEvent } from "nostr-tools/pure";
-import { isNewerProfile, normalizedRelayUrls } from "./stores";
+import { isNewerReplaceable, normalizedRelayUrls } from "./stores";
 import { writeRelaysOf } from "./text";
 import { type NostrEvent } from "../types";
 
@@ -25,7 +25,7 @@ async function fetchLatestViaLookup(
   });
   return all.reduce<NostrEvent | null>(
     (best, ev) =>
-      isNewerProfile(ev, best ? { createdAt: best.created_at, eventId: best.id } : undefined)
+      isNewerReplaceable(ev, best ? { createdAt: best.created_at, eventId: best.id } : undefined)
         ? ev
         : best,
     null,
@@ -147,7 +147,7 @@ export async function fetchProfilesViaOutbox(
       evs.forEach((ev) => {
         if (ev.kind !== 10002) return;
         const cur = latest.get(ev.pubkey);
-        if (!cur || isNewerProfile(ev, { createdAt: cur.created_at, eventId: cur.id }))
+        if (!cur || isNewerReplaceable(ev, { createdAt: cur.created_at, eventId: cur.id }))
           latest.set(ev.pubkey, ev);
       });
     });

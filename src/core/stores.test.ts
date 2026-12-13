@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   ProfileStore,
   RelayListStore,
-  isNewerProfile,
+  isNewerReplaceable,
   normalizedRelayUrls,
   profileFromEvent,
   relayListFromEvent,
@@ -14,19 +14,27 @@ import {
 import { type NostrEvent } from "../types";
 import { sleep } from "../test-helpers";
 
-describe("isNewerProfile (NIP-01 replaceable rule)", () => {
+describe("isNewerReplaceable (NIP-01 replaceable rule)", () => {
   it("accepts when nothing is stored", () => {
-    expect(isNewerProfile({ created_at: 1, id: "b" }, undefined)).toBe(true);
+    expect(isNewerReplaceable({ created_at: 1, id: "b" }, undefined)).toBe(true);
   });
 
   it("accepts a strictly newer event and rejects an older one", () => {
-    expect(isNewerProfile({ created_at: 2, id: "b" }, { createdAt: 1, eventId: "a" })).toBe(true);
-    expect(isNewerProfile({ created_at: 1, id: "b" }, { createdAt: 2, eventId: "a" })).toBe(false);
+    expect(isNewerReplaceable({ created_at: 2, id: "b" }, { createdAt: 1, eventId: "a" })).toBe(
+      true,
+    );
+    expect(isNewerReplaceable({ created_at: 1, id: "b" }, { createdAt: 2, eventId: "a" })).toBe(
+      false,
+    );
   });
 
   it("breaks created_at ties by the lower event id", () => {
-    expect(isNewerProfile({ created_at: 2, id: "a" }, { createdAt: 2, eventId: "b" })).toBe(true);
-    expect(isNewerProfile({ created_at: 2, id: "b" }, { createdAt: 2, eventId: "a" })).toBe(false);
+    expect(isNewerReplaceable({ created_at: 2, id: "a" }, { createdAt: 2, eventId: "b" })).toBe(
+      true,
+    );
+    expect(isNewerReplaceable({ created_at: 2, id: "b" }, { createdAt: 2, eventId: "a" })).toBe(
+      false,
+    );
   });
 });
 
@@ -173,9 +181,11 @@ describe("ProfileStore name sanitization", () => {
   });
 });
 
-describe("isNewerProfile same-id tie", () => {
+describe("isNewerReplaceable same-id tie", () => {
   it("rejects an event identical in created_at and id", () => {
-    expect(isNewerProfile({ created_at: 2, id: "a" }, { createdAt: 2, eventId: "a" })).toBe(false);
+    expect(isNewerReplaceable({ created_at: 2, id: "a" }, { createdAt: 2, eventId: "a" })).toBe(
+      false,
+    );
   });
 });
 

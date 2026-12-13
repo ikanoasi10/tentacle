@@ -87,7 +87,7 @@ export class RelayListStore extends BaseStore {
 
   put(ev: NostrEvent) {
     if (ev.kind !== 10002) return;
-    if (!isNewerProfile(ev, this.mem.get(ev.pubkey))) return;
+    if (!isNewerReplaceable(ev, this.mem.get(ev.pubkey))) return;
     const rec = relayListFromEvent(ev, Date.now());
     this.mem.set(ev.pubkey, rec);
     void this.open().then((db) => {
@@ -120,7 +120,7 @@ export interface StoredProfile extends Profile {
   fetchedAt: number;
 }
 
-export function isNewerProfile(
+export function isNewerReplaceable(
   ev: { created_at: number; id: string },
   cur: { createdAt: number; eventId: string } | undefined,
 ): boolean {
@@ -193,7 +193,7 @@ export class ProfileStore extends BaseStore {
   put(ev: NostrEvent) {
     const rec = profileFromEvent(ev, Date.now());
     if (!rec) return;
-    if (!isNewerProfile(ev, this.mem.get(ev.pubkey))) return;
+    if (!isNewerReplaceable(ev, this.mem.get(ev.pubkey))) return;
     this.mem.set(ev.pubkey, rec);
     this.missMem.delete(ev.pubkey);
     this.onUpdate(ev.pubkey, rec);
