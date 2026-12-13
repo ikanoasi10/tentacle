@@ -193,7 +193,10 @@ export class TentacleViewer extends HTMLElement {
       root: this.root,
       settings: this.settings,
       save: () => this.save(),
-      onChange: () => this.identity.applyFeed(),
+      onChange: () => {
+        this.identity.applyFeed();
+        this.updateEmpty();
+      },
     });
     this.theme = new ThemeControl({
       host: this,
