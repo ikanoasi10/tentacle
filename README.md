@@ -60,3 +60,9 @@ mise run test  # tests
 Also published as a NIP-5D napplet (kind 35129, d is `tentacle`).
 
 `naddr1qqy8getww3skxmr9qythwumn8ghj7un9d3shjtnwv9c8qmr9wsh8xmmeqyxhwumn8ghj7mn0wvhxcmmvqgsznvar8m4x8qszf0sp86aj4v838a8gtfsf26c2dqsw29erkq9pc0srqsqqpzfeaafv4x`
+
+## Disclaimer
+
+This project is 100% vibecoded.
+
+[![AI Slop](https://narusenia.github.io/ai-slop-badge/badges/ai-slop-mini-clean.svg)](https://narusenia.github.io/ai-slop-badge/)
