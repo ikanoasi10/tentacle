@@ -5,7 +5,7 @@ import type { NostrEvent } from "../types";
 import { CONTACTS_FALLBACK_MS } from "../constants";
 import { IdentityControl } from "./identity";
 import type { Settings } from "./settings";
-import { sleep } from "../test-helpers";
+import { flush } from "../test-helpers";
 
 const lookups = vi.hoisted(() => ({
   relayList: 0,
@@ -104,7 +104,7 @@ describe("IdentityControl importRelays", () => {
     identity.importRelays();
     expect(relayListWants).toEqual([PK]);
     expect(busy).toEqual([true, true]);
-    await sleep(20);
+    await flush();
     expect(lookups.relayList).toBe(1);
     expect(adds).toEqual([{ url: "wss://listed.example.com", manual: true }]);
     expect(busy.at(-1)).toBe(false);
@@ -122,7 +122,7 @@ describe("IdentityControl relay list import", () => {
     const waiting = identity.whenImportSettled().then(() => {
       settled = true;
     });
-    await sleep(0);
+    await flush();
     expect(settled).toBe(false);
     identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
     await waiting;
@@ -159,12 +159,12 @@ describe("IdentityControl relay list import", () => {
     const { identity, adds } = harness([]);
     identity.beginImport();
     identity.setPubkey(PK);
-    await sleep(20);
+    await flush();
     expect(lookups.relayList).toBe(1);
 
     identity.beginImport();
     identity.setPubkey(PK);
-    await sleep(20);
+    await flush();
     expect(lookups.relayList).toBe(2);
 
     identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
@@ -210,12 +210,12 @@ describe("IdentityControl contacts fallback", () => {
     const { identity, settings, wants } = harness([]);
     settings.feed = "follow";
     identity.setPubkey(PK);
-    await sleep(20);
+    await flush();
     expect(lookups.contacts).toBe(1);
     expect(wants).toEqual([PK]);
 
     identity.applyFeed();
-    await sleep(20);
+    await flush();
     expect(lookups.contacts).toBe(1);
     expect(wants).toEqual([PK, PK]);
   });
@@ -266,7 +266,7 @@ describe("IdentityControl contacts fallback", () => {
     const { identity, settings, wants } = harness(["wss://own.example.com"]);
     settings.feed = "follow";
     identity.setPubkey(PK);
-    await sleep(20);
+    await flush();
     expect(lookups.contacts).toBe(0);
     expect(wants).toEqual([PK]);
     identity.stop();
@@ -326,7 +326,7 @@ describe("IdentityControl feed sweep", () => {
     const { identity, settings, retains, feedAuthors } = harness([]);
     settings.feed = "follow";
     identity.setPubkey(PK);
-    await sleep(20);
+    await flush();
     expect(settings.followees).toEqual([]);
     expect(retains).toEqual([[PK]]);
     expect(feedAuthors.at(-1)).toEqual([PK]);
@@ -495,7 +495,7 @@ describe("IdentityControl contacts lookup result", () => {
     const { identity, settings, retains } = harness([]);
     settings.feed = "follow";
     identity.setPubkey(PK);
-    await sleep(20);
+    await flush();
     expect(settings.followees).toEqual([f1]);
     expect(retains).toEqual([[PK, f1].sort()]);
   });
@@ -506,7 +506,7 @@ describe("IdentityControl contacts lookup result", () => {
     settings.feed = "follow";
     identity.setPubkey(PK);
     identity.setPubkey(pk2);
-    await sleep(20);
+    await flush();
     expect(retains).toEqual([[pk2]]);
   });
 });
@@ -593,7 +593,7 @@ describe("IdentityControl reset", () => {
     const { identity, settings, adds } = harness([]);
     identity.beginImport();
     identity.setPubkey(PK);
-    await sleep(20);
+    await flush();
     expect(lookups.relayList).toBe(1);
     const ev = listEv("ev1", 100, ["wss://listed.example.com"]);
     identity.applyRelayList(ev);
@@ -695,7 +695,7 @@ describe("IdentityControl mutation gaps", () => {
     const { identity, adds } = harness([]);
     identity.beginImport();
     identity.setPubkey(PK);
-    await sleep(20);
+    await flush();
     expect(adds).toEqual([{ url: "wss://listed.example.com", manual: true }]);
   });
 
@@ -727,7 +727,7 @@ describe("IdentityControl mutation gaps", () => {
     const second = harness([]);
     second.settings.feed = "follow";
     second.identity.setPubkey(PK);
-    await sleep(20);
+    await flush();
     expect(second.settings.followees).toEqual([]);
     expect(second.saves.length).toBeGreaterThan(1);
   });
@@ -788,7 +788,7 @@ describe("IdentityControl import busy reporting", () => {
     const waiting = identity.whenImportSettled().then(() => {
       settled = true;
     });
-    await sleep(20);
+    await flush();
     await waiting;
     expect(settled).toBe(true);
     expect(busy.at(-1)).toBe(false);
@@ -816,7 +816,7 @@ describe("IdentityControl import busy reporting", () => {
     identity.beginImport();
     identity.setPubkey(PK);
     identity.clearPubkey();
-    await sleep(20);
+    await flush();
     expect(adds).toEqual([]);
     lookups.relayListEv = null;
   });
@@ -828,7 +828,7 @@ describe("IdentityControl import busy reporting", () => {
     identity.setPubkey(PK);
     identity.stop();
     expect(busy.at(-1)).toBe(false);
-    await sleep(20);
+    await flush();
     expect(busy.at(-1)).toBe(false);
   });
 
@@ -841,7 +841,7 @@ describe("IdentityControl import busy reporting", () => {
     identity.importRelays();
     identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
     expect(busy.at(-1)).toBe(true);
-    await sleep(20);
+    await flush();
     expect(busy.at(-1)).toBe(false);
   });
 
