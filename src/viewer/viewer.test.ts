@@ -88,7 +88,7 @@ type ViewerEl = HTMLElement & {
 async function mount(relayCount = 1): Promise<{ el: ViewerEl; sockets: FakeWS[] }> {
   const el = document.createElement("tentacle-viewer") as ViewerEl;
   document.body.appendChild(el);
-  await sleep(50);
+  await flush();
   const urls = Array.from({ length: relayCount }, (_, i) => `wss://r${i}.example.com`);
   el.addRelays(urls);
   const sockets = FakeWS.instances.slice(-relayCount);
@@ -532,7 +532,7 @@ describe("TentacleViewer cache clear", () => {
     expect(armBtn.disabled).toBe(true);
     pop.dispatchEvent(new CustomEvent("openchange", { detail: { value: true } }));
     armBtn.click();
-    await sleep(200);
+    await flush();
     expect(localStorage.getItem("tentacle-settings")).not.toBeNull();
     expect(root.querySelectorAll(".node")).toHaveLength(1);
     await waitFor(() => !armBtn.disabled);
@@ -664,7 +664,7 @@ describe("one viewer per page", () => {
     const second = document.createElement("tentacle-viewer") as ViewerEl;
     second.setAttribute("relays", "wss://second.example.com");
     document.body.appendChild(second);
-    await sleep(50);
+    await flush();
     expect(second.shadowRoot!.innerHTML).toBe("");
     second.addRelays(["wss://x.example.com"]);
     expect(FakeWS.instances.length).toBe(socketsBefore);
@@ -681,7 +681,7 @@ describe("ui language", () => {
     const el = document.createElement("tentacle-viewer") as ViewerEl;
     if (lang) el.setAttribute("lang", lang);
     document.body.appendChild(el);
-    await sleep(50);
+    await flush();
     return el;
   }
 
