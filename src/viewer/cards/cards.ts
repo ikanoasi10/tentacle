@@ -96,6 +96,10 @@ interface ImageWait {
   finish: () => void;
 }
 
+function isExiting(card: CardState): boolean {
+  return card.phase === "out";
+}
+
 interface CardState {
   id: string;
   el: HTMLElement;
@@ -158,12 +162,12 @@ export class CardStage {
   retainAuthors(authors: Set<string> | null) {
     if (authors === null) return;
     [...this.cards.values()].forEach((card) => {
-      if (card.phase !== "out" && !authors.has(card.pubkey)) void this.exitCard(card);
+      if (!isExiting(card) && !authors.has(card.pubkey)) void this.exitCard(card);
     });
   }
 
   activeCount(): number {
-    return [...this.cards.values()].filter((c) => c.phase !== "out").length;
+    return [...this.cards.values()].filter((c) => !isExiting(c)).length;
   }
 
   totalCount(): number {
@@ -198,7 +202,7 @@ export class CardStage {
     if (this.stage.querySelectorAll(".reaction-particle").length >= REACTION_PARTICLE_CAP) return;
     card.reactionSeen.add(ev.id);
     card.reactionCount++;
-    if (card.phase !== "out") {
+    if (!isExiting(card)) {
       const now = performance.now();
       const extended = extendDeadline(
         card.hovering ? now + card.remaining : card.deadline,
@@ -336,7 +340,7 @@ export class CardStage {
 
   extraCopy(id: string, relay: string) {
     const card = this.cards.get(id);
-    if (card && card.phase !== "out" && !card.deliveredBy.has(relay)) {
+    if (card && !isExiting(card) && !card.deliveredBy.has(relay)) {
       this.dropDeclared(card, relay);
       card.deliveredBy.add(relay);
       this.drawEdgesFor(card, true);
@@ -348,7 +352,7 @@ export class CardStage {
 
   splat(id: string, pubkey: string) {
     const card = this.cards.get(id);
-    if (!card || card.pubkey !== pubkey || card.phase === "out" || card.splatted) return;
+    if (!card || card.pubkey !== pubkey || isExiting(card) || card.splatted) return;
     card.splatted = true;
     card.reactionTimers.forEach((timer) => window.clearTimeout(timer));
     card.reactionTimers = [];
@@ -370,7 +374,7 @@ export class CardStage {
       const f = card.el.querySelector("footer span");
       if (f) f.textContent = foundText(card.deliveredBy);
       if (this.focusCard === card) this.syncMarks();
-      if (card.deliveredBy.size === 0 && card.phase !== "out") void this.exitCard(card);
+      if (card.deliveredBy.size === 0 && !isExiting(card)) void this.exitCard(card);
     });
   }
 
@@ -630,7 +634,7 @@ export class CardStage {
       card.el.style.zIndex = String(++this.cardZ);
       this.focusCard = card;
       this.syncMarks();
-      if (!card.tapExtended && card.phase !== "out") {
+      if (!card.tapExtended && !isExiting(card)) {
         card.tapExtended = true;
         if (card.hovering) card.remaining += TAP_EXTEND_MS;
         else card.deadline += TAP_EXTEND_MS;
@@ -669,7 +673,7 @@ export class CardStage {
 
   private tickCard(card: CardState) {
     window.clearTimeout(card.raf);
-    if (!this.cards.has(card.id) || card.phase === "out") return;
+    if (!this.cards.has(card.id) || isExiting(card)) return;
     const now = performance.now();
     if (now >= card.nextFlowAt) {
       const due = [...card.deliveredBy].filter((u) => (card.flowReady.get(u) ?? Infinity) <= now);
@@ -728,7 +732,7 @@ export class CardStage {
 
   authorListUpdated(pubkey: string) {
     this.cards.forEach((card) => {
-      if (card.pubkey !== pubkey || card.phase === "out") return;
+      if (card.pubkey !== pubkey || isExiting(card)) return;
       card.authorSet = this.deps.authorRelays(pubkey);
       this.drawDeclaredFor(card);
     });
@@ -736,7 +740,7 @@ export class CardStage {
 
   ownRelaysChanged() {
     this.cards.forEach((card) => {
-      if (card.phase === "out") return;
+      if (isExiting(card)) return;
       const own = new Set([...this.deps.ownRelays()].map((u) => normalizeRelayUrl(u) ?? u));
       [...card.declared].forEach((url) => {
         if (own.has(normalizeRelayUrl(url) ?? url)) return;
@@ -750,7 +754,7 @@ export class CardStage {
   }
 
   private drawDeclaredFor(card: CardState) {
-    if (!card.authorSet || card.phase === "out") return;
+    if (!card.authorSet || isExiting(card)) return;
     const sr = this.stage.getBoundingClientRect();
     const cr = card.el.getBoundingClientRect();
     if (cr.width === 0) return;
