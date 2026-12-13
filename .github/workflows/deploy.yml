@@ -14,6 +14,8 @@ on:
       - ".github/workflows/deploy.yml"
       - "mise.toml"
       - "mise.lock"
+      - "scripts/**"
+      - ".npmrc"
   workflow_dispatch:
 
 permissions:
@@ -21,7 +23,7 @@ permissions:
 
 concurrency:
   group: deploy-napplet
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
