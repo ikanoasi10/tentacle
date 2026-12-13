@@ -386,6 +386,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private async clearLocalData() {
+    document.dispatchEvent(new Event("nlLogout"));
     onRelays(this.settings).forEach((url) => this.removeRelay(url));
     await this.profiles.clear();
     await this.relayLists.clear();
