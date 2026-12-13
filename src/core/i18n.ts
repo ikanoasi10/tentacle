@@ -45,7 +45,7 @@ const ja: Strings = {
   relayList: "リレー一覧",
   emptyHint: "右上のリレー設定からリレーを追加してください",
   loginButton: "らくらく追加",
-  loginNote: "ログインしたユーザーの読み込みリレーを追加します",
+  loginNote: "ログインしたユーザーの読み取りリレーを追加します",
   loginLabel: "ログイン",
   loginVerb: "ログインする",
   loginGuide: "公開鍵を取得します",
