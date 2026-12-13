@@ -39,6 +39,8 @@ w.tentacleNostrLoginLaunch = () => {
 const viewer = document.querySelector("tentacle-viewer") as TentacleViewerEl | null;
 viewer?.enableLogin?.();
 
+const authState = { selfLogout: false };
+
 document.addEventListener("nlAuth", async (e) => {
   const detail = (e as CustomEvent).detail as { type?: string } | undefined;
   const viewer = document.querySelector("tentacle-viewer") as TentacleViewerEl | null;
@@ -48,9 +50,17 @@ document.addEventListener("nlAuth", async (e) => {
     if (!nostr) return;
     try {
       const pk = await nostr.getPublicKey();
-      if (pk) viewer.setPubkey?.(pk);
+      if (pk) {
+        viewer.setPubkey?.(pk);
+        authState.selfLogout = true;
+        document.dispatchEvent(new Event("nlLogout"));
+      }
     } catch {}
   } else if (detail?.type === "logout") {
+    if (authState.selfLogout) {
+      authState.selfLogout = false;
+      return;
+    }
     viewer.clearPubkey?.();
   }
 });

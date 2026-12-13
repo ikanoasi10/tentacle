@@ -64,7 +64,6 @@ export class TentacleViewer extends HTMLElement {
   private panel: SettingsPanel;
   private identity: IdentityControl;
   private inert = false;
-  private loginEnabled = false;
   private theme: ThemeControl | null = null;
   private feed: FeedControl | null = null;
   private bomb: BombControl | null = null;
@@ -368,7 +367,6 @@ export class TentacleViewer extends HTMLElement {
 
   enableLogin() {
     if (this.inert) return;
-    this.loginEnabled = true;
     this.panel.showLogin();
   }
 
@@ -388,7 +386,6 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private async clearLocalData() {
-    if (this.loginEnabled) document.dispatchEvent(new Event("nlLogout"));
     onRelays(this.settings).forEach((url) => this.removeRelay(url));
     await this.profiles.clear();
     await this.relayLists.clear();
