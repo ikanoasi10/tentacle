@@ -434,7 +434,7 @@ describe("NapPool mutation-gap coverage", () => {
     expect(seen).toEqual([]);
   });
 
-  it("picks the newest one-shot event and keeps the first of equals", async () => {
+  it("picks the newest one-shot event, smallest id of equals", async () => {
     const outbox = new FakeOutbox();
     outbox.queryImpl = () => [
       { event: ev(3, "old", 100) },
@@ -446,7 +446,7 @@ describe("NapPool mutation-gap coverage", () => {
     pool.onContacts = (e) => seen.push(e.id);
     pool.wantContacts(pk(1));
     await flush();
-    expect(seen).toEqual(["new"]);
+    expect(seen).toEqual(["also-new"]);
   });
 
   it("drops an in-flight one-shot result after clearWants", async () => {
