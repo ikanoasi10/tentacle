@@ -16,12 +16,18 @@ interface EmptyDeps {
 
 export class EmptyControl {
   private stopWakeLock: (() => void) | null = null;
+  private el: HTMLElement | null = null;
+  private hint: HTMLElement | null = null;
+  private relayButton: Element | null = null;
 
   constructor(private deps: EmptyDeps) {}
 
   stop() {
     this.stopWakeLock?.();
     this.stopWakeLock = null;
+    this.el = null;
+    this.hint = null;
+    this.relayButton = null;
   }
 
   syncWakeLock() {
@@ -35,11 +41,11 @@ export class EmptyControl {
     const root = this.deps.root();
     const settings = this.deps.settings();
     const eggOn = this.deps.eggOn();
-    const el = root.querySelector(".empty") as HTMLElement | null;
+    const el = (this.el ??= root.querySelector(".empty") as HTMLElement | null);
     if (!el) return;
     el.classList.toggle("hidden", this.deps.totalCount() > 0);
     this.deps.stage()?.classList.toggle("egg", eggOn);
-    const hint = el.querySelector(".hint") as HTMLElement | null;
+    const hint = (this.hint ??= el.querySelector(".hint") as HTMLElement | null);
     const hasRelays = onRelays(settings).length > 0;
     const followNoKey = settings.feed === "follow" && !settings.pubkey;
     if (hint) {
@@ -55,11 +61,9 @@ export class EmptyControl {
         hint.replaceChildren(before ?? "", wrap, after ?? "");
       } else if (!eggOn) hint.textContent = this.deps.emptyHint() ? t().emptyHint : "";
     }
-    root
-      .querySelector(".toolbar .toolbtn")
-      ?.classList.toggle(
-        "attention",
-        !this.deps.relayListOnly() && !this.deps.relayPopOpen() && !hasRelays,
-      );
+    (this.relayButton ??= root.querySelector(".toolbar .toolbtn"))?.classList.toggle(
+      "attention",
+      !this.deps.relayListOnly() && !this.deps.relayPopOpen() && !hasRelays,
+    );
   }
 }
