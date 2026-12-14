@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   ProfileStore,
@@ -233,8 +233,7 @@ describe("ProfileStore IndexedDB round-trip", () => {
     await flush();
     const b = new ProfileStore();
     b.put(profFor("rt-old", "ev-old", 100, "older"));
-    await flush();
-    expect(b.get("rt-old")?.name).toBe("newer");
+    await vi.waitFor(() => expect(b.get("rt-old")?.name).toBe("newer"));
     const c = new ProfileStore();
     expect((await c.load("rt-old"))?.name).toBe("newer");
   });

@@ -1,4 +1,4 @@
-import { BOOT_AUTH_WAIT_MS } from "./constants";
+import { BOOT_AUTH_WAIT_MS, SELF_LOGOUT_EXPIRY_MS } from "./constants";
 import { registerServiceWorker } from "./pwa";
 import { browserFlavor } from "./viewer/browser-flavor";
 import { defineViewer } from "./viewer/viewer";
@@ -39,7 +39,7 @@ w.tentacleNostrLoginLaunch = () => {
 const viewer = document.querySelector("tentacle-viewer") as TentacleViewerEl | null;
 viewer?.enableLogin?.();
 
-const authState = { selfLogout: false };
+const authState = { selfLogout: false, timer: 0 };
 
 document.addEventListener("nlAuth", async (e) => {
   const detail = (e as CustomEvent).detail as { type?: string } | undefined;
@@ -53,12 +53,17 @@ document.addEventListener("nlAuth", async (e) => {
       if (pk) {
         viewer.setPubkey?.(pk);
         authState.selfLogout = true;
+        window.clearTimeout(authState.timer);
+        authState.timer = window.setTimeout(() => {
+          authState.selfLogout = false;
+        }, SELF_LOGOUT_EXPIRY_MS);
         document.dispatchEvent(new Event("nlLogout"));
       }
     } catch {}
   } else if (detail?.type === "logout") {
     if (authState.selfLogout) {
       authState.selfLogout = false;
+      window.clearTimeout(authState.timer);
       return;
     }
     viewer.clearPubkey?.();
