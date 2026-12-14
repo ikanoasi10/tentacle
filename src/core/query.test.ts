@@ -64,6 +64,27 @@ describe("fetchContactsViaLookup", () => {
     expect(ev?.id).toBe(newer.id);
   });
 
+  it("ignores events from other authors and other kinds", async () => {
+    FakeWS.instances = [];
+    const sk = generateSecretKey();
+    const pk = getPublicKey(sk);
+    const mine = finalizeEvent({ kind: 3, created_at: 1000, tags: [], content: "" }, sk);
+    const other = finalizeEvent(
+      { kind: 3, created_at: 3000, tags: [], content: "" },
+      generateSecretKey(),
+    );
+    const wrongKind = finalizeEvent({ kind: 10002, created_at: 4000, tags: [], content: "" }, sk);
+    const promise = fetchContactsViaLookup(pk, ["wss://l1.example.com"]);
+    await flush();
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["EVENT", "tentacle-oneshot", other]);
+    ws.push(["EVENT", "tentacle-oneshot", wrongKind]);
+    ws.push(["EVENT", "tentacle-oneshot", mine]);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    expect((await promise)?.id).toBe(mine.id);
+  });
+
   it("breaks a created_at tie toward the smaller id when it arrives last", async () => {
     FakeWS.instances = [];
     const sk = generateSecretKey();
@@ -579,8 +600,8 @@ describe("fetchProfilesViaOutbox", () => {
     FakeWS.instances = [];
     const sk = generateSecretKey();
     const prof = finalizeEvent({ kind: 0, created_at: 100, tags: [], content: "{}" }, sk);
-    const cache = cacheOf([["pk-1", ["wss://a.example.com"]]]);
-    const promise = fetchProfilesViaOutbox([], ["pk-1"], () => {}, cache);
+    const cache = cacheOf([[prof.pubkey, ["wss://a.example.com"]]]);
+    const promise = fetchProfilesViaOutbox([], [prof.pubkey], () => {}, cache);
     const state = tracked(promise);
     await flush();
     const ws = FakeWS.instances[0];
@@ -597,7 +618,7 @@ describe("fetchProfilesViaOutbox", () => {
     FakeWS.instances = [];
     const sk = generateSecretKey();
     const prof = finalizeEvent({ kind: 0, created_at: 100, tags: [], content: "{}" }, sk);
-    const pks = Array.from({ length: 251 }, (_, i) => `pk-${i}`);
+    const pks = [...Array.from({ length: 250 }, (_, i) => `pk-${i}`), prof.pubkey];
     const cache = cacheOf(pks.map((pk) => [pk, ["wss://a.example.com"]]));
     const promise = fetchProfilesViaOutbox([], pks, () => {}, cache);
     const state = tracked(promise);
