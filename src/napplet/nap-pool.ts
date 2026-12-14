@@ -20,7 +20,6 @@ export class NapPool implements PoolLike {
   onReaction: (ev: NostrEvent) => void = () => {};
   onStatus: (url: string, s: RelayStatus) => void = () => {};
 
-  private authors: string[] | null = null;
   private authorSet: Set<string> | null = null;
   private since = Math.floor(Date.now() / 1000);
   private sub: NappletOutboxSubscription | null = null;
@@ -62,12 +61,16 @@ export class NapPool implements PoolLike {
   }
 
   setFeedAuthors(authors: string[] | null): void {
-    const cur = this.authors;
-    if (cur === authors) return;
-    if (cur && authors && cur.length === authors.length && cur.every((a, i) => a === authors[i]))
+    const next = authors ? new Set(authors) : null;
+    if (
+      (next === null && this.authorSet === null) ||
+      (next !== null &&
+        this.authorSet !== null &&
+        next.size === this.authorSet.size &&
+        [...next].every((a) => this.authorSet!.has(a)))
+    )
       return;
-    this.authors = authors ? [...authors] : null;
-    this.authorSet = authors ? new Set(authors) : null;
+    this.authorSet = next;
     if (this.started) this.subscribeMain();
   }
 
@@ -175,11 +178,9 @@ export class NapPool implements PoolLike {
     this.sub?.close();
     this.sub = null;
     if (!this.outbox) return;
-    const filters = buildMainReqs(this.authors, this.since).map((r) => r.filter) as NappletFilter[];
-    const sub = this.outbox.subscribe(
-      filters,
-      this.authors?.length ? { authors: this.authors } : undefined,
-    );
+    const authors = this.authorSet ? [...this.authorSet] : null;
+    const filters = buildMainReqs(authors, this.since).map((r) => r.filter) as NappletFilter[];
+    const sub = this.outbox.subscribe(filters, authors?.length ? { authors } : undefined);
     sub.on("event", (result) => this.deliver(result));
     this.sub = sub;
   }
