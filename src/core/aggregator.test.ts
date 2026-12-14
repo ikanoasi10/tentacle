@@ -5,7 +5,7 @@ import {
   LINES_MS,
   MAX_CARDS,
   QUEUE_MAX,
-  SHOWN_CAP,
+  RELEASED_CAP,
   TOMBSTONE_CAP,
 } from "../constants";
 import { Aggregator, staleLimitMs } from "./aggregator";
@@ -336,7 +336,7 @@ describe("Aggregator deterministic cleanup", () => {
     }
   });
 
-  it("keeps the newest shown ids as shown after the shown cap eviction", () => {
+  it("keeps the newest released ids as released after the released cap eviction", () => {
     vi.useFakeTimers();
     try {
       const agg = new Aggregator(10);
@@ -344,17 +344,17 @@ describe("Aggregator deterministic cleanup", () => {
       const extra: string[] = [];
       agg.onShow = (item) => shownIds.push(item.event.id);
       agg.onExtraCopy = (id) => extra.push(id);
-      for (let i = 0; i <= SHOWN_CAP; i++) agg.push(noteEv(`s${i}`), "wss://r1.example.com");
+      for (let i = 0; i <= RELEASED_CAP; i++) agg.push(noteEv(`s${i}`), "wss://r1.example.com");
       vi.advanceTimersByTime(20);
-      agg.push(noteEv(`s${SHOWN_CAP}`), "wss://r2.example.com");
-      expect(extra).toEqual([`s${SHOWN_CAP}`]);
-      expect(shownIds.filter((id) => id === `s${SHOWN_CAP}`)).toHaveLength(1);
+      agg.push(noteEv(`s${RELEASED_CAP}`), "wss://r2.example.com");
+      expect(extra).toEqual([`s${RELEASED_CAP}`]);
+      expect(shownIds.filter((id) => id === `s${RELEASED_CAP}`)).toHaveLength(1);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("evicts the oldest shown ids only past the shown cap", () => {
+  it("evicts the oldest released ids only past the released cap", () => {
     vi.useFakeTimers();
     try {
       const agg = new Aggregator(10);
@@ -362,11 +362,11 @@ describe("Aggregator deterministic cleanup", () => {
       const extra: string[] = [];
       agg.onShow = (item) => shownIds.push(item.event.id);
       agg.onExtraCopy = (id) => extra.push(id);
-      for (let i = 0; i < SHOWN_CAP; i++) agg.push(noteEv(`s${i}`), "wss://r1.example.com");
+      for (let i = 0; i < RELEASED_CAP; i++) agg.push(noteEv(`s${i}`), "wss://r1.example.com");
       vi.advanceTimersByTime(20);
       agg.push(noteEv("s0"), "wss://r2.example.com");
       expect(extra).toEqual(["s0"]);
-      agg.push(noteEv(`s${SHOWN_CAP}`), "wss://r1.example.com");
+      agg.push(noteEv(`s${RELEASED_CAP}`), "wss://r1.example.com");
       vi.advanceTimersByTime(20);
       agg.push(noteEv("s0"), "wss://r2.example.com");
       vi.advanceTimersByTime(20);
@@ -578,7 +578,7 @@ describe("Aggregator mutation-gap coverage", () => {
       agg.push(noteEv("q"), "wss://r1.example.com");
       vi.advanceTimersByTime(100);
       expect(agg.retract("q", "pk-q")).toBe(false);
-      for (let i = 0; i < SHOWN_CAP; i++) agg.push(noteEv(`f${i}`), "wss://r1.example.com");
+      for (let i = 0; i < RELEASED_CAP; i++) agg.push(noteEv(`f${i}`), "wss://r1.example.com");
       vi.advanceTimersByTime(100);
       agg.canShow = () => true;
       agg.push(noteEv("q"), "wss://r2.example.com");
