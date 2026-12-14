@@ -23,13 +23,15 @@ async function fetchLatestViaLookup(
       ...(await oneShotQuery(url, { kinds: [kind], authors: [pubkey] }, RELAY_LIST_TIMEOUT_MS)),
     );
   });
-  return all.reduce<NostrEvent | null>(
-    (best, ev) =>
-      isNewerReplaceable(ev, best ? { createdAt: best.created_at, eventId: best.id } : undefined)
-        ? ev
-        : best,
-    null,
-  );
+  return all
+    .filter((ev) => ev.kind === kind && ev.pubkey === pubkey)
+    .reduce<NostrEvent | null>(
+      (best, ev) =>
+        isNewerReplaceable(ev, best ? { createdAt: best.created_at, eventId: best.id } : undefined)
+          ? ev
+          : best,
+      null,
+    );
 }
 
 function parseJson(text: string): unknown {
@@ -186,7 +188,7 @@ export async function fetchProfilesViaOutbox(
       if (chunk === undefined) return;
       const evs = await oneShotQuery(url, { kinds: [0], authors: chunk }, PROFILE_TIMEOUT_MS);
       evs.forEach((ev) => {
-        if (ev.kind !== 0) return;
+        if (ev.kind !== 0 || !chunk.includes(ev.pubkey)) return;
         counter.profiles++;
         onProfile(ev);
       });
