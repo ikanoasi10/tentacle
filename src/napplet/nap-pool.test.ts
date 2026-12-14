@@ -675,3 +675,24 @@ describe("NapPool stop edges", () => {
     expect(outbox.subs.length).toBe(before);
   });
 });
+
+describe("NapPool generation", () => {
+  it("does not deliver profile results requested before stop and clearWants", async () => {
+    const outbox = new FakeOutbox();
+    let resolveQuery: (v: { events: never[] }) => void = () => {};
+    outbox.query = () =>
+      new Promise((resolve) => {
+        resolveQuery = resolve as typeof resolveQuery;
+      });
+    const pool = new NapPool(outbox);
+    const profiles: string[] = [];
+    pool.onProfile = (e) => profiles.push(e.id);
+    pool.setRelays([]);
+    pool.wantProfiles(["a".repeat(64)]);
+    pool.stop();
+    pool.clearWants();
+    resolveQuery({ events: [{ event: ev(0, "stale") }] as never[] });
+    await flush();
+    expect(profiles).toEqual([]);
+  });
+});
