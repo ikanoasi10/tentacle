@@ -62,6 +62,7 @@ describe("RelayPool profile subscriptions", () => {
     expect(pool.statusOf("wss://r1.example.com")).not.toBe("closed");
     pool.stop();
     expect(pool.statusOf("wss://r1.example.com")).toBe("closed");
+    expect(FakeWS.instances).toHaveLength(1);
   });
 
   it("re-issues the same subscription id with the accumulated authors", async () => {
@@ -667,6 +668,82 @@ describe("RelayPool main subscription CLOSED handling", () => {
     ws.onmessage?.({ data: JSON.stringify(["CLOSED", "tentacle-contacts", "blocked: nope"]) });
     vi.advanceTimersByTime(120000);
     expect(reqs()).toHaveLength(2);
+  });
+
+  it("resubscribes reactions after a delay and clears the issued flag", () => {
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.setReactionTargets(["e".repeat(64)]);
+    vi.advanceTimersByTime(1000);
+    const reqs = () => ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react");
+    expect(reqs()).toHaveLength(1);
+    ws.onmessage?.({
+      data: JSON.stringify(["CLOSED", "tentacle-react", "rate-limited: slow down"]),
+    });
+    pool.setReactionTargets([]);
+    vi.advanceTimersByTime(1000);
+    const closes = ws.sent.filter((m) => m[0] === "CLOSE" && m[1] === "tentacle-react");
+    expect(closes).toHaveLength(0);
+    pool.setReactionTargets(["e".repeat(64)]);
+    vi.advanceTimersByTime(10000);
+    expect(reqs().length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("backs off auxiliary resubscriptions and stops at the attempt cap", () => {
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantRelayList(PK_A);
+    const reqs = () => ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-rlist");
+    const closed = () =>
+      ws.onmessage?.({
+        data: JSON.stringify(["CLOSED", "tentacle-rlist", "rate-limited: slow down"]),
+      });
+    expect(reqs()).toHaveLength(1);
+    closed();
+    vi.advanceTimersByTime(4999);
+    expect(reqs()).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(reqs()).toHaveLength(2);
+    closed();
+    vi.advanceTimersByTime(9999);
+    expect(reqs()).toHaveLength(2);
+    vi.advanceTimersByTime(1);
+    expect(reqs()).toHaveLength(3);
+    closed();
+    vi.advanceTimersByTime(20000);
+    expect(reqs()).toHaveLength(4);
+    closed();
+    vi.advanceTimersByTime(40000);
+    expect(reqs()).toHaveLength(5);
+    closed();
+    vi.advanceTimersByTime(300000);
+    expect(reqs()).toHaveLength(5);
+  });
+
+  it("does not send reaction REQs while connecting and closes only once", () => {
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    pool.setReactionTargets(["e".repeat(64)]);
+    vi.advanceTimersByTime(1000);
+    expect(ws.sent.filter((m) => m[1] === "tentacle-react")).toHaveLength(0);
+    open(ws);
+    vi.advanceTimersByTime(1000);
+    pool.setReactionTargets(["f".repeat(64)]);
+    vi.advanceTimersByTime(1000);
+    expect(ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react")).toHaveLength(2);
+    pool.setReactionTargets([]);
+    vi.advanceTimersByTime(1000);
+    pool.setReactionTargets(["f".repeat(64)]);
+    vi.advanceTimersByTime(1000);
+    pool.setReactionTargets([]);
+    vi.advanceTimersByTime(1000);
+    const closes = ws.sent.filter((m) => m[0] === "CLOSE" && m[1] === "tentacle-react");
+    expect(closes).toHaveLength(2);
   });
 
   it("does not resubscribe when blocked", () => {

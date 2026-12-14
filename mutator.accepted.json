@@ -15,9 +15,17 @@
     "reason": "the transaction call sits in a try with an empty catch, so falling through with a null database is swallowed identically",
     "where": "src/core/stores.ts:94:11 !db -> false"
   },
+  "122q1vzjyau": {
+    "reason": "import phase is only compared against idle/awaiting, so an empty armed marker is manual-armed and not awaiting identically",
+    "where": "src/viewer/identity.ts:264:43 \"armed\" -> \"\""
+  },
   "136c1kqgrv5": {
     "reason": "a second finish call only repeats a resolve that is already settled and a close of an already-closed socket, both no-ops",
     "where": "src/core/query.ts:83:11 state.done -> false"
+  },
+  "13z7ed97ucx": {
+    "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
+    "where": "src/viewer/identity.ts:270:56 \"tried\" -> \"\""
   },
   "143tqupa5bs": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put",
@@ -59,6 +67,10 @@
     "reason": "phase is only ever matched against awaiting and armed, never against idle itself",
     "where": "src/viewer/identity.ts:39:36 \"idle\" -> \"\""
   },
+  "193tl3vmrr1": {
+    "reason": "generation is only equality-compared and every invalidation also increments, so decrementing at bootstrap start still mismatches after any invalidation",
+    "where": "src/viewer/identity.ts:159:24 ++this.relayListGeneration -> --this.relayListGeneration"
+  },
   "197fthe0vrx": {
     "reason": "no hex pair has contrast exactly 2.5, so >= and > coincide",
     "where": "src/viewer/theme/custom-theme.ts:137:7 contrastRatio(accentHex, bgHex) >= 2.5 -> contrastRatio(accentHex, bgHex) > 2.5"
@@ -74,6 +86,10 @@
   "1a7l5gtrty8": {
     "reason": "an empty catch block returns undefined implicitly, which is exactly what the explicit return produces",
     "where": "src/core/pool.ts:187:11 { return undefined; } -> {}"
+  },
+  "1akffrum6ym": {
+    "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
+    "where": "src/viewer/identity.ts:108:56 \"tried\" -> \"\""
   },
   "1apg3tzks20": {
     "reason": "the only candidates are black and white, and no 8-bit color has a contrast ratio of exactly 2, 2.5, 3 or 4.5 against black or white (checked exhaustively), so the boundary itself never occurs",
@@ -134,6 +150,10 @@
   "1iwowm7ysg2": {
     "reason": "the memory lookup is a truthiness test, so caching an undefined result is indistinguishable from not caching it",
     "where": "src/core/stores.ts:78:15 raw -> true"
+  },
+  "1j6nisv4p3c": {
+    "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
+    "where": "src/viewer/identity.ts:243:58 \"tried\" -> \"\""
   },
   "1k39e9lybdz": {
     "reason": "the resolver result is consumed with a nullish fallback, so null and undefined behave identically",
@@ -223,6 +243,10 @@
     "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
     "where": "src/viewer/identity.ts:1:1 generation"
   },
+  "1sgqhxcl1e8": {
+    "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
+    "where": "src/viewer/identity.ts:243:30 \"tried\" -> \"\""
+  },
   "1u7wh0rx9kv": {
     "reason": "the placeholder string joins the field list and is destructured as a pair whose key is S, a key no reader looks up",
     "where": "src/core/text.ts:144:61 [] -> [\"Stryker was here!\"]"
@@ -286,6 +310,10 @@
   "242ke76hqpr": {
     "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
     "where": "src/viewer/identity.ts:1:1 generation"
+  },
+  "243r5mwpu66": {
+    "reason": "import phase is only compared against idle/awaiting, so an empty armed marker is manual-armed and not awaiting identically",
+    "where": "src/viewer/identity.ts:118:57 \"armed\" -> \"\""
   },
   "246tx7v8jfa": {
     "reason": "with no database the transaction call throws inside the try and the empty catch swallows it, so falling through matches the early return",
@@ -447,6 +475,10 @@
     "reason": "the content comparison below subsumes it: the same reference has the same contents",
     "where": "src/napplet/nap-pool.ts:48:9 cur === authors -> false"
   },
+  "aqex07f0i7": {
+    "reason": "generation is only equality-compared; a stale lookup still mismatches because invalidation increments past the captured value",
+    "where": "src/viewer/identity.ts:161:9 generation !== this.relayListGeneration -> false"
+  },
   "armdcwx1if": {
     "reason": "with an empty emoji map every lookup misses and yields no hit, so entering the branch adds nothing",
     "where": "src/core/text.ts:244:9 emojis.size -> true"
@@ -511,9 +543,17 @@
     "reason": "the fallback timer re-checks that no contacts have arrived before acting, so firing after arrival is a no-op",
     "where": "src/viewer/identity.ts:235:5 window.clearTimeout(this.contacts.timer); -> ;"
   },
+  "igw36hpxpu": {
+    "reason": "import phase is only compared against idle/awaiting, so an empty armed marker is manual-armed and not awaiting identically",
+    "where": "src/viewer/identity.ts:134:24 \"armed\" -> \"\""
+  },
   "j89xgro9kr": {
     "reason": "the i === j case returns earlier in the same reducer, so the equality arm is unreachable",
     "where": "src/viewer/stage.ts:76:46 i < j -> i <= j"
+  },
+  "jiw8s6z1z0": {
+    "reason": "bootstrap running check in applyPubkey: not running is the common path and resetting to not-tried is then overwritten by the manual-armed import start",
+    "where": "src/viewer/identity.ts:243:11 this.bootstrap === \"running\" -> false"
   },
   "jm00v8sm69": {
     "reason": "from idle or armed the settle reassigns the same phase, and waiters stay held while bootstrap is running",
@@ -526,6 +566,10 @@
   "l9yxc7rnzh": {
     "reason": "the counter is only compared for equality, so stepping it down reads the same as stepping it up",
     "where": "src/napplet/nap-pool.ts:101:5 this.generation++ -> this.generation--"
+  },
+  "lhye04y8jt": {
+    "reason": "awaiting and a finished bootstrap do not coexist through public paths: importRelays resets bootstrap before awaiting",
+    "where": "src/viewer/identity.ts:154:7 settleAwaitingList() -> ;"
   },
   "lq99dmes57": {
     "reason": "tied candidate scores meet the same best contrast, so picking the later tied candidate is equivalent",

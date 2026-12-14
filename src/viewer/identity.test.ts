@@ -238,6 +238,7 @@ describe("IdentityControl contacts fallback", () => {
 
   it("falls back to lookup when contacts do not arrive in time", async () => {
     lookups.contacts = 0;
+    vi.stubGlobal("window", globalThis);
     vi.useFakeTimers();
     try {
       const { identity, settings } = harness(["wss://own.example.com"]);
@@ -250,11 +251,13 @@ describe("IdentityControl contacts fallback", () => {
       identity.stop();
     } finally {
       vi.useRealTimers();
+      vi.unstubAllGlobals();
     }
   });
 
   it("does not fall back when contacts arrive via the pool first", async () => {
     lookups.contacts = 0;
+    vi.stubGlobal("window", globalThis);
     vi.useFakeTimers();
     try {
       const { identity, settings } = harness(["wss://own.example.com"]);
@@ -274,6 +277,7 @@ describe("IdentityControl contacts fallback", () => {
       identity.stop();
     } finally {
       vi.useRealTimers();
+      vi.unstubAllGlobals();
     }
   });
 
@@ -444,6 +448,7 @@ describe("IdentityControl import settling and clearing", () => {
 
   it("does not sweep from the contacts fallback after leaving the follow feed", async () => {
     lookups.contacts = 0;
+    vi.stubGlobal("window", globalThis);
     vi.useFakeTimers();
     try {
       const { identity, settings, retains, feedAuthors } = harness(["wss://own.example.com"]);
@@ -460,6 +465,7 @@ describe("IdentityControl import settling and clearing", () => {
       identity.stop();
     } finally {
       vi.useRealTimers();
+      vi.unstubAllGlobals();
     }
   });
 });
@@ -920,6 +926,7 @@ describe("IdentityControl contacts fallback guards", () => {
   beforeEach(() => vi.stubGlobal("window", globalThis));
   afterEach(() => vi.unstubAllGlobals());
   it("does not fall back when contacts at time zero already arrived", async () => {
+    vi.stubGlobal("window", globalThis);
     vi.useFakeTimers();
     try {
       lookups.contacts = 0;
@@ -939,10 +946,12 @@ describe("IdentityControl contacts fallback guards", () => {
       expect(lookups.contacts).toBe(0);
     } finally {
       vi.useRealTimers();
+      vi.unstubAllGlobals();
     }
   });
 
   it("does not fall back after the pubkey changed", async () => {
+    vi.stubGlobal("window", globalThis);
     vi.useFakeTimers();
     try {
       lookups.contacts = 0;
@@ -954,10 +963,12 @@ describe("IdentityControl contacts fallback guards", () => {
       expect(lookups.contacts).toBe(0);
     } finally {
       vi.useRealTimers();
+      vi.unstubAllGlobals();
     }
   });
 
   it("falls back to lookup when contacts never arrive", async () => {
+    vi.stubGlobal("window", globalThis);
     vi.useFakeTimers();
     try {
       lookups.contacts = 0;
@@ -969,6 +980,7 @@ describe("IdentityControl contacts fallback guards", () => {
       expect(lookups.contacts).toBe(1);
     } finally {
       vi.useRealTimers();
+      vi.unstubAllGlobals();
     }
   });
 
@@ -1009,6 +1021,7 @@ describe("IdentityControl contacts fallback guards", () => {
   });
 
   it("does not fall back when contacts at time zero were seen", async () => {
+    vi.stubGlobal("window", globalThis);
     vi.useFakeTimers();
     try {
       lookups.contacts = 0;
@@ -1029,6 +1042,7 @@ describe("IdentityControl contacts fallback guards", () => {
       expect(lookups.contacts).toBe(0);
     } finally {
       vi.useRealTimers();
+      vi.unstubAllGlobals();
     }
   });
 
@@ -1212,5 +1226,45 @@ describe("IdentityControl manualArmed states", () => {
     identity.stop();
     identity.setPubkey(PK);
     expect(relayListWants).toEqual([PK]);
+  });
+});
+
+describe("IdentityControl mutation gaps", () => {
+  it("does not bootstrap from lookup when relays are already on", async () => {
+    lookups.relayList = 0;
+    const { identity, settings } = harness(["wss://own.example.com"]);
+    settings.pubkey = PK;
+    identity.importRelays();
+    await flush();
+    expect(lookups.relayList).toBe(0);
+  });
+
+  it("sets empty feed authors in follow mode without a pubkey", () => {
+    const { identity, settings, feedAuthors } = harness([]);
+    settings.feed = "follow";
+    identity.applyFeed();
+    expect(feedAuthors).toEqual([[]]);
+  });
+
+  it("rearms the contacts fallback timer on repeated applyFeed", async () => {
+    vi.stubGlobal("window", globalThis);
+    vi.useFakeTimers();
+    try {
+      lookups.contacts = 0;
+      lookups.contactsEv = null;
+      const { identity, settings } = harness(["wss://own.example.com"]);
+      settings.pubkey = PK;
+      settings.feed = "follow";
+      identity.applyFeed();
+      await vi.advanceTimersByTimeAsync(CONTACTS_FALLBACK_MS - 1000);
+      identity.applyFeed();
+      await vi.advanceTimersByTimeAsync(CONTACTS_FALLBACK_MS - 1000);
+      expect(lookups.contacts).toBe(0);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(lookups.contacts).toBe(1);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 });
