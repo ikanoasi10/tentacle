@@ -64,7 +64,7 @@ export function fetchContactsViaLookup(
   return fetchLatestViaLookup(3, pubkey, relays);
 }
 
-function oneShotQuery(
+export function oneShotQuery(
   url: string,
   filter: Record<string, unknown>,
   timeoutMs: number,

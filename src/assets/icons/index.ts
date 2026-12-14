@@ -16,6 +16,7 @@ import paletteIcon from "./palette.svg?raw";
 import peopleIcon from "./people.svg?raw";
 import quoteIcon from "./quote.svg?raw";
 import relayIcon from "./relay.svg?raw";
+import sparklesIcon from "./sparkles.svg?raw";
 import splatIcon from "./splat.svg?raw";
 import sunIcon from "./sun.svg?raw";
 
@@ -38,6 +39,7 @@ export {
   peopleIcon,
   quoteIcon,
   relayIcon,
+  sparklesIcon,
   splatIcon,
   sunIcon,
 };

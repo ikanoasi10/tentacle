@@ -2,19 +2,22 @@ import { createToolButton } from "../tool-button.view";
 import { createSegmented } from "../segmented.view";
 import { createPopover } from "../popover.view";
 import { t } from "../../core/i18n";
-import { globeIcon, iconElement, keyIcon, peopleIcon } from "../../assets/icons";
+import { globeIcon, iconElement, keyIcon, peopleIcon, sparklesIcon } from "../../assets/icons";
 import { withTooltip } from "../tooltip.view";
 
 export function feedButtonIcon(feed: string): SVGElement {
-  return iconElement(feed === "follow" ? peopleIcon : globeIcon);
+  return iconElement(
+    feed === "follow" ? peopleIcon : feed === "recommend" ? sparklesIcon : globeIcon,
+  );
 }
 
 const SEGMENT_ITEMS = [
   ["public", "feedPublic", globeIcon],
   ["follow", "feedFollow", peopleIcon],
+  ["recommend", "feedRecommend", sparklesIcon],
 ] as const;
 
-export function createFeedControl(): {
+export function createFeedControl(recommendEnabled = true): {
   pop: HTMLElement;
   btn: HTMLButtonElement;
   seg: HTMLElement;
@@ -25,7 +28,10 @@ export function createFeedControl(): {
   const { pop, trigger, content } = createPopover("feedpanel", "start");
   const { wrap, btn } = createToolButton("feedbtn", t().feed, feedButtonIcon("public"));
   trigger.appendChild(wrap);
-  const seg = createSegmented(t().feed, SEGMENT_ITEMS);
+  const seg = createSegmented(
+    t().feed,
+    SEGMENT_ITEMS.filter(([value]) => recommendEnabled || value !== "recommend"),
+  );
   const account = document.createElement("div");
   account.className = "feedaccount";
   account.hidden = true;

@@ -8,7 +8,10 @@ import "@ui-sdk/web/segmented-control";
 import "@ui-sdk/web/switch";
 import "@ui-sdk/web/tooltip";
 import { Aggregator } from "../core/aggregator";
+import { oneShotQuery } from "../core/query";
+import { buildCandidates, dripDelayMs, RecommendQueue } from "../core/recommend";
 import { reactionTargetId } from "../core/reactions";
+import type { NostrEvent } from "../types";
 import { locale, resolveLocale, setLocale, t } from "../core/i18n";
 import type { PoolLike } from "../core/pool";
 import { AboutControl } from "./about/about";
@@ -24,7 +27,13 @@ import { SettingsPanel } from "./panel/panel";
 import { type BootScreen, startBootScreen } from "./boot";
 import { shellHtml } from "./shell.view";
 
-import { loadSettings, onRelays, persistedSettings, type HostConfig } from "./settings";
+import {
+  loadSettings,
+  onRelays,
+  persistedSettings,
+  RECOMMEND_SEEN_CAP,
+  type HostConfig,
+} from "./settings";
 import { ProfileStore, RelayListStore } from "../core/stores";
 import { normalizeRelayUrl, pubkeyFromBech32 } from "../core/text";
 import { BombControl } from "./bomb/bomb";
@@ -36,7 +45,21 @@ import { IdentityControl } from "./identity";
 import { ProfileControl } from "./profiles/profiles";
 import { ThemeControl } from "./theme/theme";
 
-import { AGGREGATION_WINDOW_MS, MAX_CARDS, RESUME_DROP_AFTER_MS, SETTINGS_KEY } from "../constants";
+import {
+  AGGREGATION_WINDOW_MS,
+  MAX_CARDS,
+  RECOMMEND_FETCH_MIN_INTERVAL_MS,
+  RECOMMEND_MAX_CARDS,
+  RECOMMEND_NOTE_CHUNK,
+  RECOMMEND_QUERY_TIMEOUT_MS,
+  RECOMMEND_REACTION_LIMIT,
+  RECOMMEND_REACTION_LIMIT_SAVER,
+  RECOMMEND_REFETCH_AFTER_MS,
+  RECOMMEND_REFETCH_BELOW,
+  RECOMMEND_WINDOW_SEC,
+  RESUME_DROP_AFTER_MS,
+  SETTINGS_KEY,
+} from "../constants";
 
 const activeViewer: { current: TentacleViewer | null } = { current: null };
 
@@ -88,6 +111,7 @@ export class TentacleViewer extends HTMLElement {
       this.cardStage.ownRelaysChanged();
       this.pool.setRelays(urls);
       this.empty.update();
+      this.syncRecommend();
     },
     onRemoved: (url, urls) => {
       this.panel.renderChips();
@@ -96,6 +120,7 @@ export class TentacleViewer extends HTMLElement {
       this.aggregator.removeRelay(url);
       this.cardStage.removeRelay(url);
       this.empty.update();
+      this.syncRecommend();
     },
   });
   private empty = new EmptyControl({
@@ -127,6 +152,23 @@ export class TentacleViewer extends HTMLElement {
   private langObs: MutationObserver | null = null;
   private boot: BootScreen | null = null;
   private bootShown = false;
+  private recommend: {
+    queue: RecommendQueue | null;
+    timer: number;
+    fetching: boolean;
+    lastFetchAt: number;
+    lastDripAt: number;
+    generation: number;
+    replay: Map<string, NostrEvent[]>;
+  } = {
+    queue: null,
+    timer: 0,
+    fetching: false,
+    lastFetchAt: 0,
+    lastDripAt: 0,
+    generation: 0,
+    replay: new Map(),
+  };
 
   constructor(flavor: ViewerFlavor = browserFlavor) {
     super();
@@ -195,6 +237,7 @@ export class TentacleViewer extends HTMLElement {
     );
     this.startObservers();
     this.live = true;
+    this.syncRecommend();
   }
 
   private readAttributes() {
@@ -233,8 +276,10 @@ export class TentacleViewer extends HTMLElement {
       save: () => this.save(),
       onChange: () => {
         this.identity.applyFeed();
+        this.syncRecommend();
         this.empty.update();
       },
+      recommendEnabled: () => !this.flavor.hosted,
       loginEnabled: () => this.loginEnabled,
       onLogin: () => this.panel.launchLogin(),
       onLogout: () => {
@@ -242,6 +287,7 @@ export class TentacleViewer extends HTMLElement {
         this.settings.feed = undefined;
         this.save();
         this.identity.applyFeed();
+        this.syncRecommend();
         this.feed?.refresh();
         this.empty.update();
       },
@@ -293,6 +339,8 @@ export class TentacleViewer extends HTMLElement {
     this.loginEnabled = false;
     this.langObs?.disconnect();
     this.langObs = null;
+    window.clearTimeout(this.recommend.timer);
+    this.recommend.timer = 0;
     this.loader.stop();
     this.boot?.stop();
     this.boot = null;
@@ -461,9 +509,20 @@ export class TentacleViewer extends HTMLElement {
     const bag = this.settings as unknown as Record<string, unknown>;
     Object.keys(bag).forEach((k) => delete bag[k]);
     Object.assign(this.settings, fresh);
+    window.clearTimeout(this.recommend.timer);
+    this.recommend = {
+      queue: null,
+      timer: 0,
+      fetching: false,
+      lastFetchAt: 0,
+      lastDripAt: 0,
+      generation: this.recommend.generation + 1,
+      replay: new Map(),
+    };
     this.identity.reset();
     this.cardStage.retainAuthors(new Set());
     this.identity.applyFeed();
+    this.syncRecommend();
     this.theme?.resolve();
     this.theme?.refresh();
     this.feed?.refresh();
@@ -502,6 +561,7 @@ export class TentacleViewer extends HTMLElement {
     this.pool.onContacts = (ev) => this.identity.applyContacts(ev);
     this.profiles.onUpdate = (pubkey, p) => this.cardStage.fillAuthor(pubkey, p.name, p.picture);
     this.pool.onEvent = (ev, relay) => {
+      if (this.recommendActive()) return;
       this.aggregator.push(ev, relay);
       void this.profileControl.ensure(ev.pubkey);
     };
@@ -515,13 +575,178 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private wireAggregator() {
-    this.aggregator.canShow = () => this.cardStage.activeCount() < MAX_CARDS;
+    this.aggregator.canShow = () =>
+      this.cardStage.activeCount() < (this.recommendActive() ? RECOMMEND_MAX_CARDS : MAX_CARDS);
     this.aggregator.onShow = (item) => {
+      const replay = this.recommendActive() ? this.recommend.replay.get(item.event.id) : undefined;
+      if (this.recommendActive()) this.recordRecommendSeen(item.event.id);
+      this.recommend.replay.delete(item.event.id);
       this.cardStage.show(item);
+      if (replay && !this.settings.dataSaver)
+        this.cardStage.scheduleReactions(item.event.id, replay);
       this.updateReactionTargets();
     };
     this.aggregator.onExtraCopy = (id, relay) => this.cardStage.extraCopy(id, relay);
     this.aggregator.onQueueChanged = () => this.updateReactionTargets();
+  }
+
+  private recommendActive(): boolean {
+    return this.live && !this.flavor.hosted && this.settings.feed === "recommend";
+  }
+
+  private syncRecommend() {
+    this.aggregator.allowStale = this.recommendActive();
+    if (!this.recommendActive()) {
+      window.clearTimeout(this.recommend.timer);
+      this.recommend.timer = 0;
+      this.recommend.replay.clear();
+      return;
+    }
+    this.maybeFetchRecommend();
+    this.scheduleRecommend(0);
+  }
+
+  private scheduleRecommend(delayMs: number) {
+    if (!this.recommendActive() || this.recommend.timer) return;
+    this.recommend.timer = window.setTimeout(() => {
+      this.recommend.timer = 0;
+      this.dripRecommend();
+    }, delayMs);
+  }
+
+  private dripRecommend() {
+    if (!this.recommendActive()) return;
+    if (!onRelays(this.settings).length) {
+      this.scheduleRecommend(5000);
+      return;
+    }
+    if (
+      this.cardStage.activeCount() >= RECOMMEND_MAX_CARDS ||
+      this.aggregator.queuedIds().length > 0
+    ) {
+      this.scheduleRecommend(1000);
+      return;
+    }
+    const queue = this.recommend.queue;
+    const item = queue?.next();
+    if (!queue || !item) {
+      if (!this.maybeFetchRecommend() && !this.recommend.fetching)
+        this.scheduleRecommend(
+          Math.max(this.recommend.lastFetchAt + RECOMMEND_REFETCH_AFTER_MS - Date.now(), 1000),
+        );
+      return;
+    }
+    const relays = item.deliveredBy.filter((url) => onRelays(this.settings).includes(url));
+    if (
+      (this.settings.recommendSeen ?? []).includes(item.event.id) ||
+      !relays.length ||
+      item.event.created_at < Math.floor(Date.now() / 1000) - RECOMMEND_WINDOW_SEC
+    ) {
+      this.dripRecommend();
+      return;
+    }
+    this.recommend.lastDripAt = Date.now();
+    this.recommend.replay.clear();
+    this.recommend.replay.set(item.event.id, item.reactionEvents);
+    relays.forEach((url) => this.aggregator.push(item.event, url));
+    void this.profileControl.ensure(item.event.pubkey);
+    this.maybeFetchRecommend();
+    this.scheduleRecommend(dripDelayMs(queue.remaining()));
+  }
+
+  private recordRecommendSeen(id: string) {
+    const seen = (this.settings.recommendSeen ?? []).filter((s) => s !== id);
+    this.settings.recommendSeen = [...seen, id].slice(-RECOMMEND_SEEN_CAP);
+    this.save();
+  }
+
+  private maybeFetchRecommend(): boolean {
+    if (!this.recommendActive() || this.recommend.fetching) return false;
+    const relays = onRelays(this.settings);
+    if (!relays.length) return false;
+    const age = Date.now() - this.recommend.lastFetchAt;
+    const remaining = this.recommend.queue?.remaining() ?? 0;
+    const due =
+      !this.recommend.queue ||
+      (remaining < RECOMMEND_REFETCH_BELOW && age >= RECOMMEND_REFETCH_AFTER_MS);
+    if (!due || age < RECOMMEND_FETCH_MIN_INTERVAL_MS) return false;
+    void this.fetchRecommend(relays);
+    return true;
+  }
+
+  private async fetchRecommend(relays: string[]) {
+    const generation = this.recommend.generation;
+    this.recommend.fetching = true;
+    this.recommend.lastFetchAt = Date.now();
+    try {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const limit = this.settings.dataSaver
+        ? RECOMMEND_REACTION_LIMIT_SAVER
+        : RECOMMEND_REACTION_LIMIT;
+      const seen = new Set(this.settings.recommendSeen ?? []);
+      const perRelay = await Promise.all(
+        relays.map(async (url) => {
+          const reactions = (
+            await oneShotQuery(
+              url,
+              { kinds: [7], since: nowSec - RECOMMEND_WINDOW_SEC, limit },
+              RECOMMEND_QUERY_TIMEOUT_MS,
+            )
+          ).filter((ev) => ev.kind === 7);
+          const ids = [
+            ...new Set(
+              reactions
+                .map((ev) => reactionTargetId(ev))
+                .filter((id): id is string => !!id && /^[0-9a-f]{64}$/.test(id) && !seen.has(id)),
+            ),
+          ];
+          const chunks = Array.from(
+            { length: Math.ceil(ids.length / RECOMMEND_NOTE_CHUNK) },
+            (_, i) => ids.slice(i * RECOMMEND_NOTE_CHUNK, (i + 1) * RECOMMEND_NOTE_CHUNK),
+          );
+          const notes = await chunks.reduce<Promise<NostrEvent[]>>(
+            async (acc, chunk) => [
+              ...(await acc),
+              ...(await oneShotQuery(url, { kinds: [1], ids: chunk }, RECOMMEND_QUERY_TIMEOUT_MS)),
+            ],
+            Promise.resolve([]),
+          );
+          return {
+            reactions: reactions.map((event) => ({ event, relay: url })),
+            notes: notes.map((event) => ({ event, relay: url })),
+          };
+        }),
+      );
+      const candidates = buildCandidates(
+        perRelay.flatMap((r) => r.reactions),
+        perRelay.flatMap((r) => r.notes),
+        seen,
+        nowSec,
+      );
+      if (
+        generation === this.recommend.generation &&
+        (candidates.main.length > 0 || candidates.discovery.length > 0 || !this.recommend.queue)
+      )
+        this.recommend.queue = new RecommendQueue(candidates.main, candidates.discovery);
+    } catch {
+    } finally {
+      if (generation === this.recommend.generation) {
+        this.recommend.fetching = false;
+        if (this.recommendActive()) {
+          window.clearTimeout(this.recommend.timer);
+          this.recommend.timer = 0;
+          this.scheduleRecommend(
+            this.recommend.lastDripAt
+              ? Math.max(
+                  dripDelayMs(this.recommend.queue?.remaining() ?? 0) -
+                    (Date.now() - this.recommend.lastDripAt),
+                  0,
+                )
+              : 0,
+          );
+        }
+      }
+    }
   }
 }
 

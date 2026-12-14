@@ -822,3 +822,68 @@ describe("TentacleViewer node separation", () => {
     el.remove();
   });
 });
+
+describe("TentacleViewer recommend feed", () => {
+  it("fetches reacted notes, shows one, records seen, and discards live notes", async () => {
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({
+        relays: [{ url: "wss://r0.example.com", on: true }],
+        positions: {},
+        feed: "recommend",
+      }),
+    );
+    const author = makeAuthor();
+    const reactor = makeAuthor();
+    const nowSec = Math.floor(Date.now() / 1000);
+    const note = finalizeEvent(
+      { kind: 1, created_at: nowSec - 3 * 3600, tags: [], content: "x".repeat(120) },
+      author.sk,
+    );
+    const reaction = finalizeEvent(
+      {
+        kind: 7,
+        created_at: nowSec - 3600,
+        tags: [
+          ["e", note.id],
+          ["p", author.pk],
+        ],
+        content: "+",
+      },
+      reactor.sk,
+    );
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
+    const poolWs = FakeWS.instances[0];
+    const reactionWs = FakeWS.instances[1];
+    expect(reactionWs.url).toBe("wss://r0.example.com");
+    reactionWs.open();
+    const reactionReq = reactionWs.sent.find((m) => m[1] === "tentacle-oneshot");
+    const reactionFilter = reactionReq![2] as { kinds: number[]; since: number; limit: number };
+    expect(reactionFilter.kinds).toEqual([7]);
+    expect(reactionFilter.limit).toBe(2000);
+    expect(reactionFilter.since).toBeGreaterThanOrEqual(nowSec - 6 * 3600 - 5);
+    expect(reactionFilter.since).toBeLessThanOrEqual(nowSec - 6 * 3600 + 5);
+    reactionWs.push(["EVENT", "tentacle-oneshot", reaction]);
+    reactionWs.push(["EOSE", "tentacle-oneshot"]);
+    await waitFor(() => FakeWS.instances.length >= 3);
+    const noteWs = FakeWS.instances[2];
+    noteWs.open();
+    const noteReq = noteWs.sent.find((m) => m[1] === "tentacle-oneshot");
+    expect((noteReq![2] as { kinds: number[]; ids: string[] }).kinds).toEqual([1]);
+    expect((noteReq![2] as { kinds: number[]; ids: string[] }).ids).toEqual([note.id]);
+    noteWs.push(["EVENT", "tentacle-oneshot", note]);
+    noteWs.push(["EOSE", "tentacle-oneshot"]);
+    await waitFor(() => cards(el).length === 1);
+    const saved = JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}") as {
+      recommendSeen?: string[];
+    };
+    expect(saved.recommendSeen).toContain(note.id);
+    poolWs.open();
+    poolWs.push(["EVENT", "tentacle-main", signed(author, 1, "y".repeat(120))]);
+    await sleep(700);
+    expect(cards(el).length).toBe(1);
+    el.remove();
+  }, 20000);
+});

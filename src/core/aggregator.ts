@@ -32,6 +32,7 @@ export class Aggregator {
   onExtraCopy: (eventId: string, relay: string) => void = () => {};
   onQueueChanged: () => void = () => {};
   canShow: () => boolean = () => true;
+  allowStale = false;
 
   queuedIds(): string[] {
     return this.queue.map((item) => item.event.id);
@@ -92,7 +93,10 @@ export class Aggregator {
     this.queue.shift();
     this.queued.delete(item.event.id);
     this.onQueueChanged();
-    if (Date.now() - item.event.created_at * 1000 <= staleLimitMs(item, this.windowMs))
+    if (
+      this.allowStale ||
+      Date.now() - item.event.created_at * 1000 <= staleLimitMs(item, this.windowMs)
+    )
       this.onShow(item);
     this.drain();
   }

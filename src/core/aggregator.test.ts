@@ -627,3 +627,45 @@ describe("Aggregator queued ids", () => {
     expect(changes[changes.length - 1]).toEqual([]);
   });
 });
+
+describe("Aggregator allowStale", () => {
+  const staleEv = (id: string): NostrEvent => {
+    const ev = noteEv(id);
+    ev.created_at =
+      Math.floor(Date.now() / 1000) -
+      Math.ceil(staleLimitMs({ event: ev, deliveredBy: [] }, 10) / 1000) -
+      3600;
+    return ev;
+  };
+
+  it("shows stale items while allowStale is on", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    agg.allowStale = true;
+    agg.push(staleEv("old"), "wss://r1.example.com");
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shownItems.map((i) => i.event.id)).toEqual(["old"]);
+  });
+
+  it("drops stale items again once allowStale is turned back off", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    agg.allowStale = true;
+    agg.allowStale = false;
+    agg.push(staleEv("old"), "wss://r1.example.com");
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shownItems).toHaveLength(0);
+  });
+
+  it("defaults to dropping stale items", async () => {
+    const agg = new Aggregator(10);
+    expect(agg.allowStale).toBe(false);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    agg.push(staleEv("old"), "wss://r1.example.com");
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shownItems).toHaveLength(0);
+  });
+});

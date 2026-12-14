@@ -14,10 +14,17 @@ import {
   MISS_TTL_MS,
   PROFILE_TTL_MS,
   REACTION_EASING,
+  RECOMMEND_FETCH_MIN_INTERVAL_MS,
+  RECOMMEND_REFETCH_AFTER_MS,
   SETTINGS_KEY,
 } from "./constants";
 
 describe("constants", () => {
+  it("sets recommend refetch timings", () => {
+    expect(RECOMMEND_REFETCH_AFTER_MS).toBe(600_000);
+    expect(RECOMMEND_FETCH_MIN_INTERVAL_MS).toBe(300_000);
+  });
+
   it("sets the profile cache TTL to 24 hours", () => {
     expect(PROFILE_TTL_MS).toBe(86_400_000);
   });
