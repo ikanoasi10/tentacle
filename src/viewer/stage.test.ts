@@ -4,6 +4,7 @@ import {
   arcPathFrom,
   arcPathTo,
   clampCardCenter,
+  defaultPos,
   frameSizeFor,
   localCenter,
   pixelShiftOffset,
@@ -201,5 +202,38 @@ describe("pixelShiftOffset", () => {
     expect(offsets[6]).toEqual({ x: 0, y: -3 });
     expect(pixelShiftOffset(8)).toEqual(offsets[0]);
     for (const o of offsets) expect(Math.hypot(o.x, o.y)).toBeLessThanOrEqual(3.2);
+  });
+});
+
+describe("stage exact values", () => {
+  it("arcPath control point is exact", () => {
+    expect(arcPath(0, 0, 100, 0)).toBe("M 0 0 Q 50 -22, 100 0");
+    const capped = parse(arcPath(0, 0, 1000, 0));
+    expect(capped.qy).toBe(-130);
+    const asym = parse(arcPath(10, 20, 300, 200));
+    expect(asym.qx).toBe(155);
+    expect(asym.qy).toBeCloseTo(34.94, 1);
+  });
+  it("out-of-range t clamps to the full arc", () => {
+    expect(arcPathFrom(10, 20, 300, 200, -0.5)).toBe(arcPath(10, 20, 300, 200));
+    expect(arcPathTo(10, 20, 300, 200, 1.5)).toBe(arcPath(10, 20, 300, 200));
+  });
+  it("defaultPos places nodes on the ring", () => {
+    expect(defaultPos(0, 4).x).toBeCloseTo(0.5);
+    expect(defaultPos(0, 4).y).toBeCloseTo(0.18);
+    expect(defaultPos(1, 4).x).toBeCloseTo(0.88);
+    expect(defaultPos(1, 4).y).toBeCloseTo(0.52);
+    expect(defaultPos(2, 4).y).toBeCloseTo(0.86);
+    expect(defaultPos(0, 0)).toEqual(defaultPos(0, 1));
+  });
+  it("relaxNodes returns the same array when not crowded", () => {
+    const pts = [
+      { x: 0, y: 0 },
+      { x: 52, y: 0 },
+    ];
+    expect(relaxNodes(pts, 52)).toBe(pts);
+  });
+  it("clampCardCenter clamps the opposite corner", () => {
+    expect(clampCardCenter(1000, 5, 800, 600, 100, 50)).toEqual({ cx: 692, cy: 58 });
   });
 });
