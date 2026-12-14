@@ -19,7 +19,7 @@ export class PixelShiftControl {
   }
 
   stop() {
-    if (this.timer !== null) window.clearInterval(this.timer);
+    window.clearInterval(this.timer ?? undefined);
     this.timer = null;
   }
 }
