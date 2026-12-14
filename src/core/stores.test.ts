@@ -301,6 +301,19 @@ describe("RelayListStore IndexedDB round-trip", () => {
     expect(got?.eventId).toBe("ev-l");
   });
 
+  it("does not let an older put overwrite a newer stored list", async () => {
+    const a = new RelayListStore();
+    a.put(listEv("rt-old-list", "ev-new", 200, [["r", "wss://new.example.com"]]));
+    await vi.waitFor(async () =>
+      expect((await new RelayListStore().load("rt-old-list"))?.createdAt).toBe(200),
+    );
+    const b = new RelayListStore();
+    b.put(listEv("rt-old-list", "ev-old", 100, [["r", "wss://old.example.com"]]));
+    await vi.waitFor(() => expect(b.get("rt-old-list")?.relays).toEqual(["wss://new.example.com"]));
+    const c = new RelayListStore();
+    expect((await c.load("rt-old-list"))?.relays).toEqual(["wss://new.example.com"]);
+  });
+
   it("ignores events that are not kind:10002", () => {
     const store = new RelayListStore();
     store.put({ ...listEv("rt-kind", "ev-k", 100, [["r", "wss://w1.example.com"]]), kind: 1 });
