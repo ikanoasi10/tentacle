@@ -10,6 +10,7 @@ interface FeedDeps {
   onChange: () => void;
   onLogin: () => void;
   onLogout: () => void;
+  loginEnabled: () => boolean;
 }
 
 export class FeedControl {
@@ -19,7 +20,6 @@ export class FeedControl {
   private account: HTMLElement | null = null;
   private accountName: HTMLElement | null = null;
   private accountBtn: HTMLButtonElement | null = null;
-  private loginEnabled = false;
 
   constructor(private deps: FeedDeps) {}
 
@@ -28,12 +28,12 @@ export class FeedControl {
   }
 
   showLogin() {
-    this.loginEnabled = true;
     this.refresh();
   }
 
   refresh() {
-    if (this.account) this.account.hidden = !this.loginEnabled || this.current() !== "follow";
+    if (this.account)
+      this.account.hidden = !this.deps.loginEnabled() || this.current() !== "follow";
     if (this.accountName) this.accountName.hidden = !this.deps.settings.pubkey;
     const nameText = this.accountName?.querySelector("span");
     if (nameText) nameText.textContent = t().loggedIn;

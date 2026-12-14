@@ -44,12 +44,14 @@ export class ProfileControl {
       return;
     }
     const cached = await this.deps.profiles.load(pubkey);
+    if (this.stopped) return;
     if (cached) {
       const revalidated = firstSight && this.revalidate(pubkey);
       if (!revalidated && stale(cached.fetchedAt)) this.deps.pool().wantProfiles([pubkey], true);
       return;
     }
     const miss = await this.deps.profiles.missAt(pubkey);
+    if (this.stopped) return;
     if (miss && Date.now() - miss < MISS_TTL_MS) {
       if (firstSight) this.revalidate(pubkey);
       return;
