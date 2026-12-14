@@ -106,13 +106,19 @@ export class TentacleViewer extends HTMLElement {
       eggOn: this.egg.on,
       hosted: this.flavor.hosted,
       relayPopOpen: this.relayPopOpen,
-      totalCount: this.cardStage?.totalCount() ?? 0,
+      totalCount: this.wired?.cardStage.totalCount() ?? 0,
     }),
     launchLogin: () => this.panel.launchLogin(),
   });
-  private cardStage!: CardStage;
-  private stage!: HTMLElement;
-  private svg!: SVGSVGElement;
+  private wired: { cardStage: CardStage; stage: HTMLElement; svg: SVGSVGElement } | null = null;
+  private get cardStage(): CardStage {
+    if (!this.wired) throw new Error("viewer is not connected");
+    return this.wired.cardStage;
+  }
+  private get stage(): HTMLElement {
+    if (!this.wired) throw new Error("viewer is not connected");
+    return this.wired.stage;
+  }
   private pixelShift = new PixelShiftControl(() => this.stage);
   private loader = new LoaderControl(() => this.root);
   private resizeObs: ResizeObserver | null = null;
@@ -163,6 +169,8 @@ export class TentacleViewer extends HTMLElement {
     this.startControls();
     this.theme.resolve();
     this.render();
+    this.empty.syncWakeLock();
+    this.pixelShift.start();
     if (this.bootShown) {
       this.root.querySelector(".boot")?.remove();
     } else {
@@ -246,8 +254,6 @@ export class TentacleViewer extends HTMLElement {
       override: this.host.theme,
     });
     this.theme.start();
-    this.empty.syncWakeLock();
-    this.pixelShift.start();
     document.addEventListener("visibilitychange", this.onVisibility);
     if (document.hidden) this.hiddenAt = Date.now();
   }
@@ -297,7 +303,7 @@ export class TentacleViewer extends HTMLElement {
     this.bomb?.stop();
     this.about?.stop();
     this.nodeControl.stop();
-    this.cardStage?.stop();
+    this.wired?.cardStage.stop();
     this.theme?.stop();
     this.empty.stop();
     document.removeEventListener("visibilitychange", this.onVisibility);
@@ -326,7 +332,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private updateReactionTargets() {
-    if (!this.cardStage || !this.pool) return;
+    if (!this.wired || !this.pool) return;
     this.pool.setReactionTargets(
       this.settings.dataSaver
         ? []
@@ -336,15 +342,15 @@ export class TentacleViewer extends HTMLElement {
 
   private render() {
     this.root.innerHTML = shellHtml(!this.flavor.hosted ? t().emptyHint : "", this.flavor.hosted);
-    this.stage = this.root.querySelector(".stage") as HTMLElement;
-    if (this.flavor.hosted) this.stage.classList.add("hosted");
-    if (this.flavor.hasStorage) this.stage.classList.add("stored");
+    const stage = this.root.querySelector(".stage") as HTMLElement;
+    if (this.flavor.hosted) stage.classList.add("hosted");
+    if (this.flavor.hasStorage) stage.classList.add("stored");
     if (this.host.relays) {
-      this.stage.classList.add("relays-fixed");
+      stage.classList.add("relays-fixed");
       this.root.querySelector(".import")?.remove();
     }
-    this.svg = this.root.querySelector("svg.edges") as unknown as SVGSVGElement;
-    this.cardStage = this.createCardStage();
+    const svg = this.root.querySelector("svg.edges") as unknown as SVGSVGElement;
+    this.wired = { stage, svg, cardStage: this.createCardStage(stage, svg) };
     this.about = new AboutControl(
       this.root,
       () => this.egg.toggle(),
@@ -361,11 +367,11 @@ export class TentacleViewer extends HTMLElement {
     onRelays(this.settings).forEach((url) => this.nodeControl.mount(url));
   }
 
-  private createCardStage() {
+  private createCardStage(stage: HTMLElement, svg: SVGSVGElement) {
     return new CardStage({
       root: this.root,
-      stage: this.stage,
-      svg: this.svg,
+      stage,
+      svg,
       profiles: this.profiles,
       aggregator: this.aggregator,
       authorRelays: (pubkey) => {
