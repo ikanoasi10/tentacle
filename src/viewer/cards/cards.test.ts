@@ -731,10 +731,7 @@ describe("CardStage declared (dotted) edges", () => {
       now += EDGE_DRAW_MS + 1;
       await waitFor(() => root.querySelector("path.dotted")?.getAttribute("d") === full);
       stage_.retainAuthors(new Set(["pk-other"]));
-      await waitFor(() => {
-        const p = root.querySelector("path.dotted") as unknown as SVGPathElement | null;
-        return p !== null && p.dataset.retract !== undefined;
-      });
+      await waitFor(() => root.querySelector(".card.gone") !== null);
       now += PACKET_MS / 2;
       await waitFor(() => {
         const p = root.querySelector("path.dotted");

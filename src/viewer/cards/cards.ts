@@ -144,7 +144,7 @@ interface CardStageDeps {
 
 export class CardStage {
   private cards = new Map<string, CardState>();
-  private edges = new Map<string, SVGPathElement>();
+  private edges = new Map<string, { el: SVGPathElement; born?: number; retract?: number }>();
   private reactionBuffer = new Map<string, NostrEvent[]>();
   private silhouetteCache = new Map<string, string>();
   private cardZ = CARD_Z_BASE;
@@ -164,18 +164,18 @@ export class CardStage {
   }
 
   private edgeEl(cardId: string, url: string): SVGPathElement | null {
-    return this.edges.get(this.edgeKey(cardId, url)) ?? null;
+    return this.edges.get(this.edgeKey(cardId, url))?.el ?? null;
   }
 
   private edgeEls(cardId: string): SVGPathElement[] {
     return [...this.edges.entries()]
       .filter(([key]) => key.startsWith(`${cardId}\n`))
-      .map(([, el]) => el);
+      .map(([, rec]) => rec.el);
   }
 
   private addEdge(cardId: string, url: string, path: SVGPathElement) {
     this.edgeEl(cardId, url)?.remove();
-    this.edges.set(this.edgeKey(cardId, url), path);
+    this.edges.set(this.edgeKey(cardId, url), { el: path });
     this.svg.appendChild(path);
   }
 
@@ -792,7 +792,8 @@ export class CardStage {
     this.edgeEls(card.id)
       .filter((p) => p.classList.contains("dotted"))
       .forEach((p) => {
-        p.dataset.retract = String(performance.now() + exitState.i * EXIT_STAGGER_MS);
+        const rec = this.edges.get(this.edgeKey(card.id, p.dataset.relay as string));
+        if (rec) rec.retract = performance.now() + exitState.i * EXIT_STAGGER_MS;
         exitState.retractWait = exitState.i * EXIT_STAGGER_MS + PACKET_MS;
         exitState.i++;
       });
@@ -846,8 +847,9 @@ export class CardStage {
       const n = this.deps.nodeCenter(url);
       if (!n) return;
       const path = createEdgePath(arcPath(cx, cy, n.x, n.y), card.id, url, false, true);
-      path.dataset.born = String(performance.now());
       this.addEdge(card.id, url, path);
+      const rec = this.edges.get(this.edgeKey(card.id, url));
+      if (rec) rec.born = performance.now();
       card.declared.add(url);
       this.pokeEdges();
     });
@@ -972,16 +974,17 @@ export class CardStage {
         const url = el.dataset.relay as string;
         const n = this.deps.nodeCenter(url);
         if (!n) return;
-        const retract = el.dataset.retract;
+        const rec = this.edges.get(this.edgeKey(card.id, url));
+        const retract = rec?.retract;
         if (retract !== undefined) {
-          const t = Math.min(1, Math.max(0, (performance.now() - Number(retract)) / PACKET_MS));
+          const t = Math.min(1, Math.max(0, (performance.now() - retract) / PACKET_MS));
           if (t < 1) state.animating = true;
           el.setAttribute("d", arcPathFrom(cx, cy, n.x, n.y, t));
           return;
         }
-        const born = el.dataset.born;
+        const born = rec?.born;
         if (born !== undefined) {
-          const age = performance.now() - Number(born);
+          const age = performance.now() - born;
           if (age < EDGE_DRAW_MS) {
             state.animating = true;
             const k = age / EDGE_DRAW_MS;
@@ -989,7 +992,7 @@ export class CardStage {
             el.setAttribute("d", arcPathTo(cx, cy, n.x, n.y, eased));
             return;
           }
-          delete el.dataset.born;
+          if (rec) rec.born = undefined;
           el.setAttribute("d", arcPath(cx, cy, n.x, n.y));
           return;
         }
