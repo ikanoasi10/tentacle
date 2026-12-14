@@ -136,6 +136,7 @@ export class TentacleViewer extends HTMLElement {
       beginImport: () => this.identity.beginImport(),
       save: () => this.save(),
       readOnly: () => !!this.host.relays,
+      loginEnabled: () => this.loginEnabled,
     });
     this.identity = new IdentityControl({
       settings: this.settings,
@@ -226,6 +227,7 @@ export class TentacleViewer extends HTMLElement {
         this.identity.applyFeed();
         this.empty.update();
       },
+      loginEnabled: () => this.loginEnabled,
       onLogin: () => this.panel.launchLogin(),
       onLogout: () => {
         this.identity.clearPubkey();
