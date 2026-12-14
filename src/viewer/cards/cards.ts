@@ -152,6 +152,7 @@ export class CardStage {
   private rafLoop = 0;
   private generation = 0;
   private stageTimers = new Set<number>();
+  private particles = new Set<HTMLElement>();
   private root: ShadowRoot;
   private stage: HTMLElement;
   private svg: SVGSVGElement;
@@ -253,7 +254,7 @@ export class CardStage {
     if (card.reactionSeen.has(ev.id) || card.reactionSeen.size >= REACTION_CARD_CAP) return;
     const glyph = parseReaction(ev);
     if (!glyph) return;
-    if (this.stage.querySelectorAll(".reaction-particle").length >= REACTION_PARTICLE_CAP) return;
+    if (this.particles.size >= REACTION_PARTICLE_CAP) return;
     card.reactionSeen.add(ev.id);
     if (!isExiting(card)) {
       const now = performance.now();
@@ -339,7 +340,9 @@ export class CardStage {
       el.appendChild(span);
     }
     this.stage.appendChild(el);
+    this.particles.add(el);
     const finish = () => {
+      this.particles.delete(el);
       el.remove();
       if (imageUrl && imageUrl.startsWith("blob:")) URL.revokeObjectURL(imageUrl);
     };
