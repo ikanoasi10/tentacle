@@ -596,6 +596,31 @@ describe("fetchProfilesViaOutbox", () => {
     expect(result.profiles).toBe(0);
   });
 
+  it("ignores wrong-kind and wrong-author events during the profile phase", async () => {
+    FakeWS.instances = [];
+    const sk = generateSecretKey();
+    const pk = getPublicKey(sk);
+    const prof = finalizeEvent({ kind: 0, created_at: 100, tags: [], content: "{}" }, sk);
+    const wrongKind = finalizeEvent({ kind: 1, created_at: 200, tags: [], content: "hi" }, sk);
+    const wrongAuthor = finalizeEvent(
+      { kind: 0, created_at: 300, tags: [], content: "{}" },
+      generateSecretKey(),
+    );
+    const seen: string[] = [];
+    const cache = cacheOf([[pk, ["wss://a.example.com"]]]);
+    const promise = fetchProfilesViaOutbox([], [pk], (ev) => seen.push(ev.id), cache);
+    await flush();
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["EVENT", "tentacle-oneshot", wrongKind]);
+    ws.push(["EVENT", "tentacle-oneshot", wrongAuthor]);
+    ws.push(["EVENT", "tentacle-oneshot", prof]);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    const result = await promise;
+    expect(seen).toEqual([prof.id]);
+    expect(result).toEqual({ lists: 1, profiles: 1 });
+  });
+
   it("waits for the profile query before returning", async () => {
     FakeWS.instances = [];
     const sk = generateSecretKey();
