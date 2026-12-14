@@ -77,6 +77,24 @@ describe("NapPool", () => {
     expect(Math.abs(since - Math.floor(Date.now() / 1000))).toBeLessThan(5);
   });
 
+  it("closes the reaction subscription on stop", async () => {
+    vi.useFakeTimers();
+    try {
+      const outbox = new FakeOutbox();
+      const pool = new NapPool(outbox);
+      pool.setRelays([]);
+      pool.setReactionTargets(["a".repeat(64)]);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(outbox.subs).toHaveLength(2);
+      const reactionSub = outbox.subs[1]!;
+      expect(reactionSub.filters[0]!.kinds).toEqual([7]);
+      pool.stop();
+      expect(reactionSub.closed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("forgets wanted profiles on stop so they can be requested again", async () => {
     const outbox = new FakeOutbox();
     const pool = new NapPool(outbox);
