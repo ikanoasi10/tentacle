@@ -251,6 +251,33 @@ describe("IdentityControl contacts fallback", () => {
     expect(lookups.contacts).toBe(1);
   });
 
+  it("keeps the contacts tried marker when the pubkey changed during the lookup", async () => {
+    lookups.contacts = 0;
+    lookups.contactsEv = null;
+    const { identity, settings } = harness([]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    expect(lookups.contacts).toBe(1);
+    settings.pubkey = "b".repeat(64);
+    settings.followees = ["c".repeat(64)];
+    await flush();
+    settings.pubkey = PK;
+    settings.followees = undefined;
+    identity.applyFeed();
+    await flush();
+    expect(lookups.contacts).toBe(1);
+  });
+
+  it("feeds no authors while followees are not loaded yet", () => {
+    const { identity, settings, feedAuthors } = harness(["wss://own.example.com"]);
+    settings.feed = "follow";
+    settings.pubkey = PK;
+    settings.followees = undefined;
+    identity.applyFeed();
+    expect(feedAuthors.at(-1)).toEqual([]);
+    identity.stop();
+  });
+
   it("falls back to lookup when contacts do not arrive in time", async () => {
     lookups.contacts = 0;
     vi.stubGlobal("window", globalThis);

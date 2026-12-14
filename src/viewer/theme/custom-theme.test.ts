@@ -404,8 +404,8 @@ describe("exact target", () => {
   });
   it("lightens toward white on a dark background", () => {
     const fixed = ensureContrast("#333333", ["#222222"], 4.5);
+    expect(fixed).toBe("#8f8f8f");
     expect(contrastRatio(fixed, "#222222")).toBeGreaterThanOrEqual(4.5);
-    expect(fixed).not.toBe("#333333");
   });
 });
 
