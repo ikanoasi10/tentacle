@@ -579,6 +579,11 @@ describe("stores mutation-gap coverage", () => {
     expect(state.done).toBe(true);
   });
 
+  it("resolves profile load as undefined when the transaction cannot start", async () => {
+    installDb(throwingDb);
+    await expect(new ProfileStore().load("mg-err6")).resolves.toBeUndefined();
+  });
+
   it("notifies onUpdate when a profile is stored", () => {
     const store = new ProfileStore();
     const seen: [string, string | undefined][] = [];
