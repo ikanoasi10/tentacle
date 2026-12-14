@@ -220,6 +220,22 @@ describe("IdentityControl contacts fallback", () => {
     expect(wants).toEqual([PK, PK]);
   });
 
+  it("retries contacts lookup after an empty result outside follow feed", async () => {
+    lookups.contacts = 0;
+    lookups.contactsEv = null;
+    const { identity, settings } = harness([]);
+    identity.setPubkey(PK);
+    settings.followees = ["b".repeat(64)];
+    settings.feed = "follow";
+    identity.applyFeed();
+    await flush();
+    expect(lookups.contacts).toBe(1);
+    settings.followees = undefined;
+    identity.applyFeed();
+    await flush();
+    expect(lookups.contacts).toBe(2);
+  });
+
   it("falls back to lookup when contacts do not arrive in time", async () => {
     lookups.contacts = 0;
     vi.useFakeTimers();

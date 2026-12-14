@@ -219,6 +219,7 @@ export class IdentityControl {
       this.applyContacts(ev);
       return;
     }
+    if (this.settings.pubkey === pk && !this.feedSweepPending) this.contacts.triedFor = null;
     if (this.settings.pubkey === pk && this.feedSweepPending) {
       this.settings.followees = [];
       this.deps.save();
