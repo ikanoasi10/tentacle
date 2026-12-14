@@ -40,6 +40,19 @@ export class NapPool implements PoolLike {
     this.start();
   }
 
+  stop(): void {
+    this.started = false;
+    this.generation++;
+    this.wantedProfiles.clear();
+    this.reactionTargets = [];
+    this.since = Math.floor(Date.now() / 1000);
+    this.sub?.close();
+    this.sub = null;
+    clearTimeout(this.reactionTimer);
+    this.reactionSub?.close();
+    this.reactionSub = null;
+  }
+
   statusOf(url: string): RelayStatus {
     return url === UNKNOWN_RELAY || this.known.has(url) ? "open" : "closed";
   }

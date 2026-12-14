@@ -63,6 +63,34 @@ class FakeOutbox implements NappletOutbox {
 }
 
 describe("NapPool", () => {
+  it("closes subscriptions on stop and resubscribes on restart", () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    pool.setRelays([]);
+    expect(outbox.subs).toHaveLength(1);
+    pool.stop();
+    expect(outbox.subs[0]!.closed).toBe(true);
+    pool.setRelays([]);
+    expect(outbox.subs).toHaveLength(2);
+    expect(outbox.subs[1]!.closed).toBe(false);
+    const since = outbox.subs[1]!.filters[0]!.since!;
+    expect(Math.abs(since - Math.floor(Date.now() / 1000))).toBeLessThan(5);
+  });
+
+  it("forgets wanted profiles on stop so they can be requested again", async () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    pool.setRelays([]);
+    pool.wantProfiles(["a".repeat(64)]);
+    await flush();
+    expect(outbox.queries).toHaveLength(1);
+    pool.stop();
+    pool.setRelays([]);
+    pool.wantProfiles(["a".repeat(64)]);
+    await flush();
+    expect(outbox.queries).toHaveLength(2);
+  });
+
   it("fans an event out to every relay in its hints and reports new relays", () => {
     const outbox = new FakeOutbox();
     const pool = new NapPool(outbox);

@@ -55,6 +55,15 @@ beforeAll(() => {
 });
 
 describe("RelayPool profile subscriptions", () => {
+  it("closes connections on stop", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    expect(pool.statusOf("wss://r1.example.com")).not.toBe("closed");
+    pool.stop();
+    expect(pool.statusOf("wss://r1.example.com")).toBe("closed");
+  });
+
   it("re-issues the same subscription id with the accumulated authors", async () => {
     FakeWS.instances = [];
     const pool = new RelayPool();
