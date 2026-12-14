@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emojiImage, imageBlock } from "./image-block";
 
 class FakeEl {
+  constructor(public tagName: string) {}
   className = "";
   alt = "";
   loading = "";
@@ -29,7 +30,7 @@ class FakeEl {
 }
 
 beforeEach(() => {
-  vi.stubGlobal("document", { createElement: () => new FakeEl() });
+  vi.stubGlobal("document", { createElement: (tag: string) => new FakeEl(tag) });
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -155,5 +156,179 @@ describe("resolver paths", () => {
     );
     await vi.waitFor(() => expect(onSettled).toHaveBeenCalledTimes(1));
     expect(revoke).toHaveBeenCalledWith("blob:x");
+  });
+});
+
+describe("structure and guards", () => {
+  it("builds wrap, frame, img and badge with exact tags and classes", () => {
+    const el = imageBlock(
+      "https://example.com/a.png",
+      undefined,
+      undefined,
+      "+2",
+    ) as unknown as FakeEl;
+    expect(el.tagName).toBe("span");
+    expect(el.className).toBe("imgwrap");
+    const frame = el.children[0];
+    expect(frame.tagName).toBe("span");
+    expect(frame.className).toBe("imgframe");
+    const img = el.querySelector("img")!;
+    expect(img.tagName).toBe("img");
+    expect(img.className).toBe("imgthumb");
+    expect(img.alt).toBe("");
+    const badge = el.querySelector(".imgbadge")!;
+    expect(badge.tagName).toBe("span");
+    expect(badge.className).toBe("imgbadge");
+  });
+
+  it("omits the badge element when no badge is given", () => {
+    const el = imageBlock("https://example.com/a.png") as unknown as FakeEl;
+    expect(el.querySelector(".imgbadge")).toBeNull();
+    expect(el.children[0].children).toHaveLength(1);
+  });
+
+  it("sizes the frame only when both meta dimensions are present", () => {
+    const widthOnly = imageBlock(
+      "https://example.com/a.png",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { width: 800 },
+    ) as unknown as FakeEl;
+    expect(widthOnly.children[0].style.width).toBeUndefined();
+    expect(widthOnly.children[0].style.height).toBeUndefined();
+    const heightOnly = imageBlock(
+      "https://example.com/a.png",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { height: 400 },
+    ) as unknown as FakeEl;
+    expect(heightOnly.children[0].style.width).toBeUndefined();
+    expect(heightOnly.children[0].style.height).toBeUndefined();
+  });
+
+  it("settles on the first error when there are no fallbacks", () => {
+    const onSettled = vi.fn();
+    const el = imageBlock(
+      "https://example.com/a.png",
+      undefined,
+      undefined,
+      undefined,
+      onSettled,
+    ) as unknown as FakeEl;
+    const img = el.querySelector("img")!;
+    img.onerror?.();
+    expect(img.src).toBe("https://example.com/a.png");
+    expect(onSettled).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads without an onSettled callback", () => {
+    const el = imageBlock("https://example.com/a.png") as unknown as FakeEl;
+    const img = el.querySelector("img")!;
+    expect(() => img.onload?.()).not.toThrow();
+    expect(img.classes.has("ready")).toBe(true);
+  });
+
+  it("emoji img has exact tag, loading and decoding", () => {
+    const img = emojiImage("wave", "https://example.com/w.png") as unknown as FakeEl;
+    expect(img.tagName).toBe("img");
+    expect(img.loading).toBe("lazy");
+    expect(img.decoding).toBe("async");
+  });
+
+  it("emoji settles on load alone and on error alone, callback optional", () => {
+    const onLoad = vi.fn();
+    const a = emojiImage(
+      "wave",
+      "https://example.com/w.png",
+      undefined,
+      undefined,
+      onLoad,
+    ) as unknown as FakeEl;
+    a.onload?.();
+    expect(onLoad).toHaveBeenCalledTimes(1);
+    const onError = vi.fn();
+    const b = emojiImage(
+      "wave",
+      "https://example.com/w.png",
+      undefined,
+      undefined,
+      onError,
+    ) as unknown as FakeEl;
+    b.onerror?.();
+    expect(onError).toHaveBeenCalledTimes(1);
+    const c = emojiImage("wave", "https://example.com/w.png") as unknown as FakeEl;
+    expect(() => c.onload?.()).not.toThrow();
+  });
+});
+
+describe("blob tracking matrix", () => {
+  it("imageBlock keeps a non-blob resolved src even when track rejects", async () => {
+    const onSettled = vi.fn();
+    const revoke = vi.fn();
+    vi.stubGlobal("URL", { revokeObjectURL: revoke });
+    const el = imageBlock(
+      "https://example.com/a.png",
+      async () => "https://example.com/b.png",
+      () => false,
+      undefined,
+      onSettled,
+    ) as unknown as FakeEl;
+    const img = el.querySelector("img")!;
+    await vi.waitFor(() => expect(img.src).toBe("https://example.com/b.png"));
+    expect(revoke).not.toHaveBeenCalled();
+    expect(onSettled).not.toHaveBeenCalled();
+  });
+
+  it("imageBlock keeps a blob src when no track is given", async () => {
+    const onSettled = vi.fn();
+    const revoke = vi.fn();
+    vi.stubGlobal("URL", { revokeObjectURL: revoke });
+    const el = imageBlock(
+      "https://example.com/a.png",
+      async () => "blob:ok",
+      undefined,
+      undefined,
+      onSettled,
+    ) as unknown as FakeEl;
+    const img = el.querySelector("img")!;
+    await vi.waitFor(() => expect(img.src).toBe("blob:ok"));
+    expect(revoke).not.toHaveBeenCalled();
+    expect(onSettled).not.toHaveBeenCalled();
+  });
+
+  it("emoji keeps a non-blob resolved src even when track rejects", async () => {
+    const onSettled = vi.fn();
+    const revoke = vi.fn();
+    vi.stubGlobal("URL", { revokeObjectURL: revoke });
+    const img = emojiImage(
+      "wave",
+      "https://example.com/w.png",
+      async () => "https://example.com/x.png",
+      () => false,
+      onSettled,
+    ) as unknown as FakeEl;
+    await vi.waitFor(() => expect(img.src).toBe("https://example.com/x.png"));
+    expect(revoke).not.toHaveBeenCalled();
+    expect(onSettled).not.toHaveBeenCalled();
+  });
+
+  it("emoji keeps a blob src when no track is given", async () => {
+    const onSettled = vi.fn();
+    const revoke = vi.fn();
+    vi.stubGlobal("URL", { revokeObjectURL: revoke });
+    const img = emojiImage(
+      "wave",
+      "https://example.com/w.png",
+      async () => "blob:ok",
+      undefined,
+      onSettled,
+    ) as unknown as FakeEl;
+    await vi.waitFor(() => expect(img.src).toBe("blob:ok"));
+    expect(revoke).not.toHaveBeenCalled();
+    expect(onSettled).not.toHaveBeenCalled();
   });
 });
