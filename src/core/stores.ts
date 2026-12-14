@@ -75,12 +75,14 @@ export class RelayListStore extends BaseStore {
         const req = db.transaction("lists").objectStore("lists").get(pubkey);
         req.onsuccess = () => {
           const raw = req.result as StoredRelayList | undefined;
-          if (raw) this.mem.set(pubkey, raw);
-          resolve(raw);
+          const cur = this.mem.get(pubkey);
+          if (raw && isNewerReplaceable({ created_at: raw.createdAt, id: raw.eventId }, cur))
+            this.mem.set(pubkey, raw);
+          resolve(this.mem.get(pubkey));
         };
-        req.onerror = () => resolve(undefined);
+        req.onerror = () => resolve(this.mem.get(pubkey));
       } catch {
-        resolve(undefined);
+        resolve(this.mem.get(pubkey));
       }
     });
   }
@@ -91,9 +93,15 @@ export class RelayListStore extends BaseStore {
     const rec = relayListFromEvent(ev, Date.now());
     this.mem.set(ev.pubkey, rec);
     void this.open().then((db) => {
-      if (!db) return;
+      if (!db || this.mem.get(ev.pubkey) !== rec) return;
       try {
-        db.transaction("lists", "readwrite").objectStore("lists").put(rec);
+        const store = db.transaction("lists", "readwrite").objectStore("lists");
+        const get = store.get(ev.pubkey);
+        get.onsuccess = () => {
+          const cur = get.result as StoredRelayList | undefined;
+          if (isNewerReplaceable(ev, cur)) store.put(rec);
+          else if (cur) this.mem.set(ev.pubkey, cur);
+        };
       } catch {}
     });
   }
@@ -182,14 +190,15 @@ export class ProfileStore extends BaseStore {
         const req = db.transaction("profiles").objectStore("profiles").get(pubkey);
         req.onsuccess = () => {
           const raw = req.result as Partial<StoredProfile> | undefined;
-          if (!raw) return resolve(undefined);
+          if (!raw) return resolve(this.mem.get(pubkey));
           const v = storedProfileFromRaw(pubkey, raw);
-          this.mem.set(pubkey, v);
-          resolve(v);
+          if (isNewerReplaceable({ created_at: v.createdAt, id: v.eventId }, this.mem.get(pubkey)))
+            this.mem.set(pubkey, v);
+          resolve(this.mem.get(pubkey));
         };
-        req.onerror = () => resolve(undefined);
+        req.onerror = () => resolve(this.mem.get(pubkey));
       } catch {
-        resolve(undefined);
+        resolve(this.mem.get(pubkey));
       }
     });
   }
@@ -202,9 +211,16 @@ export class ProfileStore extends BaseStore {
     this.missMem.delete(ev.pubkey);
     this.onUpdate(ev.pubkey, rec);
     void this.open().then((db) => {
-      if (!db) return;
+      if (!db || this.mem.get(ev.pubkey) !== rec) return;
       try {
-        db.transaction("profiles", "readwrite").objectStore("profiles").put(rec);
+        const store = db.transaction("profiles", "readwrite").objectStore("profiles");
+        const get = store.get(ev.pubkey);
+        get.onsuccess = () => {
+          const raw = get.result as Partial<StoredProfile> | undefined;
+          const cur = raw ? storedProfileFromRaw(ev.pubkey, raw) : undefined;
+          if (isNewerReplaceable(ev, cur)) store.put(rec);
+          else if (cur) this.mem.set(ev.pubkey, cur);
+        };
       } catch {}
       try {
         db.transaction("misses", "readwrite").objectStore("misses").delete(ev.pubkey);

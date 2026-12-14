@@ -227,6 +227,18 @@ describe("ProfileStore IndexedDB round-trip", () => {
     expect(got?.eventId).toBe("ev-a");
   });
 
+  it("does not let an older put overwrite a newer stored profile", async () => {
+    const a = new ProfileStore();
+    a.put(profFor("rt-old", "ev-new", 200, "newer"));
+    await flush();
+    const b = new ProfileStore();
+    b.put(profFor("rt-old", "ev-old", 100, "older"));
+    await flush();
+    expect(b.get("rt-old")?.name).toBe("newer");
+    const c = new ProfileStore();
+    expect((await c.load("rt-old"))?.name).toBe("newer");
+  });
+
   it("returns undefined for a pubkey that was never stored", async () => {
     const store = new ProfileStore();
     expect(await store.load("rt-none")).toBeUndefined();
