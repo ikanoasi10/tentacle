@@ -60,6 +60,36 @@ describe("napplet storage bridge", () => {
     expect(calls).toContain("remove:tentacle-settings");
   });
 
+  it("serializes writes so a slow first write cannot overwrite a newer one", async () => {
+    vi.useFakeTimers();
+    const data = new Map<string, string>();
+    const resolvers: (() => void)[] = [];
+    const storage: NappletStorage = {
+      getItem: () => Promise.resolve(null),
+      setItem: (k, v) =>
+        new Promise<void>((resolve) => {
+          resolvers.push(() => {
+            data.set(k, v);
+            resolve();
+          });
+        }),
+      removeItem: () => Promise.resolve(),
+      keys: () => Promise.resolve([]),
+    };
+    await installNappletStorage(storage);
+    localStorage.setItem("tentacle-settings", "old");
+    await vi.advanceTimersByTimeAsync(300);
+    localStorage.setItem("tentacle-settings", "new");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(resolvers).toHaveLength(1);
+    resolvers[0]!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resolvers).toHaveLength(2);
+    resolvers[1]!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(data.get("tentacle-settings")).toBe("new");
+  });
+
   it("keeps other keys in memory only", async () => {
     vi.useFakeTimers();
     const { storage, calls } = fakeStorage();
