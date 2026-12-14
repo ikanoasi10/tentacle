@@ -395,6 +395,10 @@
     "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
     "where": "src/viewer/identity.ts:1:1 generation"
   },
+  "2ct6bofbq7d": {
+    "reason": "for JSON-parsed event objects verifyEvent in nostr-tools validates internally and returns false for malformed events instead of throwing, and ev.id is read before the try, so this catch block is unreachable on that path",
+    "where": "src/core/pool.ts:317:13 { return false; } -> {}"
+  },
   "2cxma179w2t": {
     "reason": "the URL, mention, quote and emoji patterns cannot overlap on ordinary input, so the skip never engages",
     "where": "src/core/text.ts:255:13 h.start < st.pos -> false"
@@ -415,6 +419,10 @@
     "reason": "the item is already out of the queue array and later pushes are tombstone-blocked; only the return value of a duplicate retract changes, and its sole caller spends that on a splat lookup for a card that was never displayed",
     "where": "src/core/aggregator.ts:103:7 this.queued.delete(id); -> ;"
   },
+  "2imokknhr6": {
+    "reason": "an empty string falls back to black when parsed as a color, so it is indistinguishable from the black candidate",
+    "where": "src/viewer/theme/custom-theme.ts:74:30 \"#000000\" -> \"\""
+  },
   "2nj4xh4bjm": {
     "reason": "size above the cap guarantees a first key exists, so the undefined guard is unobservable",
     "where": "src/core/reactions.ts:109:9 oldest !== undefined -> true"
@@ -434,6 +442,10 @@
   "64dxr5eljt": {
     "reason": "connect() resets the flag to false before it is read",
     "where": "src/core/pool.ts:36:24 false -> true"
+  },
+  "6dydyb1y44": {
+    "reason": "for JSON-parsed event objects the catch is unreachable because verifyEvent returns false rather than throwing for malformed events, so the value returned there is never observed on that path",
+    "where": "src/core/pool.ts:318:14 false -> true"
   },
   "7f56s5r229": {
     "reason": "an empty string falls back to black when parsed as a color, so it is indistinguishable from the black candidate",
@@ -506,6 +518,10 @@
   "dxhayvn9y2": {
     "reason": "no candidate reaches a contrast ratio of exactly 2.5 against the background, so the boundary itself never occurs",
     "where": "src/viewer/theme/custom-theme.ts:143:21 contrastRatio(cand, bgHex) >= 2.5 -> contrastRatio(cand, bgHex) > 2.5"
+  },
+  "e40cjpwaa7": {
+    "reason": "react is the lowest-priority allowance, computed after main, meta and prof, and sendReactionReq is gated on having targets: with no targets it returns regardless of the allowance and with targets the need is 1 either way",
+    "where": "src/core/pool.ts:468:14 this.reactionTargets.length ? 1 : 0 -> true ? 1 : 0"
   },
   "ert8ewjlq0": {
     "reason": "at exactly 180 degrees both ramp directions reach the same endpoint and the antipodal direction is arbitrary",
