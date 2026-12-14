@@ -109,7 +109,7 @@ interface CardState {
   el: HTMLElement;
   deliveredBy: Set<string>;
   pubkey: string;
-  phase: "in" | "hold" | "out";
+  phase: "in" | "out";
   shownAt: number;
   deadline: number;
   remaining: number;
@@ -122,7 +122,6 @@ interface CardState {
   objectUrls: Set<string>;
   splatted: boolean;
   reactionSeen: Set<string>;
-  reactionCount: number;
   reactionTimers: number[];
   timers: Set<number>;
   tapExtended: boolean;
@@ -251,12 +250,11 @@ export class CardStage {
       return;
     }
     if (card.splatted) return;
-    if (card.reactionSeen.has(ev.id) || card.reactionCount >= REACTION_CARD_CAP) return;
+    if (card.reactionSeen.has(ev.id) || card.reactionSeen.size >= REACTION_CARD_CAP) return;
     const glyph = parseReaction(ev);
     if (!glyph) return;
     if (this.stage.querySelectorAll(".reaction-particle").length >= REACTION_PARTICLE_CAP) return;
     card.reactionSeen.add(ev.id);
-    card.reactionCount++;
     if (!isExiting(card)) {
       const now = performance.now();
       const extended = extendDeadline(
@@ -513,7 +511,6 @@ export class CardStage {
       objectUrls: new Set(),
       splatted: false,
       reactionSeen: new Set(),
-      reactionCount: 0,
       reactionTimers: [],
       timers: new Set(),
       tapExtended: false,
