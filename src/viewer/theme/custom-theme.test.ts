@@ -408,3 +408,15 @@ describe("exact target", () => {
     expect(fixed).not.toBe("#333333");
   });
 });
+
+describe("ensureContrast candidate directions", () => {
+  it("darkens toward black on a light background", () => {
+    const fixed = ensureContrast("#cccccc", ["#dddddd"], 4.5);
+    expect(contrastRatio(fixed, "#dddddd")).toBeGreaterThanOrEqual(4.5);
+  });
+  it("returns the first candidate whose score equals the target exactly", () => {
+    const cand = mix("#333333", "#ffffff", 5);
+    const target = contrastRatio(cand, "#222222");
+    expect(ensureContrast("#333333", ["#222222"], target)).toBe(cand);
+  });
+});

@@ -237,3 +237,15 @@ describe("stage exact values", () => {
     expect(clampCardCenter(1000, 5, 800, 600, 100, 50)).toEqual({ cx: 692, cy: 58 });
   });
 });
+
+describe("relaxNodes exact distance", () => {
+  it("does not push a point exactly minDist away while relaxing others", () => {
+    const pts = [
+      { x: 0, y: 0 },
+      { x: 52, y: 0 },
+      { x: 52, y: 10 },
+    ];
+    const result = relaxNodes(pts, 52);
+    expect(result[0]).toBe(pts[0]);
+  });
+});
