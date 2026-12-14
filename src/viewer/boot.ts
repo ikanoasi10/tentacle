@@ -52,8 +52,8 @@ export function startBootScreen(root: ShadowRoot): BootScreen {
   }, BOOT_MESSAGE_DELAY_MS);
   const clearTimers = () => {
     window.clearTimeout(messageTimer);
-    if (state.rotate !== undefined) window.clearInterval(state.rotate);
-    if (state.swapTimer !== undefined) window.clearTimeout(state.swapTimer);
+    window.clearInterval(state.rotate);
+    window.clearTimeout(state.swapTimer);
     window.clearTimeout(maxTimer);
   };
   const hide = () => {
@@ -81,8 +81,8 @@ export function startBootScreen(root: ShadowRoot): BootScreen {
     stop() {
       stopped.done = true;
       clearTimers();
-      if (state.finishTimer !== undefined) window.clearTimeout(state.finishTimer);
-      if (state.removeTimer !== undefined) window.clearTimeout(state.removeTimer);
+      window.clearTimeout(state.finishTimer);
+      window.clearTimeout(state.removeTimer);
     },
   };
 }

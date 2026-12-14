@@ -21,9 +21,9 @@ export class EggControl {
   }
 
   private stopTimers() {
-    if (this.timer !== null) window.clearInterval(this.timer);
+    window.clearInterval(this.timer ?? undefined);
     this.timer = null;
-    if (this.swapTimer !== null) window.clearTimeout(this.swapTimer);
+    window.clearTimeout(this.swapTimer ?? undefined);
     this.swapTimer = null;
   }
 
