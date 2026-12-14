@@ -1151,3 +1151,66 @@ describe("IdentityControl bootstrap state and waiters", () => {
     expect(adds.at(-1)).toEqual({ url: "wss://listed.example.com", manual: true });
   });
 });
+
+describe("IdentityControl manualArmed states", () => {
+  beforeEach(() => vi.stubGlobal("window", globalThis));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("idle: setting a pubkey does not start an import and lists apply as non-manual", () => {
+    const { identity, adds, relayListWants } = harness(["wss://own.example.com"]);
+    const ev = listEv("ev1", 100, ["wss://listed.example.com"]);
+    identity.setPubkey(PK);
+    expect(relayListWants).toEqual([]);
+    identity.applyRelayList(ev);
+    identity.applyRelayList(ev);
+    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
+  });
+
+  it("armed: beginImport alone waits, then setting a pubkey starts the import", () => {
+    const { identity, relayListWants } = harness(["wss://own.example.com"]);
+    identity.beginImport();
+    expect(relayListWants).toEqual([]);
+    identity.setPubkey(PK);
+    expect(relayListWants).toEqual([PK]);
+  });
+
+  it("awaiting: reset keeps the manual import armed so the same list reapplies", () => {
+    const { identity, adds } = harness(["wss://own.example.com"]);
+    const ev = listEv("ev1", 100, ["wss://listed.example.com"]);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    identity.applyRelayList(ev);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    identity.reset();
+    identity.applyRelayList(ev);
+    expect(adds).toEqual([
+      { url: "wss://listed.example.com", manual: true },
+      { url: "wss://listed.example.com", manual: true },
+    ]);
+  });
+
+  it("awaiting: beginImport again keeps the import busy until the list lands", async () => {
+    const { identity } = harness(["wss://own.example.com"]);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    identity.beginImport();
+    let settled = false;
+    const waiting = identity.whenImportSettled().then(() => {
+      settled = true;
+    });
+    await flush();
+    expect(settled).toBe(false);
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    await waiting;
+    expect(settled).toBe(true);
+  });
+
+  it("armed: stop keeps the import armed so setting a pubkey starts it", () => {
+    const { identity, relayListWants } = harness(["wss://own.example.com"]);
+    identity.beginImport();
+    identity.stop();
+    identity.setPubkey(PK);
+    expect(relayListWants).toEqual([PK]);
+  });
+});

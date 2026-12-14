@@ -32,24 +32,20 @@ const isNewer = (ev: NostrEvent, mark: Watermark): boolean =>
 const isSame = (ev: NostrEvent, mark: Watermark): boolean =>
   ev.created_at === mark.createdAt && ev.id === mark.id;
 
-type ImportPhase = { phase: "idle" } | { phase: "armed" } | { phase: "awaiting"; manual: boolean };
+type ImportPhase = "idle" | "armed" | "awaiting";
 
 type BootstrapState = "not-tried" | "running" | "tried";
 
-const IDLE: ImportPhase = { phase: "idle" };
-const ARMED: ImportPhase = { phase: "armed" };
-const awaiting = (manual: boolean): ImportPhase => ({ phase: "awaiting", manual });
-
 export class IdentityControl {
   private isAwaiting(): boolean {
-    return this.importPhase.phase === "awaiting";
+    return this.importPhase === "awaiting";
   }
 
   private settings: Settings;
   private pool: PoolLike;
   private relayLists: RelayListStore;
   private rlistSeen: Watermark = NO_EVENT;
-  private importPhase: ImportPhase = IDLE;
+  private importPhase: ImportPhase = "idle";
   private bootstrap: BootstrapState = "not-tried";
   private relayListGeneration = 0;
   private importWaiters: (() => void)[] = [];
@@ -71,10 +67,7 @@ export class IdentityControl {
   }
 
   private get manualArmed(): boolean {
-    return (
-      this.importPhase.phase === "armed" ||
-      (this.importPhase.phase === "awaiting" && this.importPhase.manual)
-    );
+    return this.importPhase !== "idle";
   }
 
   private get importBusy(): boolean {
@@ -122,7 +115,7 @@ export class IdentityControl {
   }
 
   beginImport() {
-    this.importPhase = this.isAwaiting() ? awaiting(true) : ARMED;
+    this.importPhase = this.isAwaiting() ? "awaiting" : "armed";
   }
 
   importRelays() {
@@ -130,7 +123,7 @@ export class IdentityControl {
     if (!pk) return;
     this.beginImport();
     if (this.bootstrap !== "running") this.bootstrap = "not-tried";
-    this.importPhase = awaiting(true);
+    this.importPhase = "awaiting";
     this.emitImportBusy();
     this.pool.wantRelayList(pk);
     if (!onRelays(this.settings).length) void this.bootstrapFromLookup(pk);
@@ -138,7 +131,7 @@ export class IdentityControl {
 
   private settleAwaitingList() {
     if (!this.isAwaiting()) return;
-    this.importPhase = this.manualArmed ? ARMED : IDLE;
+    this.importPhase = "armed";
     this.notifyImportWaiters();
   }
 
@@ -151,7 +144,7 @@ export class IdentityControl {
       return;
     }
     this.rlistSeen = watermarkOf(ev);
-    this.importPhase = IDLE;
+    this.importPhase = "idle";
     this.notifyImportWaiters();
     readRelaysOf(ev).forEach((url) => this.deps.addRelay(url, manual));
   }
@@ -256,7 +249,7 @@ export class IdentityControl {
     if (this.settings.feed === "follow") this.applyFeed();
     if (!this.manualArmed) return;
     if (this.bootstrap !== "running") this.bootstrap = "not-tried";
-    this.importPhase = awaiting(this.manualArmed);
+    this.importPhase = "awaiting";
     this.emitImportBusy();
     this.pool.wantRelayList(pk);
     if (!onRelays(this.settings).length) void this.bootstrapFromLookup(pk);
@@ -268,14 +261,14 @@ export class IdentityControl {
     this.notifyImportWaiters();
     this.resetContacts();
     this.rlistSeen = NO_EVENT;
-    this.importPhase = this.manualArmed ? ARMED : IDLE;
+    this.importPhase = this.manualArmed ? "armed" : "idle";
     window.clearTimeout(this.contacts.timer);
   }
 
   stop() {
     window.clearTimeout(this.contacts.timer);
     if (this.bootstrap === "running") this.bootstrap = "tried";
-    if (this.isAwaiting()) this.importPhase = IDLE;
+    if (this.isAwaiting()) this.importPhase = "idle";
     this.notifyImportWaiters();
   }
 }
