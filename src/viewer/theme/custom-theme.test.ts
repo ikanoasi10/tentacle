@@ -379,3 +379,32 @@ describe("custom theme auxiliary contrast", () => {
     }
   });
 });
+
+describe("contrast boundaries", () => {
+  it("contrastRatio of identical colors is 1 and black/white is 21", () => {
+    expect(contrastRatio("#808080", "#808080")).toBeCloseTo(1, 5);
+    expect(contrastRatio("#000000", "#ffffff")).toBeCloseTo(21, 1);
+    expect(contrastRatio("#ffffff", "#000000")).toBeCloseTo(21, 1);
+  });
+  it("ensureContrast returns the color unchanged when it already meets the target", () => {
+    expect(ensureContrast("#000000", ["#ffffff"], 4.5)).toBe("#000000");
+    expect(ensureContrast("#ffffff", ["#000000"], 4.5)).toBe("#ffffff");
+  });
+  it("ensureContrast moves a failing color until it meets the target", () => {
+    const fixed = ensureContrast("#777777", ["#888888"], 4.5);
+    expect(fixed).not.toBe("#777777");
+    expect(contrastRatio(fixed, "#888888")).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("exact target", () => {
+  it("returns the color unchanged when contrast equals the target exactly", () => {
+    const target = contrastRatio("#777777", "#ffffff");
+    expect(ensureContrast("#777777", ["#ffffff"], target)).toBe("#777777");
+  });
+  it("lightens toward white on a dark background", () => {
+    const fixed = ensureContrast("#333333", ["#222222"], 4.5);
+    expect(contrastRatio(fixed, "#222222")).toBeGreaterThanOrEqual(4.5);
+    expect(fixed).not.toBe("#333333");
+  });
+});

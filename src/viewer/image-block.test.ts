@@ -105,3 +105,55 @@ describe("emojiImage", () => {
     expect(onSettled).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("resolver paths", () => {
+  it("uses the resolved src when tracked", async () => {
+    const el = imageBlock(
+      "https://example.com/a.png",
+      async () => "blob:ok",
+      () => true,
+    ) as unknown as FakeEl;
+    const img = el.querySelector("img")!;
+    await vi.waitFor(() => expect(img.src).toBe("blob:ok"));
+  });
+  it("falls back when the resolver rejects", async () => {
+    const onSettled = vi.fn();
+    imageBlock(
+      "https://example.com/a.png",
+      async () => {
+        throw new Error("no");
+      },
+      undefined,
+      undefined,
+      onSettled,
+    );
+    await vi.waitFor(() => expect(onSettled).toHaveBeenCalledTimes(1));
+  });
+  it("emoji settles when the resolver rejects", async () => {
+    const onSettled = vi.fn();
+    emojiImage(
+      "wave",
+      "https://example.com/w.png",
+      async () => {
+        throw new Error("no");
+      },
+      undefined,
+      onSettled,
+    );
+    await vi.waitFor(() => expect(onSettled).toHaveBeenCalledTimes(1));
+  });
+  it("emoji revokes untracked blob urls", async () => {
+    const onSettled = vi.fn();
+    const revoke = vi.fn();
+    vi.stubGlobal("URL", { revokeObjectURL: revoke });
+    emojiImage(
+      "wave",
+      "https://example.com/w.png",
+      async () => "blob:x",
+      () => false,
+      onSettled,
+    );
+    await vi.waitFor(() => expect(onSettled).toHaveBeenCalledTimes(1));
+    expect(revoke).toHaveBeenCalledWith("blob:x");
+  });
+});

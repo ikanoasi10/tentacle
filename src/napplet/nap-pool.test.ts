@@ -659,3 +659,19 @@ describe("NapPool reaction partial overlap", () => {
     expect(outbox.subs[1].filters[0]["#e"]).toEqual(["id-a", "id-c"]);
   });
 });
+
+describe("NapPool stop edges", () => {
+  it("stop without outbox and double stop do not throw", () => {
+    const pool = new NapPool(undefined);
+    expect(() => pool.stop()).not.toThrow();
+    expect(() => pool.stop()).not.toThrow();
+  });
+  it("setFeedAuthors(null) again does not resubscribe", () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    pool.setRelays(["wss://a.example.com"]);
+    const before = outbox.subs.length;
+    pool.setFeedAuthors(null);
+    expect(outbox.subs.length).toBe(before);
+  });
+});
