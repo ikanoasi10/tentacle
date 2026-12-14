@@ -7,6 +7,10 @@
     "reason": "with an empty tail the slice removes zero characters and returns the same string",
     "where": "src/core/text.ts:77:19 tail -> true"
   },
+  "10xeiaivkli": {
+    "reason": "the else arm is only reached when the stored record is not older, which requires cur to exist",
+    "where": "src/core/stores.ts:103:20 else if (cur) -> else if (true)"
+  },
   "11p37f08o7x": {
     "reason": "the transaction call sits in a try with an empty catch, so falling through with a null database is swallowed identically",
     "where": "src/core/stores.ts:94:11 !db -> false"
@@ -14,6 +18,18 @@
   "136c1kqgrv5": {
     "reason": "a second finish call only repeats a resolve that is already settled and a close of an already-closed socket, both no-ops",
     "where": "src/core/query.ts:83:11 state.done -> false"
+  },
+  "143tqupa5bs": {
+    "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put",
+    "where": "src/core/stores.ts:214:18 !db || mem !== rec -> false"
+  },
+  "151eodwrgry": {
+    "reason": "the else arm is only reached when the stored record is not older, which requires cur to exist",
+    "where": "src/core/stores.ts:222:20 else if (cur) -> else if (true)"
+  },
+  "15fs98f0lca": {
+    "reason": "a real AUTH event id is a sha256 hex string the placeholder can never equal, and the field is overwritten by the first challenge",
+    "where": "src/core/pool.ts:37:16 \"\" -> \"Stryker was here!\""
   },
   "15jz8r4811h": {
     "reason": "lookup relay endpoints are configuration data, not behavior",
@@ -23,9 +39,21 @@
     "reason": "the fallthrough after the catch returns null as well",
     "where": "src/core/text.ts:211:11 { return null; } -> {}"
   },
+  "16b5b2mpmei": {
+    "reason": "the watermark id is only compared when created_at equals -1, which no real event has",
+    "where": "src/viewer/identity.ts:25:50 \"\" -> \"Stryker was here!\""
+  },
   "1779qyox608": {
     "reason": "connect() resets the flag to false before it is read",
     "where": "src/core/pool.ts:28:24 false -> true"
+  },
+  "190un4x778s": {
+    "reason": "phase is only ever matched against awaiting and armed, never against idle itself",
+    "where": "src/viewer/identity.ts:39:36 \"idle\" -> \"\""
+  },
+  "19eqlnqcooo": {
+    "reason": "not storing the plan only recomputes the identical plan next time; the difference is performance, not behavior",
+    "where": "src/core/pool.ts:458:5 this.planCache.set(...) -> ;"
   },
   "19k5wx18yed": {
     "reason": "state written for a non-open connection is never observed: sends no-op while closed, settled counts only open connections, and the entry is reset on open and deleted on close",
@@ -55,6 +83,10 @@
     "reason": "the placeholder string joins the field list and is destructured as a pair whose key is S, a key no reader looks up",
     "where": "src/core/text.ts:142:25 [] -> [\"Stryker was here!\"]"
   },
+  "1flr9scaxie": {
+    "reason": "settled starts undefined instead of false, both falsy, and the first settle sets it true identically",
+    "where": "src/viewer/image-block.ts:85:23 { settled: false } -> {}"
+  },
   "1ftrcuamov3": {
     "reason": "a field starting with a space splits into an empty key, and no reader looks up an empty key",
     "where": "src/core/text.ts:142:9 sp <= 0 -> sp < 0"
@@ -62,6 +94,10 @@
   "1g3510iy08c": {
     "reason": "a socket reports close only once and a fired retry timer is already spent, so no reachable state has a pending retry for this clearTimeout to cancel",
     "where": "src/core/pool.ts:116:5 window.clearTimeout(this.retry); -> ;"
+  },
+  "1gxqb8ws75i": {
+    "reason": "the !== guard above excludes equality, so > and >= coincide on this branch",
+    "where": "src/core/stores.ts:136:47 ev.created_at > cur.createdAt -> ev.created_at >= cur.createdAt"
   },
   "1hk4if18dx9": {
     "reason": "with no tombstone stored, the guarded body still falls through harmlessly: undefined never equals the pubkey and deleting an absent key is a no-op",
@@ -87,6 +123,10 @@
     "reason": "the resolver result is consumed with a nullish fallback, so null and undefined behave identically",
     "where": "src/core/aggregator.ts:16:90 () => null -> () => undefined"
   },
+  "1kfj30ogxbs": {
+    "reason": "the only difference is +0 versus -0, which no rendering or arithmetic consumer can observe",
+    "where": "src/viewer/stage.ts:89:8 Math.round(...) + 0 -> Math.round(...) - 0"
+  },
   "1kg9l3l3cbn": {
     "reason": "the comparison differs only when both ids are equal, which means the same event, so replacing best with it is unobservable",
     "where": "src/core/query.ts:35:45 ev.id < best.id -> ev.id <= best.id"
@@ -111,6 +151,10 @@
     "reason": "with a non-positive overflow the splice removes zero items, so always entering the block is a no-op",
     "where": "src/core/pool.ts:318:9 overflow > 0 -> true"
   },
+  "1mehkjh0o0p": {
+    "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put",
+    "where": "src/core/stores.ts:214:11 !db || mem !== rec -> false"
+  },
   "1mfydywoqpv": {
     "reason": "tied scores only occur between candidates that saturated to the same color, so either choice returns the same candidate",
     "where": "src/viewer/theme/custom-theme.ts:79:38 s.score > best.score -> s.score >= best.score"
@@ -119,9 +163,21 @@
     "reason": "the empty string and the placeholder both miss every case and take the same default branch",
     "where": "src/core/pool.ts:456:63 \"\" -> \"Stryker was here!\""
   },
+  "1n5ednpinza": {
+    "reason": "size above the cap guarantees an oldest entry exists, and deleting undefined would be harmless anyway",
+    "where": "src/core/pool.ts:323:11 oldest !== undefined -> true"
+  },
+  "1nn98ltrs9p": {
+    "reason": "importRelays unconditionally assigns awaiting(true) immediately after, overwriting whatever beginImport set",
+    "where": "src/viewer/identity.ts:131:5 this.beginImport(); -> ;"
+  },
   "1om6kq4x3nm": {
     "reason": "the transaction call sits in a try with an empty catch, so falling through with a null database is swallowed identically",
     "where": "src/core/stores.ts:233:9 !db -> false"
+  },
+  "1p06tk29zz": {
+    "reason": "a null database throws inside the promise executor try, whose catch resolves the memory value exactly as the early return does",
+    "where": "src/core/stores.ts:187:9 !db -> false"
   },
   "1qj5trb1ge8": {
     "reason": "at overflow 0 the guarded splice removes zero items, so entering the block changes nothing",
@@ -151,13 +207,33 @@
     "reason": "the placeholder string joins the field list and is destructured as a pair whose key is S, a key no reader looks up",
     "where": "src/core/text.ts:144:61 [] -> [\"Stryker was here!\"]"
   },
+  "1vohlns1nt3": {
+    "reason": "every caller filters the collected events by kind and author, so a non-event string element is always removed",
+    "where": "src/core/query.ts:75:34 [] -> [\"Stryker was here!\"]"
+  },
+  "1w0fg6zdt6n": {
+    "reason": "skipping the plan cache only recomputes the identical plan; the difference is performance, not behavior",
+    "where": "src/core/pool.ts:456:9 cached && cached.generation === this.planGeneration -> false"
+  },
   "1xkjrpptrbb": {
     "reason": "the url comes from the map's own keys in the same synchronous pass, so the entry always exists",
     "where": "src/core/pool.ts:347:7 this.relays.get(url)?.close() -> this.relays.get(url).close()"
   },
+  "1yhc5ehkg78": {
+    "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put, so neither arm is observable",
+    "where": "src/core/stores.ts:214:11 !db || mem !== rec -> !db && mem !== rec"
+  },
+  "1yie8ig5ssz": {
+    "reason": "every caller filters the returned events by kind and author, so a non-event string element is always removed",
+    "where": "src/core/query.ts:73:35 [] -> [\"Stryker was here!\"]"
+  },
   "1yoslvdao17": {
     "reason": "sendProfileSubs rebuilds the entry when the connection reopens, before anything reads the map",
     "where": "src/core/pool.ts:470:5 this.profileSubs.delete(conn); -> ;"
+  },
+  "21732xiui0u": {
+    "reason": "connect() sets the status before anything can read the field, so the initial value is never observed",
+    "where": "src/core/pool.ts:33:25 \"closed\" -> \"\""
   },
   "21j9m9njsnj": {
     "reason": "at excess 0 the eviction slice is empty either way, so the looser comparison deletes nothing extra",
@@ -170,6 +246,10 @@
   "220wtrb07e5": {
     "reason": "REPO_URL is unset in every environment the mutator runs in, so the condition is always falsy there and forcing it false is indistinguishable",
     "where": "src/constants.ts:86:48 REPO_URL -> false"
+  },
+  "22fpdgqeug0": {
+    "reason": "bootstrap is only matched against not-tried and running, so any other string behaves exactly like tried",
+    "where": "src/viewer/identity.ts:169:22 \"tried\" -> \"\""
   },
   "22qlfx5v3xm": {
     "reason": "the tag name imeta contains no space, so including it among the fields changes nothing: the key/value split drops it like any other spaceless field",
@@ -191,6 +271,10 @@
     "reason": "with no database the transaction call throws inside the try and the empty catch swallows it, so falling through matches the early return",
     "where": "src/core/stores.ts:236:9 !db -> false"
   },
+  "25c29nckpaz": {
+    "reason": "the meta?.width check short-circuits first: when it is falsy height is never evaluated, and when it is truthy meta is defined",
+    "where": "src/viewer/image-block.ts:16:26 meta?.height -> meta.height"
+  },
   "27h7k6ghd5x": {
     "reason": "channel values are multiples of 1/255, and no multiple equals 0.04045, so the boundary itself never occurs",
     "where": "src/viewer/theme/custom-theme.ts:89:12 s <= 0.04045 -> s < 0.04045"
@@ -207,9 +291,21 @@
     "reason": "the only caller tests the result for falsiness, and an implicit undefined return is as falsy as the explicit null",
     "where": "src/core/stores.ts:137:11 { return null; } -> {}"
   },
+  "287q7tssw5v": {
+    "reason": "phase is only ever matched against awaiting and armed, so an undefined phase behaves exactly like idle",
+    "where": "src/viewer/identity.ts:39:27 { phase: \"idle\" } -> {}"
+  },
+  "28yolqq8mq3": {
+    "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put",
+    "where": "src/core/stores.ts:96:18 !db || mem !== rec -> false"
+  },
   "29yi6uqcbg3": {
     "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
     "where": "src/viewer/identity.ts:1:1 generation"
+  },
+  "2aamghfapqo": {
+    "reason": "settled starts undefined instead of false, both falsy, and the first settle sets it true identically",
+    "where": "src/viewer/image-block.ts:26:23 { settled: false } -> {}"
   },
   "2b6tisucdiw": {
     "reason": "a real AUTH event id is a sha256 hex string, which the placeholder can never equal; the field is also overwritten by the first challenge",
@@ -259,6 +355,10 @@
     "reason": "after close() the socket is null and the connection is not reused, so a late timer cannot send anything",
     "where": "src/core/pool.ts:83:5 window.clearTimeout(this.resubTimer); -> ;"
   },
+  "64dxr5eljt": {
+    "reason": "connect() resets the flag to false before it is read",
+    "where": "src/core/pool.ts:36:24 false -> true"
+  },
   "7f56s5r229": {
     "reason": "an empty string falls back to black when parsed as a color, so it is indistinguishable from the black candidate",
     "where": "src/viewer/theme/custom-theme.ts:74:30 \"#000000\" -> \"\""
@@ -266,6 +366,14 @@
   "87vnzdshls": {
     "reason": "a URL span that overlaps the token always starts at least 7 characters before it (the scheme), so an end moved before the token start cannot change the in-url result",
     "where": "src/core/text.ts:221:54 m.index + m[0].length -> m.index - m[0].length"
+  },
+  "8emq2b7led": {
+    "reason": "falling through reaches the verifyEvent path, which rejects the same malformed event and returns false",
+    "where": "src/core/pool.ts:311:15 { return false; } -> {}"
+  },
+  "8s43qam9d5": {
+    "reason": "an empty cache entry never matches the generation check, so the identical plan is recomputed",
+    "where": "src/core/pool.ts:458:30 { generation, plan } -> {}"
   },
   "8uuv58yjhn": {
     "reason": "done starts falsy either way, and timer is assigned before any read; clearing an unset timer is a no-op",
@@ -319,6 +427,10 @@
     "reason": "the !== guard excludes equality, so > and >= coincide on this branch",
     "where": "src/core/stores.ts:106:47 ev.created_at > cur.createdAt -> ev.created_at >= cur.createdAt"
   },
+  "gup1ydjuk6": {
+    "reason": "settleAwaitingList only runs while awaiting, which is always manual, so the armed arm is always taken",
+    "where": "src/viewer/identity.ts:141:24 this.manualArmed -> true"
+  },
   "h6k4epm0wn": {
     "reason": "the content comparison below subsumes it: the same reference has the same contents",
     "where": "src/core/pool.ts:294:9 cur === authors -> false"
@@ -331,6 +443,22 @@
     "reason": "the sentinel is an internal key only ever compared against itself and never displayed, so its exact value is not behavior",
     "where": "src/core/pool.ts:205:30 \"unknown\" -> \"\""
   },
+  "ido6ffp3zd": {
+    "reason": "the fallback timer re-checks that no contacts have arrived before acting, so firing after arrival is a no-op",
+    "where": "src/viewer/identity.ts:235:5 window.clearTimeout(this.contacts.timer); -> ;"
+  },
+  "j89xgro9kr": {
+    "reason": "the i === j case returns earlier in the same reducer, so the equality arm is unreachable",
+    "where": "src/viewer/stage.ts:76:46 i < j -> i <= j"
+  },
+  "jm00v8sm69": {
+    "reason": "from idle or armed the settle reassigns the same phase, and waiters stay held while bootstrap is running",
+    "where": "src/viewer/identity.ts:140:9 !this.isAwaiting() -> false"
+  },
+  "kfkq5sd5sd": {
+    "reason": "the generation is only compared for equality and never repeats a previous value in either direction",
+    "where": "src/core/pool.ts:451:5 this.planGeneration++ -> this.planGeneration--"
+  },
   "l9yxc7rnzh": {
     "reason": "the counter is only compared for equality, so stepping it down reads the same as stepping it up",
     "where": "src/napplet/nap-pool.ts:101:5 this.generation++ -> this.generation--"
@@ -339,9 +467,21 @@
     "reason": "split always returns at least one element, so the fallback never applies",
     "where": "src/core/pool.ts:223:47 \"\" -> \"Stryker was here!\""
   },
+  "mbay0g6ov6": {
+    "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put, so neither arm is observable",
+    "where": "src/core/stores.ts:96:11 !db || mem !== rec -> !db && mem !== rec"
+  },
   "oqfyqsm6f": {
     "reason": "lookup relay endpoints are configuration data, not behavior",
     "where": "src/core/query.ts:15:3 \"wss://purplepag.es\" -> \"\""
+  },
+  "pdicmyffjk": {
+    "reason": "every caller filters the collected events by kind and author, so a non-event string element is always removed",
+    "where": "src/core/query.ts:20:29 [] -> [\"Stryker was here!\"]"
+  },
+  "s58s183qoa": {
+    "reason": "adding a null pubkey to the keep set never matches any author string, so retention is unchanged",
+    "where": "src/viewer/identity.ts:186:11 if (this.settings.pubkey) -> if (true)"
   },
   "tg1vo13j45": {
     "reason": "a null database throws inside the promise executor's try, whose catch resolves undefined, exactly what the early return produces",
@@ -350,6 +490,10 @@
   "thaa569kve": {
     "reason": "connect() sets the status before anything can read the field, so the initial value is never observed",
     "where": "src/core/pool.ts:25:25 \"closed\" -> \"\""
+  },
+  "tsd82zxala": {
+    "reason": "onopen resets the flag before any message is handled",
+    "where": "src/core/pool.ts:42:15 false -> true"
   },
   "uafswdsjyl": {
     "reason": "with no database the transaction call throws inside the try and the empty catch swallows it, so falling through matches the early return",
@@ -366,6 +510,10 @@
   "vrz5cuknkc": {
     "reason": "onopen resets the flag before any message is handled",
     "where": "src/core/pool.ts:33:15 false -> true"
+  },
+  "wonq3grm9c": {
+    "reason": "awaiting is only ever constructed with manual true, so the two operators coincide",
+    "where": "src/viewer/identity.ts:76:8 phase === \"awaiting\" && manual -> phase === \"awaiting\" || manual"
   },
   "yhqcljqpf6": {
     "reason": "a token cannot start exactly at a URL span's end because the URL pattern consumes every non-space character, so the boundary is unreachable and < and <= coincide",
