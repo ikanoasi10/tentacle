@@ -236,6 +236,21 @@ describe("IdentityControl contacts fallback", () => {
     expect(lookups.contacts).toBe(2);
   });
 
+  it("does not retry contacts lookup after an empty result while the sweep is pending", async () => {
+    lookups.contacts = 0;
+    lookups.contactsEv = null;
+    const { identity, settings } = harness([]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    await flush();
+    expect(lookups.contacts).toBe(1);
+    expect(settings.followees).toEqual([]);
+    settings.followees = undefined;
+    identity.applyFeed();
+    await flush();
+    expect(lookups.contacts).toBe(1);
+  });
+
   it("falls back to lookup when contacts do not arrive in time", async () => {
     lookups.contacts = 0;
     vi.stubGlobal("window", globalThis);

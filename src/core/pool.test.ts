@@ -2091,9 +2091,52 @@ describe("RelayPool mutation gaps (reactions and verification)", () => {
       sig: "0".repeat(128),
     });
     expect(pool.verifyOnce(tamperedSig())).toBe(true);
-    Array.from({ length: 2000 }, (_, i) => i).forEach((i) => {
+    Array.from({ length: 1999 }, (_, i) => i).forEach((i) => {
       pool.verifyOnce(finalizeEvent({ kind: 1, created_at: 2, tags: [], content: `n${i}` }, sk));
     });
+    expect(pool.verifyOnce(tamperedSig())).toBe(true);
+    pool.verifyOnce(finalizeEvent({ kind: 1, created_at: 2, tags: [], content: "overflow" }, sk));
     expect(pool.verifyOnce(tamperedSig())).toBe(false);
   }, 30000);
+});
+
+describe("RelayPool plan cache invalidation", () => {
+  it("sends the reaction subscription when the budget fits main plus react", async () => {
+    (globalThis as unknown as { fetch: unknown }).fetch = async () => ({
+      ok: true,
+      json: async () => ({ limitation: { max_subscriptions: 2 } }),
+    });
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    await vi.advanceTimersByTimeAsync(200);
+    pool.setReactionTargets(["id-a"]);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react")).toHaveLength(1);
+    pool.setRelays([]);
+    (globalThis as unknown as { fetch: unknown }).fetch = async () => ({ ok: false });
+  });
+
+  it("replans profile allowances after feed authors grow the main subscription", async () => {
+    (globalThis as unknown as { fetch: unknown }).fetch = async () => ({
+      ok: true,
+      json: async () => ({ limitation: { max_subscriptions: 3 } }),
+    });
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    await vi.advanceTimersByTimeAsync(200);
+    pool.wantProfiles([PK_A]);
+    pool.wantRelayList(PK_A);
+    expect(ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-rlist")).toHaveLength(1);
+    pool.setFeedAuthors(Array.from({ length: 501 }, (_, i) => String(i).padStart(64, "0")));
+    await vi.advanceTimersByTimeAsync(450);
+    expect(profReqs(ws)).toHaveLength(0);
+    pool.setRelays([]);
+    (globalThis as unknown as { fetch: unknown }).fetch = async () => ({ ok: false });
+  });
 });
