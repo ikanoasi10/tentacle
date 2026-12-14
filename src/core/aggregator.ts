@@ -4,8 +4,8 @@ import {
   LINES_MS,
   MAX_CARDS,
   QUEUE_MAX,
-  SHOWN_CAP,
-  SHOWN_EVICT_BATCH,
+  RELEASED_CAP,
+  RELEASED_EVICT_BATCH,
   TOMBSTONE_CAP,
 } from "../constants";
 import { holdMsForLength, readableLength } from "./text";
@@ -25,7 +25,7 @@ export class Aggregator {
   >();
   private queue: ShowItem[] = [];
   private queued = new Map<string, ShowItem>();
-  private shown = new Set<string>();
+  private released = new Set<string>();
   private tombstones = new Map<string, string>();
 
   onShow: (item: ShowItem) => void = () => {};
@@ -45,7 +45,7 @@ export class Aggregator {
       if (tomb === ev.pubkey) return;
       this.tombstones.delete(ev.id);
     }
-    if (this.shown.has(ev.id)) {
+    if (this.released.has(ev.id)) {
       const waiting = this.queued.get(ev.id);
       if (waiting) {
         if (!waiting.deliveredBy.includes(relay)) waiting.deliveredBy.push(relay);
@@ -71,9 +71,9 @@ export class Aggregator {
     const entry = this.pending.get(id);
     if (!entry) return;
     this.pending.delete(id);
-    this.shown.add(id);
-    if (this.shown.size > SHOWN_CAP) {
-      [...this.shown].slice(0, SHOWN_EVICT_BATCH).forEach((id) => this.shown.delete(id));
+    this.released.add(id);
+    if (this.released.size > RELEASED_CAP) {
+      [...this.released].slice(0, RELEASED_EVICT_BATCH).forEach((id) => this.released.delete(id));
     }
     const item: ShowItem = { event: entry.event, deliveredBy: [...entry.deliveredBy] };
     this.queue.push(item);
@@ -115,7 +115,7 @@ export class Aggregator {
       return false;
     }
     this.addTombstone(id, pubkey);
-    return this.shown.has(id);
+    return this.released.has(id);
   }
 
   private addTombstone(id: string, pubkey: string) {
