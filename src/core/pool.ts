@@ -518,6 +518,10 @@ export class RelayPool implements PoolLike {
       conn.mainAttempts = 0;
       return;
     }
+    this.settleProfileSub(conn, subId);
+  }
+
+  private settleProfileSub(conn: RelayConnection, subId: string) {
     const st = this.profileSubs.get(conn);
     if (!st || !st.issued.has(subId)) return;
     st.eosed.add(subId);
@@ -526,7 +530,7 @@ export class RelayPool implements PoolLike {
 
   onClosedSub(conn: RelayConnection, subId: string, message = "") {
     if (!isMainSubId(subId)) {
-      this.onEose(conn, subId);
+      this.settleProfileSub(conn, subId);
       return;
     }
     const action = closedAction(message);
