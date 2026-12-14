@@ -302,7 +302,7 @@ export class TentacleViewer extends HTMLElement {
     this.empty.stop();
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.resizeObs?.disconnect();
-    this.pool.setRelays([]);
+    this.pool.stop();
   }
 
   private hiddenAt = 0;

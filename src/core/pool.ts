@@ -290,6 +290,7 @@ export interface PoolLike {
   wantRelayList(pubkey: string): void;
   setReactionTargets(ids: string[]): void;
   clearWants(): void;
+  stop(): void;
 }
 
 export class RelayPool implements PoolLike {
@@ -375,6 +376,10 @@ export class RelayPool implements PoolLike {
   onContacts: (ev: NostrEvent) => void = () => {};
   onReaction: (ev: NostrEvent) => void = () => {};
   onStatus: (url: string, s: RelayStatus) => void = () => {};
+
+  stop() {
+    this.setRelays([]);
+  }
 
   setRelays(urls: string[]) {
     const unique = [...new Set(urls)];
