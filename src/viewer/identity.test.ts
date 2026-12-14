@@ -1068,3 +1068,86 @@ describe("IdentityControl without a busy listener", () => {
     expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
   });
 });
+
+describe("IdentityControl bootstrap state and waiters", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", globalThis);
+    lookups.relayList = 0;
+    lookups.relayListEv = null;
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    lookups.relayListEv = null;
+  });
+
+  it("runs lookup on a direct bootstrap from the initial state", async () => {
+    const { identity } = harness([]);
+    await identity.bootstrapFromLookup(PK);
+    expect(lookups.relayList).toBe(1);
+    await identity.bootstrapFromLookup(PK);
+    expect(lookups.relayList).toBe(1);
+  });
+
+  it("clearPubkey before any bootstrap does not consume the bootstrap", async () => {
+    const { identity } = harness([]);
+    identity.clearPubkey();
+    await identity.bootstrapFromLookup(PK);
+    expect(lookups.relayList).toBe(1);
+  });
+
+  it("stop before any bootstrap does not consume the bootstrap", async () => {
+    const { identity } = harness([]);
+    identity.stop();
+    await identity.bootstrapFromLookup(PK);
+    expect(lookups.relayList).toBe(1);
+  });
+
+  it("setting a pubkey before any bootstrap does not consume the bootstrap", async () => {
+    const { identity } = harness([]);
+    identity.setPubkey(PK);
+    await identity.bootstrapFromLookup(PK);
+    expect(lookups.relayList).toBe(1);
+  });
+
+  it("holds import waiters while bootstrap is running even if a list lands", async () => {
+    let resolveLookup: (ev: unknown) => void = () => {};
+    lookups.relayListEv = new Promise((resolve) => {
+      resolveLookup = resolve;
+    });
+    const { identity, settings } = harness(["wss://own.example.com"]);
+    settings.pubkey = PK;
+    const boot = identity.bootstrapFromLookup(PK);
+    let settled = false;
+    const waiting = identity.whenImportSettled().then(() => {
+      settled = true;
+    });
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    await flush();
+    expect(settled).toBe(false);
+    resolveLookup(null);
+    await boot;
+    await waiting;
+    expect(settled).toBe(true);
+  });
+
+  it("settles awaiting import when an older list arrives, back to armed", async () => {
+    const { identity, adds } = harness(["wss://own.example.com"]);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev2", 200, ["wss://listed.example.com"]));
+    expect(adds).toHaveLength(1);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    let settled = false;
+    const waiting = identity.whenImportSettled().then(() => {
+      settled = true;
+    });
+    identity.applyRelayList(listEv("ev1", 100, ["wss://old.example.com"]));
+    await waiting;
+    expect(settled).toBe(true);
+    expect(adds).toHaveLength(1);
+    identity.applyRelayList(listEv("ev2", 200, ["wss://listed.example.com"]));
+    expect(adds).toHaveLength(2);
+    expect(adds.at(-1)).toEqual({ url: "wss://listed.example.com", manual: true });
+  });
+});
