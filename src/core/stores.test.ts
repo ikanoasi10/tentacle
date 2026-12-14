@@ -325,12 +325,12 @@ describe("RelayListStore clear", () => {
   it("empties lists from memory and IndexedDB", async () => {
     const a = new RelayListStore();
     a.put(listEv("clr-l", "ev-cl", 100, [["r", "wss://w1.example.com"]]));
-    await flush();
+    await vi.waitFor(async () =>
+      expect((await new RelayListStore().load("clr-l"))?.createdAt).toBe(100),
+    );
     await a.clear();
-    await flush();
     expect(a.get("clr-l")).toBeUndefined();
-    const b = new RelayListStore();
-    expect(await b.load("clr-l")).toBeUndefined();
+    await vi.waitFor(async () => expect(await new RelayListStore().load("clr-l")).toBeUndefined());
   });
 });
 
@@ -622,5 +622,86 @@ describe("stores mutation-gap coverage", () => {
     store.put(profFor("mg-clear", "ev-cm", 100, "cleo"));
     await flush();
     expect(await store.missAt("mg-clear")).toBeUndefined();
+  });
+
+  it("keeps a newer in-memory list when load resolves with an older stored one", async () => {
+    const a = new RelayListStore();
+    a.put(listEv("race-l-old", "ev-100", 100, [["r", "wss://old.example.com"]]));
+    await vi.waitFor(async () =>
+      expect((await new RelayListStore().load("race-l-old"))?.createdAt).toBe(100),
+    );
+    const b = new RelayListStore();
+    const promise = b.load("race-l-old");
+    b.put(listEv("race-l-old", "ev-200", 200, [["r", "wss://new.example.com"]]));
+    await expect(promise).resolves.toMatchObject({ createdAt: 200 });
+  });
+
+  it("takes a newer stored list over an older in-memory put during load", async () => {
+    const a = new RelayListStore();
+    a.put(listEv("race-l-new", "ev-200", 200, [["r", "wss://new.example.com"]]));
+    await vi.waitFor(async () =>
+      expect((await new RelayListStore().load("race-l-new"))?.createdAt).toBe(200),
+    );
+    const b = new RelayListStore();
+    const promise = b.load("race-l-new");
+    b.put(listEv("race-l-new", "ev-100", 100, [["r", "wss://old.example.com"]]));
+    await expect(promise).resolves.toMatchObject({ createdAt: 200 });
+  });
+
+  it("keeps a newer in-memory profile when load resolves with an older stored one", async () => {
+    const a = new ProfileStore();
+    a.put(profFor("race-p-old", "ev-100", 100, "old"));
+    await vi.waitFor(async () =>
+      expect((await new ProfileStore().load("race-p-old"))?.createdAt).toBe(100),
+    );
+    const b = new ProfileStore();
+    const promise = b.load("race-p-old");
+    b.put(profFor("race-p-old", "ev-200", 200, "new"));
+    await expect(promise).resolves.toMatchObject({ createdAt: 200, name: "new" });
+  });
+
+  it("takes a newer stored profile over an older in-memory put during load", async () => {
+    const a = new ProfileStore();
+    a.put(profFor("race-p-new", "ev-200", 200, "new"));
+    await vi.waitFor(async () =>
+      expect((await new ProfileStore().load("race-p-new"))?.createdAt).toBe(200),
+    );
+    const b = new ProfileStore();
+    const promise = b.load("race-p-new");
+    b.put(profFor("race-p-new", "ev-100", 100, "old"));
+    await expect(promise).resolves.toMatchObject({ createdAt: 200, name: "new" });
+  });
+
+  it("returns the in-memory profile when the database is unavailable", async () => {
+    failingDb();
+    const store = new ProfileStore();
+    store.put(profFor("mg-nodb-p", "ev-np", 100, "nina"));
+    const got = await store.load("mg-nodb-p");
+    expect(got?.name).toBe("nina");
+  });
+
+  it("clears the lists store in a readwrite transaction", async () => {
+    const calls: unknown[][] = [];
+    installDb({
+      transaction: (...args: unknown[]) => {
+        calls.push(["transaction", ...args]);
+        return {
+          objectStore: (name: string) => {
+            calls.push(["objectStore", name]);
+            return {
+              clear: () => {
+                calls.push(["clear"]);
+              },
+            };
+          },
+        };
+      },
+    });
+    await new RelayListStore().clear();
+    expect(calls).toEqual([
+      ["transaction", "lists", "readwrite"],
+      ["objectStore", "lists"],
+      ["clear"],
+    ]);
   });
 });
