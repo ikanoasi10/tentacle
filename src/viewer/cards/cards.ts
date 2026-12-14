@@ -52,15 +52,8 @@ import {
 } from "../../core/text";
 import { t } from "../../core/i18n";
 import { type NostrEvent, type ShowItem } from "../types";
-import {
-  arcPath,
-  arcPathFrom,
-  arcPathTo,
-  clampCardCenter,
-  emojiImage,
-  imageBlock,
-  localCenter,
-} from "../stage";
+import { emojiImage, imageBlock } from "../image-block";
+import { arcPath, arcPathFrom, arcPathTo, clampCardCenter, localCenter } from "../stage";
 import {
   createCardElement,
   createEdgePath,
