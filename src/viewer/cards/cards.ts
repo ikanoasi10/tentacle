@@ -111,9 +111,7 @@ interface CardState {
   pubkey: string;
   phase: "in" | "out";
   shownAt: number;
-  deadline: number;
-  remaining: number;
-  hovering: boolean;
+  clock: { kind: "running"; deadline: number } | { kind: "paused"; remaining: number };
   raf: number;
   flowReady: Map<string, number>;
   nextFlowAt: number;
@@ -259,12 +257,14 @@ export class CardStage {
     if (!isExiting(card)) {
       const now = performance.now();
       const extended = extendDeadline(
-        card.hovering ? now + card.remaining : card.deadline,
+        card.clock.kind === "paused" ? now + card.clock.remaining : card.clock.deadline,
         card.shownAt,
         now,
       );
-      if (card.hovering) card.remaining = Math.max(0, extended - now);
-      else card.deadline = extended;
+      card.clock =
+        card.clock.kind === "paused"
+          ? { kind: "paused", remaining: Math.max(0, extended - now) }
+          : { kind: "running", deadline: extended };
       this.tickCard(card);
     }
     if (glyph.type === "glyph") this.spawnReaction(card, glyph, null);
@@ -503,9 +503,7 @@ export class CardStage {
       pubkey: item.event.pubkey,
       phase: "in",
       shownAt: performance.now(),
-      deadline: performance.now() + LINES_MS + holdMs,
-      remaining: LINES_MS + holdMs,
-      hovering: false,
+      clock: { kind: "running", deadline: performance.now() + LINES_MS + holdMs },
       raf: 0,
       flowReady: new Map(),
       nextFlowAt: 0,
@@ -664,8 +662,10 @@ export class CardStage {
         imageWait.done = true;
         if (!this.cards.has(card.id) || card.phase !== "in" || card.splatted) return;
         const waited = Math.min(performance.now() - imageWait.shownAt, IMAGE_WAIT_MS);
-        card.deadline += waited;
-        card.remaining += waited;
+        card.clock =
+          card.clock.kind === "paused"
+            ? { kind: "paused", remaining: card.clock.remaining + waited }
+            : { kind: "running", deadline: card.clock.deadline + waited };
       };
       imageWait.finish = () => {
         if (imageWait.pending <= 0) finishWait();
@@ -695,14 +695,16 @@ export class CardStage {
     this.ownTimer(card, stageIn, STAGE_IN_FALLBACK_MS);
     card.el.addEventListener("pointerenter", (e) => {
       if (e.pointerType !== "mouse") return;
-      card.hovering = true;
-      card.remaining = Math.max(0, card.deadline - performance.now());
+      if (card.clock.kind === "running")
+        card.clock = {
+          kind: "paused",
+          remaining: Math.max(0, card.clock.deadline - performance.now()),
+        };
       this.tickCard(card);
     });
     card.el.addEventListener("pointerleave", (e) => {
-      if (e.pointerType !== "mouse" || !card.hovering) return;
-      card.hovering = false;
-      card.deadline = performance.now() + card.remaining;
+      if (e.pointerType !== "mouse" || card.clock.kind !== "paused") return;
+      card.clock = { kind: "running", deadline: performance.now() + card.clock.remaining };
       this.tickCard(card);
     });
     card.el.style.zIndex = String(++this.cardZ);
@@ -712,8 +714,10 @@ export class CardStage {
       this.syncMarks();
       if (!card.tapExtended && !isExiting(card)) {
         card.tapExtended = true;
-        if (card.hovering) card.remaining += TAP_EXTEND_MS;
-        else card.deadline += TAP_EXTEND_MS;
+        card.clock =
+          card.clock.kind === "paused"
+            ? { kind: "paused", remaining: card.clock.remaining + TAP_EXTEND_MS }
+            : { kind: "running", deadline: card.clock.deadline + TAP_EXTEND_MS };
         card.el.classList.add("extended");
         this.ownTimer(card, () => card.el.classList.remove("extended"), 600);
         this.tickCard(card);
@@ -760,13 +764,13 @@ export class CardStage {
         );
       }
     }
-    if (!card.hovering && performance.now() >= card.deadline) {
+    if (card.clock.kind === "running" && performance.now() >= card.clock.deadline) {
       void this.exitCard(card);
       return;
     }
     const flowWaits = [...card.flowReady.values(), card.nextFlowAt].filter((t) => t > now);
     const nextFlow = flowWaits.length ? Math.min(...flowWaits) : Infinity;
-    const wake = Math.min(nextFlow, card.hovering ? Infinity : card.deadline);
+    const wake = Math.min(nextFlow, card.clock.kind === "paused" ? Infinity : card.clock.deadline);
     if (Number.isFinite(wake)) {
       card.raf = window.setTimeout(
         () => this.tickCard(card),
