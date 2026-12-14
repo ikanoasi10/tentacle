@@ -38,6 +38,7 @@ class RelayConnection {
   maxSubs: number | null = null;
   private infoStarted = false;
   mainAttempts = 0;
+  auxAttempts = 0;
   authResub = false;
   reactionIssued = false;
   private resubTimer: number | undefined;
@@ -529,6 +530,18 @@ export class RelayPool implements PoolLike {
   }
 
   onClosedSub(conn: RelayConnection, subId: string, message = "") {
+    if (subId === "tentacle-react" || subId === "tentacle-rlist" || subId === "tentacle-contacts") {
+      if (closedAction(message) === "ignore") return;
+      if (conn.auxAttempts >= RESUB_MAX_ATTEMPTS) return;
+      conn.auxAttempts++;
+      if (subId === "tentacle-react") conn.reactionIssued = false;
+      window.setTimeout(() => {
+        if (subId === "tentacle-react") this.sendReactionReq(conn);
+        else if (subId === "tentacle-rlist") this.flushRelayList(conn);
+        else this.flushContacts(conn);
+      }, resubDelayMs(conn.auxAttempts));
+      return;
+    }
     if (!isMainSubId(subId)) {
       this.settleProfileSub(conn, subId);
       return;

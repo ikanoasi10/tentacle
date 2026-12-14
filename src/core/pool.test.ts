@@ -633,6 +633,24 @@ describe("RelayPool main subscription CLOSED handling", () => {
     expect(mainReqs(ws)).toHaveLength(2);
   });
 
+  it("resubscribes auxiliary subscriptions after a delay, but not when blocked", () => {
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantRelayList(PK_A);
+    const rlistReqs = () => ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-rlist");
+    expect(rlistReqs()).toHaveLength(1);
+    ws.onmessage?.({
+      data: JSON.stringify(["CLOSED", "tentacle-rlist", "rate-limited: slow down"]),
+    });
+    vi.advanceTimersByTime(5000);
+    expect(rlistReqs()).toHaveLength(2);
+    ws.onmessage?.({ data: JSON.stringify(["CLOSED", "tentacle-rlist", "blocked: nope"]) });
+    vi.advanceTimersByTime(120000);
+    expect(rlistReqs()).toHaveLength(2);
+  });
+
   it("does not resubscribe when blocked", () => {
     const pool = new RelayPool();
     pool.setRelays(["wss://r1.example.com"]);
