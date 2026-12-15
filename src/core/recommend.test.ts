@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildCandidates, dripDelayMs, RecommendQueue, type RecommendCandidate } from "./recommend";
+import { buildCandidates, RecommendQueue, type RecommendCandidate } from "./recommend";
 import { type NostrEvent } from "../types";
 
 const NOW = 1_700_000_000;
@@ -197,15 +197,16 @@ describe("buildCandidates", () => {
     expect(discovery).toEqual([]);
   });
 
-  it("excludes seen notes from both frames", () => {
-    const reactions = [...reactionsFor("a", 2), ...reactionsFor("b", 1)];
-    const notes = [note("a"), note("b")];
-    const seenBoth = build(reactions, notes, new Set(["a", "b"]));
-    expect(seenBoth.main).toEqual([]);
-    expect(seenBoth.discovery).toEqual([]);
-    const seenOther = build(reactions, notes, new Set(["zzz"]));
-    expect(ids(seenOther.main)).toEqual(["a"]);
-    expect(ids(seenOther.discovery)).toEqual(["b"]);
+  it("puts seen notes in the repeat frames, unseen in the main frames", () => {
+    const reactions = [...reactionsFor("a", 2), ...reactionsFor("b", 1), ...reactionsFor("c", 2)];
+    const notes = [note("a"), note("b"), note("c")];
+    const built = build(reactions, notes, new Set(["a", "b"]));
+    expect(ids(built.main)).toEqual(["c"]);
+    expect(built.discovery).toEqual([]);
+    expect(ids(built.seenMain)).toEqual(["a"]);
+    expect(ids(built.seenDiscovery)).toEqual(["b"]);
+    expect(built.main[0].seen).toBe(false);
+    expect(built.seenMain[0].seen).toBe(true);
   });
 
   it.each([
@@ -336,30 +337,34 @@ describe("buildCandidates", () => {
     const reactions: NostrEvent[] = [];
     const notes: NostrEvent[] = [];
     const seen = new Set(["a"]);
-    expect(build(reactions, notes, seen)).toEqual({ main: [], discovery: [] });
+    expect(build(reactions, notes, seen)).toEqual({
+      main: [],
+      discovery: [],
+      seenMain: [],
+      seenDiscovery: [],
+    });
     expect(reactions).toEqual([]);
     expect(notes).toEqual([]);
     expect([...seen]).toEqual(["a"]);
   });
 });
 
-const cand = (id: string, author: string = id, discovery = false): RecommendCandidate => ({
+const cand = (
+  id: string,
+  author: string = id,
+  discovery = false,
+  seen = false,
+): RecommendCandidate => ({
   event: note(id, { author }),
   deliveredBy: [RELAY],
   reactions: discovery ? 1 : 2,
   reactionEvents: [],
   discovery,
+  seen,
 });
 
-const drain = (queue: RecommendQueue): string[] => {
-  const out: string[] = [];
-  let next = queue.next();
-  while (next) {
-    out.push(next.event.id);
-    next = queue.next();
-  }
-  return out;
-};
+const take = (queue: RecommendQueue, count: number): string[] =>
+  Array.from({ length: count }, () => queue.next()?.event.id ?? "null");
 
 describe("RecommendQueue", () => {
   it("serves one discovery candidate in every five", () => {
@@ -367,10 +372,9 @@ describe("RecommendQueue", () => {
     const discovery = [cand("d1", "d1", true), cand("d2", "d2", true)];
     const queue = new RecommendQueue(main, discovery);
     expect(queue.remaining()).toBe(10);
-    expect(drain(queue)).toEqual(["m1", "m2", "m3", "m4", "d1", "m5", "m6", "m7", "m8", "d2"]);
+    expect(take(queue, 10)).toEqual(["m1", "m2", "m3", "m4", "d1", "m5", "m6", "m7", "m8", "d2"]);
     expect(queue.remaining()).toBe(0);
-    expect(queue.next()).toBeNull();
-    expect(queue.next()).toBeNull();
+    expect(queue.next()?.event.id).toBe("m1");
   });
 
   it("counts remaining down as candidates are served", () => {
@@ -403,9 +407,9 @@ describe("RecommendQueue", () => {
       main.map((id) => cand(id)),
       discovery.map((id) => cand(id, id, true)),
     );
-    expect(drain(queue)).toEqual(expected);
+    expect(take(queue, expected.length)).toEqual(expected);
     expect(queue.remaining()).toBe(0);
-    expect(queue.next()).toBeNull();
+    if (expected.length === 0) expect(queue.next()).toBeNull();
   });
 
   it("avoids serving the same author twice in a row within main", () => {
@@ -413,12 +417,12 @@ describe("RecommendQueue", () => {
       [cand("a1", "A"), cand("a2", "A"), cand("a3", "A"), cand("b1", "B"), cand("c1", "C")],
       [],
     );
-    expect(drain(queue)).toEqual(["a1", "b1", "a2", "c1", "a3"]);
+    expect(take(queue, 5)).toEqual(["a1", "b1", "a2", "c1", "a3"]);
   });
 
   it("borrows from discovery to avoid a repeated author in main", () => {
     const queue = new RecommendQueue([cand("a1", "A"), cand("a2", "A")], [cand("b1", "B", true)]);
-    expect(drain(queue)).toEqual(["a1", "b1", "a2"]);
+    expect(take(queue, 3)).toEqual(["a1", "b1", "a2"]);
   });
 
   it("avoids a repeated author at the discovery slot", () => {
@@ -426,12 +430,43 @@ describe("RecommendQueue", () => {
       [cand("m1", "A"), cand("m2", "B"), cand("m3", "C"), cand("m4", "D"), cand("m5", "E")],
       [cand("d1", "D", true), cand("d2", "F", true)],
     );
-    expect(drain(queue)).toEqual(["m1", "m2", "m3", "m4", "d2", "m5", "d1"]);
+    expect(take(queue, 7)).toEqual(["m1", "m2", "m3", "m4", "d2", "m5", "d1"]);
   });
 
-  it("serves a repeated author when no alternative remains", () => {
+  it("never serves the same author twice in a row, even to fill a gap", () => {
     const queue = new RecommendQueue([cand("a1", "A"), cand("a2", "A")], []);
-    expect(drain(queue)).toEqual(["a1", "a2"]);
+    expect(queue.next()?.event.id).toBe("a1");
+    expect(queue.next()).toBeNull();
+    expect(queue.remaining()).toBe(1);
+  });
+
+  it("repeats served candidates once unseen ones run out, rotating authors", () => {
+    const queue = new RecommendQueue([cand("a1", "A"), cand("b1", "B"), cand("a2", "A")], []);
+    expect(take(queue, 7)).toEqual(["a1", "b1", "a2", "b1", "a1", "b1", "a2"]);
+  });
+
+  it("repeats a served candidate rather than serving the same author in a row", () => {
+    const queue = new RecommendQueue([cand("a1", "A"), cand("b1", "B"), cand("b2", "B")], []);
+    expect(take(queue, 4)).toEqual(["a1", "b1", "a1", "b2"]);
+  });
+
+  it("serves seen candidates only after unseen ones", () => {
+    const queue = new RecommendQueue(
+      [cand("m1", "A")],
+      [],
+      [cand("s1", "B", false, true), cand("s2", "C", false, true)],
+      [],
+    );
+    expect(queue.remaining()).toBe(1);
+    expect(take(queue, 4)).toEqual(["m1", "s1", "s2", "m1"]);
+  });
+
+  it("forgets a candidate so it is not repeated", () => {
+    const a = cand("a1", "A");
+    const queue = new RecommendQueue([a, cand("b1", "B")], []);
+    expect(queue.next()).toBe(a);
+    queue.forget(a);
+    expect(take(queue, 2)).toEqual(["b1", "null"]);
   });
 
   it("does not mutate the arrays it was given", () => {
@@ -439,29 +474,8 @@ describe("RecommendQueue", () => {
     const discovery = [cand("d1", "d1", true)];
     const queue = new RecommendQueue(main, discovery);
     expect(queue.next()).toBe(main[0]);
-    expect(drain(queue)).toEqual(["m2", "d1"]);
+    expect(take(queue, 2)).toEqual(["m2", "d1"]);
     expect(main.map((c) => c.event.id)).toEqual(["m1", "m2"]);
     expect(discovery.map((c) => c.event.id)).toEqual(["d1"]);
-  });
-});
-
-describe("dripDelayMs", () => {
-  it.each([
-    { remaining: 0, expected: 60000 },
-    { remaining: -5, expected: 60000 },
-    { remaining: 1, expected: 60000 },
-    { remaining: 9, expected: 60000 },
-    { remaining: 10, expected: 60000 },
-    { remaining: 11, expected: 600000 / 11 },
-    { remaining: 50, expected: 12000 },
-    { remaining: 100, expected: 6000 },
-    { remaining: 101, expected: 6000 },
-    { remaining: 10000, expected: 6000 },
-  ])("waits $expected ms with $remaining remaining", ({ remaining, expected }) => {
-    expect(dripDelayMs(remaining)).toBe(expected);
-  });
-
-  it("waits the maximum for a non-numeric remaining count", () => {
-    expect(dripDelayMs(Number.NaN)).toBe(60000);
   });
 });

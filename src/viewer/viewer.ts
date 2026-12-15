@@ -9,7 +9,7 @@ import "@ui-sdk/web/switch";
 import "@ui-sdk/web/tooltip";
 import { Aggregator } from "../core/aggregator";
 import { oneShotQuery } from "../core/query";
-import { buildCandidates, dripDelayMs, RecommendQueue } from "../core/recommend";
+import { buildCandidates, RecommendQueue } from "../core/recommend";
 import { reactionTargetId } from "../core/reactions";
 import type { NostrEvent } from "../types";
 import { locale, resolveLocale, setLocale, t } from "../core/i18n";
@@ -48,6 +48,7 @@ import { ThemeControl } from "./theme/theme";
 import {
   AGGREGATION_WINDOW_MS,
   MAX_CARDS,
+  RECOMMEND_DRIP_MS,
   RECOMMEND_FETCH_MIN_INTERVAL_MS,
   RECOMMEND_MAX_CARDS,
   RECOMMEND_NOTE_CHUNK,
@@ -638,10 +639,10 @@ export class TentacleViewer extends HTMLElement {
     }
     const relays = item.deliveredBy.filter((url) => onRelays(this.settings).includes(url));
     if (
-      (this.settings.recommendSeen ?? []).includes(item.event.id) ||
       !relays.length ||
       item.event.created_at < Math.floor(Date.now() / 1000) - RECOMMEND_WINDOW_SEC
     ) {
+      queue.forget(item);
       this.dripRecommend();
       return;
     }
@@ -651,7 +652,7 @@ export class TentacleViewer extends HTMLElement {
     relays.forEach((url) => this.aggregator.push(item.event, url));
     void this.profileControl.ensure(item.event.pubkey);
     this.maybeFetchRecommend();
-    this.scheduleRecommend(dripDelayMs(queue.remaining()));
+    this.scheduleRecommend(RECOMMEND_DRIP_MS);
   }
 
   private recordRecommendSeen(id: string) {
@@ -697,7 +698,7 @@ export class TentacleViewer extends HTMLElement {
             ...new Set(
               reactions
                 .map((ev) => reactionTargetId(ev))
-                .filter((id): id is string => !!id && /^[0-9a-f]{64}$/.test(id) && !seen.has(id)),
+                .filter((id): id is string => !!id && /^[0-9a-f]{64}$/.test(id)),
             ),
           ];
           const chunks = Array.from(
@@ -725,9 +726,18 @@ export class TentacleViewer extends HTMLElement {
       );
       if (
         generation === this.recommend.generation &&
-        (candidates.main.length > 0 || candidates.discovery.length > 0 || !this.recommend.queue)
+        (candidates.main.length > 0 ||
+          candidates.discovery.length > 0 ||
+          candidates.seenMain.length > 0 ||
+          candidates.seenDiscovery.length > 0 ||
+          !this.recommend.queue)
       )
-        this.recommend.queue = new RecommendQueue(candidates.main, candidates.discovery);
+        this.recommend.queue = new RecommendQueue(
+          candidates.main,
+          candidates.discovery,
+          candidates.seenMain,
+          candidates.seenDiscovery,
+        );
     } catch {
     } finally {
       if (generation === this.recommend.generation) {
@@ -737,11 +747,7 @@ export class TentacleViewer extends HTMLElement {
           this.recommend.timer = 0;
           this.scheduleRecommend(
             this.recommend.lastDripAt
-              ? Math.max(
-                  dripDelayMs(this.recommend.queue?.remaining() ?? 0) -
-                    (Date.now() - this.recommend.lastDripAt),
-                  0,
-                )
+              ? Math.max(RECOMMEND_DRIP_MS - (Date.now() - this.recommend.lastDripAt), 0)
               : 0,
           );
         }

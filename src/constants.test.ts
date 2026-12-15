@@ -14,6 +14,7 @@ import {
   MISS_TTL_MS,
   PROFILE_TTL_MS,
   REACTION_EASING,
+  RECOMMEND_DRIP_MS,
   RECOMMEND_FETCH_MIN_INTERVAL_MS,
   RECOMMEND_REFETCH_AFTER_MS,
   SETTINGS_KEY,
@@ -21,6 +22,7 @@ import {
 
 describe("constants", () => {
   it("sets recommend refetch timings", () => {
+    expect(RECOMMEND_DRIP_MS).toBe(6_000);
     expect(RECOMMEND_REFETCH_AFTER_MS).toBe(600_000);
     expect(RECOMMEND_FETCH_MIN_INTERVAL_MS).toBe(300_000);
   });
