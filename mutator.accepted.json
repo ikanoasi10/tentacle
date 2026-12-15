@@ -31,6 +31,10 @@
     "reason": "hue is taken modulo 360, so adding or subtracting 360 gives the same hue",
     "where": "src/viewer/theme/custom-theme.ts:132:9 a.h + dh * t + 360 -> a.h + dh * t - 360"
   },
+  "14quliry38n": {
+    "reason": "events.length >= undefined is false, so dropping the undefined check never finishes early without a cap",
+    "where": "src/core/query.ts:121:17 maxEvents !== undefined -> true"
+  },
   "151eodwrgry": {
     "reason": "the else arm is only reached when the stored record is not older, which requires cur to exist",
     "where": "src/core/stores.ts:222:20 else if (cur) -> else if (true)"
@@ -74,6 +78,10 @@
   "1a7l5gtrty8": {
     "reason": "an empty catch block returns undefined implicitly, which is exactly what the explicit return produces",
     "where": "src/core/pool.ts:217:11 { return undefined; } -> {}"
+  },
+  "1acwo7qibb5": {
+    "reason": "neither the empty default nor the placeholder contains auth-required, so a reasonless CLOSED is a closed failure either way",
+    "where": "src/core/query.ts:129:43 \"\" -> \"Stryker was here!\""
   },
   "1akffrum6ym": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
@@ -178,6 +186,10 @@
   "1p06tk29zz": {
     "reason": "a null database throws inside the promise executor try, whose catch resolves the memory value exactly as the early return does",
     "where": "src/core/stores.ts:187:9 !db -> false"
+  },
+  "1pi9vwe37ia": {
+    "reason": "a non-object payload has no id and fails verification inside the surrounding try, so it is dropped either way",
+    "where": "src/core/query.ts:116:49 typeof parsed[2] === \"object\" -> true"
   },
   "1pr9lda5mcd": {
     "reason": "public and follow produce the same subscription plan and buzz is mapped to public, so only a data saver change can alter the plan",
@@ -319,6 +331,10 @@
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does",
     "where": "src/viewer/identity.ts:242:7 this.relayListGeneration++ -> this.relayListGeneration--"
   },
+  "2cpg09g8lxn": {
+    "reason": "every field starts falsy as undefined and is assigned before it can be read, so the empty object behaves identically",
+    "where": "src/core/query.ts:88:19 { done: false, timer: 0, auth: false } -> {}"
+  },
   "2dsdnb0kroo": {
     "reason": "addTombstone adds at most one entry per call, so after a single eviction the size is back at the cap and the recursive call always returns without doing anything",
     "where": "src/core/aggregator.ts:157:7 trim(); -> ;"
@@ -374,6 +390,10 @@
   "9l389zu7yi": {
     "reason": "the memory lookup is a truthiness test, so caching an undefined result is indistinguishable from not caching it",
     "where": "src/core/stores.ts:241:15 v -> true"
+  },
+  "9shiwbv6c3": {
+    "reason": "undefined <= 0 is false, so dropping the undefined check still only returns early for a defined non-positive cap",
+    "where": "src/core/query.ts:82:7 maxEvents !== undefined -> true"
   },
   "aqex07f0i7": {
     "reason": "generation is only equality-compared; a stale lookup still mismatches because invalidation increments past the captured value",
