@@ -1,6 +1,6 @@
 import { SETTINGS_KEY } from "../constants";
 import type { LiveFeedMode } from "../core/pool";
-import { isPubkeyHex, normalizeRelayUrl } from "../core/text";
+import { normalizeRelayUrl, parsePubkey } from "../core/text";
 import { isValidCustomTheme, type CustomTheme } from "./theme/custom-theme";
 
 export interface RelayEntry {
@@ -12,6 +12,7 @@ export interface Settings {
   relays: RelayEntry[];
   positions: Record<string, { x: number; y: number }>;
   pubkey?: string;
+  legacyPubkey?: string;
   feed?: "follow" | "buzz";
   followees?: string[];
   theme?: string;
@@ -25,8 +26,12 @@ export function isFollowFeed(settings: Settings): boolean {
   return settings.feed === "follow";
 }
 
-export function feedMode(settings: Settings, buzzEnabled: boolean): FeedMode {
-  if (isFollowFeed(settings)) return "follow";
+export function followAvailable(settings: Settings, showLogin: boolean): boolean {
+  return showLogin || !!settings.pubkey;
+}
+
+export function feedMode(settings: Settings, buzzEnabled: boolean, followEnabled = true): FeedMode {
+  if (isFollowFeed(settings) && followEnabled) return "follow";
   if (settings.feed === "buzz" && buzzEnabled) return "buzz";
   return "public";
 }
@@ -65,25 +70,36 @@ export function loadSettings(): Settings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
       const p = JSON.parse(raw) as Settings;
-      if (Array.isArray(p.relays) && p.relays.every(isRelayEntry))
-        return {
+      if (Array.isArray(p.relays) && p.relays.every(isRelayEntry)) {
+        const loaded: Settings = {
           relays: relayEntries(p.relays),
           positions: validPositions(p.positions),
-          pubkey: isPubkeyHex(p.pubkey) ? p.pubkey : undefined,
+          legacyPubkey:
+            typeof p.pubkey === "string" ? (parsePubkey(p.pubkey) ?? undefined) : undefined,
           feed:
             p.feed === "follow" || p.feed === "buzz"
               ? p.feed
               : p.feed === "recommend"
                 ? "buzz"
                 : undefined,
-          followees: Array.isArray(p.followees)
-            ? [...new Set(p.followees.filter(isPubkeyHex))]
-            : undefined,
           theme:
             p.theme === "light" || p.theme === "dark" || p.theme === "custom" ? p.theme : undefined,
           customTheme: isValidCustomTheme(p.customTheme) ? p.customTheme : undefined,
           dataSaver: p.dataSaver === true ? true : undefined,
         };
+        const known = new Set([
+          "relays",
+          "positions",
+          "pubkey",
+          "feed",
+          "theme",
+          "customTheme",
+          "dataSaver",
+        ]);
+        if (Object.keys(p).some((k) => !known.has(k)))
+          localStorage.setItem(SETTINGS_KEY, JSON.stringify(persistedSettings(loaded, {}, loaded)));
+        return loaded;
+      }
     }
   } catch {}
   // allow-comment
@@ -94,8 +110,6 @@ export function loadSettings(): Settings {
 
 export interface HostConfig {
   relays?: RelayEntry[];
-  addedRelays?: string[];
-  pubkey?: string;
   theme?: string;
 }
 
@@ -104,14 +118,18 @@ export function persistedSettings(
   host: HostConfig,
   stored: Settings,
 ): Settings {
-  const storedUrls = new Set(stored.relays.map((r) => r.url));
+  const relays = host.relays ? stored.relays : settings.relays;
+  const relayUrls = new Set(relays.map((r) => r.url));
   return {
     ...settings,
-    relays: host.relays
-      ? stored.relays
-      : settings.relays.filter((r) => storedUrls.has(r.url) || !host.addedRelays?.includes(r.url)),
-    pubkey: host.pubkey ? stored.pubkey : settings.pubkey,
-    followees: host.pubkey ? stored.followees : settings.followees,
+    relays,
+    positions: Object.fromEntries(
+      Object.entries(settings.positions).filter(([url]) => relayUrls.has(url)),
+    ),
+    pubkey: stored.legacyPubkey,
+    legacyPubkey: undefined,
+    followees: undefined,
     theme: host.theme ? stored.theme : settings.theme,
+    customTheme: host.theme ? stored.customTheme : settings.customTheme,
   };
 }

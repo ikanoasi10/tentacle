@@ -2,7 +2,14 @@
 import { describe, expect, it } from "vitest";
 
 import { SETTINGS_KEY } from "../constants";
-import { feedMode, isFollowFeed, loadSettings, onRelays, persistedSettings } from "./settings";
+import {
+  feedMode,
+  followAvailable,
+  isFollowFeed,
+  loadSettings,
+  onRelays,
+  persistedSettings,
+} from "./settings";
 
 describe("loadSettings dataSaver", () => {
   it("keeps a stored true and drops anything else", () => {
@@ -71,25 +78,12 @@ describe("persistedSettings", () => {
     };
     const out = persistedSettings(
       settings,
-      { relays: settings.relays, pubkey: settings.pubkey, theme: settings.theme },
+      { relays: settings.relays, theme: settings.theme },
       stored,
     );
     expect(out.relays).toEqual(stored.relays);
-    expect(out.pubkey).toBe(stored.pubkey);
+    expect(out.pubkey).toBeUndefined();
     expect(out.theme).toBe(stored.theme);
-  });
-
-  it("does not save host-added relays", () => {
-    const settings = {
-      relays: [
-        { url: "wss://user.example.com", on: true },
-        { url: "wss://host.example.com", on: true },
-      ],
-      positions: {},
-    };
-    const stored = { relays: [{ url: "wss://user.example.com", on: true }], positions: {} };
-    const out = persistedSettings(settings, { addedRelays: ["wss://host.example.com"] }, stored);
-    expect(out.relays).toEqual(stored.relays);
   });
 
   it("saves current values without host config", () => {
@@ -101,7 +95,7 @@ describe("persistedSettings", () => {
 });
 
 describe("loadSettings pubkey and positions", () => {
-  it("drops an invalid pubkey and invalid positions", () => {
+  it("never loads a saved pubkey, and drops invalid positions", () => {
     localStorage.setItem(
       SETTINGS_KEY,
       JSON.stringify({
@@ -113,7 +107,7 @@ describe("loadSettings pubkey and positions", () => {
     const s = loadSettings();
     expect(s.pubkey).toBeUndefined();
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], pubkey: "a".repeat(64) }));
-    expect(loadSettings().pubkey).toBe("a".repeat(64));
+    expect(loadSettings().pubkey).toBeUndefined();
     expect(s.positions).toEqual({ "wss://a.example.com": { x: 1, y: 2 } });
     localStorage.removeItem(SETTINGS_KEY);
   });
@@ -162,6 +156,16 @@ describe("feedMode", () => {
     expect(feedMode({ ...base, feed: "buzz" }, true)).toBe("buzz");
     expect(feedMode({ ...base, feed: "buzz" }, false)).toBe("public");
     expect(feedMode({ ...base, feed: "follow" }, false)).toBe("follow");
+    expect(feedMode({ ...base, feed: "follow" }, true, false)).toBe("public");
+    expect(feedMode({ ...base, feed: "follow" }, false, false)).toBe("public");
+  });
+
+  it("offers follow only with a key or a login UI", () => {
+    const base = { relays: [], positions: {} };
+    expect(followAvailable(base, false)).toBe(false);
+    expect(followAvailable(base, true)).toBe(true);
+    expect(followAvailable({ ...base, pubkey: "a".repeat(64) }, false)).toBe(true);
+    expect(followAvailable({ ...base, pubkey: "a".repeat(64) }, true)).toBe(true);
   });
 
   it("isFollowFeed only matches the follow feed", () => {
@@ -169,5 +173,49 @@ describe("feedMode", () => {
     expect(isFollowFeed(base)).toBe(false);
     expect(isFollowFeed({ ...base, feed: "follow" })).toBe(true);
     expect(isFollowFeed({ ...base, feed: "buzz" })).toBe(false);
+  });
+});
+
+describe("legacy pubkey preservation", () => {
+  it("scrubs legacy followees and unknown fields on load", () => {
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({ relays: [], positions: {}, followees: ["a".repeat(64)], unknown: 1 }),
+    );
+    loadSettings();
+    expect(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}")).not.toHaveProperty("followees");
+    expect(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}")).not.toHaveProperty("unknown");
+    localStorage.removeItem(SETTINGS_KEY);
+  });
+
+  it("keeps a pre-migration pubkey through an embed save", () => {
+    const pk = "c".repeat(64);
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], positions: {}, pubkey: pk }));
+    const loaded = loadSettings();
+    expect(loaded.pubkey).toBeUndefined();
+    expect(loaded.legacyPubkey).toBe(pk);
+    const out = persistedSettings(
+      { relays: [], positions: {}, pubkey: "d".repeat(64) },
+      {},
+      loaded,
+    );
+    expect(out.pubkey).toBe(pk);
+    localStorage.removeItem(SETTINGS_KEY);
+  });
+
+  it("does not persist positions for attribute relays", () => {
+    const settings = {
+      relays: [{ url: "wss://host.example.com", on: true }],
+      positions: {
+        "wss://host.example.com": { x: 1, y: 1 },
+        "wss://user.example.com": { x: 2, y: 2 },
+      },
+    };
+    const stored = {
+      relays: [{ url: "wss://user.example.com", on: true }],
+      positions: { "wss://user.example.com": { x: 2, y: 2 } },
+    };
+    const out = persistedSettings(settings, { relays: settings.relays }, stored);
+    expect(out.positions).toEqual({ "wss://user.example.com": { x: 2, y: 2 } });
   });
 });

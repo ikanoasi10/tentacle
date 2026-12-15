@@ -15,14 +15,9 @@ const { defineViewer } = await import("../viewer/viewer");
 defineViewer(nappletFlavor());
 document.getElementById("boot")?.remove();
 
-interface NappletViewerEl extends HTMLElement {
-  setPubkey?: (v: string) => boolean;
-}
-
-try {
-  const pk = await window.napplet?.identity?.getPublicKey();
-  if (pk) {
-    const el = document.querySelector("tentacle-viewer") as NappletViewerEl | null;
-    el?.setPubkey?.(pk);
-  }
-} catch {}
+void window.napplet?.identity
+  ?.getPublicKey()
+  .then((pk) => {
+    if (pk) document.querySelector("tentacle-viewer")?.setAttribute("pubkey", pk);
+  })
+  .catch(() => {});

@@ -15,4 +15,6 @@ export interface ViewerFlavor {
   buildLabel?: string;
   resolveImage?: (url: string) => Promise<string>;
   bootReady?: Promise<unknown>;
+  login?: { launch: () => void; logout: () => void };
+  onClearLocalData?: () => void | Promise<void>;
 }

@@ -7,10 +7,12 @@ interface ThemeDeps {
   root: ShadowRoot;
   settings: Settings;
   save: () => void;
-  override: string | undefined;
+  override: () => string | undefined;
+  clearing?: () => boolean;
 }
 
 export class ThemeControl {
+  private bar: HTMLElement | null = null;
   private seg: HTMLElement | null = null;
   private customBox: HTMLElement | null = null;
   private colorInputs: {
@@ -34,7 +36,7 @@ export class ThemeControl {
   }
 
   resolve() {
-    const want = this.deps.override ?? this.deps.settings.theme;
+    const want = this.deps.override() ?? this.deps.settings.theme;
     if (want === "custom") {
       this.applyCustom();
     } else {
@@ -65,12 +67,19 @@ export class ThemeControl {
   }
 
   private setSetting(v: string) {
+    if (this.deps.clearing?.()) {
+      this.refresh();
+      throw new Error("tentacle-viewer: theme is not editable while clearing local data");
+    }
+    if (this.deps.override())
+      throw new Error("tentacle-viewer: theme is fixed by the theme attribute");
     this.deps.settings.theme = v === "light" || v === "dark" || v === "custom" ? v : undefined;
     this.deps.save();
     this.resolve();
   }
 
   refresh() {
+    if (this.bar) this.bar.hidden = !!this.deps.override();
     if (this.customBox) {
       const want = this.deps.settings.theme ?? "default";
       this.customBox.hidden = want !== "custom";
@@ -88,12 +97,9 @@ export class ThemeControl {
   }
 
   wire() {
-    const bar = this.deps.root.querySelector(".themebar");
+    const bar = this.deps.root.querySelector(".themebar") as HTMLElement | null;
     if (!bar) return;
-    if (this.deps.override) {
-      bar.remove();
-      return;
-    }
+    this.bar = bar;
     const { pop, btn, seg, customBox, inputs } = createThemeControl();
     this.customBox = customBox;
     this.colorInputs = inputs;
@@ -103,6 +109,10 @@ export class ThemeControl {
     };
     (["bg", "surface", "accent"] as const).forEach((key) => {
       inputs[key].addEventListener("input", () => {
+        if (this.deps.clearing?.())
+          throw new Error("tentacle-viewer: theme is not editable while clearing local data");
+        if (this.deps.override() || this.deps.settings.theme !== "custom")
+          throw new Error("tentacle-viewer: custom theme is not available");
         const cur = { ...(this.deps.settings.customTheme ?? DEFAULT_CUSTOM_THEME) };
         cur[key] = inputs[key].value;
         this.deps.settings.customTheme = cur;
@@ -120,6 +130,7 @@ export class ThemeControl {
     seg.addEventListener("click", () => queueMicrotask(sync));
     bar.appendChild(pop);
     this.seg = seg;
+    this.refresh();
     queueMicrotask(() => this.refresh());
   }
 }

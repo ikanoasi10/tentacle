@@ -1,6 +1,12 @@
 import { PERSIST_DELAY_MS, SETTINGS_KEY } from "../constants";
 import type { NappletStorage } from "./types";
 
+const flushState: { flush: () => Promise<void> } = { flush: async () => {} };
+
+export function flushNappletStorage(): Promise<void> {
+  return flushState.flush();
+}
+
 export async function installNappletStorage(storage: NappletStorage | undefined): Promise<void> {
   const mem = new Map<string, string>();
   if (storage) {
@@ -33,6 +39,10 @@ export async function installNappletStorage(storage: NappletStorage | undefined)
   const persist = (v: string | null) => {
     if (!storage) return;
     state.pending = { v };
+    if (v === null) {
+      flush();
+      return;
+    }
     if (state.timer === undefined) state.timer = window.setTimeout(flush, PERSIST_DELAY_MS);
   };
   const ls: Storage = {
@@ -55,6 +65,10 @@ export async function installNappletStorage(storage: NappletStorage | undefined)
     get length() {
       return mem.size;
     },
+  };
+  flushState.flush = async () => {
+    flush();
+    await state.chain;
   };
   Object.defineProperty(window, "localStorage", { value: ls, configurable: true });
 }

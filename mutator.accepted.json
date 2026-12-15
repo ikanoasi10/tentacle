@@ -7,13 +7,17 @@
     "reason": "with an empty tail the slice removes zero characters and returns the same string",
     "where": "src/core/text.ts:81:19 tail -> true"
   },
-  "10xeiaivkli": {
+  "110o0jbxno3": {
     "reason": "the else arm is only reached when the stored record is not older, which requires cur to exist",
-    "where": "src/core/stores.ts:103:20 else if (cur) -> else if (true)"
+    "where": "src/core/stores.ts:376:20 else if (cur) -> else if (true)"
+  },
+  "11gslk0cu2e": {
+    "reason": "memory is trimmed to the cap on every insertion, so the prune-time trim returns before mapping any entries",
+    "where": "src/core/stores.ts:252:30 (r) => r.fetchedAt -> undefined"
   },
   "11p37f08o7x": {
     "reason": "the transaction call sits in a try with an empty catch, so falling through with a null database is swallowed identically",
-    "where": "src/core/stores.ts:96:11 !db -> false"
+    "where": "src/core/stores.ts:219:11 !db -> false"
   },
   "12hxq6u64uh": {
     "reason": "at zero excess the victim slice is empty, so entering the eviction path returns every entry unchanged",
@@ -21,11 +25,11 @@
   },
   "13z7ed97ucx": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
-    "where": "src/viewer/identity.ts:270:56 \"tried\" -> \"\""
+    "where": "src/viewer/identity.ts:325:56 \"tried\" -> \"\""
   },
   "143tqupa5bs": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put",
-    "where": "src/core/stores.ts:214:18 this.mem.get(ev.pubkey) !== rec -> false"
+    "where": "src/core/stores.ts:364:50 generation !== this.generation || this.mem.get(ev.pubkey) !== rec -> false"
   },
   "14avslenm2t": {
     "reason": "hue is taken modulo 360, so adding or subtracting 360 gives the same hue",
@@ -35,17 +39,25 @@
     "reason": "events.length >= undefined is false, so dropping the undefined check never finishes early without a cap",
     "where": "src/core/query.ts:121:17 maxEvents !== undefined -> true"
   },
-  "151eodwrgry": {
-    "reason": "the else arm is only reached when the stored record is not older, which requires cur to exist",
-    "where": "src/core/stores.ts:222:20 else if (cur) -> else if (true)"
+  "14r0vyu623n": {
+    "reason": "generation is only equality-compared against values captured before a clear, and decrementing on every clear still makes each captured value mismatch",
+    "where": "src/core/stores.ts:126:5 this.generation += 1 -> this.generation -= 1"
   },
   "157o25chp9f": {
     "reason": "the same-author rungs are only reached when no different-author entry is eligible, so every listed entry is already by the last author",
     "where": "src/core/buzz.ts:334:5 list.filter((entry) => entry.candidate.event.pubkey === opts.lastAuthor) -> list"
   },
+  "15bhv3hv7rv": {
+    "reason": "the memory lookup is a truthiness test, so caching an undefined result is indistinguishable from not caching it",
+    "where": "src/core/stores.ts:404:15 v -> true"
+  },
   "15fs98f0lca": {
     "reason": "a real AUTH event id is a sha256 hex string the placeholder can never equal, and the field is overwritten by the first challenge",
     "where": "src/core/pool.ts:37:16 \"\" -> \"Stryker was here!\""
+  },
+  "15zwbvrx3mw": {
+    "reason": "memory is trimmed to the cap on every insertion and this branch only replaces the same key, so this trim can never evict",
+    "where": "src/core/stores.ts:378:13 trimMem(this.mem, (r) => r.fetchedAt) -> ;"
   },
   "161hzi17v3j": {
     "reason": "the fallthrough after the catch returns null as well",
@@ -53,7 +65,7 @@
   },
   "16b5b2mpmei": {
     "reason": "the watermark id is only compared when created_at equals -1, which no real event has",
-    "where": "src/viewer/identity.ts:25:50 \"\" -> \"Stryker was here!\""
+    "where": "src/viewer/identity.ts:28:50 \"\" -> \"Stryker was here!\""
   },
   "16dts8kashd": {
     "reason": "no hex pair has contrast exactly 2.5, so >= and > coincide",
@@ -65,7 +77,7 @@
   },
   "193tl3vmrr1": {
     "reason": "generation is only equality-compared and every invalidation also increments, so decrementing at bootstrap start still mismatches after any invalidation",
-    "where": "src/viewer/identity.ts:159:24 ++this.relayListGeneration -> --this.relayListGeneration"
+    "where": "src/viewer/identity.ts:202:24 ++this.relayListGeneration -> --this.relayListGeneration"
   },
   "197fthe0vrx": {
     "reason": "no hex pair has contrast exactly 2.5, so >= and > coincide",
@@ -91,13 +103,25 @@
     "reason": "neither the empty default nor the placeholder contains auth-required, so a reasonless CLOSED is a closed failure either way",
     "where": "src/core/query.ts:129:43 \"\" -> \"Stryker was here!\""
   },
+  "1ahbbipwjwj": {
+    "reason": "every pubkey change or clearing increments contactsGeneration, so a lookup finishing for a different pubkey already fails the generation check",
+    "where": "src/viewer/identity.ts:260:51 this.settings.pubkey !== pk -> false"
+  },
   "1akffrum6ym": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
-    "where": "src/viewer/identity.ts:108:56 \"tried\" -> \"\""
+    "where": "src/viewer/identity.ts:136:56 \"tried\" -> \"\""
+  },
+  "1aupsxjvt58": {
+    "reason": "memory is trimmed to the cap on every insertion and this branch only replaces the same key, so this trim can never evict",
+    "where": "src/core/stores.ts:232:38 (r) => r.fetchedAt -> undefined"
+  },
+  "1b8np77spj3": {
+    "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
+    "where": "src/viewer/identity.ts:104:58 \"tried\" -> \"\""
   },
   "1dofbiaja2e": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does",
-    "where": "src/viewer/identity.ts:259:5 this.relayListGeneration++ -> this.relayListGeneration--"
+    "where": "src/viewer/identity.ts:311:5 this.relayListGeneration++ -> this.relayListGeneration--"
   },
   "1eqkl569o7x": {
     "reason": "looking up a boolean key in the notes map finds nothing, so the reaction is skipped exactly as with a null target",
@@ -123,9 +147,13 @@
     "reason": "a socket reports close only once and a fired retry timer is already spent, so no reachable state has a pending retry for this clearTimeout to cancel",
     "where": "src/core/pool.ts:141:5 window.clearTimeout(this.retry); -> ;"
   },
+  "1gwil0mha9c": {
+    "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
+    "where": "src/core/stores.ts:327:9 !db || generation !== this.generation -> false"
+  },
   "1gxqb8ws75i": {
     "reason": "the !== guard above excludes equality, so > and >= coincide on this branch",
-    "where": "src/core/stores.ts:136:47 ev.created_at > cur.createdAt -> ev.created_at >= cur.createdAt"
+    "where": "src/core/stores.ts:274:47 ev.created_at > cur.createdAt -> ev.created_at >= cur.createdAt"
   },
   "1hk4if18dx9": {
     "reason": "with no tombstone stored, the guarded body still falls through harmlessly: undefined never equals the pubkey and deleting an absent key is a no-op",
@@ -139,9 +167,13 @@
     "reason": "with no open connection the timer only re-issues to sockets whose send drops frames while closed, and the next open sends the current plan anyway",
     "where": "src/core/pool.ts:558:56 conn.status === \"open\" -> true"
   },
+  "1iaw0ev03wi": {
+    "reason": "armImportTimeout clears the previous timer itself when the import stays armed, and an idle import has no pending timer, so clearing in reset changes nothing",
+    "where": "src/viewer/identity.ts:316:5 this.clearImportTimer(); -> ;"
+  },
   "1ig6yfdrxzh": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does",
-    "where": "src/viewer/identity.ts:107:5 this.relayListGeneration++ -> this.relayListGeneration--"
+    "where": "src/viewer/identity.ts:134:5 this.relayListGeneration++ -> this.relayListGeneration--"
   },
   "1igfapybdd3": {
     "reason": "the tombstone added on the same path blocks any later push of this id before the pending lookup, and the cleared timer cannot release it, so the stale entry is unreachable",
@@ -149,7 +181,15 @@
   },
   "1j6nisv4p3c": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
-    "where": "src/viewer/identity.ts:243:58 \"tried\" -> \"\""
+    "where": "src/viewer/identity.ts:294:58 \"tried\" -> \"\""
+  },
+  "1ju35zvdg7b": {
+    "reason": "the guard at the top of the same callback already returned on generation mismatch, so this equality always holds here",
+    "where": "src/core/stores.ts:383:13 generation === this.generation -> true"
+  },
+  "1k1t5d9mbdt": {
+    "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
+    "where": "src/core/stores.ts:187:9 !db || generation !== this.generation -> false"
   },
   "1k39e9lybdz": {
     "reason": "the resolver result is consumed with a nullish fallback, so null and undefined behave identically",
@@ -162,6 +202,14 @@
   "1ldeiv5jti7": {
     "reason": "the pending entry is deleted on the next line, so if the timer still fires, release finds no entry and returns at once",
     "where": "src/core/aggregator.ts:131:7 window.clearTimeout(entry.timer); -> ;"
+  },
+  "1lnjejadxem": {
+    "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey increments it again before a stale result can apply",
+    "where": "src/viewer/identity.ts:312:5 this.contactsGeneration++ -> this.contactsGeneration--"
+  },
+  "1lnr19ev6bt": {
+    "reason": "the memory-identity arm already returns whenever clear changed the generation because clear empties memory, and a null database throws into the empty catch",
+    "where": "src/core/stores.ts:219:18 generation !== this.generation -> false"
   },
   "1lvqi33627b": {
     "reason": "the set holds at least the id just added whenever its size exceeds the cap, so the oldest entry always exists",
@@ -177,27 +225,39 @@
   },
   "1mehkjh0o0p": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put",
-    "where": "src/core/stores.ts:214:11 !db || this.mem.get(ev.pubkey) !== rec -> false"
+    "where": "src/core/stores.ts:364:11 !db || generation !== this.generation || this.mem.get(ev.pubkey) !== rec -> false"
   },
   "1mrvvbpij62": {
     "reason": "the empty string and the placeholder both miss every case and take the same default branch",
     "where": "src/core/pool.ts:582:63 \"\" -> \"Stryker was here!\""
   },
+  "1n54wu8xjf": {
+    "reason": "falling through after a clear still hits the generation check in the request callback before caching, and a null database throws into the catch that resolves undefined",
+    "where": "src/core/stores.ts:395:16 generation !== this.generation -> false"
+  },
   "1nn98ltrs9p": {
     "reason": "importRelays unconditionally assigns awaiting(true) immediately after, overwriting whatever beginImport set",
-    "where": "src/viewer/identity.ts:124:5 this.beginImport(); -> ;"
+    "where": "src/viewer/identity.ts:157:5 this.beginImport(); -> ;"
   },
   "1np60rxujq6": {
     "reason": "channel inputs are 8-bit integers over 255, so s never equals the 0.03928 threshold",
     "where": "src/viewer/theme/custom-theme.ts:53:12 s <= 0.03928 -> s < 0.03928"
   },
+  "1nx5958zwq2": {
+    "reason": "memory is trimmed to the cap on every insertion and this branch only replaces the same key, so this trim can never evict",
+    "where": "src/core/stores.ts:378:38 (r) => r.fetchedAt -> undefined"
+  },
+  "1ohsw9s08sn": {
+    "reason": "a generation mismatch implies clear already emptied memory so the record is no longer current, a null database throws into the empty catch, and a superseded record is overwritten by the newer put",
+    "where": "src/core/stores.ts:219:11 !db || generation !== this.generation || this.mem.get(ev.pubkey) !== rec -> ((!db || generation !== this.generation) && this.mem.get(ev.pubkey) !== rec)"
+  },
   "1om6kq4x3nm": {
     "reason": "the transaction call sits in a try with an empty catch, so falling through with a null database is swallowed identically",
-    "where": "src/core/stores.ts:255:9 !db -> false"
+    "where": "src/core/stores.ts:423:9 !db -> false"
   },
   "1p06tk29zz": {
     "reason": "a null database throws inside the promise executor try, whose catch resolves the memory value exactly as the early return does",
-    "where": "src/core/stores.ts:187:9 !db -> false"
+    "where": "src/core/stores.ts:327:9 !db -> false"
   },
   "1p8kcwg0ckl": {
     "reason": "at zero excess the victim slice is empty, so the boundary case returns every entry unchanged either way",
@@ -211,6 +271,10 @@
     "reason": "public and follow produce the same subscription plan and buzz is mapped to public, so only a data saver change can alter the plan",
     "where": "src/napplet/nap-pool.ts:62:9 nextMode === this.liveMode -> true"
   },
+  "1qh5tab3ywj": {
+    "reason": "at or under the cap there is no overflow to prune, and expired records are removed by the ready-time prune either way",
+    "where": "src/core/stores.ts:81:9 count.result <= STORE_CACHE_CAP -> count.result < STORE_CACHE_CAP"
+  },
   "1qj5trb1ge8": {
     "reason": "at overflow 0 the guarded splice removes zero items, so entering the block changes nothing",
     "where": "src/core/pool.ts:434:9 overflow > 0 -> overflow >= 0"
@@ -223,21 +287,37 @@
     "reason": "the call sits in a try with an empty catch, so dereferencing a null socket lands in the same empty catch",
     "where": "src/core/pool.ts:98:14 this.ws?.close() -> this.ws.close()"
   },
+  "1r4fyfbqzuv": {
+    "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey increments it again before a stale result can apply",
+    "where": "src/viewer/identity.ts:293:7 this.contactsGeneration++ -> this.contactsGeneration--"
+  },
   "1rdnt5havci": {
     "reason": "reapplying the same plan recomputes identical kinds and reactions, so neither reschedule fires and only the plan cache is invalidated",
     "where": "src/core/pool.ts:533:9 mode === this.liveMode && dataSaver === this.liveDataSaver -> false"
   },
+  "1rdvb92m33p": {
+    "reason": "at or under the cap there is no overflow to prune, so entering the prune path deletes nothing and returns the same result",
+    "where": "src/core/stores.ts:67:7 mem.size <= STORE_CACHE_CAP -> false"
+  },
   "1sgqhxcl1e8": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
-    "where": "src/viewer/identity.ts:243:30 \"tried\" -> \"\""
+    "where": "src/viewer/identity.ts:294:30 \"tried\" -> \"\""
   },
   "1u7wh0rx9kv": {
     "reason": "the placeholder string joins the field list and is destructured as a pair whose key is S, a key no reader looks up",
     "where": "src/core/text.ts:151:61 [] -> [\"Stryker was here!\"]"
   },
+  "1vgv4else4w": {
+    "reason": "the memory-identity arm already returns whenever clear changed the generation because clear empties memory, and a null database throws into the empty catch",
+    "where": "src/core/stores.ts:364:11 !db || generation !== this.generation -> (!db && generation !== this.generation)"
+  },
   "1vt1cl7nthe": {
     "reason": "public and follow produce the same subscription plan and buzz is mapped to public, so returning early on a mode change with the same data saver changes nothing observable",
     "where": "src/napplet/nap-pool.ts:62:9 nextMode === this.liveMode -> nextMode !== this.liveMode"
+  },
+  "1vzp22p7n0q": {
+    "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
+    "where": "src/core/stores.ts:327:16 generation !== this.generation -> false"
   },
   "1w0fg6zdt6n": {
     "reason": "skipping the plan cache only recomputes the identical plan; the difference is performance, not behavior",
@@ -253,15 +333,23 @@
   },
   "1yhc5ehkg78": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put, so neither arm is observable",
-    "where": "src/core/stores.ts:214:11 !db || this.mem.get(ev.pubkey) !== rec -> (!db && this.mem.get(ev.pubkey) !== rec)"
+    "where": "src/core/stores.ts:364:11 !db || generation !== this.generation || this.mem.get(ev.pubkey) !== rec -> (!db && generation !== this.generation || this.mem.get(ev.pubkey) !== rec)"
   },
   "1yoslvdao17": {
     "reason": "sendProfileSubs rebuilds the entry when the connection reopens, before anything reads the map",
     "where": "src/core/pool.ts:608:5 this.profileSubs.delete(conn); -> ;"
   },
+  "1zo8dg12oeq": {
+    "reason": "memory is trimmed to the cap on every insertion and this branch only replaces the same key, so this trim can never evict",
+    "where": "src/core/stores.ts:232:13 trimMem(this.mem, (r) => r.fetchedAt) -> ;"
+  },
   "1zpa00vm91a": {
     "reason": "reaction allowance is allocated last and sendReactionReq rechecks plan and targets, so counting a need when only one side holds changes no issued subscription",
     "where": "src/core/pool.ts:483:14 this.plan.reactions && this.reactionTargets.length -> (this.plan.reactions || this.reactionTargets.length)"
+  },
+  "20hkzheoha8": {
+    "reason": "clearStores catches the null-database transaction throw and resolves, exactly as the early return does",
+    "where": "src/core/stores.ts:243:9 !db -> false"
   },
   "20lztp2pbyw": {
     "reason": "public and follow produce the same subscription plan, so always mapping to public is indistinguishable from keeping follow",
@@ -281,19 +369,23 @@
   },
   "220wtrb07e5": {
     "reason": "REPO_URL is unset in every environment the mutator runs in, so the condition is always falsy there and forcing it false is indistinguishable",
-    "where": "src/constants.ts:103:48 REPO_URL -> false"
+    "where": "src/constants.ts:105:48 REPO_URL -> false"
   },
   "2279l3npui2": {
     "reason": "import phase is only compared against idle/awaiting, so an empty armed marker is manual-armed and not awaiting identically",
-    "where": "src/viewer/identity.ts:263:43 \"armed\" -> \"\""
+    "where": "src/viewer/identity.ts:317:43 \"armed\" -> \"\""
   },
   "22fpdgqeug0": {
     "reason": "bootstrap is only matched against not-tried and running, so any other string behaves exactly like tried",
-    "where": "src/viewer/identity.ts:162:22 \"tried\" -> \"\""
+    "where": "src/viewer/identity.ts:208:22 \"tried\" -> \"\""
   },
   "22qlfx5v3xm": {
     "reason": "the tag name imeta contains no space, so including it among the fields changes nothing: the key/value split drops it like any other spaceless field",
     "where": "src/core/text.ts:147:18 t.slice(1) -> t"
+  },
+  "22tus0tdq8f": {
+    "reason": "at exactly the miss TTL the caller already treats the miss as expired, so deleting it during prune changes nothing observable",
+    "where": "src/core/stores.ts:450:11 at < missCutoff -> at <= missCutoff"
   },
   "23hfz1wk56m": {
     "reason": "the only caller uses the result as a boolean condition, so falling through to undefined on a decode failure is indistinguishable from returning false",
@@ -301,15 +393,19 @@
   },
   "243r5mwpu66": {
     "reason": "import phase is only compared against idle/awaiting, so an empty armed marker is manual-armed and not awaiting identically",
-    "where": "src/viewer/identity.ts:118:57 \"armed\" -> \"\""
+    "where": "src/viewer/identity.ts:147:57 \"armed\" -> \"\""
   },
   "246tx7v8jfa": {
     "reason": "with no database the transaction call throws inside the try and the empty catch swallows it, so falling through matches the early return",
-    "where": "src/core/stores.ts:265:9 !db -> false"
+    "where": "src/core/stores.ts:424:9 !db -> false"
   },
   "25c29nckpaz": {
     "reason": "the meta?.width check short-circuits first: when it is falsy height is never evaluated, and when it is truthy meta is defined",
     "where": "src/viewer/image-block.ts:16:26 meta?.height -> meta.height"
+  },
+  "25p2w1w5hkt": {
+    "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
+    "where": "src/core/stores.ts:327:9 !db || generation !== this.generation -> (!db && generation !== this.generation)"
   },
   "26ldb0wrf1m": {
     "reason": "with zero relays the distribution is an empty array either way, since Array.from with length zero ignores the division",
@@ -329,7 +425,7 @@
   },
   "284qlok7gtt": {
     "reason": "the only caller tests the result for falsiness, and an implicit undefined return is as falsy as the explicit null",
-    "where": "src/core/stores.ts:145:11 { return null; } -> {}"
+    "where": "src/core/stores.ts:284:11 { return null; } -> {}"
   },
   "28at007ipnz": {
     "reason": "accentText is contrast-floored against bg, so its luminance never equals the background luminance",
@@ -337,7 +433,7 @@
   },
   "28yolqq8mq3": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put",
-    "where": "src/core/stores.ts:96:18 this.mem.get(ev.pubkey) !== rec -> false"
+    "where": "src/core/stores.ts:219:50 generation !== this.generation || this.mem.get(ev.pubkey) !== rec -> false"
   },
   "29vcbstwvhf": {
     "reason": "channel inputs are 8-bit integers over 255, so s never equals the 0.04045 threshold",
@@ -355,6 +451,10 @@
     "reason": "settled starts undefined instead of false, both falsy, and the first settle sets it true identically",
     "where": "src/viewer/image-block.ts:26:23 { settled: false } -> {}"
   },
+  "2ae4fhtlm18": {
+    "reason": "the pubkey tiebreak is only reached at equal timestamps, where equal pubkeys are indistinguishable in the returned key list, so < and <= coincide",
+    "where": "src/core/stores.ts:59:62 a.pubkey < b.pubkey -> a.pubkey <= b.pubkey"
+  },
   "2bobrq0vmuk": {
     "reason": "at exactly -180 degrees both ramp directions reach the same endpoint and the antipodal direction is arbitrary",
     "where": "src/viewer/theme/custom-theme.ts:128:42 dhRaw < -180 -> dhRaw <= -180"
@@ -367,9 +467,13 @@
     "reason": "the only caller tests the result for falsiness, and an implicit undefined return is as falsy as the explicit null",
     "where": "src/core/query.ts:48:11 { return null; } -> {}"
   },
+  "2cg786024pk": {
+    "reason": "falling through after a clear still hits the generation check in the request callback before caching, and a null database throws into the catch that resolves undefined",
+    "where": "src/core/stores.ts:395:9 !db || generation !== this.generation -> (!db && generation !== this.generation)"
+  },
   "2coyuwvylf3": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does",
-    "where": "src/viewer/identity.ts:242:7 this.relayListGeneration++ -> this.relayListGeneration--"
+    "where": "src/viewer/identity.ts:292:7 this.relayListGeneration++ -> this.relayListGeneration--"
   },
   "2cpg09g8lxn": {
     "reason": "every field starts falsy as undefined and is assigned before it can be read, so the empty object behaves identically",
@@ -409,15 +513,23 @@
   },
   "32wri0x8d9": {
     "reason": "a null database throws inside the promise executor's try, whose catch resolves undefined, exactly what the early return produces",
-    "where": "src/core/stores.ts:72:9 !db -> false"
+    "where": "src/core/stores.ts:187:9 !db -> false"
   },
   "3inon2f87n": {
     "reason": "a mismatched tombstone is inert: every later push rechecks it and falls through identically, and a retract by the author overwrites it via addTombstone",
     "where": "src/core/aggregator.ts:47:7 this.tombstones.delete(ev.id); -> ;"
   },
+  "42c0fy93ei": {
+    "reason": "the memory-identity arm already returns whenever clear changed the generation because clear empties memory, and a null database throws into the empty catch",
+    "where": "src/core/stores.ts:219:11 !db || generation !== this.generation -> (!db && generation !== this.generation)"
+  },
   "4ehqlo3sk6": {
     "reason": "when exactly one of reactions-off or no-targets holds the reaction allowance is zero, so the allowance check closes the subscription either way",
     "where": "src/core/pool.ts:675:7 !this.plan.reactions || !this.reactionTargets.length -> (!this.plan.reactions && !this.reactionTargets.length)"
+  },
+  "5d23vdcna5": {
+    "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey increments it again before a stale result can apply",
+    "where": "src/viewer/identity.ts:134:5 this.contactsGeneration++ -> this.contactsGeneration--"
   },
   "5heegq36i0": {
     "reason": "after close() the socket is null and the connection is not reused, so a late timer cannot send anything",
@@ -427,6 +539,10 @@
     "reason": "connect() resets the flag to false before it is read",
     "where": "src/core/pool.ts:36:24 false -> true"
   },
+  "6vpq94inep": {
+    "reason": "the memory-identity arm already returns whenever clear changed the generation because clear empties memory, and a null database throws into the empty catch",
+    "where": "src/core/stores.ts:364:18 generation !== this.generation -> false"
+  },
   "85ynxaygxi": {
     "reason": "at t=0 the interpolation formula already returns the full arc, so the guard boundary is unobservable",
     "where": "src/viewer/stage.ts:29:7 t <= 0 -> t < 0"
@@ -435,9 +551,9 @@
     "reason": "an empty cache entry never matches the generation check, so the identical plan is recomputed",
     "where": "src/core/pool.ts:473:30 { generation: this.planGeneration, plan } -> {}"
   },
-  "9l389zu7yi": {
-    "reason": "the memory lookup is a truthiness test, so caching an undefined result is indistinguishable from not caching it",
-    "where": "src/core/stores.ts:241:15 v -> true"
+  "99lvhgkxc8": {
+    "reason": "at or under the cap there is no overflow to prune, and expired records are removed by the ready-time prune either way",
+    "where": "src/core/stores.ts:81:9 count.result <= STORE_CACHE_CAP -> false"
   },
   "9shiwbv6c3": {
     "reason": "undefined <= 0 is false, so dropping the undefined check still only returns early for a defined non-positive cap",
@@ -445,7 +561,7 @@
   },
   "aqex07f0i7": {
     "reason": "generation is only equality-compared; a stale lookup still mismatches because invalidation increments past the captured value",
-    "where": "src/viewer/identity.ts:161:9 generation !== this.relayListGeneration -> false"
+    "where": "src/viewer/identity.ts:204:9 generation !== this.relayListGeneration -> false"
   },
   "armdcwx1if": {
     "reason": "with an empty emoji map every lookup misses and yields no hit, so entering the branch adds nothing",
@@ -461,7 +577,7 @@
   },
   "bbw9t3oo90": {
     "reason": "evaluated only when REPO_URL is set, which no mutator-runnable test does; the suites covering it are jsdom-based and excluded from the mutator scope",
-    "where": "src/constants.ts:104:5 `${REPO_URL}${ABOUT_LICENSE_PATH}` -> ``"
+    "where": "src/constants.ts:106:5 `${REPO_URL}${ABOUT_LICENSE_PATH}` -> ``"
   },
   "c2c5tzxek5": {
     "reason": "the callers test the result for falsiness, and an implicit undefined return is as falsy as the explicit null",
@@ -470,6 +586,14 @@
   "ccsr936bcn": {
     "reason": "the shown rung is only reached when no unseen entry by a different author exists, so including unseen entries adds nothing the author filter would keep",
     "where": "src/core/buzz.ts:329:24 entry.servedSeq > 0 -> entry.servedSeq >= 0"
+  },
+  "claatyvypt": {
+    "reason": "at or under the cap there is no overflow to prune, so entering the prune path deletes nothing and returns the same result",
+    "where": "src/core/stores.ts:67:7 mem.size <= STORE_CACHE_CAP -> mem.size < STORE_CACHE_CAP"
+  },
+  "dnrigscxfx": {
+    "reason": "clearStores catches the null-database transaction throw and resolves, exactly as the early return does",
+    "where": "src/core/stores.ts:438:9 !db -> false"
   },
   "drgd8549vl": {
     "reason": "an empty input still fails URL parsing once the scheme is prepended, and returns null",
@@ -486,6 +610,18 @@
   "f31izfsoh9": {
     "reason": "any non-buzz mode value yields the same subscription plan, so an empty initial marker behaves identically to public",
     "where": "src/napplet/nap-pool.ts:50:36 \"public\" -> \"\""
+  },
+  "ffhzhu1hxi": {
+    "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
+    "where": "src/core/stores.ts:187:16 generation !== this.generation -> false"
+  },
+  "flh1gr0m2b": {
+    "reason": "falling through after a clear still hits the generation check in the request callback before caching, and a null database throws into the catch that resolves undefined",
+    "where": "src/core/stores.ts:395:9 !db || generation !== this.generation -> false"
+  },
+  "fq4q9ay2o": {
+    "reason": "memory is trimmed to the cap on every insertion, so the prune-time trim returns before mapping any entries",
+    "where": "src/core/stores.ts:452:34 (v) => v -> undefined"
   },
   "h6k4epm0wn": {
     "reason": "the content comparison below subsumes it: the same reference has the same contents",
@@ -505,11 +641,11 @@
   },
   "ido6ffp3zd": {
     "reason": "the fallback timer re-checks that no contacts have arrived before acting, so firing after arrival is a no-op",
-    "where": "src/viewer/identity.ts:228:5 window.clearTimeout(this.contacts.timer); -> ;"
+    "where": "src/viewer/identity.ts:278:5 window.clearTimeout(this.contacts.timer); -> ;"
   },
   "igw36hpxpu": {
     "reason": "import phase is only compared against idle/awaiting, so an empty armed marker is manual-armed and not awaiting identically",
-    "where": "src/viewer/identity.ts:134:24 \"armed\" -> \"\""
+    "where": "src/viewer/identity.ts:168:24 \"armed\" -> \"\""
   },
   "j89xgro9kr": {
     "reason": "the i === j case returns earlier in the same reducer, so the equality arm is unreachable",
@@ -517,11 +653,11 @@
   },
   "jiw8s6z1z0": {
     "reason": "bootstrap running check in applyPubkey: not running is the common path and resetting to not-tried is then overwritten by the manual-armed import start",
-    "where": "src/viewer/identity.ts:243:11 this.bootstrap === \"running\" -> false"
+    "where": "src/viewer/identity.ts:294:11 this.bootstrap === \"running\" -> false"
   },
   "jm00v8sm69": {
     "reason": "from idle or armed the settle reassigns the same phase, and waiters stay held while bootstrap is running",
-    "where": "src/viewer/identity.ts:133:9 !this.isAwaiting() -> false"
+    "where": "src/viewer/identity.ts:167:9 !this.isAwaiting() -> false"
   },
   "kfkq5sd5sd": {
     "reason": "the generation is only compared for equality and never repeats a previous value in either direction",
@@ -529,7 +665,7 @@
   },
   "lhye04y8jt": {
     "reason": "awaiting and a finished bootstrap do not coexist through public paths: importRelays resets bootstrap before awaiting",
-    "where": "src/viewer/identity.ts:154:7 settleAwaitingList() -> ;"
+    "where": "src/viewer/identity.ts:193:7 settleAwaitingList() -> ;"
   },
   "lq99dmes57": {
     "reason": "tied candidate scores meet the same best contrast, so picking the later tied candidate is equivalent",
@@ -549,7 +685,7 @@
   },
   "mbay0g6ov6": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put, so neither arm is observable",
-    "where": "src/core/stores.ts:96:11 !db || this.mem.get(ev.pubkey) !== rec -> (!db && this.mem.get(ev.pubkey) !== rec)"
+    "where": "src/core/stores.ts:219:11 !db || generation !== this.generation || this.mem.get(ev.pubkey) !== rec -> (!db && generation !== this.generation || this.mem.get(ev.pubkey) !== rec)"
   },
   "mrssnkuj56": {
     "reason": "the shown rung is only reached when no unseen entry by a different author exists, so including unseen entries adds nothing the author filter would keep",
@@ -563,17 +699,33 @@
     "reason": "every caller filters the collected events by kind and author, so a non-event string element is always removed",
     "where": "src/core/query.ts:20:29 [] -> [\"Stryker was here!\"]"
   },
+  "qxjvu7zlrt": {
+    "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey increments it again before a stale result can apply",
+    "where": "src/viewer/identity.ts:325:5 this.contactsGeneration++ -> this.contactsGeneration--"
+  },
+  "r4oaprbcai": {
+    "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
+    "where": "src/core/stores.ts:187:9 !db || generation !== this.generation -> (!db && generation !== this.generation)"
+  },
   "s58s183qoa": {
     "reason": "adding a null pubkey to the keep set never matches any author string, so retention is unchanged",
-    "where": "src/viewer/identity.ts:179:11 if (this.settings.pubkey) -> if (true)"
+    "where": "src/viewer/identity.ts:225:7 if (this.settings.pubkey) -> if (true)"
+  },
+  "sen646i1c4": {
+    "reason": "a generation mismatch implies clear already emptied memory so the record is no longer current, a null database throws into the empty catch, and a superseded record is overwritten by the newer put",
+    "where": "src/core/stores.ts:364:11 !db || generation !== this.generation || this.mem.get(ev.pubkey) !== rec -> ((!db || generation !== this.generation) && this.mem.get(ev.pubkey) !== rec)"
   },
   "sk4l61kjcv": {
     "reason": "any non-buzz mode value yields the same subscription plan, so an empty marker behaves identically to public",
     "where": "src/napplet/nap-pool.ts:61:40 \"public\" -> \"\""
   },
+  "t2ex7jzlps": {
+    "reason": "the else arm is only reached when the stored record is not older, which requires cur to exist",
+    "where": "src/core/stores.ts:230:20 else if (cur) -> else if (true)"
+  },
   "tg1vo13j45": {
     "reason": "a null database throws inside the promise executor's try, whose catch resolves undefined, exactly what the early return produces",
-    "where": "src/core/stores.ts:235:9 !db -> false"
+    "where": "src/core/stores.ts:364:9 !db -> false"
   },
   "tsd82zxala": {
     "reason": "onopen resets the flag before any message is handled",
@@ -581,11 +733,15 @@
   },
   "uafswdsjyl": {
     "reason": "with no database the transaction call throws inside the try and the empty catch swallows it, so falling through matches the early return",
-    "where": "src/core/stores.ts:112:9 !db -> false"
+    "where": "src/core/stores.ts:219:9 !db -> false"
   },
   "vnz3cxbfa2": {
     "reason": "an empty catch block returns undefined implicitly, which is exactly what the explicit return produces",
     "where": "src/core/query.ts:40:11 { return undefined; } -> {}"
+  },
+  "y5lryhzcmd": {
+    "reason": "memory is trimmed to the cap on every insertion, so the prune-time trim returns before mapping any entries",
+    "where": "src/core/stores.ts:447:30 (r) => r.fetchedAt -> undefined"
   },
   "yhqcljqpf6": {
     "reason": "a token cannot start exactly at a URL span's end because the URL pattern consumes every non-space character, so the boundary is unreachable and < and <= coincide",

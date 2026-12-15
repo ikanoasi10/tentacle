@@ -12,7 +12,10 @@ interface PanelDeps {
   beginImport: () => void;
   save: () => void;
   readOnly?: () => boolean;
-  loginEnabled: () => boolean;
+  hosted?: () => boolean;
+  clearing?: () => boolean;
+  showLogin: () => boolean;
+  launchLogin: () => void;
 }
 
 export class SettingsPanel {
@@ -70,25 +73,35 @@ export class SettingsPanel {
     if (!btn) return;
     this.syncSaverState();
     btn.addEventListener("change", () => {
+      if (this.deps.clearing?.()) {
+        this.syncSaverState();
+        throw new Error("tentacle-viewer: data saver is not editable while clearing local data");
+      }
       this.settings.dataSaver = btn.checked ? true : undefined;
       this.saveFn();
     });
   }
 
-  showLogin() {
-    const el = this.importEl();
-    if (el) el.hidden = false;
-  }
-
   syncImport() {
     const el = this.importEl();
-    if (el && this.deps.loginEnabled()) el.hidden = false;
+    if (el)
+      el.hidden =
+        !!this.deps.hosted?.() ||
+        !!this.deps.readOnly?.() ||
+        !(this.deps.showLogin() || this.settings.pubkey);
   }
 
   wireImport() {
-    if (this.deps.readOnly?.()) return;
     const easy = this.root.querySelector(".easywrap") as HTMLElement | null;
     easy?.addEventListener("action", () => {
+      if (this.deps.clearing?.())
+        throw new Error("tentacle-viewer: easy add is not available while clearing local data");
+      if (
+        this.deps.hosted?.() ||
+        this.deps.readOnly?.() ||
+        !(this.deps.showLogin() || this.settings.pubkey)
+      )
+        throw new Error("tentacle-viewer: easy add is not available");
       if (this.settings.pubkey) this.importRelaysFn();
       else {
         this.beginImportFn();
@@ -98,7 +111,7 @@ export class SettingsPanel {
   }
 
   launchLogin() {
-    document.dispatchEvent(new CustomEvent("nlLaunch", { detail: "welcome-login" }));
+    this.deps.launchLogin();
   }
 
   renderChips() {
@@ -106,7 +119,7 @@ export class SettingsPanel {
     const box = this.chipsBox();
     if (!box) return;
     box.innerHTML = "";
-    if (this.deps.readOnly?.()) {
+    if (this.deps.readOnly?.() || this.deps.hosted?.()) {
       onRelays(this.settings).forEach((url) => {
         const chip = createChip(url, this.pool.statusOf(url));
         chip.removeButton.remove();
@@ -116,6 +129,10 @@ export class SettingsPanel {
     }
     const add = createAddBox();
     const submit = () => {
+      if (this.deps.hosted?.())
+        throw new Error("tentacle-viewer: relays are not editable in hosted mode");
+      if (this.deps.readOnly?.())
+        throw new Error("tentacle-viewer: relays are fixed by the relays attribute");
       const v = add.input.value.trim();
       if (v) this.addRelayFn(v, true);
       add.input.value = "";
@@ -127,7 +144,13 @@ export class SettingsPanel {
     box.appendChild(add.el);
     onRelays(this.settings).forEach((url) => {
       const chip = createChip(url, this.pool.statusOf(url));
-      chip.removeButton.addEventListener("action", () => this.removeRelayFn(url));
+      chip.removeButton.addEventListener("action", () => {
+        if (this.deps.hosted?.())
+          throw new Error("tentacle-viewer: relays are not editable in hosted mode");
+        if (this.deps.readOnly?.())
+          throw new Error("tentacle-viewer: relays are fixed by the relays attribute");
+        this.removeRelayFn(url);
+      });
       box.appendChild(chip.el);
     });
   }
