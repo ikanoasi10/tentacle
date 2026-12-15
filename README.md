@@ -33,31 +33,22 @@ The element needs an explicit height.
 All attributes are optional.
 
 - `relays`: comma-separated relay URLs. When set, they are the relay set and cannot be changed in the UI. When omitted, viewers can change relays in the UI (the settings saved on the same origin are used)
-- `pubkey`: hex or npub. Fixes the key source to this attribute (see "Key source" below). When omitted, no key is taken from this attribute
-- `auto-login`: when present, fixes the key source to the host page's `window.nostr` (see "Key source" below). When omitted, `window.nostr` is not read
+- `pubkey`: hex or npub of the account whose follow feed is shown. Changing the attribute switches the account; removing it or giving an invalid value returns to guest. The key is not saved. When omitted, the viewer is a guest until the host sets this attribute
+- `session`: presence only (the value is ignored, so `session="false"` counts too). The host page's `window.nostr` (NIP-07) is read once when the element connects (waiting up to 12 seconds for it to appear), with `getPublicKey()` only — it never signs — and that account is used. If it never appears or the read fails, the viewer stays a guest. Later host login or logout is not followed (reconnect, or remove and re-add the attribute, to read it again); removing the attribute returns to guest. The key is not saved. When omitted, `window.nostr` is not read and the `pubkey` attribute controls the account
 - `theme`: fixes the theme to `light` / `dark` (the theme switch button is not shown). When omitted, the saved theme setting is used
 - `lang`: UI language (`ja` / `en`). When omitted, it follows the page's `<html lang>`, and falls back to Japanese if that is absent too. Unsupported languages fall back to English
 
-### Key source
-
-The key has exactly one source, decided when the element is first connected and fixed from then on:
-
-1. With a `pubkey` attribute: that key is used. Changing the attribute switches the key; removing it or giving an invalid value returns to guest. The key is not saved and never overwrites a saved key
-2. With an `auto-login` attribute: the host page's `window.nostr` (NIP-07) is read once when the element connects, with `getPublicKey()` only — it never signs — and that key is used. Later host login or logout is not followed (reconnect, or remove and re-add the attribute, to read it again); removing the attribute returns to guest. The key is not saved and never overwrites a saved key
-3. With neither: the saved key (if any) is used. A key set with `setPubkey()` is saved, and `clearPubkey()` deletes it. The embedded element shows no login UI
-
-`pubkey` and `auto-login` cannot be combined: with both present at first connection the element stays inert and an error is logged to the console (remove one and reconnect to recover). Presence is what counts, so `pubkey=""` and `auto-login="false"` still fix that source. A `pubkey` / `auto-login` attribute added after connection only takes effect when it matches the source (changing `pubkey` in case 1, toggling `auto-login` in case 2).
+`pubkey` and `session` cannot be combined: with both present at first connection the element stays inert and an error is logged to the console (remove one and reconnect to recover). Which one applies is decided at first connection; afterwards, only that attribute has an effect.
 
 ### Methods
 
 Call methods after the element is connected; calling them before connection throws.
 
-- `setPubkey(pubkey)` / `clearPubkey()`: set and clear the public key (hex or npub). Only available in case 3, and the key is saved. An invalid value makes `setPubkey()` return `false` and leaves the key unchanged. In cases 1 and 2 they throw
 - `addRelays(urls)`: add relays
 
 ### Events
 
-- `tentacle-ready`: fired each time the element is connected, with `detail: { pubkey, keyMode, relays }` (`pubkey` is `null` for a guest; `keyMode` is `"host"`, `"auto"`, or `"self"`. In case 2 `pubkey` stays `null` until the key is fetched, then `tentacle-pubkey-change` fires)
+- `tentacle-ready`: fired each time the element is connected, with `detail: { pubkey, keyMode, relays }` (`pubkey` is `null` for a guest; `keyMode` is `"pubkey"` when the account comes from the `pubkey` attribute, `"session"` when it comes from `window.nostr`, including for a guest. With `session`, `pubkey` stays `null` until the key is fetched, then `tentacle-pubkey-change` fires)
 - `tentacle-pubkey-change`: fired when the effective public key changes, with `detail: { pubkey }` (`null` for a guest)
 
 Both events bubble and are composed.

@@ -71,11 +71,11 @@ describe("persistedSettings", () => {
     };
     const out = persistedSettings(
       settings,
-      { relays: settings.relays, externalKey: true, theme: settings.theme },
+      { relays: settings.relays, theme: settings.theme },
       stored,
     );
     expect(out.relays).toEqual(stored.relays);
-    expect(out.pubkey).toBe(stored.pubkey);
+    expect(out.pubkey).toBeUndefined();
     expect(out.theme).toBe(stored.theme);
   });
 
@@ -101,7 +101,7 @@ describe("persistedSettings", () => {
 });
 
 describe("loadSettings pubkey and positions", () => {
-  it("drops an invalid pubkey and invalid positions", () => {
+  it("never loads a saved pubkey, and drops invalid positions", () => {
     localStorage.setItem(
       SETTINGS_KEY,
       JSON.stringify({
@@ -113,7 +113,7 @@ describe("loadSettings pubkey and positions", () => {
     const s = loadSettings();
     expect(s.pubkey).toBeUndefined();
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], pubkey: "a".repeat(64) }));
-    expect(loadSettings().pubkey).toBe("a".repeat(64));
+    expect(loadSettings().pubkey).toBeUndefined();
     expect(s.positions).toEqual({ "wss://a.example.com": { x: 1, y: 2 } });
     localStorage.removeItem(SETTINGS_KEY);
   });

@@ -10,7 +10,7 @@ interface FeedDeps {
   onChange: () => void;
   onLogin: () => void;
   onLogout: () => void;
-  loginUi: () => boolean;
+  showLogin: () => boolean;
   buzzEnabled: () => boolean;
 }
 
@@ -29,7 +29,7 @@ export class FeedControl {
   }
 
   refresh() {
-    if (this.account) this.account.hidden = !this.deps.loginUi() || this.current() !== "follow";
+    if (this.account) this.account.hidden = !this.deps.showLogin() || this.current() !== "follow";
     if (this.accountName) this.accountName.hidden = !this.deps.settings.pubkey;
     const nameText = this.accountName?.querySelector("span");
     if (nameText) nameText.textContent = t().loggedIn;

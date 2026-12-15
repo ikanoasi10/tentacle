@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AutoLoginControl, type Nip07Like } from "./auto-login";
+import { SessionControl, type Nip07Like } from "./session";
 
 const PK = "a".repeat(64);
 const PK2 = "b".repeat(64);
@@ -8,7 +8,7 @@ function harness() {
   const applied: string[] = [];
   const misses: number[] = [];
   const state: { nostr: Nip07Like | undefined } = { nostr: undefined };
-  const control = new AutoLoginControl({
+  const control = new SessionControl({
     nostr: () => state.nostr,
     apply: (pk) => applied.push(pk),
     miss: () => misses.push(1),
@@ -30,7 +30,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("AutoLoginControl initial attempt", () => {
+describe("SessionControl initial attempt", () => {
   it("applies the public key when window.nostr is already present", async () => {
     const h = harness();
     const nostr = nostrReturning(PK);
@@ -111,7 +111,7 @@ describe("AutoLoginControl initial attempt", () => {
   });
 });
 
-describe("AutoLoginControl stop and restart", () => {
+describe("SessionControl stop and restart", () => {
   it("cancels the appearance wait on stop", async () => {
     const h = harness();
     h.control.start();
