@@ -957,6 +957,71 @@ describe("store clear generation and caps", () => {
     expect(await new RelayListStore().load("susp-l")).toBeUndefined();
   }, 20000);
 
+  it("counts nested suspends, ignores extra resumes, and serves nothing while suspended", async () => {
+    const lists = new RelayListStore();
+    lists.resume();
+    lists.suspend();
+    lists.put(listEv("susp-count-a", "ev-a", 100, [["r", "wss://w1.example.com"]]));
+    expect(lists.get("susp-count-a")).toBeUndefined();
+    lists.suspend();
+    lists.resume();
+    lists.put(listEv("susp-count-b", "ev-b", 100, [["r", "wss://w1.example.com"]]));
+    expect(lists.get("susp-count-b")).toBeUndefined();
+    lists.resume();
+    lists.put(listEv("susp-count-c", "ev-c", 100, [["r", "wss://w1.example.com"]]));
+    expect(lists.get("susp-count-c")?.createdAt).toBe(100);
+    lists.suspend();
+    expect(await lists.load("susp-count-c")).toBeUndefined();
+    lists.resume();
+    expect((await lists.load("susp-count-c"))?.createdAt).toBe(100);
+  });
+
+  it("does not resurrect a list load that began before clear", async () => {
+    type Handler = (() => void) | null;
+    let getReq: { onsuccess: Handler; onerror: Handler; result: unknown } | undefined;
+    globalThis.indexedDB = {
+      open: () => {
+        const req = {
+          onupgradeneeded: null as Handler,
+          onsuccess: null as Handler,
+          onerror: null as Handler,
+          result: {
+            transaction: () => {
+              const tx: { oncomplete?: () => void; objectStore: () => unknown } = {
+                objectStore: () => ({
+                  get: () => {
+                    getReq = { onsuccess: null, onerror: null, result: undefined };
+                    return getReq;
+                  },
+                  clear: () => queueMicrotask(() => tx.oncomplete?.()),
+                }),
+              };
+              return tx;
+            },
+          },
+        };
+        queueMicrotask(() => req.onsuccess?.());
+        return req;
+      },
+    } as unknown as IDBFactory;
+    const lists = new RelayListStore();
+    const pending = lists.load("gen-load");
+    await flush();
+    expect(getReq).toBeDefined();
+    await lists.clear();
+    if (!getReq) throw new Error("load did not reach the database");
+    getReq.result = {
+      pubkey: "gen-load",
+      relays: ["wss://w1.example.com"],
+      createdAt: 100,
+      eventId: "ev-gen",
+      fetchedAt: Date.now(),
+    };
+    getReq.onsuccess?.();
+    await expect(pending).resolves.toBeUndefined();
+    expect(lists.get("gen-load")).toBeUndefined();
+  });
+
   it("caps misses in memory even without a database", async () => {
     globalThis.indexedDB = {
       open: () => {

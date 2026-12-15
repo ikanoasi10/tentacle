@@ -35,6 +35,10 @@
     "reason": "events.length >= undefined is false, so dropping the undefined check never finishes early without a cap",
     "where": "src/core/query.ts:121:17 maxEvents !== undefined -> true"
   },
+  "14r0vyu623n": {
+    "reason": "generation is only equality-compared against values captured before a clear, and decrementing on every clear still makes each captured value mismatch",
+    "where": "src/core/stores.ts:126:5 this.generation += 1 -> this.generation -= 1"
+  },
   "151eodwrgry": {
     "reason": "the else arm is only reached when the stored record is not older, which requires cur to exist",
     "where": "src/core/stores.ts:376:20 else if (cur) -> else if (true)"
@@ -162,6 +166,10 @@
   "1j6nisv4p3c": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
     "where": "src/viewer/identity.ts:294:58 \"tried\" -> \"\""
+  },
+  "1k1t5d9mbdt": {
+    "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
+    "where": "src/core/stores.ts:187:9 !db || generation !== this.generation -> false"
   },
   "1k39e9lybdz": {
     "reason": "the resolver result is consumed with a nullish fallback, so null and undefined behave identically",
@@ -383,6 +391,10 @@
     "reason": "settled starts undefined instead of false, both falsy, and the first settle sets it true identically",
     "where": "src/viewer/image-block.ts:26:23 { settled: false } -> {}"
   },
+  "2ae4fhtlm18": {
+    "reason": "the pubkey tiebreak is only reached at equal timestamps, where equal pubkeys are indistinguishable in the returned key list, so < and <= coincide",
+    "where": "src/core/stores.ts:59:62 a.pubkey < b.pubkey -> a.pubkey <= b.pubkey"
+  },
   "2bobrq0vmuk": {
     "reason": "at exactly -180 degrees both ramp directions reach the same endpoint and the antipodal direction is arbitrary",
     "where": "src/viewer/theme/custom-theme.ts:128:42 dhRaw < -180 -> dhRaw <= -180"
@@ -527,6 +539,10 @@
     "reason": "any non-buzz mode value yields the same subscription plan, so an empty initial marker behaves identically to public",
     "where": "src/napplet/nap-pool.ts:50:36 \"public\" -> \"\""
   },
+  "ffhzhu1hxi": {
+    "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
+    "where": "src/core/stores.ts:187:16 generation !== this.generation -> false"
+  },
   "h6k4epm0wn": {
     "reason": "the content comparison below subsumes it: the same reference has the same contents",
     "where": "src/core/pool.ts:545:9 cur === authors -> false"
@@ -606,6 +622,10 @@
   "qxjvu7zlrt": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey increments it again before a stale result can apply",
     "where": "src/viewer/identity.ts:325:5 this.contactsGeneration++ -> this.contactsGeneration--"
+  },
+  "r4oaprbcai": {
+    "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
+    "where": "src/core/stores.ts:187:9 !db || generation !== this.generation -> (!db && generation !== this.generation)"
   },
   "s58s183qoa": {
     "reason": "adding a null pubkey to the keep set never matches any author string, so retention is unchanged",
