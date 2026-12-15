@@ -9,6 +9,12 @@ import {
   COMMIT_SHA,
   COMMIT_URL,
   DB_NAME,
+  KIND_CONTACTS,
+  KIND_DELETE,
+  KIND_NOTE,
+  KIND_PROFILE,
+  KIND_REACTION,
+  KIND_RELAY_LIST,
   LICENSE_URL,
   LOOKUP_RELAYS,
   MISS_TTL_MS,
@@ -43,6 +49,15 @@ import {
 } from "./constants";
 
 describe("constants", () => {
+  it("sets the event kinds used by live subscriptions", () => {
+    expect(KIND_PROFILE).toBe(0);
+    expect(KIND_NOTE).toBe(1);
+    expect(KIND_CONTACTS).toBe(3);
+    expect(KIND_DELETE).toBe(5);
+    expect(KIND_REACTION).toBe(7);
+    expect(KIND_RELAY_LIST).toBe(10002);
+  });
+
   it("sets the recommend windows and frames", () => {
     expect(RECOMMEND_WINDOW_SEC).toBe(21_600);
     expect(RECOMMEND_MAX_WINDOW_SEC).toBe(86_400);

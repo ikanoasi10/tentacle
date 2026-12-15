@@ -826,13 +826,14 @@ describe("TentacleViewer node separation", () => {
 });
 
 describe("TentacleViewer recommend feed", () => {
-  const mountRecommend = async (): Promise<ViewerEl> => {
+  const mountRecommend = async (dataSaver = false): Promise<ViewerEl> => {
     localStorage.setItem(
       "tentacle-settings",
       JSON.stringify({
         relays: [{ url: "wss://r0.example.com", on: true }],
         positions: {},
         feed: "recommend",
+        ...(dataSaver ? { dataSaver: true } : {}),
       }),
     );
     const el = document.createElement("tentacle-viewer") as ViewerEl;
@@ -1021,6 +1022,8 @@ describe("TentacleViewer recommend feed", () => {
     };
     expect(saved.recommendSeen).toBeUndefined();
     poolWs.open();
+    const mainReq = poolWs.sent.find((m) => m[1] === "tentacle-main");
+    expect((mainReq![2] as { kinds: number[] }).kinds).toEqual([5]);
     poolWs.push(["EVENT", "tentacle-main", signed(author, 1, "y".repeat(120))]);
     await sleep(700);
     expect(cards(el).length).toBe(1);
@@ -1085,4 +1088,17 @@ describe("TentacleViewer recommend feed", () => {
     await sleep(300);
     expect(FakeWS.instances).toHaveLength(2);
   }, 30000);
+  it("shows buzz with data saver while the live subscription stays deletions-only", async () => {
+    const el = await mountRecommend(true);
+    await feedCandidate();
+    await waitFor(() => cards(el).length === 1);
+    const poolWs = FakeWS.instances[0];
+    poolWs.open();
+    const mainReq = poolWs.sent.find((m) => m[1] === "tentacle-main");
+    expect((mainReq![2] as { kinds: number[] }).kinds).toEqual([5]);
+    await sleep(500);
+    expect(poolWs.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-react")).toBe(false);
+    expect(cards(el).length).toBe(1);
+    el.remove();
+  }, 20000);
 });

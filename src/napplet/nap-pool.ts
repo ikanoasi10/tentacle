@@ -1,5 +1,21 @@
-import { NAP_PROFILE_CHUNK, REACTION_TARGET_DEBOUNCE_MS } from "../constants";
-import { buildMainReqs, UNKNOWN_RELAY, type PoolLike, type RelayStatus } from "../core/pool";
+import {
+  KIND_CONTACTS,
+  KIND_DELETE,
+  KIND_NOTE,
+  KIND_PROFILE,
+  KIND_REACTION,
+  KIND_RELAY_LIST,
+  NAP_PROFILE_CHUNK,
+  REACTION_TARGET_DEBOUNCE_MS,
+} from "../constants";
+import {
+  buildMainReqs,
+  liveSubscriptionPlan,
+  UNKNOWN_RELAY,
+  type LiveFeedMode,
+  type PoolLike,
+  type RelayStatus,
+} from "../core/pool";
 import { isNewerReplaceable } from "../core/stores";
 import { normalizeRelayUrl } from "../core/text";
 import type { NostrEvent } from "../types";
@@ -31,6 +47,24 @@ export class NapPool implements PoolLike {
   private reactionTargets: string[] = [];
   private reactionSub: NappletOutboxSubscription | null = null;
   private reactionTimer: number | undefined;
+  private liveMode: LiveFeedMode = "public";
+  private liveDataSaver = false;
+
+  private get plan() {
+    return liveSubscriptionPlan(this.liveMode, this.liveDataSaver);
+  }
+
+  setLivePlan(mode: LiveFeedMode, dataSaver: boolean): void {
+    // allow-comment
+    // Buzz is not shown in the napplet, so a recommend plan must not
+    // narrow the main subscription here: live notes are the only feed.
+    const nextMode = mode === "recommend" ? "public" : mode;
+    if (nextMode === this.liveMode && dataSaver === this.liveDataSaver) return;
+    const prevReactions = this.plan.reactions;
+    this.liveMode = nextMode;
+    this.liveDataSaver = dataSaver;
+    if (this.plan.reactions !== prevReactions) this.scheduleReactions();
+  }
 
   constructor(private outbox: NappletOutbox | undefined) {}
 
@@ -57,7 +91,10 @@ export class NapPool implements PoolLike {
   }
 
   acceptsNote(pubkey: string): boolean {
-    return this.authorSet === null || this.authorSet.has(pubkey);
+    return (
+      this.plan.mainKinds.includes(KIND_NOTE) &&
+      (this.authorSet === null || this.authorSet.has(pubkey))
+    );
   }
 
   setFeedAuthors(authors: string[] | null): void {
@@ -91,13 +128,16 @@ export class NapPool implements PoolLike {
       const run = async (rest: string[][]): Promise<void> => {
         const [chunk, ...tail] = rest;
         if (chunk === undefined) return;
-        const result = await this.outbox!.query([{ kinds: [0, 10002], authors: chunk }], {
-          authors: chunk,
-        });
+        const result = await this.outbox!.query(
+          [{ kinds: [KIND_PROFILE, KIND_RELAY_LIST], authors: chunk }],
+          {
+            authors: chunk,
+          },
+        );
         if (gen !== this.generation) return;
         result.events.forEach((r) => {
-          if (r.event.kind === 0) this.onProfile(r.event);
-          else if (r.event.kind === 10002) this.onRelayList(r.event);
+          if (r.event.kind === KIND_PROFILE) this.onProfile(r.event);
+          else if (r.event.kind === KIND_RELAY_LIST) this.onRelayList(r.event);
         });
         await run(tail);
       };
@@ -107,13 +147,13 @@ export class NapPool implements PoolLike {
   }
 
   wantContacts(pubkey: string): void {
-    void this.queryLatest(3, pubkey).then((ev) => {
+    void this.queryLatest(KIND_CONTACTS, pubkey).then((ev) => {
       if (ev) this.onContacts(ev);
     });
   }
 
   wantRelayList(pubkey: string): void {
-    void this.queryLatest(10002, pubkey).then((ev) => {
+    void this.queryLatest(KIND_RELAY_LIST, pubkey).then((ev) => {
       if (ev) this.onRelayList(ev);
     });
   }
@@ -132,6 +172,10 @@ export class NapPool implements PoolLike {
     )
       return;
     this.reactionTargets = next;
+    this.scheduleReactions();
+  }
+
+  private scheduleReactions(): void {
     clearTimeout(this.reactionTimer);
     this.reactionTimer = setTimeout(() => this.subscribeReactions(), REACTION_TARGET_DEBOUNCE_MS);
   }
@@ -139,12 +183,12 @@ export class NapPool implements PoolLike {
   private subscribeReactions(): void {
     this.reactionSub?.close();
     this.reactionSub = null;
-    if (!this.outbox || !this.reactionTargets.length) return;
+    if (!this.outbox || !this.plan.reactions || !this.reactionTargets.length) return;
     const sub = this.outbox.subscribe([
-      { kinds: [7], "#e": this.reactionTargets, since: Math.floor(Date.now() / 1000) },
+      { kinds: [KIND_REACTION], "#e": this.reactionTargets, since: Math.floor(Date.now() / 1000) },
     ]);
     sub.on("event", (result) => {
-      if (result.event.kind === 7) this.onReaction(result.event);
+      if (result.event.kind === KIND_REACTION) this.onReaction(result.event);
     });
     this.reactionSub = sub;
   }
@@ -179,7 +223,9 @@ export class NapPool implements PoolLike {
     this.sub = null;
     if (!this.outbox) return;
     const authors = this.authorSet ? [...this.authorSet] : null;
-    const filters = buildMainReqs(authors, this.since).map((r) => r.filter) as NappletFilter[];
+    const filters = buildMainReqs(authors, this.since, this.plan.mainKinds).map(
+      (r) => r.filter,
+    ) as NappletFilter[];
     const sub = this.outbox.subscribe(filters, authors?.length ? { authors } : undefined);
     sub.on("event", (result) => this.deliver(result));
     this.sub = sub;
@@ -187,13 +233,13 @@ export class NapPool implements PoolLike {
 
   private deliver(result: NappletRelayResult): void {
     const ev = result.event;
-    if (ev.kind === 5) {
+    if (ev.kind === KIND_DELETE) {
       ev.tags.forEach((t) => {
         if (t[0] === "e" && t[1]) this.onDelete(t[1], ev.pubkey);
       });
       return;
     }
-    if (ev.kind !== 1) return;
+    if (ev.kind !== KIND_NOTE) return;
     const hints = [...new Set(result.sidecar?.relayHints ?? [])];
     const mine = hints
       .map((u) => this.own.get(normalizeRelayUrl(u) ?? u))

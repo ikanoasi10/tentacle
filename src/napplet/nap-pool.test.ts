@@ -696,3 +696,53 @@ describe("NapPool generation", () => {
     expect(profiles).toEqual([]);
   });
 });
+
+describe("NapPool live plan", () => {
+  it("does not narrow the main subscription for a recommend plan", () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    pool.setRelays([]);
+    pool.setLivePlan("recommend", false);
+    pool.setFeedAuthors(["b".repeat(64)]);
+    const sub = outbox.subs[outbox.subs.length - 1];
+    expect(sub.filters[0]).toMatchObject({ kinds: [1, 5], authors: ["b".repeat(64)] });
+    expect(pool.acceptsNote("b".repeat(64))).toBe(true);
+    expect(pool.acceptsNote("c".repeat(64))).toBe(false);
+    pool.setFeedAuthors(null);
+    const global = outbox.subs[outbox.subs.length - 1];
+    expect(global.filters[0]).toMatchObject({ kinds: [1, 5] });
+    expect(global.filters[0]).not.toHaveProperty("authors");
+    expect(pool.acceptsNote("c".repeat(64))).toBe(true);
+  });
+
+  it("gates the reaction subscription by data saver", async () => {
+    vi.useFakeTimers();
+    try {
+      const outbox = new FakeOutbox();
+      const pool = new NapPool(outbox);
+      pool.setRelays([]);
+      pool.setReactionTargets(["a".repeat(64)]);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(outbox.subs).toHaveLength(2);
+      const react = outbox.subs[1];
+      expect(react.filters[0].kinds).toEqual([7]);
+      pool.setLivePlan("public", true);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(react.closed).toBe(true);
+      expect(outbox.subs).toHaveLength(2);
+      pool.setLivePlan("recommend", true);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(outbox.subs).toHaveLength(2);
+      pool.setLivePlan("recommend", false);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(outbox.subs).toHaveLength(3);
+      expect(outbox.subs[2].filters[0].kinds).toEqual([7]);
+      expect(outbox.subs[2].closed).toBe(false);
+      pool.setLivePlan("recommend", false);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(outbox.subs).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

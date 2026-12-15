@@ -1,5 +1,11 @@
 import {
   FEED_APPLY_DELAY_MS,
+  KIND_CONTACTS,
+  KIND_DELETE,
+  KIND_NOTE,
+  KIND_PROFILE,
+  KIND_REACTION,
+  KIND_RELAY_LIST,
   MAIN_AUTHORS_CHUNK,
   PROFILE_AUTHOR_CAP,
   VERIFIED_ID_CAP,
@@ -167,18 +173,23 @@ class RelayConnection {
   }
 
   private onEventMessage(ev: NostrEvent) {
+    // allow-comment
+    // Kinds the live plan excludes are dropped before verification, so a
+    // relay still answering a replaced subscription cannot make us pay
+    // signature checks for events that would only be discarded.
+    if (ev.kind === KIND_NOTE && !this.pool.acceptsNote(ev.pubkey)) return;
+    if (ev.kind === KIND_REACTION && !this.pool.acceptsReaction()) return;
     if (!this.pool.verifyOnce(ev)) return;
     this.pool.noteAuthorSource(ev.pubkey, this.url);
-    if (ev.kind === 1) {
-      if (this.pool.acceptsNote(ev.pubkey)) this.pool.onEvent(ev, this.url);
-    } else if (ev.kind === 5) {
+    if (ev.kind === KIND_NOTE) this.pool.onEvent(ev, this.url);
+    else if (ev.kind === KIND_DELETE) {
       ev.tags.forEach((t) => {
         if (t[0] === "e" && t[1]) this.pool.onDelete(t[1], ev.pubkey);
       });
-    } else if (ev.kind === 7) this.pool.onReaction(ev);
-    else if (ev.kind === 0) this.pool.onProfile(ev);
-    else if (ev.kind === 3) this.pool.onContacts(ev);
-    else if (ev.kind === 10002) this.pool.onRelayList(ev);
+    } else if (ev.kind === KIND_REACTION) this.pool.onReaction(ev);
+    else if (ev.kind === KIND_PROFILE) this.pool.onProfile(ev);
+    else if (ev.kind === KIND_CONTACTS) this.pool.onContacts(ev);
+    else if (ev.kind === KIND_RELAY_LIST) this.pool.onRelayList(ev);
   }
 
   private onAuthMessage(challenge: string) {
@@ -255,12 +266,39 @@ export interface MainReq {
   filter: Record<string, unknown>;
 }
 
-export function buildMainReqs(authors: string[] | null, since: number): MainReq[] {
-  if (authors === null) return [{ id: "tentacle-main", filter: { kinds: [1, 5], since } }];
+export type LiveFeedMode = "public" | "follow" | "recommend";
+
+export interface LiveSubscriptionPlan {
+  mainKinds: number[];
+  reactions: boolean;
+}
+
+// allow-comment
+// The live plan is derived from (mode, dataSaver) alone so the main
+// subscription, the reaction subscription and the pre-verification gates
+// cannot drift apart. Buzz shows fetched candidates, not live notes, so
+// its main subscription carries deletions only: a deletion by any author
+// must still splat a shown card and tombstone a queued candidate, which
+// is why that req stays unfiltered by author. Profiles, contacts and
+// relay lists stay want-driven (named authors only) in every mode.
+export function liveSubscriptionPlan(mode: LiveFeedMode, dataSaver: boolean): LiveSubscriptionPlan {
+  return {
+    mainKinds: mode === "recommend" ? [KIND_DELETE] : [KIND_NOTE, KIND_DELETE],
+    reactions: !dataSaver,
+  };
+}
+
+export function buildMainReqs(
+  authors: string[] | null,
+  since: number,
+  mainKinds: number[] = [KIND_NOTE, KIND_DELETE],
+): MainReq[] {
+  if (authors === null || !mainKinds.includes(KIND_NOTE))
+    return [{ id: "tentacle-main", filter: { kinds: [...mainKinds], since } }];
   return Array.from({ length: Math.ceil(authors.length / MAIN_AUTHORS_CHUNK) }, (_, i) => ({
     id: `tentacle-main-${i}`,
     filter: {
-      kinds: [1, 5],
+      kinds: [...mainKinds],
       authors: authors.slice(i * MAIN_AUTHORS_CHUNK, (i + 1) * MAIN_AUTHORS_CHUNK),
       since,
     },
@@ -287,6 +325,7 @@ export interface PoolLike {
   wantProfiles(pubkeys: string[], force?: boolean): void;
   acceptsNote(pubkey: string): boolean;
   setFeedAuthors(authors: string[] | null): void;
+  setLivePlan(mode: LiveFeedMode, dataSaver: boolean): void;
   wantContacts(pubkey: string): void;
   wantRelayList(pubkey: string): void;
   setReactionTargets(ids: string[]): void;
@@ -465,7 +504,7 @@ export class RelayPool implements PoolLike {
       main: this.mainReqs(0).length,
       meta: (this.relayListAuthor ? 1 : 0) + (this.contactsAuthor ? 1 : 0),
       prof: profileChunks.length,
-      react: this.reactionTargets.length ? 1 : 0,
+      react: this.plan.reactions && this.reactionTargets.length ? 1 : 0,
     };
     return { allowances: subAllowances(conn.maxSubs, needs), profileChunks };
   }
@@ -482,7 +521,9 @@ export class RelayPool implements PoolLike {
     this.profileSubs.get(conn)?.issued.forEach((id) => {
       if (!issued.has(id)) conn.send(["CLOSE", id]);
     });
-    chunks.forEach(({ subId, chunk }) => conn.send(["REQ", subId, { kinds: [0], authors: chunk }]));
+    chunks.forEach(({ subId, chunk }) =>
+      conn.send(["REQ", subId, { kinds: [KIND_PROFILE], authors: chunk }]),
+    );
     this.profileSubs.set(conn, { issued, eosed: new Set() });
     this.checkProfileSettled();
   }
@@ -490,12 +531,37 @@ export class RelayPool implements PoolLike {
   private feedAuthors: string[] | null = null;
   private feedAuthorSet: Set<string> | null = null;
 
+  private liveMode: LiveFeedMode = "public";
+  private liveDataSaver = false;
+
+  private get plan(): LiveSubscriptionPlan {
+    return liveSubscriptionPlan(this.liveMode, this.liveDataSaver);
+  }
+
   acceptsNote(pubkey: string): boolean {
-    return this.feedAuthorSet === null || this.feedAuthorSet.has(pubkey);
+    return (
+      this.plan.mainKinds.includes(KIND_NOTE) &&
+      (this.feedAuthorSet === null || this.feedAuthorSet.has(pubkey))
+    );
+  }
+
+  acceptsReaction(): boolean {
+    return this.plan.reactions;
   }
 
   mainReqs(since: number): MainReq[] {
-    return buildMainReqs(this.feedAuthors, since);
+    return buildMainReqs(this.feedAuthors, since, this.plan.mainKinds);
+  }
+
+  setLivePlan(mode: LiveFeedMode, dataSaver: boolean) {
+    if (mode === this.liveMode && dataSaver === this.liveDataSaver) return;
+    const prev = this.plan;
+    this.liveMode = mode;
+    this.liveDataSaver = dataSaver;
+    this.invalidatePlans();
+    const next = this.plan;
+    if (next.mainKinds.join() !== prev.mainKinds.join()) this.scheduleMainReqs();
+    if (next.reactions !== prev.reactions) this.scheduleReactionReqs();
   }
 
   setFeedAuthors(authors: string[] | null) {
@@ -506,6 +572,14 @@ export class RelayPool implements PoolLike {
     this.invalidatePlans();
     this.feedAuthors = authors ? [...authors] : null;
     this.feedAuthorSet = authors ? new Set(authors) : null;
+    this.scheduleMainReqs();
+  }
+
+  private scheduleMainReqs() {
+    // allow-comment
+    // With no open connection there is nothing to re-issue to: the next
+    // open sends the current plan, so a timer would only duplicate it.
+    if (![...this.connections.values()].some((conn) => conn.status === "open")) return;
     window.clearTimeout(this.feedTimer);
     this.feedTimer = window.setTimeout(() => {
       this.connections.forEach((conn) => conn.sendMainReq());
@@ -583,7 +657,7 @@ export class RelayPool implements PoolLike {
     conn.send([
       "REQ",
       "tentacle-rlist",
-      { kinds: [10002], authors: [this.relayListAuthor], limit: 1 },
+      { kinds: [KIND_RELAY_LIST], authors: [this.relayListAuthor], limit: 1 },
     ]);
   }
 
@@ -608,6 +682,11 @@ export class RelayPool implements PoolLike {
       return;
     this.invalidatePlans();
     this.reactionTargets = next;
+    this.scheduleReactionReqs();
+  }
+
+  private scheduleReactionReqs() {
+    if (![...this.connections.values()].some((conn) => conn.status === "open")) return;
     window.clearTimeout(this.reactionTimer);
     this.reactionTimer = window.setTimeout(() => {
       this.connections.forEach((conn) => this.sendReactionReq(conn));
@@ -616,7 +695,11 @@ export class RelayPool implements PoolLike {
 
   sendReactionReq(conn: RelayConnection) {
     if (conn.status !== "open") return;
-    if (!this.reactionTargets.length || this.planFor(conn).allowances.react < 1) {
+    if (
+      !this.plan.reactions ||
+      !this.reactionTargets.length ||
+      this.planFor(conn).allowances.react < 1
+    ) {
       if (conn.reactionIssued) conn.send(["CLOSE", "tentacle-react"]);
       conn.reactionIssued = false;
       return;
@@ -625,7 +708,7 @@ export class RelayPool implements PoolLike {
     conn.send([
       "REQ",
       "tentacle-react",
-      { kinds: [7], "#e": this.reactionTargets, since: sinceNow() },
+      { kinds: [KIND_REACTION], "#e": this.reactionTargets, since: sinceNow() },
     ]);
   }
 
@@ -641,7 +724,7 @@ export class RelayPool implements PoolLike {
     conn.send([
       "REQ",
       "tentacle-contacts",
-      { kinds: [3], authors: [this.contactsAuthor], limit: 1 },
+      { kinds: [KIND_CONTACTS], authors: [this.contactsAuthor], limit: 1 },
     ]);
   }
 }

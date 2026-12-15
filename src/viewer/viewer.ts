@@ -21,7 +21,7 @@ import {
 import { reactionTargetId } from "../core/reactions";
 import type { NostrEvent } from "../types";
 import { locale, resolveLocale, setLocale, t } from "../core/i18n";
-import type { PoolLike } from "../core/pool";
+import type { LiveFeedMode, PoolLike } from "../core/pool";
 import { AboutControl } from "./about/about";
 import { CardStage } from "./cards/cards";
 import { NodeControl } from "./nodes/nodes";
@@ -393,16 +393,22 @@ export class TentacleViewer extends HTMLElement {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(persisted));
       this.stored = persisted;
     } catch {}
+    this.syncLivePlan();
     this.updateReactionTargets();
+  }
+
+  private syncLivePlan() {
+    const mode: LiveFeedMode =
+      this.settings.feed === "follow" ? "follow" : this.recommendActive() ? "recommend" : "public";
+    this.pool.setLivePlan(mode, !!this.settings.dataSaver);
   }
 
   private updateReactionTargets() {
     if (!this.wired || !this.pool) return;
-    this.pool.setReactionTargets(
-      this.settings.dataSaver
-        ? []
-        : [...this.cardStage.displayedIds(), ...this.aggregator.queuedIds()],
-    );
+    this.pool.setReactionTargets([
+      ...this.cardStage.displayedIds(),
+      ...this.aggregator.queuedIds(),
+    ]);
   }
 
   private render() {
@@ -661,6 +667,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private syncRecommend() {
+    this.syncLivePlan();
     const relayKey = [...onRelays(this.settings)].sort().join("\n");
     if (relayKey !== this.recommend.relayKey) this.resetRecommend(relayKey);
     this.aggregator.allowStale = this.recommendActive();
