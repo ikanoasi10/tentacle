@@ -896,3 +896,20 @@ describe("ProfileStore in-memory cache cap", () => {
     expect(store.get("trim-1000")?.name).toBe("n1000");
   });
 });
+
+describe("RelayListStore in-memory cache cap", () => {
+  it("keeps the newest 1000 relay lists in memory", () => {
+    const store = new RelayListStore();
+    const put = (i: number) =>
+      store.put(
+        listEv(`trim-list-${String(i).padStart(4, "0")}`, `ev-${i}`, 100, [
+          ["r", "wss://w.example.com"],
+        ]),
+      );
+    Array.from({ length: 1000 }, (_, i) => put(i));
+    expect(store.get("trim-list-0000")).toBeDefined();
+    put(1000);
+    expect(store.get("trim-list-0000")).toBeUndefined();
+    expect(store.get("trim-list-1000")).toBeDefined();
+  });
+});
