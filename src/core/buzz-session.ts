@@ -1,3 +1,5 @@
+import { buzzBackoffMs } from "./buzz";
+
 export interface BuzzSession {
   windowSec: number;
   relayKey: string;
@@ -15,7 +17,7 @@ export type BuzzSessionAction =
   | { type: "fetchStarted" }
   | { type: "fetchSettled" }
   | { type: "fetchOk" }
-  | { type: "fetchFailed"; retryAt: number }
+  | { type: "fetchFailed"; at: number }
   | { type: "windowAdvanced"; windowSec: number; at: number }
   | { type: "dripped"; at: number };
 
@@ -51,7 +53,11 @@ export function buzzSessionReducer(session: BuzzSession, action: BuzzSessionActi
     case "fetchOk":
       return { ...session, failures: 0, retryAt: 0 };
     case "fetchFailed":
-      return { ...session, failures: session.failures + 1, retryAt: action.retryAt };
+      return {
+        ...session,
+        failures: session.failures + 1,
+        retryAt: action.at + buzzBackoffMs(session.failures + 1),
+      };
     case "windowAdvanced":
       return { ...session, windowSec: action.windowSec, lastFetchAt: action.at };
     case "dripped":

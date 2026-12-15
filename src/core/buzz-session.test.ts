@@ -46,8 +46,10 @@ describe("buzzSessionReducer", () => {
   it("tracks fetch lifecycle and failures", () => {
     const started = buzzSessionReducer(initialBuzzSession(), { type: "fetchStarted" });
     expect(started.fetching).toBe(true);
-    const failed = buzzSessionReducer(started, { type: "fetchFailed", retryAt: 123 });
-    expect(failed).toMatchObject({ failures: 1, retryAt: 123 });
+    const failed = buzzSessionReducer(started, { type: "fetchFailed", at: 1000 });
+    expect(failed).toMatchObject({ failures: 1, retryAt: 6000 });
+    const failedAgain = buzzSessionReducer(failed, { type: "fetchFailed", at: 1000 });
+    expect(failedAgain).toMatchObject({ failures: 2, retryAt: 11000 });
     const ok = buzzSessionReducer(failed, { type: "fetchOk" });
     expect(ok).toMatchObject({ failures: 0, retryAt: 0 });
     expect(buzzSessionReducer(ok, { type: "fetchSettled" }).fetching).toBe(false);
@@ -64,6 +66,7 @@ describe("buzzSessionReducer", () => {
   });
 
   it("computes drip delay from last drip", () => {
+    expect(buzzDripDelayMs(initialBuzzSession(), 6000, 1000)).toBe(0);
     expect(buzzDripDelayMs(initialBuzzSession(), 6000, 10000)).toBe(0);
     const s = { ...initialBuzzSession(), lastDripAt: 8000 };
     expect(buzzDripDelayMs(s, 6000, 10000)).toBe(4000);

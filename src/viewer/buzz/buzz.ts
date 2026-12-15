@@ -3,7 +3,6 @@ import {
   buildCandidates,
   deletedCandidates,
   dropDeletedCandidates,
-  buzzBackoffMs,
   buzzWindowStep,
   BuzzBudget,
   BuzzQueue,
@@ -23,13 +22,16 @@ import type { CardStage } from "../cards/cards";
 import { onRelays, type Settings } from "../settings";
 import {
   BUZZ_BACKFILL_BELOW,
+  BUZZ_BUSY_RETRY_MS,
   BUZZ_DELETIONS_PER_NOTE,
   BUZZ_DRIP_MS,
+  BUZZ_EMPTY_MIN_WAIT_MS,
   BUZZ_FETCH_CONCURRENCY,
-  BUZZ_IDLE_POLL_MS,
+  BUZZ_FETCHING_POLL_MS,
   BUZZ_KICK_MS,
   BUZZ_MAX_CARDS,
   BUZZ_MAX_WINDOW_SEC,
+  BUZZ_NO_RELAY_POLL_MS,
   BUZZ_NOTE_CHUNK,
   BUZZ_QUERY_TIMEOUT_MS,
   BUZZ_REFETCH_AFTER_MS,
@@ -156,8 +158,7 @@ export class BuzzControl {
   }
 
   private reschedule() {
-    window.clearTimeout(this.timer);
-    this.timer = 0;
+    this.clearTimer();
     this.schedule(buzzDripDelayMs(this.session, BUZZ_DRIP_MS, Date.now()));
   }
 
@@ -165,7 +166,7 @@ export class BuzzControl {
     if (!this.active()) return;
     this.maybeFetch();
     if (!onRelays(this.deps.settings).length) {
-      this.schedule(BUZZ_IDLE_POLL_MS);
+      this.schedule(BUZZ_NO_RELAY_POLL_MS);
       return;
     }
     if (
@@ -173,7 +174,7 @@ export class BuzzControl {
       this.deps.aggregator.queuedIds().length > 0 ||
       this.queue.pending()
     ) {
-      this.schedule(BUZZ_KICK_MS);
+      this.schedule(BUZZ_BUSY_RETRY_MS);
       return;
     }
     const nowSec = Math.floor(Date.now() / 1000);
@@ -187,15 +188,15 @@ export class BuzzControl {
       this.maybeFetch();
       this.schedule(
         this.queue.total(nowSec) > 0
-          ? BUZZ_KICK_MS
+          ? BUZZ_BUSY_RETRY_MS
           : this.session.fetching
-            ? BUZZ_IDLE_POLL_MS
+            ? BUZZ_FETCHING_POLL_MS
             : Math.max(
                 this.session.failures > 0
                   ? 0
                   : this.session.lastFetchAt + this.refetchAfterMs() - Date.now(),
                 this.session.retryAt - Date.now(),
-                BUZZ_KICK_MS,
+                BUZZ_EMPTY_MIN_WAIT_MS,
               ),
       );
       return;
@@ -256,10 +257,7 @@ export class BuzzControl {
         this.dispatch({ type: "fetchOk" });
         if (this.active()) this.reschedule();
       } else if (this.active()) {
-        this.dispatch({
-          type: "fetchFailed",
-          retryAt: Date.now() + buzzBackoffMs(this.session.failures + 1),
-        });
+        this.dispatch({ type: "fetchFailed", at: Date.now() });
         this.reschedule();
       }
     }
