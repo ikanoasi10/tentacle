@@ -1284,7 +1284,7 @@ describe("TentacleViewer session", () => {
     delete (window as unknown as { nostr?: unknown }).nostr;
   });
 
-  it("does not read window.nostr without the session attribute", async () => {
+  it('does not read window.nostr without pubkey="session"', async () => {
     const me = makeAuthor();
     const nostr = setNostr(async () => me.pk);
     const el = await mountSession();
@@ -1301,7 +1301,7 @@ describe("TentacleViewer session", () => {
     setNostr(async () => host.pk);
     const nlLogout = vi.fn();
     document.addEventListener("nlLogout", nlLogout);
-    const el = await mountSession({ session: "" });
+    const el = await mountSession({ pubkey: "session" });
     await waitFor(() => keyColor(el) === rgbOf(host.pk));
     expect(savedPubkey()).toBeUndefined();
     nlAuth("logout");
@@ -1321,7 +1321,7 @@ describe("TentacleViewer session", () => {
       if (state.fail) throw new Error("denied");
       return state.pk;
     });
-    const el = await mountSession({ session: "" });
+    const el = await mountSession({ pubkey: "session" });
     await sleep(50);
     expect(accountHidden(el)).toBe(true);
     state.fail = false;
@@ -1342,38 +1342,31 @@ describe("TentacleViewer session", () => {
 
   it("stays guest when getPublicKey returns an invalid key", async () => {
     setNostr(async () => "not-a-key");
-    const el = await mountSession({ session: "" });
+    const el = await mountSession({ pubkey: "session" });
     await sleep(50);
     expect(accountHidden(el)).toBe(true);
     expect(savedPubkey()).toBeUndefined();
     el.remove();
   });
 
-  it("rejects combining pubkey and session", async () => {
-    seedStored(makeAuthor().pk);
+  it('ignores a session attribute; only pubkey="session" reads window.nostr', async () => {
     const fixed = makeAuthor();
+    const nostr = setNostr(async () => makeAuthor().pk);
     const el = document.createElement("tentacle-viewer") as ViewerEl;
     el.setAttribute("session", "");
     el.setAttribute("pubkey", fixed.pk);
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    document.body.appendChild(el);
-    expect(error).toHaveBeenCalledWith(expect.stringMatching(/cannot be combined/));
-    expect(el.shadowRoot?.querySelector(".stage")).toBeNull();
-    expect(() => el.addRelays(["wss://relay.example.com"])).toThrow(/not connected/);
-    error.mockRestore();
-    el.remove();
-    el.removeAttribute("session");
     document.body.appendChild(el);
     await flush();
     expect(keyColor(el)).toBe(rgbOf(fixed.pk));
+    expect(nostr.getPublicKey).not.toHaveBeenCalled();
     el.remove();
   });
 
-  it("has no key methods, and ignores a pubkey attribute in session mode", async () => {
+  it("has no key methods, and switches between session and a fixed pubkey", async () => {
     const host = makeAuthor();
     const fixed = makeAuthor();
     setNostr(async () => host.pk);
-    const el = (await mountSession({ session: "" })) as ViewerEl & {
+    const el = (await mountSession({ pubkey: "session" })) as ViewerEl & {
       setPubkey?: unknown;
       clearPubkey?: unknown;
       enableLogin?: unknown;
@@ -1384,7 +1377,9 @@ describe("TentacleViewer session", () => {
     expect(el.enableLogin).toBeUndefined();
     el.setAttribute("pubkey", fixed.pk);
     await flush();
-    expect(keyColor(el)).toBe(rgbOf(host.pk));
+    expect(keyColor(el)).toBe(rgbOf(fixed.pk));
+    el.setAttribute("pubkey", "session");
+    await waitFor(() => keyColor(el) === rgbOf(host.pk));
     el.remove();
   });
 
@@ -1393,7 +1388,7 @@ describe("TentacleViewer session", () => {
     const second = makeAuthor();
     const state = { pk: first.pk };
     const nostr = setNostr(async () => state.pk);
-    const el = await mountSession({ session: "" });
+    const el = await mountSession({ pubkey: "session" });
     await waitFor(() => keyColor(el) === rgbOf(first.pk));
     const calls = nostr.getPublicKey.mock.calls.length;
     el.remove();
@@ -1412,7 +1407,7 @@ describe("TentacleViewer session", () => {
     const second = makeAuthor();
     const state = { pk: first.pk };
     const nostr = setNostr(async () => state.pk);
-    const el = await mountSession({ session: "" });
+    const el = await mountSession({ pubkey: "session" });
     await waitFor(() => keyColor(el) === rgbOf(first.pk));
     const calls = nostr.getPublicKey.mock.calls.length;
     state.pk = second.pk;
@@ -1423,27 +1418,26 @@ describe("TentacleViewer session", () => {
     el.remove();
   });
 
-  it("ignores session added after connection in pubkey mode", async () => {
+  it('starts reading window.nostr when pubkey becomes "session" after connection', async () => {
     const host = makeAuthor();
     const nostr = setNostr(async () => host.pk);
     const el = await mountSession();
     await sleep(50);
-    el.setAttribute("session", "");
-    await sleep(50);
     expect(nostr.getPublicKey).not.toHaveBeenCalled();
-    expect(accountHidden(el)).toBe(true);
+    el.setAttribute("pubkey", "session");
+    await waitFor(() => keyColor(el) === rgbOf(host.pk));
     el.remove();
   });
 
-  it("clears its key when session is removed and restarts when re-added", async () => {
+  it('clears its key when pubkey is removed and restarts when set to "session" again', async () => {
     const host = makeAuthor();
     setNostr(async () => host.pk);
-    const el = await mountSession({ session: "" });
+    const el = await mountSession({ pubkey: "session" });
     await waitFor(() => keyColor(el) === rgbOf(host.pk));
-    el.removeAttribute("session");
+    el.removeAttribute("pubkey");
     await waitFor(() => accountHidden(el));
     expect(savedPubkey()).toBeUndefined();
-    el.setAttribute("session", "");
+    el.setAttribute("pubkey", "session");
     await waitFor(() => keyColor(el) === rgbOf(host.pk));
     el.remove();
   });
@@ -1638,12 +1632,16 @@ describe("TentacleViewer key modes and events", () => {
     expect(segValues(official)).toEqual(["public", "follow", "buzz"]);
     official.remove();
     const session = document.createElement("tentacle-viewer-official") as KeyEl;
-    session.setAttribute("session", "");
+    session.setAttribute("pubkey", "session");
     document.body.appendChild(session);
     await flush();
     const sessionAccount = session.shadowRoot?.querySelector(".feedaccount") as HTMLElement;
     expect(sessionAccount.hidden).toBe(true);
     expect(segValues(session)).toEqual(["public", "buzz"]);
+    session.removeAttribute("pubkey");
+    await flush();
+    expect(sessionAccount.hidden).toBe(false);
+    expect(segValues(session)).toEqual(["public", "follow", "buzz"]);
     session.remove();
   });
 

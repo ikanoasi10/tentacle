@@ -69,7 +69,6 @@ export class TentacleViewer extends HTMLElement {
   private panel: SettingsPanel;
   private identity: IdentityControl;
   private inert = false;
-  private blocked = false;
   private theme: ThemeControl | null = null;
   private feed: FeedControl | null = null;
   private bomb: BombControl | null = null;
@@ -194,12 +193,7 @@ export class TentacleViewer extends HTMLElement {
       console.warn("tentacle-viewer: only one viewer per page; this element stays inert");
       return;
     }
-    if (!this.decideKeyMode()) {
-      this.blocked = true;
-      console.error("tentacle-viewer: pubkey and session cannot be combined; element stays inert");
-      return;
-    }
-    this.blocked = false;
+    this.syncKeyModeOnConnect();
     activeViewer.current = this;
     this.inert = false;
     setLocale(resolveLocale(this));
@@ -234,7 +228,7 @@ export class TentacleViewer extends HTMLElement {
     this.startObservers();
     this.live = true;
     this.buzz.sync();
-    if (this.keyMode === "session" && this.hasAttribute("session")) this.session.start();
+    if (this.keyMode === "session") this.session.start();
     if (!this.localeRefreshing)
       this.dispatchEvent(
         new CustomEvent("tentacle-ready", {
@@ -263,21 +257,14 @@ export class TentacleViewer extends HTMLElement {
     }
   }
 
-  private decideKeyMode(): boolean {
+  private syncKeyModeOnConnect() {
+    this.keyMode = this.getAttribute("pubkey") === "session" ? "session" : "pubkey";
     if (this.keyMode === "pubkey") {
+      this.session.stop();
       this.syncPubkeyAttribute();
-      return true;
+    } else if (!this.localeRefreshing) {
+      this.dropPubkey();
     }
-    if (this.keyMode === "session") {
-      if (!this.hasAttribute("session") || !this.localeRefreshing) this.dropPubkey();
-      return true;
-    }
-    const hasPubkey = this.hasAttribute("pubkey");
-    const hasSession = this.hasAttribute("session");
-    if (hasPubkey && hasSession) return false;
-    this.keyMode = hasSession ? "session" : "pubkey";
-    if (this.keyMode === "pubkey") this.syncPubkeyAttribute();
-    return true;
   }
 
   private dropPubkey() {
@@ -351,23 +338,26 @@ export class TentacleViewer extends HTMLElement {
     });
   }
 
-  static observedAttributes = ["lang", "session", "pubkey"];
+  static observedAttributes = ["lang", "pubkey"];
 
   attributeChangedCallback(name: string, _oldValue: string | null, newValue: string | null) {
     if (!this.live || this.inert) return;
     if (name === "pubkey") {
-      if (this.keyMode !== "pubkey") return;
+      if (newValue === "session") {
+        if (this.keyMode === "session") return;
+        this.keyMode = "session";
+        this.applyPubkey(null);
+        this.refreshIdentityUi();
+        this.session.start();
+        return;
+      }
+      if (this.keyMode === "session") {
+        this.session.stop();
+        this.keyMode = "pubkey";
+      }
       const pk = newValue ? parsePubkey(newValue) : null;
       this.applyPubkey(pk);
-      return;
-    }
-    if (name === "session") {
-      if (this.keyMode !== "session") return;
-      if (this.hasAttribute("session")) this.session.start();
-      else {
-        this.session.stop();
-        this.clearSessionPubkey();
-      }
+      this.refreshIdentityUi();
       return;
     }
     this.refreshLocale();
@@ -388,10 +378,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   disconnectedCallback() {
-    if (this.inert || this.blocked) {
-      this.blocked = false;
-      return;
-    }
+    if (this.inert) return;
     if (activeViewer.current === this) activeViewer.current = null;
     if (!this.localeRefreshing) this.session.stop();
     this.live = false;

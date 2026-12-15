@@ -33,23 +33,20 @@ The element needs an explicit height.
 All attributes are optional.
 
 - `relays`: comma-separated relay URLs. When set, they are the relay set and cannot be changed in the UI. When omitted, viewers can change relays in the UI (the settings saved on the same origin are used)
-- `pubkey`: hex or npub of the account whose follow feed is shown. Changing the attribute switches the account; removing it or giving an invalid value returns to guest. The key is not saved. When omitted, the viewer is a guest until the host sets this attribute
-- `session`: presence only (the value is ignored, so `session="false"` counts too). The host page's `window.nostr` (NIP-07) is read once when the element connects (waiting up to 12 seconds for it to appear), with `getPublicKey()` only — it never signs — and that account is used. If it never appears or the read fails, the viewer stays a guest. Later host login or logout is not followed (reconnect, or remove and re-add the attribute, to read it again); removing the attribute returns to guest. The key is not saved. When omitted, `window.nostr` is not read and the `pubkey` attribute controls the account
+- `pubkey`: hex or npub of the account whose follow feed is shown, or `session`. Changing the attribute switches the account; removing it or giving an invalid value returns to guest. With `session`, the host page's `window.nostr` (NIP-07) is read once when the element connects or the attribute changes to `session` (waiting up to 12 seconds for it to appear), with `getPublicKey()` only — it never signs — and that account is used; if it never appears or the read fails, the viewer stays a guest, and later host login or logout is not followed (reconnect, or change the attribute away and back, to read it again). The key is not saved. When omitted, the viewer is a guest until the host sets this attribute, and `window.nostr` is not read
 - `theme`: fixes the theme to `light` / `dark` (the theme switch button is not shown). When omitted, the saved theme setting is used
 - `lang`: UI language (`ja` / `en`). When omitted, it follows the page's `<html lang>`, and falls back to Japanese if that is absent too. Unsupported languages fall back to English
-
-`pubkey` and `session` cannot be combined: with both present at first connection the element stays inert and an error is logged to the console (remove one and reconnect to recover). Which one applies is decided at first connection; afterwards, only that attribute has an effect.
 
 ### Methods
 
 Call methods after the element is connected; calling them before connection throws.
 
 - `addRelays(urls)`: add relays
-- `clearLocalData()`: delete everything this component saved — settings and caches (profiles, relay lists) in the same origin's localStorage (`tentacle-settings`) and IndexedDB (`tentacle`), shared by embeds on that origin. The account from the `pubkey` / `session` attribute stays. Returns a promise that resolves when deletion finishes
+- `clearLocalData()`: delete everything this component saved — settings and caches (profiles, relay lists) in the same origin's localStorage (`tentacle-settings`) and IndexedDB (`tentacle`), shared by embeds on that origin. The account from the `pubkey` attribute stays. Returns a promise that resolves when deletion finishes
 
 ### Events
 
-- `tentacle-ready`: fired each time the element is connected, with `detail: { pubkey, keyMode, relays }` (`pubkey` is `null` for a guest; `keyMode` is `"pubkey"` when the account comes from the `pubkey` attribute, `"session"` when it comes from `window.nostr`, including for a guest. With `session`, `pubkey` stays `null` until the key is fetched, then `tentacle-pubkey-change` fires)
+- `tentacle-ready`: fired each time the element is connected, with `detail: { pubkey, keyMode, relays }` (`pubkey` is `null` for a guest; `keyMode` is `"session"` when the `pubkey` attribute is `session`, `"pubkey"` otherwise, including for a guest. With `pubkey="session"`, `pubkey` stays `null` until the key is fetched, then `tentacle-pubkey-change` fires)
 - `tentacle-pubkey-change`: fired when the effective public key changes, with `detail: { pubkey }` (`null` for a guest)
 
 Both events bubble and are composed.
