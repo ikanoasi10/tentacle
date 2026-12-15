@@ -9,11 +9,11 @@
   },
   "10xeiaivkli": {
     "reason": "the else arm is only reached when the stored record is not older, which requires cur to exist",
-    "where": "src/core/stores.ts:117:20 else if (cur) -> else if (true)"
+    "where": "src/core/stores.ts:179:20 else if (cur) -> else if (true)"
   },
   "11p37f08o7x": {
     "reason": "the transaction call sits in a try with an empty catch, so falling through with a null database is swallowed identically",
-    "where": "src/core/stores.ts:96:11 !db -> false"
+    "where": "src/core/stores.ts:157:11 !db -> false"
   },
   "12hxq6u64uh": {
     "reason": "at zero excess the victim slice is empty, so entering the eviction path returns every entry unchanged",
@@ -25,7 +25,7 @@
   },
   "143tqupa5bs": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put",
-    "where": "src/core/stores.ts:214:18 this.mem.get(ev.pubkey) !== rec -> false"
+    "where": "src/core/stores.ts:280:18 this.mem.get(ev.pubkey) !== rec -> false"
   },
   "14avslenm2t": {
     "reason": "hue is taken modulo 360, so adding or subtracting 360 gives the same hue",
@@ -37,7 +37,7 @@
   },
   "151eodwrgry": {
     "reason": "the else arm is only reached when the stored record is not older, which requires cur to exist",
-    "where": "src/core/stores.ts:222:20 else if (cur) -> else if (true)"
+    "where": "src/core/stores.ts:289:20 else if (cur) -> else if (true)"
   },
   "157o25chp9f": {
     "reason": "the same-author rungs are only reached when no different-author entry is eligible, so every listed entry is already by the last author",
@@ -125,7 +125,7 @@
   },
   "1gxqb8ws75i": {
     "reason": "the !== guard above excludes equality, so > and >= coincide on this branch",
-    "where": "src/core/stores.ts:136:47 ev.created_at > cur.createdAt -> ev.created_at >= cur.createdAt"
+    "where": "src/core/stores.ts:202:47 ev.created_at > cur.createdAt -> ev.created_at >= cur.createdAt"
   },
   "1hk4if18dx9": {
     "reason": "with no tombstone stored, the guarded body still falls through harmlessly: undefined never equals the pubkey and deleting an absent key is a no-op",
@@ -177,7 +177,7 @@
   },
   "1mehkjh0o0p": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put",
-    "where": "src/core/stores.ts:214:11 !db || this.mem.get(ev.pubkey) !== rec -> false"
+    "where": "src/core/stores.ts:280:11 !db || this.mem.get(ev.pubkey) !== rec -> false"
   },
   "1mrvvbpij62": {
     "reason": "the empty string and the placeholder both miss every case and take the same default branch",
@@ -193,11 +193,11 @@
   },
   "1om6kq4x3nm": {
     "reason": "the transaction call sits in a try with an empty catch, so falling through with a null database is swallowed identically",
-    "where": "src/core/stores.ts:255:9 !db -> false"
+    "where": "src/core/stores.ts:322:9 !db -> false"
   },
   "1p06tk29zz": {
     "reason": "a null database throws inside the promise executor try, whose catch resolves the memory value exactly as the early return does",
-    "where": "src/core/stores.ts:187:9 !db -> false"
+    "where": "src/core/stores.ts:253:9 !db -> false"
   },
   "1p8kcwg0ckl": {
     "reason": "at zero excess the victim slice is empty, so the boundary case returns every entry unchanged either way",
@@ -253,7 +253,7 @@
   },
   "1yhc5ehkg78": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put, so neither arm is observable",
-    "where": "src/core/stores.ts:214:11 !db || this.mem.get(ev.pubkey) !== rec -> (!db && this.mem.get(ev.pubkey) !== rec)"
+    "where": "src/core/stores.ts:280:11 !db || this.mem.get(ev.pubkey) !== rec -> (!db && this.mem.get(ev.pubkey) !== rec)"
   },
   "1yoslvdao17": {
     "reason": "sendProfileSubs rebuilds the entry when the connection reopens, before anything reads the map",
@@ -281,7 +281,7 @@
   },
   "220wtrb07e5": {
     "reason": "REPO_URL is unset in every environment the mutator runs in, so the condition is always falsy there and forcing it false is indistinguishable",
-    "where": "src/constants.ts:103:48 REPO_URL -> false"
+    "where": "src/constants.ts:105:48 REPO_URL -> false"
   },
   "2279l3npui2": {
     "reason": "import phase is only compared against idle/awaiting, so an empty armed marker is manual-armed and not awaiting identically",
@@ -305,7 +305,7 @@
   },
   "246tx7v8jfa": {
     "reason": "with no database the transaction call throws inside the try and the empty catch swallows it, so falling through matches the early return",
-    "where": "src/core/stores.ts:265:9 !db -> false"
+    "where": "src/core/stores.ts:333:9 !db -> false"
   },
   "25c29nckpaz": {
     "reason": "the meta?.width check short-circuits first: when it is falsy height is never evaluated, and when it is truthy meta is defined",
@@ -329,7 +329,7 @@
   },
   "284qlok7gtt": {
     "reason": "the only caller tests the result for falsiness, and an implicit undefined return is as falsy as the explicit null",
-    "where": "src/core/stores.ts:145:11 { return null; } -> {}"
+    "where": "src/core/stores.ts:211:11 { return null; } -> {}"
   },
   "28at007ipnz": {
     "reason": "accentText is contrast-floored against bg, so its luminance never equals the background luminance",
@@ -337,7 +337,7 @@
   },
   "28yolqq8mq3": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put",
-    "where": "src/core/stores.ts:96:18 this.mem.get(ev.pubkey) !== rec -> false"
+    "where": "src/core/stores.ts:157:18 this.mem.get(ev.pubkey) !== rec -> false"
   },
   "29vcbstwvhf": {
     "reason": "channel inputs are 8-bit integers over 255, so s never equals the 0.04045 threshold",
@@ -409,7 +409,7 @@
   },
   "32wri0x8d9": {
     "reason": "a null database throws inside the promise executor's try, whose catch resolves undefined, exactly what the early return produces",
-    "where": "src/core/stores.ts:72:9 !db -> false"
+    "where": "src/core/stores.ts:133:9 !db -> false"
   },
   "3inon2f87n": {
     "reason": "a mismatched tombstone is inert: every later push rechecks it and falls through identically, and a retract by the author overwrites it via addTombstone",
@@ -437,7 +437,7 @@
   },
   "9l389zu7yi": {
     "reason": "the memory lookup is a truthiness test, so caching an undefined result is indistinguishable from not caching it",
-    "where": "src/core/stores.ts:241:15 v -> true"
+    "where": "src/core/stores.ts:308:15 v -> true"
   },
   "9shiwbv6c3": {
     "reason": "undefined <= 0 is false, so dropping the undefined check still only returns early for a defined non-positive cap",
@@ -461,7 +461,7 @@
   },
   "bbw9t3oo90": {
     "reason": "evaluated only when REPO_URL is set, which no mutator-runnable test does; the suites covering it are jsdom-based and excluded from the mutator scope",
-    "where": "src/constants.ts:104:5 `${REPO_URL}${ABOUT_LICENSE_PATH}` -> ``"
+    "where": "src/constants.ts:106:5 `${REPO_URL}${ABOUT_LICENSE_PATH}` -> ``"
   },
   "c2c5tzxek5": {
     "reason": "the callers test the result for falsiness, and an implicit undefined return is as falsy as the explicit null",
@@ -549,7 +549,7 @@
   },
   "mbay0g6ov6": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put, so neither arm is observable",
-    "where": "src/core/stores.ts:96:11 !db || this.mem.get(ev.pubkey) !== rec -> (!db && this.mem.get(ev.pubkey) !== rec)"
+    "where": "src/core/stores.ts:157:11 !db || this.mem.get(ev.pubkey) !== rec -> (!db && this.mem.get(ev.pubkey) !== rec)"
   },
   "mrssnkuj56": {
     "reason": "the shown rung is only reached when no unseen entry by a different author exists, so including unseen entries adds nothing the author filter would keep",
@@ -573,7 +573,7 @@
   },
   "tg1vo13j45": {
     "reason": "a null database throws inside the promise executor's try, whose catch resolves undefined, exactly what the early return produces",
-    "where": "src/core/stores.ts:235:9 !db -> false"
+    "where": "src/core/stores.ts:302:9 !db -> false"
   },
   "tsd82zxala": {
     "reason": "onopen resets the flag before any message is handled",
@@ -581,7 +581,7 @@
   },
   "uafswdsjyl": {
     "reason": "with no database the transaction call throws inside the try and the empty catch swallows it, so falling through matches the early return",
-    "where": "src/core/stores.ts:112:9 !db -> false"
+    "where": "src/core/stores.ts:174:9 !db -> false"
   },
   "vnz3cxbfa2": {
     "reason": "an empty catch block returns undefined implicitly, which is exactly what the explicit return produces",
