@@ -19,6 +19,7 @@ describe("VerifiedCache", () => {
       { kind: 1, created_at: 100, tags: [], content: "hi" },
       generateSecretKey(),
     );
-    expect(new VerifiedCache().verify({ ...ev, sig: "0".repeat(128) })).toBe(false);
+    const forged = JSON.parse(JSON.stringify({ ...ev, sig: "0".repeat(128) }));
+    expect(new VerifiedCache().verify(forged)).toBe(false);
   });
 });
