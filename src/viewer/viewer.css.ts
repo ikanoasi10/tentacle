@@ -176,6 +176,7 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
 @keyframes edgefade { from { opacity:0; } to { opacity:.75; } }
 .stage.egg svg.edges path.aboutlink { stroke:var(--t-muted); }
 .toolbar { position:absolute; top:max(var(--sp-8), env(safe-area-inset-top)); right:max(calc(var(--ctl) + var(--sp-8) + var(--sp-12)), env(safe-area-inset-right)); display:flex; gap:var(--sp-8); z-index:40; }
+.themebar[hidden] { display:none; }
 .themebar { position:absolute; top:max(var(--sp-8), env(safe-area-inset-top)); right:max(var(--sp-12), env(safe-area-inset-right)); display:flex; gap:var(--sp-8); z-index:40; }
 .feedbar { position:absolute; top:max(var(--sp-8), env(safe-area-inset-top)); left:max(var(--sp-12), env(safe-area-inset-left)); z-index:40;
   ui-popover[hidden] { display:none; } }

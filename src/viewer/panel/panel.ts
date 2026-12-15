@@ -78,13 +78,14 @@ export class SettingsPanel {
 
   syncImport() {
     const el = this.importEl();
-    if (el) el.hidden = !(this.deps.showLogin() || this.settings.pubkey);
+    if (el)
+      el.hidden = !!this.deps.readOnly?.() || !(this.deps.showLogin() || this.settings.pubkey);
   }
 
   wireImport() {
-    if (this.deps.readOnly?.()) return;
     const easy = this.root.querySelector(".easywrap") as HTMLElement | null;
     easy?.addEventListener("action", () => {
+      if (this.deps.readOnly?.()) return;
       if (this.settings.pubkey) this.importRelaysFn();
       else {
         this.beginImportFn();
