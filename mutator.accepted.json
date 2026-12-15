@@ -19,6 +19,10 @@
     "reason": "import phase is only compared against idle/awaiting, so an empty armed marker is manual-armed and not awaiting identically",
     "where": "src/viewer/identity.ts:264:43 \"armed\" -> \"\""
   },
+  "12hxq6u64uh": {
+    "reason": "at zero excess the victim slice is empty, so entering the eviction path returns every entry unchanged",
+    "where": "src/core/buzz.ts:266:7 excess <= 0 -> false"
+  },
   "13z7ed97ucx": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
     "where": "src/viewer/identity.ts:270:56 \"tried\" -> \"\""
@@ -38,6 +42,10 @@
   "151eodwrgry": {
     "reason": "the else arm is only reached when the stored record is not older, which requires cur to exist",
     "where": "src/core/stores.ts:222:20 else if (cur) -> else if (true)"
+  },
+  "157o25chp9f": {
+    "reason": "the same-author rungs are only reached when no different-author entry is eligible, so every listed entry is already by the last author",
+    "where": "src/core/buzz.ts:334:5 list.filter((entry) => entry.candidate.event.pubkey === opts.lastAuthor) -> list"
   },
   "15fs98f0lca": {
     "reason": "a real AUTH event id is a sha256 hex string the placeholder can never equal, and the field is overwritten by the first challenge",
@@ -74,6 +82,10 @@
   "19k5wx18yed": {
     "reason": "state written for a non-open connection is never observed: sends no-op while closed, settled counts only open connections, and the entry is reset on open and deleted on close",
     "where": "src/core/pool.ts:493:9 conn.status !== \"open\" -> false"
+  },
+  "1a4du1lp8qi": {
+    "reason": "the placeholder list contains no candidate author, so an undeleted candidate is kept either way",
+    "where": "src/core/buzz.ts:225:43 [] -> [\"Stryker was here!\"]"
   },
   "1a7l5gtrty8": {
     "reason": "an empty catch block returns undefined implicitly, which is exactly what the explicit return produces",
@@ -187,6 +199,10 @@
     "reason": "a null database throws inside the promise executor try, whose catch resolves the memory value exactly as the early return does",
     "where": "src/core/stores.ts:187:9 !db -> false"
   },
+  "1p8kcwg0ckl": {
+    "reason": "at zero excess the victim slice is empty, so the boundary case returns every entry unchanged either way",
+    "where": "src/core/buzz.ts:266:7 excess <= 0 -> excess < 0"
+  },
   "1pi9vwe37ia": {
     "reason": "a non-object payload has no id and fails verification inside the surrounding try, so it is dropped either way",
     "where": "src/core/query.ts:116:49 typeof parsed[2] === \"object\" -> true"
@@ -283,9 +299,17 @@
     "reason": "the meta?.width check short-circuits first: when it is falsy height is never evaluated, and when it is truthy meta is defined",
     "where": "src/viewer/image-block.ts:16:26 meta?.height -> meta.height"
   },
+  "26ldb0wrf1m": {
+    "reason": "with zero relays the distribution is an empty array either way, since Array.from with length zero ignores the division",
+    "where": "src/core/buzz.ts:145:7 count <= 0 -> count < 0"
+  },
   "26seijbgg0g": {
     "reason": "a note with no reactors is filtered out by the discovery threshold, so the placeholder reaction never reaches a candidate",
     "where": "src/core/buzz.ts:136:73 [] -> [\"Stryker was here!\"]"
+  },
+  "272ij1vmdhf": {
+    "reason": "the same-author rungs are only reached when no different-author entry is eligible, so every listed entry is already by the last author",
+    "where": "src/core/buzz.ts:334:28 entry.candidate.event.pubkey === opts.lastAuthor -> true"
   },
   "284qlok7gtt": {
     "reason": "the only caller tests the result for falsiness, and an implicit undefined return is as falsy as the explicit null",
@@ -355,6 +379,10 @@
     "reason": "the item is already out of the queue array and later pushes are tombstone-blocked; only the return value of a duplicate retract changes, and its sole caller spends that on a splat lookup for a card that was never displayed",
     "where": "src/core/aggregator.ts:141:7 this.queued.delete(id); -> ;"
   },
+  "2gfreodrf6h": {
+    "reason": "the shown rung is only reached when no unseen entry by a different author exists, so including unseen entries adds nothing the author filter would keep",
+    "where": "src/core/buzz.ts:329:24 entry.servedSeq > 0 -> true"
+  },
   "2imokknhr6": {
     "reason": "an empty string falls back to black when parsed as a color, so it is indistinguishable from the black candidate",
     "where": "src/viewer/theme/custom-theme.ts:74:30 \"#000000\" -> \"\""
@@ -414,6 +442,10 @@
   "c2c5tzxek5": {
     "reason": "the callers test the result for falsiness, and an implicit undefined return is as falsy as the explicit null",
     "where": "src/core/text.ts:47:11 { return null; } -> {}"
+  },
+  "ccsr936bcn": {
+    "reason": "the shown rung is only reached when no unseen entry by a different author exists, so including unseen entries adds nothing the author filter would keep",
+    "where": "src/core/buzz.ts:329:24 entry.servedSeq > 0 -> entry.servedSeq >= 0"
   },
   "drgd8549vl": {
     "reason": "an empty input still fails URL parsing once the scheme is prepended, and returns null",
@@ -483,6 +515,10 @@
     "reason": "tied candidate scores meet the same best contrast, so picking the later tied candidate is equivalent",
     "where": "src/viewer/theme/custom-theme.ts:79:38 s.score > best.score -> s.score >= best.score"
   },
+  "m3vjbpvy3v": {
+    "reason": "the placeholder is stored as a deleting pubkey, which no candidate author (a hex pubkey) can equal",
+    "where": "src/core/buzz.ts:213:77 [] -> [\"Stryker was here!\"]"
+  },
   "maq2p37x5y": {
     "reason": "split always returns at least one element, so the fallback never applies",
     "where": "src/core/pool.ts:238:47 \"\" -> \"Stryker was here!\""
@@ -490,6 +526,10 @@
   "mbay0g6ov6": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put, so neither arm is observable",
     "where": "src/core/stores.ts:96:11 !db || this.mem.get(ev.pubkey) !== rec -> (!db && this.mem.get(ev.pubkey) !== rec)"
+  },
+  "mrssnkuj56": {
+    "reason": "the shown rung is only reached when no unseen entry by a different author exists, so including unseen entries adds nothing the author filter would keep",
+    "where": "src/core/buzz.ts:328:17 eligible.filter((entry) => entry.servedSeq > 0) -> eligible"
   },
   "ncu2czmpv4": {
     "reason": "with zero relays Array.from produces an empty array either way, and the division results are never used",

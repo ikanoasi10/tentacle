@@ -184,9 +184,8 @@ export function buzzWindowStep(
   watermarkSec = 0,
 ): BuzzWindowStep {
   const expanding = windowSec < BUZZ_MAX_WINDOW_SEC;
-  const nextWindowSec = !expanding
-    ? BUZZ_MAX_WINDOW_SEC
-    : windowSec < BUZZ_WINDOW_SEC
+  const nextWindowSec =
+    windowSec < BUZZ_WINDOW_SEC
       ? BUZZ_WINDOW_SEC
       : windowSec < BUZZ_DISCOVERY_WINDOW_SEC
         ? BUZZ_DISCOVERY_WINDOW_SEC
