@@ -331,8 +331,6 @@ export class BuzzControl {
     await runLimited(
       targets,
       BUZZ_FETCH_CONCURRENCY,
-      BUZZ_IDLE_POLL_MS,
-      BUZZ_KICK_MS,
       async ({ url, index }) => {
         const limit = limits.reactions[index];
         const found = await oneShotQueryResult(
@@ -394,8 +392,6 @@ export class BuzzControl {
     await runLimited(
       deleteTargets,
       BUZZ_FETCH_CONCURRENCY,
-      BUZZ_IDLE_POLL_MS,
-      BUZZ_KICK_MS,
       async ({ url, own }) => {
         const chunks = Array.from({ length: Math.ceil(own.length / BUZZ_NOTE_CHUNK) }, (_, i) =>
           own.slice(i * BUZZ_NOTE_CHUNK, (i + 1) * BUZZ_NOTE_CHUNK),
