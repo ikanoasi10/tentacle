@@ -130,7 +130,8 @@ export class TentacleViewer extends HTMLElement {
   private loginEnabled = false;
   private keySource: "stored" | "host" | "auto" | null = this.settings.pubkey ? "stored" : null;
   private attrPubkey: string | null = null;
-  private pendingKey: { kind: "set"; value: string } | { kind: "clear" } | null = null;
+  private pendingKey: { kind: "set"; value: string; persist: boolean } | { kind: "clear" } | null =
+    null;
   private localeRefreshing = false;
   private autoLogin = new AutoLoginControl({
     nostr: () => (window as unknown as { nostr?: Nip07Like }).nostr,
@@ -290,7 +291,7 @@ export class TentacleViewer extends HTMLElement {
       loginEnabled: () => this.loginEnabled,
       onLogin: () => this.panel.launchLogin(),
       onLogout: () => {
-        this.clearAppliedPubkey();
+        this.clearAppliedPubkey(true);
         this.settings.feed = undefined;
         this.save();
         this.identity.applyFeed();
@@ -517,14 +518,15 @@ export class TentacleViewer extends HTMLElement {
     urls.forEach((u) => this.relayControl.add(u));
   }
 
-  setPubkey(value: string): boolean {
+  setPubkey(value: string, options?: { persist?: boolean }): boolean {
     if (this.inert) return false;
     if (!parsePubkey(value)) return false;
+    const persist = options?.persist === true;
     if (!this.live) {
-      this.pendingKey = { kind: "set", value };
+      this.pendingKey = { kind: "set", value, persist };
       return true;
     }
-    return this.applySetPubkey(value, this.loginEnabled);
+    return this.applySetPubkey(value, persist);
   }
 
   clearPubkey() {
@@ -533,15 +535,15 @@ export class TentacleViewer extends HTMLElement {
       this.pendingKey = { kind: "clear" };
       return;
     }
-    this.clearAppliedPubkey();
+    this.clearAppliedPubkey(true);
   }
 
   private applyPendingKey() {
     const pending = this.pendingKey;
     this.pendingKey = null;
     if (!pending) return;
-    if (pending.kind === "set") this.applySetPubkey(pending.value, false);
-    else this.clearAppliedPubkey();
+    if (pending.kind === "set") this.applySetPubkey(pending.value, pending.persist);
+    else this.clearAppliedPubkey(true);
   }
 
   private applySetPubkey(value: string, persist: boolean): boolean {
@@ -604,11 +606,12 @@ export class TentacleViewer extends HTMLElement {
     this.clearAppliedPubkey();
   }
 
-  private clearAppliedPubkey() {
+  private clearAppliedPubkey(clearStored = false) {
     const prev = this.settings.pubkey;
     const hostOwned = !!this.host.pubkey;
+    if (clearStored) this.host.pubkey = undefined;
     this.identity.clearPubkey();
-    if (hostOwned) {
+    if (hostOwned && !clearStored) {
       this.host.pubkey = undefined;
       this.settings.pubkey = this.stored.pubkey;
       this.settings.followees = this.stored.followees;

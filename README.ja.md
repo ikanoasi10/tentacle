@@ -40,9 +40,9 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 
 ### メソッド
 
-`setPubkey()` / `clearPubkey()` は要素が接続される前でも呼べます。最後の呼び出しがキューされ、接続時に適用されます（`setPubkey()` の戻り値は値が妥当な鍵かどうかです）。その他のメソッドは接続前に呼ぶとエラーになります。こうして設定した鍵はホスト所有として保存されず、解除すると保存済みの鍵（あれば）に戻ります。
+`setPubkey()` / `clearPubkey()` は要素が接続される前でも呼べます。最後の呼び出しがキューされ、接続時に適用されます（`setPubkey()` の戻り値は値が妥当な鍵かどうかです）。その他のメソッドは接続前に呼ぶとエラーになります。`setPubkey()` で設定した鍵は、`enableLogin()` を呼んだかどうかによらずホスト所有として保存されません。保存されるのは `setPubkey(pubkey, { persist: true })` と明示した場合だけです。`pubkey` 属性の削除や auto-login の logout でホスト所有の鍵を解除すると保存済みの鍵（あれば）に戻りますが、`clearPubkey()` は保存済みの鍵も消してゲストに戻ります。
 
-- `setPubkey(pubkey)` / `clearPubkey()`：公開鍵の設定と解除（hex または npub）
+- `setPubkey(pubkey, { persist }?)` / `clearPubkey()`：公開鍵の設定と解除（hex または npub）。`persist: true` のときだけ保存され、それ以外はホスト所有として保存されません
 - `enableLogin()`：ログイン UI を表示します。nostr-login はホストページが読み込み、ログインボタンを押すと標準の `nlLaunch` イベント（`detail: "welcome-login"`）が `document` に発火します
 - `addRelays(urls)`：リレーの追加
 
