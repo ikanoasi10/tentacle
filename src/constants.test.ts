@@ -135,6 +135,6 @@ describe("LOOKUP_RELAYS", () => {
 
 describe("REACTION_EASING", () => {
   it("eases out", () => {
-    expect(REACTION_EASING).toBe("cubic-bezier(.22,.61,.36,1)");
+    expect(REACTION_EASING).toBe("cubic-bezier(.25,.55,.36,1)");
   });
 });

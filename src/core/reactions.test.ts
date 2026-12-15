@@ -92,27 +92,28 @@ describe("reactionFlight", () => {
 
   it("starts outside the card edge and shrinks while flying", () => {
     const flight = reactionFlight(card, stage, [0, 0, 0, 0, 0.5, 0.5]);
-    expect(flight.size).toBe(14);
-    expect(flight.dur).toBe(1700);
+    expect(flight.size).toBe(26);
+    expect(flight.dur).toBe(2400);
     expect(flight.frames).toHaveLength(4);
-    expect(flight.frames[0].transform).toContain("translate(308.4px, 100px)");
+    expect(flight.frames[0].transform).toContain("translate(315.6px, 100px)");
     expect(flight.frames[0].transform).toContain("scale(0.7)");
-    expect(flight.frames[3].transform).toContain("translate(332.4px, 92px)");
+    expect(flight.frames[3].transform).toContain("translate(333.6px, 94px)");
     expect(flight.frames[3].transform).toContain("scale(0.45)");
     expect(flight.frames[1].opacity).toBe(0.6);
   });
 
   it("computes the exact flight for mid-range random values", () => {
     const flight = reactionFlight(card, { left: 10, top: 20 }, [0.5, 0.25, 0.5, 0.5, 1, 1]);
-    expect(flight.size).toBe(16);
-    expect(flight.dur).toBe(2050);
+    expect(flight.size).toBe(29.5);
+    expect(flight.dur).toBe(2900);
     expect(flight.frames[0].transform).toBe(
-      "translate(190px, 139.6px) translate(-50%,-50%) rotate(12deg) scale(0.7)",
+      "translate(190px, 147.7px) translate(-50%,-50%) rotate(12deg) scale(0.7)",
     );
     expect(flight.frames[1].transform).toContain("rotate(16.5deg) scale(1)");
-    expect(flight.frames[2].transform).toContain("rotate(23.700000000000003deg) scale(0.72)");
+    expect(flight.frames[2].offset).toBe(0.8);
+    expect(flight.frames[2].transform).toContain("rotate(26.4deg) scale(0.88)");
     expect(flight.frames[2].opacity).toBeCloseTo(0.45);
-    expect(flight.frames[3].transform).toContain("translate(190px, 164.93333333333334px)");
+    expect(flight.frames[3].transform).toContain("translate(190px, 167.03333333333333px)");
     expect(flight.frames[3].transform).toContain("rotate(30deg) scale(0.45)");
   });
 
