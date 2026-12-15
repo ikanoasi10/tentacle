@@ -47,13 +47,13 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 
 ### メソッド
 
-メソッドは接続後に呼んでください。接続前に呼ぶとエラーになります（2個目の inert な要素では `clearLocalData()` は何もしません）。
+メソッドは接続後に呼んでください。接続前に呼ぶとエラーになります（2個目の無効な要素では `clearLocalData()` は何もしません）。
 
 - `clearLocalData()`：このコンポーネントが保存した設定とキャッシュ（プロフィール・プロフィールのミス・リレーリスト）を全部消します。保存先は同一オリジンの localStorage（`tentacle-settings`）と IndexedDB（`tentacle`）と Cache Storage（`tentacle-*`）で、同じキーを使う同一オリジン上のものすべて（公式ページや他の埋め込みを含む）で共有されるため、それらの保存された設定とキャッシュも一緒に消えます。`pubkey` 属性のユーザー、`relays` 属性のリレー、`theme` 属性のテーマはそのままです。設定にはリレーとその位置、フィードの選択、テーマ、データセーバーが含まれるため、ユーザー向けに追加したリレーやフィードの選択は、鍵自体が無くなった後も残ることがあります。公式ページはログイン鍵を `tentacle-pubkey` に別に保存します。埋め込みから消してもその埋め込み先側の鍵は消えず、公式ページで消すと消えます。同じオリジンで開いている他のタブも消去に追随します。消去が終わると解決する Promise を返します
 
 ### イベント
 
-- `tentacle-ready`：要素が接続されて表示されるときに発火します（2個目の inert な要素、不正な属性の間、不正な属性からの復帰時には発火しません）。`detail: { pubkey, keyMode, relays }`（公開鍵がないとき `pubkey` は `null`、`keyMode` は `pubkey` 属性が `session` なら `"session"`、それ以外は `"pubkey"` で、公開鍵がない場合も入ります。`pubkey="session"` では鍵の取得が終わるまで `pubkey` は `null` で、取得できると `tentacle-pubkey-change` が発火します）
+- `tentacle-ready`：要素が接続されて表示されるときに発火します（2個目の無効な要素、不正な属性の間、不正な属性からの復帰時には発火しません）。`detail: { pubkey, keyMode, relays }`（公開鍵がないとき `pubkey` は `null`、`keyMode` は `pubkey` 属性が `session` なら `"session"`、それ以外は `"pubkey"` で、公開鍵がない場合も入ります。`pubkey="session"` では鍵の取得が終わるまで `pubkey` は `null` で、取得できると `tentacle-pubkey-change` が発火します）
 - `tentacle-pubkey-change`：実効の公開鍵が変わったときに発火します。`detail: { pubkey }`（公開鍵がないとき `null`）
 
 どちらも bubbles / composed です。

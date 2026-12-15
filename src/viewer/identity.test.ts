@@ -41,7 +41,7 @@ function listEv(id: string, createdAt: number, urls: string[]): NostrEvent {
   };
 }
 
-function harness(relays: string[], withBusy = true, hosted = false, relaysFixed = false) {
+function harness(relays: string[], withBusy = true, hosted?: boolean, relaysFixed?: boolean) {
   const settings = {
     relays: relays.map((url) => ({ url, on: true })),
     positions: {},
@@ -75,8 +75,8 @@ function harness(relays: string[], withBusy = true, hosted = false, relaysFixed 
     retainAuthors: (authors: Set<string>) => retains.push([...authors].sort()),
     dropBacklog: () => drops.push(1),
     followAvailable: () => followState.available,
-    hosted: () => hosted,
-    relaysFixed: () => relaysFixed,
+    ...(hosted === undefined ? {} : { hosted: () => hosted }),
+    ...(relaysFixed === undefined ? {} : { relaysFixed: () => relaysFixed }),
     ...(withBusy ? { onImportBusy: (b: boolean) => busy.push(b) } : {}),
   });
   return {
@@ -1484,14 +1484,19 @@ describe("IdentityControl import cancellation and timeout", () => {
     identity.importRelays();
     await vi.advanceTimersByTimeAsync(RELAY_LIST_TIMEOUT_MS);
     expect(busy.at(-1)).toBe(false);
-    release(listEv("ev1", 100, ["wss://listed.example.com"]));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(adds).toEqual([]);
-    lookups.relayListGate = null;
-    lookups.relayListEv = null;
+    let releaseSecond: (ev: unknown) => void = () => {};
+    lookups.relayListGate = new Promise((resolve) => {
+      releaseSecond = resolve;
+    });
     identity.importRelays();
     await vi.advanceTimersByTimeAsync(0);
     expect(lookups.relayList).toBe(2);
+    release(listEv("ev1", 100, ["wss://listed.example.com"]));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(adds).toEqual([]);
+    releaseSecond(null);
+    lookups.relayListGate = null;
+    lookups.relayListEv = null;
     vi.useRealTimers();
   });
 
@@ -1530,6 +1535,48 @@ describe("IdentityControl import cancellation and timeout", () => {
     await flush();
     expect(lookups.relayList).toBe(0);
     expect(lookups.contacts).toBe(0);
+  });
+
+  it("works without hosted or relaysFixed deps", async () => {
+    lookups.relayList = 0;
+    lookups.relayListEv = null;
+    const { identity, settings } = harness([]);
+    settings.pubkey = PK;
+    identity.importRelays();
+    await flush();
+    expect(lookups.relayList).toBe(1);
+  });
+
+  it("beginImport while awaiting does not extend the timeout", async () => {
+    vi.useFakeTimers();
+    const { identity, settings, busy } = harness(["wss://own.example.com"]);
+    settings.pubkey = PK;
+    identity.importRelays();
+    identity.beginImport();
+    await vi.advanceTimersByTimeAsync(RELAY_LIST_TIMEOUT_MS);
+    expect(busy.at(-1)).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("applying a list and cancelling clear the old import timer", async () => {
+    vi.useFakeTimers();
+    const { identity, settings, relayListWants, busy } = harness(["wss://own.example.com"]);
+    settings.pubkey = PK;
+    identity.importRelays();
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    const busyCount = busy.length;
+    await vi.advanceTimersByTimeAsync(RELAY_LIST_TIMEOUT_MS + 1000);
+    expect(busy.length).toBe(busyCount);
+    identity.beginImport();
+    await vi.advanceTimersByTimeAsync(RELAY_LIST_TIMEOUT_MS + 1000);
+    identity.resumeImport();
+    expect(relayListWants).toEqual([PK, PK]);
+    identity.cancelImport();
+    identity.beginImport();
+    await vi.advanceTimersByTimeAsync(ARMED_IMPORT_TIMEOUT_MS - 1000);
+    identity.resumeImport();
+    expect(relayListWants).toEqual([PK, PK, PK]);
+    vi.useRealTimers();
   });
 
   it("releases waiters when a lookup finishes after its generation was superseded", async () => {
