@@ -1,4 +1,4 @@
-import { CONTACTS_FALLBACK_MS, RELAY_LIST_TIMEOUT_MS } from "../constants";
+import { CONTACTS_FALLBACK_MS, ARMED_IMPORT_TIMEOUT_MS, RELAY_LIST_TIMEOUT_MS } from "../constants";
 import type { PoolLike } from "../core/pool";
 import { fetchContactsViaLookup, fetchRelayListViaLookup } from "../core/query";
 import { isNewerReplaceable, type RelayListStore } from "../core/stores";
@@ -96,7 +96,7 @@ export class IdentityControl {
     this.importTimer = undefined;
   }
 
-  private armImportTimeout() {
+  private armImportTimeout(ms = RELAY_LIST_TIMEOUT_MS) {
     this.clearImportTimer();
     this.importTimer = setTimeout(() => {
       this.importTimer = undefined;
@@ -105,7 +105,7 @@ export class IdentityControl {
       if (this.bootstrap === "running") this.bootstrap = "tried";
       this.importPhase = "idle";
       this.notifyImportWaiters();
-    }, RELAY_LIST_TIMEOUT_MS);
+    }, ms);
   }
 
   cancelImport() {
@@ -145,6 +145,7 @@ export class IdentityControl {
 
   beginImport() {
     this.importPhase = this.isAwaiting() ? "awaiting" : "armed";
+    if (!this.isAwaiting()) this.armImportTimeout(ARMED_IMPORT_TIMEOUT_MS);
   }
 
   resumeImport() {
@@ -315,6 +316,7 @@ export class IdentityControl {
     this.rlistSeen = NO_EVENT;
     this.clearImportTimer();
     this.importPhase = this.manualArmed ? "armed" : "idle";
+    if (this.manualArmed) this.armImportTimeout(ARMED_IMPORT_TIMEOUT_MS);
     this.notifyImportWaiters();
     window.clearTimeout(this.contacts.timer);
   }
@@ -325,6 +327,7 @@ export class IdentityControl {
     if (this.bootstrap === "running") this.bootstrap = "tried";
     this.clearImportTimer();
     if (this.isAwaiting()) this.importPhase = "idle";
+    if (this.manualArmed) this.armImportTimeout(ARMED_IMPORT_TIMEOUT_MS);
     this.notifyImportWaiters();
   }
 }

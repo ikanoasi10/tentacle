@@ -261,6 +261,16 @@ export class TentacleViewer extends HTMLElement {
       return;
     }
     this.invalid = false;
+    const fresh = loadSettings();
+    this.settings.relays = fresh.relays;
+    this.settings.positions = fresh.positions;
+    this.settings.feed = fresh.feed;
+    this.settings.theme = fresh.theme;
+    this.settings.customTheme = fresh.customTheme;
+    this.settings.dataSaver = fresh.dataSaver;
+    this.settings.legacyPubkey = fresh.legacyPubkey;
+    this.stored = fresh;
+    this.saverSeen = !!fresh.dataSaver;
     const recovering = this.invalidRecovery;
     this.invalidRecovery = false;
     if (recovering) this.syncKeyModeOnRecovery();
@@ -300,8 +310,9 @@ export class TentacleViewer extends HTMLElement {
     window.addEventListener("storage", this.onStorage);
     try {
       this.clearChannel = new BroadcastChannel("tentacle-local-data");
-      this.clearChannel.onmessage = () => {
-        if (!this.clearing) void this.queueClear(true);
+      this.clearChannel.onmessage = (e: MessageEvent) => {
+        if (!this.clearing)
+          void this.queueClear(true, !!(e.data as { official?: boolean })?.official);
       };
     } catch {}
     this.identity.resumeImport();
@@ -336,6 +347,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private enterInvalid(invalid: string[]) {
+    this.readyDeferred = false;
     console.error(
       `tentacle-viewer: invalid ${invalid.join(", ")} attribute value; viewer is not displayed`,
     );
@@ -801,11 +813,11 @@ export class TentacleViewer extends HTMLElement {
     return this.queueClear(false);
   }
 
-  private queueClear(external: boolean): Promise<void> {
+  private queueClear(external: boolean, official = false): Promise<void> {
     this.clearPending += 1;
     const run = this.clearQueue.then(
-      () => this.clearLocalDataNow(external),
-      () => this.clearLocalDataNow(external),
+      () => this.clearLocalDataNow(external, official),
+      () => this.clearLocalDataNow(external, official),
     );
     this.clearQueue = run.catch(() => {});
     return run.finally(() => {
@@ -813,18 +825,21 @@ export class TentacleViewer extends HTMLElement {
     });
   }
 
-  private async clearLocalDataNow(external = false) {
+  private async clearLocalDataNow(external = false, official = false) {
     const prevPubkey = this.settings.pubkey;
     const beforeRelays = onRelays(this.settings);
     if (!external) {
       this.flavor.onClearLocalData?.();
       try {
-        this.clearChannel?.postMessage({ type: "clear" });
+        this.clearChannel?.postMessage({ type: "clear", official: !!this.flavor.login });
       } catch {}
+    } else if (official && this.flavor.login) {
+      this.flavor.onClearLocalData?.();
     }
     this.pool.clearWants();
     this.buzz.cancelFetch();
     this.identity.cancelImport();
+    this.profileControl.cancel();
     this.profiles.suspend();
     this.relayLists.suspend();
     try {
@@ -860,9 +875,11 @@ export class TentacleViewer extends HTMLElement {
     try {
       localStorage.removeItem(SETTINGS_KEY);
     } catch {}
+    await this.flavor.onClearLocalData?.();
     this.profiles.resume();
     this.relayLists.resume();
     if (!this.live) {
+      this.readyDeferred = false;
       this.pool.clearWants();
       return;
     }

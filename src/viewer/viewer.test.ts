@@ -2172,6 +2172,16 @@ describe("TentacleViewer clear races and invalid key changes", () => {
       0,
     );
     expect(localStorage.getItem("tentacle-settings")).toBeNull();
+    seedClearSettings();
+    document.body.appendChild(el);
+    await flush();
+    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
+    el.remove();
+    localStorage.removeItem("tentacle-settings");
+    document.body.appendChild(el);
+    await flush();
+    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
+    el.remove();
   });
 
   it("does not revive settings when invalidated during clear, and notifies the key change on recovery", async () => {

@@ -46,6 +46,13 @@ const initialAuth = new Promise<void>((resolve) => {
 });
 const authState = { ownLogout: false, timer: 0, generation: 0 };
 
+window.addEventListener("storage", (e) => {
+  if (e.key === SAVED_PUBKEY_KEY && e.newValue === null && e.oldValue !== null) {
+    authState.generation += 1;
+    viewer?.removeAttribute("pubkey");
+  }
+});
+
 defineViewer({
   ...browserFlavor,
   bootReady: initialAuth,

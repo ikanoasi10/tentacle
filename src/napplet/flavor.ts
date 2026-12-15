@@ -1,5 +1,6 @@
 import type { ViewerFlavor } from "../viewer/flavor";
 import { NapPool } from "./nap-pool";
+import { flushNappletStorage } from "./storage-bridge";
 
 export function nappletFlavor(): ViewerFlavor {
   const link = window.napplet?.link;
@@ -17,5 +18,6 @@ export function nappletFlavor(): ViewerFlavor {
     hosted: true,
     hasStorage: Boolean(window.napplet?.storage),
     buildLabel: "napplet",
+    onClearLocalData: () => flushNappletStorage(),
   };
 }

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PoolLike } from "../core/pool";
 import type { RelayListStore } from "../core/stores";
 import type { NostrEvent } from "../types";
-import { CONTACTS_FALLBACK_MS, RELAY_LIST_TIMEOUT_MS } from "../constants";
+import { CONTACTS_FALLBACK_MS, ARMED_IMPORT_TIMEOUT_MS, RELAY_LIST_TIMEOUT_MS } from "../constants";
 import { IdentityControl } from "./identity";
 import type { Settings } from "./settings";
 import { flush } from "../test-helpers";
@@ -1492,6 +1492,16 @@ describe("IdentityControl import cancellation and timeout", () => {
     identity.importRelays();
     await vi.advanceTimersByTimeAsync(0);
     expect(lookups.relayList).toBe(2);
+    vi.useRealTimers();
+  });
+
+  it("expires a login-waiting armed import", async () => {
+    vi.useFakeTimers();
+    const { identity, relayListWants } = harness(["wss://own.example.com"]);
+    identity.beginImport();
+    await vi.advanceTimersByTimeAsync(ARMED_IMPORT_TIMEOUT_MS);
+    identity.setPubkey(PK);
+    expect(relayListWants).toEqual([]);
     vi.useRealTimers();
   });
 

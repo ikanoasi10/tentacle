@@ -25,6 +25,7 @@ export class ProfileControl {
   private revalidatePending = new Set<string>();
   private revalidateTimer: number | undefined;
   private stopped = false;
+  private generation = 0;
 
   drainAwaiting(): string[] {
     const pubkeys = [...this.awaiting];
@@ -87,6 +88,13 @@ export class ProfileControl {
     this.stopped = false;
   }
 
+  cancel() {
+    this.generation += 1;
+    this.revalidatePending.clear();
+    window.clearTimeout(this.revalidateTimer);
+    this.revalidateTimer = undefined;
+  }
+
   private scheduleRevalidate() {
     if (this.stopped || this.revalidateTimer !== undefined) return;
     const wait = Math.max(
@@ -101,6 +109,7 @@ export class ProfileControl {
   }
 
   private async flushRevalidate() {
+    const generation = this.generation;
     const pubkeys = [...this.revalidatePending];
     this.revalidatePending.clear();
     if (!pubkeys.length) return;
@@ -117,12 +126,17 @@ export class ProfileControl {
       await fill(rest);
     };
     await fill(pubkeys);
+    if (generation !== this.generation || !this.deps.directProfileFetch()) return;
     await fetchProfilesViaOutbox(
       this.deps.relays(),
       pubkeys,
-      (ev) => this.deps.profiles.put(ev),
+      (ev) => {
+        if (generation === this.generation) this.deps.profiles.put(ev);
+      },
       listMap,
-      (ev) => this.deps.relayLists.put(ev),
+      (ev) => {
+        if (generation === this.generation) this.deps.relayLists.put(ev);
+      },
     );
   }
 }
