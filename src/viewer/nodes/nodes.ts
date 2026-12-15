@@ -55,6 +55,10 @@ export class NodeControl {
   }
 
   mount(url: string) {
+    if (this.nodes.has(url)) {
+      this.place(url);
+      return;
+    }
     const layer = this.deps.root().querySelector(".nodes") as HTMLElement;
     const el = createNodeElement(url);
     layer.appendChild(el);

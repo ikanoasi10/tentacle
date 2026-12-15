@@ -1369,3 +1369,28 @@ describe("IdentityControl mutation gaps", () => {
     }
   });
 });
+
+describe("IdentityControl import settling", () => {
+  it("clears busy when the pubkey disappears while awaiting", async () => {
+    const { identity, settings, busy } = harness(["wss://own.example.com"]);
+    settings.pubkey = PK;
+    identity.importRelays();
+    expect(busy.at(-1)).toBe(true);
+    identity.clearPubkey();
+    expect(busy.at(-1)).toBe(false);
+    await identity.whenImportSettled();
+  });
+
+  it("does not throw when addRelay rejects a fixed relay set", () => {
+    const { identity, settings } = harness(["wss://own.example.com"]);
+    settings.pubkey = PK;
+    identity.beginImport();
+    const deps = (identity as unknown as { deps: { addRelay: unknown } }).deps;
+    deps.addRelay = () => {
+      throw new Error("fixed");
+    };
+    expect(() =>
+      identity.applyRelayList(listEv("ev-fixed", 100, ["wss://listed.example.com"])),
+    ).not.toThrow();
+  });
+});

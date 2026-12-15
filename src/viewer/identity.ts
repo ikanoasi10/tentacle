@@ -106,6 +106,8 @@ export class IdentityControl {
   clearPubkey() {
     this.relayListGeneration++;
     if (this.bootstrap === "running") this.bootstrap = "tried";
+    if (this.isAwaiting()) this.importPhase = "armed";
+    this.notifyImportWaiters();
     delete this.settings.pubkey;
     delete this.settings.followees;
     this.contacts.seen = NO_EVENT;
@@ -146,7 +148,11 @@ export class IdentityControl {
     this.rlistSeen = watermarkOf(ev);
     this.importPhase = "idle";
     this.notifyImportWaiters();
-    readRelaysOf(ev).forEach((url) => this.deps.addRelay(url, manual));
+    readRelaysOf(ev).forEach((url) => {
+      try {
+        this.deps.addRelay(url, manual);
+      } catch {}
+    });
   }
 
   async bootstrapFromLookup(pk: string) {
@@ -158,7 +164,10 @@ export class IdentityControl {
     this.emitImportBusy();
     const generation = ++this.relayListGeneration;
     const ev = await fetchRelayListViaLookup(pk);
-    if (generation !== this.relayListGeneration) return;
+    if (generation !== this.relayListGeneration) {
+      this.notifyImportWaiters();
+      return;
+    }
     this.bootstrap = "tried";
     this.notifyImportWaiters();
     if (ev) {

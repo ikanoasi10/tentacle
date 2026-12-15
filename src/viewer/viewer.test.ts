@@ -1482,11 +1482,11 @@ describe("TentacleViewer session", () => {
     document.addEventListener("nlLogout", nlLogout);
     const el = await mountSession({ pubkey: "session" });
     await waitFor(() => keyColor(el) === rgbOf(host.pk));
-    expect(savedPubkey()).toBeUndefined();
+    expect(savedPubkey()).toBe(stored.pk);
     nlAuth("logout");
     await sleep(50);
     expect(keyColor(el)).toBe(rgbOf(host.pk));
-    expect(savedPubkey()).toBeUndefined();
+    expect(savedPubkey()).toBe(stored.pk);
     expect(nlLogout).not.toHaveBeenCalled();
     document.removeEventListener("nlLogout", nlLogout);
     el.remove();
@@ -1696,7 +1696,7 @@ describe("TentacleViewer key modes and events", () => {
     el.setAttribute("pubkey", npubEncode(second.pk));
     await flush();
     expect(keyColor(el)).toBe(rgbOf(second.pk));
-    expect(savedPubkey()).toBeUndefined();
+    expect(savedPubkey()).toBe(stored.pk);
     el.setAttribute("pubkey", "not-a-key");
     await flush();
     expect(accountHidden(el)).toBe(true);
@@ -1706,7 +1706,7 @@ describe("TentacleViewer key modes and events", () => {
     el.removeAttribute("pubkey");
     await flush();
     expect(accountHidden(el)).toBe(true);
-    expect(savedPubkey()).toBeUndefined();
+    expect(savedPubkey()).toBe(stored.pk);
     expect(changes.seen.map((c) => (c.detail as { pubkey: string | null }).pubkey)).toEqual([
       second.pk,
       null,
@@ -1872,11 +1872,11 @@ describe("TentacleViewer key modes and events", () => {
     el.setAttribute("pubkey", npubEncode(next.pk));
     await flush();
     expect(keyColor(el)).toBe(rgbOf(next.pk));
-    expect(savedPubkey()).toBeUndefined();
+    expect(savedPubkey()).toBe(stored.pk);
     el.removeAttribute("pubkey");
     await flush();
     expect(accountHidden(el)).toBe(true);
-    expect(savedPubkey()).toBeUndefined();
+    expect(savedPubkey()).toBe(stored.pk);
     el.remove();
   });
 
@@ -1894,7 +1894,7 @@ describe("TentacleViewer key modes and events", () => {
     wrap?.dispatchEvent(new Event("action"));
     expect(officialLogin.logout).toHaveBeenCalledTimes(1);
     expect(accountHidden(el)).toBe(true);
-    expect(savedPubkey()).toBeUndefined();
+    expect(savedPubkey()).toBe(me.pk);
     officialLogin.logout.mockReset();
     el.remove();
   });
@@ -1953,6 +1953,75 @@ describe("TentacleViewer key modes and events", () => {
     ]);
     expect(savedPubkey()).toBeUndefined();
     changes.stop();
+    el.remove();
+  });
+});
+
+describe("TentacleViewer review regressions", () => {
+  it("serializes concurrent clearLocalData without duplicating nodes", async () => {
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    el.setAttribute("relays", "wss://host.example.com");
+    document.body.appendChild(el);
+    await flush();
+    await Promise.all([el.clearLocalData(), el.clearLocalData(), el.clearLocalData()]);
+    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
+    expect(el.shadowRoot?.querySelectorAll(".chip")).toHaveLength(1);
+    el.remove();
+  });
+
+  it("does not refire ready or reread the session after fixing an invalid attribute", async () => {
+    const pk = "e".repeat(64);
+    let reads = 0;
+    (window as unknown as { nostr?: unknown }).nostr = {
+      getPublicKey: async () => {
+        reads += 1;
+        return pk;
+      },
+    };
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    el.setAttribute("pubkey", "session");
+    let ready = 0;
+    el.addEventListener("tentacle-ready", () => {
+      ready += 1;
+    });
+    document.body.appendChild(el);
+    await flush();
+    expect(reads).toBe(1);
+    expect(ready).toBe(1);
+    el.setAttribute("theme", "bogus");
+    await flush();
+    expect(el.shadowRoot?.querySelector(".stage")).toBeNull();
+    el.removeAttribute("theme");
+    await flush();
+    expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
+    expect(reads).toBe(1);
+    expect(ready).toBe(1);
+    el.remove();
+    delete (window as unknown as { nostr?: unknown }).nostr;
+  });
+
+  it("returns to the latest stored relays when the attribute is removed", async () => {
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({
+        relays: [{ url: "wss://old.example.com", on: true }],
+        positions: {},
+      }),
+    );
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    el.setAttribute("relays", "wss://host.example.com");
+    document.body.appendChild(el);
+    await flush();
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({
+        relays: [{ url: "wss://new.example.com", on: true }],
+        positions: {},
+      }),
+    );
+    el.removeAttribute("relays");
+    await flush();
+    expect(el.shadowRoot?.querySelector(".chip")?.textContent).toContain("new.example.com");
     el.remove();
   });
 });

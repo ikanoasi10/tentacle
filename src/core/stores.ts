@@ -63,15 +63,32 @@ export function cacheKeysToPrune(
   return [...expired, ...overflow].map((e) => e.pubkey);
 }
 
-function trimMem<T>(mem: Map<string, T>, atOf: (rec: T) => number): boolean {
-  const over = mem.size > STORE_CACHE_CAP;
-  if (over) {
-    const entries = [...mem].map(([pubkey, rec]) => ({ pubkey, at: atOf(rec) }));
-    cacheKeysToPrune(entries, STORE_CACHE_CAP, Number.NEGATIVE_INFINITY).forEach((k) =>
-      mem.delete(k),
-    );
-  }
-  return over;
+function trimMem<T>(mem: Map<string, T>, atOf: (rec: T) => number): string[] {
+  if (mem.size <= STORE_CACHE_CAP) return [];
+  const entries = [...mem].map(([pubkey, rec]) => ({ pubkey, at: atOf(rec) }));
+  const keys = cacheKeysToPrune(entries, STORE_CACHE_CAP, Number.NEGATIVE_INFINITY);
+  keys.forEach((k) => mem.delete(k));
+  return keys;
+}
+
+function pruneStoreInTx<T extends { pubkey: string }>(
+  store: IDBObjectStore,
+  atOf: (rec: T) => number,
+  retentionMs: number,
+) {
+  const count = store.count();
+  count.onsuccess = () => {
+    if (count.result <= STORE_CACHE_CAP) return;
+    const req = store.getAll();
+    req.onsuccess = () => {
+      const records = req.result as T[];
+      cacheKeysToPrune(
+        records.map((r) => ({ pubkey: r.pubkey, at: atOf(r) })),
+        STORE_CACHE_CAP,
+        Date.now() - retentionMs,
+      ).forEach((k) => store.delete(k));
+    };
+  };
 }
 
 function clearStores(db: IDBDatabase, names: string[]): Promise<void> {
@@ -90,6 +107,11 @@ function clearStores(db: IDBDatabase, names: string[]): Promise<void> {
 
 abstract class BaseStore {
   private db: Promise<IDBDatabase | null> | null = null;
+  protected generation = 0;
+
+  protected beginClear() {
+    this.generation += 1;
+  }
 
   async ready(): Promise<void> {
     await this.open();
@@ -103,14 +125,16 @@ abstract class BaseStore {
     atOf: (rec: T) => number,
     retentionMs: number,
   ): Promise<void> {
+    const generation = this.generation;
     const db = await this.open();
-    if (!db) return;
+    if (!db || generation !== this.generation) return;
     return new Promise((resolve) => {
       try {
         const tx = db.transaction(name, "readwrite");
         const store = tx.objectStore(name);
         const req = store.getAll();
         req.onsuccess = () => {
+          if (generation !== this.generation) return;
           const records = req.result as T[];
           const keys = cacheKeysToPrune(
             records.map((r) => ({ pubkey: r.pubkey, at: atOf(r) })),
@@ -120,6 +144,7 @@ abstract class BaseStore {
           keys.forEach((k) => store.delete(k));
         };
         tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
         tx.onabort = () => resolve();
       } catch {
         resolve();
@@ -141,23 +166,29 @@ export class RelayListStore extends BaseStore {
   }
 
   async load(pubkey: string): Promise<StoredRelayList | undefined> {
-    const hit = this.mem.get(pubkey);
+    const hit = this.get(pubkey);
     if (hit) return hit;
+    const generation = this.generation;
     const db = await this.open();
-    if (!db) return undefined;
+    if (!db || generation !== this.generation) return this.get(pubkey);
     return new Promise((resolve) => {
       try {
-        const req = db.transaction("lists").objectStore("lists").get(pubkey);
+        const tx = db.transaction("lists", "readwrite");
+        const store = tx.objectStore("lists");
+        const req = store.get(pubkey);
         req.onsuccess = () => {
+          if (generation !== this.generation) return resolve(this.get(pubkey));
           const raw = req.result as StoredRelayList | undefined;
           const cur = this.mem.get(pubkey);
-          if (raw && isNewerReplaceable({ created_at: raw.createdAt, id: raw.eventId }, cur))
+          if (raw && isNewerReplaceable({ created_at: raw.createdAt, id: raw.eventId }, cur)) {
             this.mem.set(pubkey, raw);
-          resolve(this.mem.get(pubkey));
+            trimMem(this.mem, (r) => r.fetchedAt).forEach((k) => store.delete(k));
+          }
+          resolve(this.get(pubkey));
         };
-        req.onerror = () => resolve(this.mem.get(pubkey));
+        req.onerror = () => resolve(this.get(pubkey));
       } catch {
-        resolve(this.mem.get(pubkey));
+        resolve(this.get(pubkey));
       }
     });
   }
@@ -165,24 +196,33 @@ export class RelayListStore extends BaseStore {
   put(ev: NostrEvent) {
     if (ev.kind !== 10002) return;
     if (!isNewerReplaceable(ev, this.mem.get(ev.pubkey))) return;
+    const generation = this.generation;
     const rec = relayListFromEvent(ev, Date.now());
     this.mem.set(ev.pubkey, rec);
-    if (trimMem(this.mem, (r) => r.fetchedAt)) void this.prune();
+    const evicted = trimMem(this.mem, (r) => r.fetchedAt);
     void this.open().then((db) => {
-      if (!db || this.mem.get(ev.pubkey) !== rec) return;
+      if (!db || generation !== this.generation || this.mem.get(ev.pubkey) !== rec) return;
       try {
         const store = db.transaction("lists", "readwrite").objectStore("lists");
+        evicted.forEach((k) => store.delete(k));
         const get = store.get(ev.pubkey);
         get.onsuccess = () => {
+          if (generation !== this.generation) return;
           const cur = get.result as StoredRelayList | undefined;
-          if (isNewerReplaceable(ev, cur)) store.put(rec);
-          else if (cur) this.mem.set(ev.pubkey, cur);
+          if (isNewerReplaceable(ev, cur)) {
+            store.put(rec);
+            pruneStoreInTx<StoredRelayList>(store, (r) => r.fetchedAt ?? 0, CACHE_RETENTION_MS);
+          } else if (cur) {
+            this.mem.set(ev.pubkey, cur);
+            trimMem(this.mem, (r) => r.fetchedAt);
+          }
         };
       } catch {}
     });
   }
 
   async clear() {
+    this.beginClear();
     this.mem.clear();
     const db = await this.open();
     if (!db) return;
@@ -190,6 +230,11 @@ export class RelayListStore extends BaseStore {
   }
 
   protected async prune(): Promise<void> {
+    const cutoff = Date.now() - CACHE_RETENTION_MS;
+    [...this.mem].forEach(([k, r]) => {
+      if ((r.fetchedAt ?? 0) < cutoff) this.mem.delete(k);
+    });
+    trimMem(this.mem, (r) => r.fetchedAt);
     await this.pruneStore<StoredRelayList>("lists", (r) => r.fetchedAt ?? 0, CACHE_RETENTION_MS);
   }
 }
@@ -259,24 +304,32 @@ export class ProfileStore extends BaseStore {
   }
 
   async load(pubkey: string): Promise<StoredProfile | undefined> {
-    const hit = this.mem.get(pubkey);
+    const hit = this.get(pubkey);
     if (hit) return hit;
+    const generation = this.generation;
     const db = await this.open();
-    if (!db) return undefined;
+    if (!db || generation !== this.generation) return this.get(pubkey);
     return new Promise((resolve) => {
       try {
-        const req = db.transaction("profiles").objectStore("profiles").get(pubkey);
+        const tx = db.transaction("profiles", "readwrite");
+        const store = tx.objectStore("profiles");
+        const req = store.get(pubkey);
         req.onsuccess = () => {
+          if (generation !== this.generation) return resolve(this.get(pubkey));
           const raw = req.result as Partial<StoredProfile> | undefined;
-          if (!raw) return resolve(this.mem.get(pubkey));
+          if (!raw) return resolve(this.get(pubkey));
           const v = storedProfileFromRaw(pubkey, raw);
-          if (isNewerReplaceable({ created_at: v.createdAt, id: v.eventId }, this.mem.get(pubkey)))
+          if (
+            isNewerReplaceable({ created_at: v.createdAt, id: v.eventId }, this.mem.get(pubkey))
+          ) {
             this.mem.set(pubkey, v);
-          resolve(this.mem.get(pubkey));
+            trimMem(this.mem, (r) => r.fetchedAt).forEach((k) => store.delete(k));
+          }
+          resolve(this.get(pubkey));
         };
-        req.onerror = () => resolve(this.mem.get(pubkey));
+        req.onerror = () => resolve(this.get(pubkey));
       } catch {
-        resolve(this.mem.get(pubkey));
+        resolve(this.get(pubkey));
       }
     });
   }
@@ -285,24 +338,33 @@ export class ProfileStore extends BaseStore {
     const rec = profileFromEvent(ev, Date.now());
     if (!rec) return;
     if (!isNewerReplaceable(ev, this.mem.get(ev.pubkey))) return;
+    const generation = this.generation;
     this.mem.set(ev.pubkey, rec);
-    if (trimMem(this.mem, (r) => r.fetchedAt)) void this.prune();
+    const evicted = trimMem(this.mem, (r) => r.fetchedAt);
     this.missMem.delete(ev.pubkey);
     this.onUpdate(ev.pubkey, rec);
     void this.open().then((db) => {
-      if (!db || this.mem.get(ev.pubkey) !== rec) return;
+      if (!db || generation !== this.generation || this.mem.get(ev.pubkey) !== rec) return;
       try {
         const store = db.transaction("profiles", "readwrite").objectStore("profiles");
+        evicted.forEach((k) => store.delete(k));
         const get = store.get(ev.pubkey);
         get.onsuccess = () => {
+          if (generation !== this.generation) return;
           const raw = get.result as Partial<StoredProfile> | undefined;
           const cur = raw ? storedProfileFromRaw(ev.pubkey, raw) : undefined;
-          if (isNewerReplaceable(ev, cur)) store.put(rec);
-          else if (cur) this.mem.set(ev.pubkey, cur);
+          if (isNewerReplaceable(ev, cur)) {
+            store.put(rec);
+            pruneStoreInTx<StoredProfile>(store, (r) => r.fetchedAt ?? 0, CACHE_RETENTION_MS);
+          } else if (cur) {
+            this.mem.set(ev.pubkey, cur);
+            trimMem(this.mem, (r) => r.fetchedAt);
+          }
         };
       } catch {}
       try {
-        db.transaction("misses", "readwrite").objectStore("misses").delete(ev.pubkey);
+        if (generation === this.generation)
+          db.transaction("misses", "readwrite").objectStore("misses").delete(ev.pubkey);
       } catch {}
     });
   }
@@ -310,14 +372,21 @@ export class ProfileStore extends BaseStore {
   async missAt(pubkey: string): Promise<number | undefined> {
     const m = this.missMem.get(pubkey);
     if (m) return m;
+    const generation = this.generation;
     const db = await this.open();
-    if (!db) return undefined;
+    if (!db || generation !== this.generation) return undefined;
     return new Promise((resolve) => {
       try {
-        const req = db.transaction("misses").objectStore("misses").get(pubkey);
+        const tx = db.transaction("misses", "readwrite");
+        const store = tx.objectStore("misses");
+        const req = store.get(pubkey);
         req.onsuccess = () => {
+          if (generation !== this.generation) return resolve(undefined);
           const v = (req.result as { at: number } | undefined)?.at;
-          if (v) this.missMem.set(pubkey, v);
+          if (v) {
+            this.missMem.set(pubkey, v);
+            trimMem(this.missMem, (value) => value).forEach((k) => store.delete(k));
+          }
           resolve(v);
         };
         req.onerror = () => resolve(undefined);
@@ -328,17 +397,22 @@ export class ProfileStore extends BaseStore {
   }
 
   async putMiss(pubkey: string) {
+    const generation = this.generation;
     const at = Date.now();
     this.missMem.set(pubkey, at);
-    if (trimMem(this.missMem, (v) => v)) void this.prune();
+    const evicted = trimMem(this.missMem, (v) => v);
     const db = await this.open();
-    if (!db) return;
+    if (!db || generation !== this.generation) return;
     try {
-      db.transaction("misses", "readwrite").objectStore("misses").put({ pubkey, at });
+      const store = db.transaction("misses", "readwrite").objectStore("misses");
+      evicted.forEach((k) => store.delete(k));
+      store.put({ pubkey, at });
+      pruneStoreInTx<{ pubkey: string; at: number }>(store, (r) => r.at ?? 0, MISS_TTL_MS);
     } catch {}
   }
 
   async clear() {
+    this.beginClear();
     this.mem.clear();
     this.missMem.clear();
     const db = await this.open();
@@ -347,6 +421,16 @@ export class ProfileStore extends BaseStore {
   }
 
   protected async prune(): Promise<void> {
+    const cutoff = Date.now() - CACHE_RETENTION_MS;
+    [...this.mem].forEach(([k, r]) => {
+      if ((r.fetchedAt ?? 0) < cutoff) this.mem.delete(k);
+    });
+    trimMem(this.mem, (r) => r.fetchedAt);
+    const missCutoff = Date.now() - MISS_TTL_MS;
+    [...this.missMem].forEach(([k, at]) => {
+      if (at < missCutoff) this.missMem.delete(k);
+    });
+    trimMem(this.missMem, (v) => v);
     await Promise.all([
       this.pruneStore<StoredProfile>("profiles", (r) => r.fetchedAt ?? 0, CACHE_RETENTION_MS),
       this.pruneStore<{ pubkey: string; at: number }>("misses", (r) => r.at ?? 0, MISS_TTL_MS),

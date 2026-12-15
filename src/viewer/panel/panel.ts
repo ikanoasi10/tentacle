@@ -12,6 +12,7 @@ interface PanelDeps {
   beginImport: () => void;
   save: () => void;
   readOnly?: () => boolean;
+  hosted?: () => boolean;
   showLogin: () => boolean;
   launchLogin: () => void;
 }
@@ -79,13 +80,20 @@ export class SettingsPanel {
   syncImport() {
     const el = this.importEl();
     if (el)
-      el.hidden = !!this.deps.readOnly?.() || !(this.deps.showLogin() || this.settings.pubkey);
+      el.hidden =
+        !!this.deps.hosted?.() ||
+        !!this.deps.readOnly?.() ||
+        !(this.deps.showLogin() || this.settings.pubkey);
   }
 
   wireImport() {
     const easy = this.root.querySelector(".easywrap") as HTMLElement | null;
     easy?.addEventListener("action", () => {
-      if (this.deps.readOnly?.() || !(this.deps.showLogin() || this.settings.pubkey))
+      if (
+        this.deps.hosted?.() ||
+        this.deps.readOnly?.() ||
+        !(this.deps.showLogin() || this.settings.pubkey)
+      )
         throw new Error("tentacle-viewer: easy add is not available");
       if (this.settings.pubkey) this.importRelaysFn();
       else {
@@ -104,7 +112,7 @@ export class SettingsPanel {
     const box = this.chipsBox();
     if (!box) return;
     box.innerHTML = "";
-    if (this.deps.readOnly?.()) {
+    if (this.deps.readOnly?.() || this.deps.hosted?.()) {
       onRelays(this.settings).forEach((url) => {
         const chip = createChip(url, this.pool.statusOf(url));
         chip.removeButton.remove();
@@ -114,6 +122,8 @@ export class SettingsPanel {
     }
     const add = createAddBox();
     const submit = () => {
+      if (this.deps.hosted?.())
+        throw new Error("tentacle-viewer: relays are not editable in hosted mode");
       if (this.deps.readOnly?.())
         throw new Error("tentacle-viewer: relays are fixed by the relays attribute");
       const v = add.input.value.trim();
@@ -128,6 +138,8 @@ export class SettingsPanel {
     onRelays(this.settings).forEach((url) => {
       const chip = createChip(url, this.pool.statusOf(url));
       chip.removeButton.addEventListener("action", () => {
+        if (this.deps.hosted?.())
+          throw new Error("tentacle-viewer: relays are not editable in hosted mode");
         if (this.deps.readOnly?.())
           throw new Error("tentacle-viewer: relays are fixed by the relays attribute");
         this.removeRelayFn(url);

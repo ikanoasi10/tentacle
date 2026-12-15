@@ -175,3 +175,36 @@ describe("feedMode", () => {
     expect(isFollowFeed({ ...base, feed: "buzz" })).toBe(false);
   });
 });
+
+describe("legacy pubkey preservation", () => {
+  it("keeps a pre-migration pubkey through an embed save", () => {
+    const pk = "c".repeat(64);
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], positions: {}, pubkey: pk }));
+    const loaded = loadSettings();
+    expect(loaded.pubkey).toBeUndefined();
+    expect(loaded.legacyPubkey).toBe(pk);
+    const out = persistedSettings(
+      { relays: [], positions: {}, pubkey: "d".repeat(64) },
+      {},
+      loaded,
+    );
+    expect(out.pubkey).toBe(pk);
+    localStorage.removeItem(SETTINGS_KEY);
+  });
+
+  it("does not persist positions for attribute relays", () => {
+    const settings = {
+      relays: [{ url: "wss://host.example.com", on: true }],
+      positions: {
+        "wss://host.example.com": { x: 1, y: 1 },
+        "wss://user.example.com": { x: 2, y: 2 },
+      },
+    };
+    const stored = {
+      relays: [{ url: "wss://user.example.com", on: true }],
+      positions: { "wss://user.example.com": { x: 2, y: 2 } },
+    };
+    const out = persistedSettings(settings, { relays: settings.relays }, stored);
+    expect(out.positions).toEqual({ "wss://user.example.com": { x: 2, y: 2 } });
+  });
+});

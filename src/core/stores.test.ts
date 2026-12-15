@@ -913,3 +913,173 @@ describe("RelayListStore in-memory cache cap", () => {
     expect(store.get("trim-list-1000")).toBeDefined();
   });
 });
+
+describe("store clear generation and caps", () => {
+  const realIDB = globalThis.indexedDB;
+  afterEach(() => {
+    globalThis.indexedDB = realIDB;
+  });
+
+  it("does not resurrect writes that began before clear", async () => {
+    const profiles = new ProfileStore();
+    profiles.put(profFor("gen-p", "ev-g", 100, "gina"));
+    const miss = profiles.putMiss("gen-m");
+    const lists = new RelayListStore();
+    lists.put(listEv("gen-l", "ev-g", 100, [["r", "wss://w1.example.com"]]));
+    await Promise.all([profiles.clear(), lists.clear(), miss]);
+    await flush();
+    expect(profiles.get("gen-p")).toBeUndefined();
+    expect(await profiles.missAt("gen-m")).toBeUndefined();
+    expect(lists.get("gen-l")).toBeUndefined();
+    expect(await new ProfileStore().load("gen-p")).toBeUndefined();
+    expect(await new RelayListStore().load("gen-l")).toBeUndefined();
+  }, 20000);
+
+  it("caps misses in memory even without a database", async () => {
+    globalThis.indexedDB = {
+      open: () => {
+        const req = { onupgradeneeded: null, onsuccess: null, onerror: null, result: null } as {
+          onupgradeneeded: (() => void) | null;
+          onsuccess: (() => void) | null;
+          onerror: (() => void) | null;
+          result: unknown;
+        };
+        queueMicrotask(() => req.onerror?.());
+        return req;
+      },
+    } as unknown as IDBFactory;
+    const store = new ProfileStore();
+    for (let i = 0; i <= 1000; i++) await store.putMiss(`cap-miss-${String(i).padStart(4, "0")}`);
+    expect(await store.missAt("cap-miss-0000")).toBeUndefined();
+    expect(await store.missAt("cap-miss-0001")).toBeTypeOf("number");
+    expect(await store.missAt("cap-miss-1000")).toBeTypeOf("number");
+  });
+
+  it("resolves ready when prune transactions abort, error, or throw", async () => {
+    for (const handler of ["onabort", "onerror"] as const) {
+      const txs: Record<string, unknown>[] = [];
+      globalThis.indexedDB = {
+        open: () => {
+          const req = {
+            onupgradeneeded: null,
+            onsuccess: null as (() => void) | null,
+            onerror: null,
+            result: {
+              transaction: () => {
+                const tx: Record<string, unknown> = {
+                  objectStore: () => ({
+                    getAll: () => ({ onsuccess: null, onerror: null, result: [] }),
+                  }),
+                };
+                txs.push(tx);
+                return tx;
+              },
+            },
+          };
+          queueMicrotask(() => req.onsuccess?.());
+          return req;
+        },
+      } as unknown as IDBFactory;
+      let done = false;
+      const pending = new ProfileStore().ready().then(() => {
+        done = true;
+      });
+      await flush();
+      expect(done).toBe(false);
+      txs.forEach((tx) => (tx[handler] as () => void)());
+      await pending;
+      expect(done).toBe(true);
+    }
+    globalThis.indexedDB = {
+      open: () => {
+        const req = {
+          onupgradeneeded: null,
+          onsuccess: null as (() => void) | null,
+          onerror: null,
+          result: {
+            transaction: () => {
+              throw new Error("no tx");
+            },
+          },
+        };
+        queueMicrotask(() => req.onsuccess?.());
+        return req;
+      },
+    } as unknown as IDBFactory;
+    await expect(new ProfileStore().ready()).resolves.toBeUndefined();
+    await expect(new RelayListStore().ready()).resolves.toBeUndefined();
+  });
+
+  it("caps the database on put, not only on ready", async () => {
+    const base = Date.now() - 3600 * 1000;
+    await new Promise<void>((resolve) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction("profiles", "readwrite");
+        tx.objectStore("profiles").clear();
+        for (let i = 0; i < 1000; i++)
+          tx.objectStore("profiles").put({
+            pubkey: `put-cap-${i}`,
+            name: `n${i}`,
+            createdAt: 1,
+            eventId: `e${i}`,
+            fetchedAt: base + i * 10,
+          });
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+      };
+    });
+    const store = new ProfileStore();
+    store.put(profFor("put-cap-new", "ev-new", 100, "new"));
+    await vi.waitFor(async () => {
+      const fresh = new ProfileStore();
+      expect(await fresh.load("put-cap-0")).toBeUndefined();
+      expect((await fresh.load("put-cap-new"))?.name).toBe("new");
+    });
+  }, 20000);
+
+  it("drops expired records from memory and database on ready", async () => {
+    const now = Date.now();
+    const day = 24 * 3600 * 1000;
+    await new Promise<void>((resolve) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(["profiles", "misses", "lists"], "readwrite");
+        tx.objectStore("profiles").put({
+          pubkey: "exp-p",
+          name: "old",
+          createdAt: 1,
+          eventId: "e1",
+          fetchedAt: now - 31 * day,
+        });
+        tx.objectStore("misses").put({ pubkey: "exp-m", at: now - 7 * 3600 * 1000 });
+        tx.objectStore("lists").put({
+          pubkey: "exp-l",
+          relays: [],
+          createdAt: 1,
+          eventId: "e2",
+          fetchedAt: now - 31 * day,
+        });
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+      };
+    });
+    const profiles = new ProfileStore();
+    expect((await profiles.load("exp-p"))?.name).toBe("old");
+    expect(await profiles.missAt("exp-m")).toBeTypeOf("number");
+    const lists = new RelayListStore();
+    expect(await lists.load("exp-l")).toBeDefined();
+    await Promise.all([profiles.ready(), lists.ready()]);
+    expect(profiles.get("exp-p")).toBeUndefined();
+    expect(await profiles.load("exp-p")).toBeUndefined();
+    expect(await profiles.missAt("exp-m")).toBeUndefined();
+    expect(lists.get("exp-l")).toBeUndefined();
+    expect(await lists.load("exp-l")).toBeUndefined();
+  });
+});

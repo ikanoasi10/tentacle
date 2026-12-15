@@ -4,6 +4,7 @@ import { onRelays, type HostConfig, type Settings } from "../settings";
 interface RelayDeps {
   settings: () => Settings;
   host: () => HostConfig;
+  hosted?: () => boolean;
   save: () => void;
   onAdded: (url: string, urls: string[]) => void;
   onRemoved: (url: string, urls: string[]) => void;
@@ -13,10 +14,12 @@ export class RelayControl {
   constructor(private deps: RelayDeps) {}
 
   add(raw: string, manual = false) {
+    if (manual && this.deps.hosted?.())
+      throw new Error("tentacle-viewer: relays are not editable in hosted mode");
     if (manual && this.deps.host().relays)
       throw new Error("tentacle-viewer: relays are fixed by the relays attribute");
     const url = normalizeRelayUrl(raw);
-    if (!url || this.deps.host().relays) return;
+    if (!url || this.deps.host().relays || this.deps.hosted?.()) return;
     const settings = this.deps.settings();
     const entry = settings.relays.find((r) => r.url === url);
     if (entry?.on) return;
@@ -28,6 +31,8 @@ export class RelayControl {
   }
 
   remove(url: string) {
+    if (this.deps.hosted?.())
+      throw new Error("tentacle-viewer: relays are not editable in hosted mode");
     if (this.deps.host().relays)
       throw new Error("tentacle-viewer: relays are fixed by the relays attribute");
     const settings = this.deps.settings();

@@ -29,6 +29,17 @@ describe("hosted mode", () => {
       "Relay list",
     );
     expect(el.shadowRoot?.querySelector(".bombbtn")).toBeNull();
+    expect(el.shadowRoot?.querySelector(".addbox")).toBeNull();
+    expect((el.shadowRoot?.querySelector(".import") as HTMLElement | null)?.hidden).toBe(true);
+    const errors: unknown[] = [];
+    const handler = (e: ErrorEvent) => {
+      errors.push(e.error ?? e.message);
+      e.preventDefault();
+    };
+    window.addEventListener("error", handler);
+    el.shadowRoot?.querySelector(".easywrap")?.dispatchEvent(new CustomEvent("action"));
+    window.removeEventListener("error", handler);
+    expect(errors.length).toBeGreaterThan(0);
     el.remove();
   });
 

@@ -91,6 +91,10 @@ export class TentacleViewer extends HTMLElement {
   private identity: IdentityControl;
   private inert = false;
   private invalid = false;
+  private invalidRecovery = false;
+  private lifecycleGeneration = 0;
+  private clearQueue: Promise<void> = Promise.resolve();
+  private lastPubkeyNotified: string | undefined;
   private theme: ThemeControl | null = null;
   private feed: FeedControl | null = null;
   private bomb: BombControl | null = null;
@@ -112,6 +116,7 @@ export class TentacleViewer extends HTMLElement {
   private relayControl = new RelayControl({
     settings: () => this.settings,
     host: () => this.host,
+    hosted: () => this.flavor.hosted,
     save: () => this.save(),
     onAdded: (url, urls) => {
       this.panel.renderChips();
@@ -197,6 +202,7 @@ export class TentacleViewer extends HTMLElement {
       beginImport: () => this.identity.beginImport(),
       save: () => this.save(),
       readOnly: () => !!this.host.relays,
+      hosted: () => this.flavor.hosted,
       showLogin: () => this.showLogin,
       launchLogin: () => this.flavor.login?.launch(),
     });
@@ -227,7 +233,11 @@ export class TentacleViewer extends HTMLElement {
       return;
     }
     this.invalid = false;
-    this.syncKeyModeOnConnect();
+    const recovering = this.invalidRecovery;
+    this.invalidRecovery = false;
+    if (recovering) this.syncKeyModeOnRecovery();
+    else this.syncKeyModeOnConnect();
+    this.lastPubkeyNotified = this.settings.pubkey;
     setLocale(resolveLocale(this));
     this.readAttributes();
     this.startControls();
@@ -261,7 +271,7 @@ export class TentacleViewer extends HTMLElement {
     this.live = true;
     this.buzz.sync();
     if (this.keyMode === "session") this.session.start();
-    if (!this.localeRefreshing)
+    if (!this.localeRefreshing && !recovering)
       this.dispatchEvent(
         new CustomEvent("tentacle-ready", {
           detail: {
@@ -286,7 +296,10 @@ export class TentacleViewer extends HTMLElement {
     console.error(
       `tentacle-viewer: invalid ${invalid.join(", ")} attribute value; viewer is not displayed`,
     );
-    if (this.live) this.disconnectedCallback();
+    if (this.live) {
+      this.invalidRecovery = true;
+      this.teardown(false);
+    }
     this.invalid = true;
     this.root.innerHTML = "";
     activeViewer.current = this;
@@ -310,8 +323,14 @@ export class TentacleViewer extends HTMLElement {
     const theme = parseThemeAttribute(value);
     if (theme === null || this.host.theme === theme) return;
     if (theme) this.host.theme = theme;
-    else delete this.host.theme;
+    else {
+      delete this.host.theme;
+      this.stored = loadSettings();
+      this.settings.theme = this.stored.theme;
+      this.settings.customTheme = this.stored.customTheme;
+    }
     this.theme?.resolve();
+    this.theme?.refresh();
   }
 
   private applyRelaysAttribute(value: string | null) {
@@ -320,6 +339,8 @@ export class TentacleViewer extends HTMLElement {
     if (!relays) {
       if (!this.host.relays) return;
       delete this.host.relays;
+      this.stored = loadSettings();
+      this.settings.positions = { ...this.stored.positions, ...this.settings.positions };
       this.replaceRelaySet(this.stored.relays);
       return;
     }
@@ -370,6 +391,23 @@ export class TentacleViewer extends HTMLElement {
     } else if (!this.localeRefreshing) {
       this.dropPubkey();
     }
+  }
+
+  private syncKeyModeOnRecovery() {
+    const attr = this.getAttribute("pubkey");
+    if (attr === "session") {
+      if (this.keyMode !== "session") {
+        this.keyMode = "session";
+        this.dropPubkey();
+        this.session.start();
+      }
+      return;
+    }
+    if (this.keyMode === "session") {
+      this.session.stop();
+      this.keyMode = "pubkey";
+    }
+    this.syncPubkeyAttribute();
   }
 
   private dropPubkey() {
@@ -511,10 +549,17 @@ export class TentacleViewer extends HTMLElement {
     if (this.inert) return;
     if (this.invalid && !this.live) {
       if (activeViewer.current === this) activeViewer.current = null;
+      this.invalidRecovery = false;
+      this.session.stop();
       return;
     }
-    if (activeViewer.current === this) activeViewer.current = null;
-    if (!this.localeRefreshing) this.session.stop();
+    this.teardown(true);
+  }
+
+  private teardown(clearActive: boolean) {
+    this.lifecycleGeneration += 1;
+    if (clearActive && activeViewer.current === this) activeViewer.current = null;
+    if (!this.localeRefreshing && clearActive) this.session.stop();
     this.live = false;
     this.langObs?.disconnect();
     this.langObs = null;
@@ -645,8 +690,9 @@ export class TentacleViewer extends HTMLElement {
     return !!this.flavor.login && this.keyMode === "pubkey";
   }
 
-  private emitPubkeyChange(prev: string | undefined) {
-    if (this.settings.pubkey === prev) return;
+  private emitPubkeyChange(_prev?: string | undefined) {
+    if (this.settings.pubkey === this.lastPubkeyNotified) return;
+    this.lastPubkeyNotified = this.settings.pubkey;
     this.dispatchEvent(
       new CustomEvent("tentacle-pubkey-change", {
         detail: { pubkey: this.settings.pubkey ?? null },
@@ -684,14 +730,30 @@ export class TentacleViewer extends HTMLElement {
   clearLocalData(): Promise<void> {
     if (this.inert) return Promise.resolve();
     if (!this.live) throw new Error("tentacle-viewer: not connected yet");
-    return this.clearLocalDataNow();
+    const run = this.clearQueue.then(
+      () => this.clearLocalDataNow(),
+      () => this.clearLocalDataNow(),
+    );
+    this.clearQueue = run.catch(() => {});
+    return run;
   }
 
   private async clearLocalDataNow() {
+    if (!this.live) return;
+    const generation = this.lifecycleGeneration;
     const prevPubkey = this.settings.pubkey;
     this.flavor.onClearLocalData?.();
+    this.pool.clearWants();
+    this.buzz.cancelFetch();
     onRelays(this.settings).forEach((url) => this.nodeControl.remove(url));
     await Promise.all([this.profiles.clear(), this.relayLists.clear(), this.clearShellCache()]);
+    if (generation !== this.lifecycleGeneration || !this.live) {
+      try {
+        localStorage.removeItem(SETTINGS_KEY);
+      } catch {}
+      this.stored = loadSettings();
+      return;
+    }
     this.pool.clearWants();
     try {
       localStorage.removeItem(SETTINGS_KEY);
