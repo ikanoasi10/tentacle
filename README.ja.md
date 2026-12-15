@@ -40,19 +40,13 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 
 ### 鍵の優先順位
 
-接続時の実効の公開鍵は、次の順で決まります（後が優先）。
+接続時は、保存済みの鍵、`pubkey` 属性、接続前に呼ばれた最後の妥当な `setPubkey()` / `clearPubkey()` の順に適用され、後のものが残ります。その後に `auto-login` が始まりますが、`pubkey` 属性や保存しない `setPubkey()` で指定された鍵は上書きしません。保存済みの鍵（`{ persist: true }` で保存したものを含む）は上書きします。
 
-1. 同じオリジンに保存済みの鍵（あれば）
-2. `pubkey` 属性（妥当な鍵が指定されている場合）
-3. 接続前に呼ばれた最後の妥当な `setPubkey()` / `clearPubkey()`（あれば。不正な `setPubkey()` はキューされず、先にキューされた呼び出しも置き換えません）
+接続後は、`pubkey` 属性の変更や `setPubkey()` で鍵を切り替えられます。保存しない `setPubkey()` で設定した鍵は `auto-login` で上書きされませんが、`{ persist: true }` で設定した鍵は保存済みの鍵として扱われるため、後から上書きされることがあります。`enableLogin()` 自体は鍵を選びません。ログイン UI を表示するだけで、ログイン後の `nlAuth` の処理と `setPubkey()` の呼び出しはホストページが行います。
 
-`auto-login` はその後に始まります。保存済みの鍵（`{ persist: true }` で保存したものを含む）は上書きしますが、`pubkey` 属性や保存しない `setPubkey()` でホストが固定した鍵は上書きしません。接続後に `pubkey` 属性を変更したり `setPubkey()` を呼んだりすると鍵が切り替わりますが、`auto-login` から守られるのはホストが固定した鍵（属性、または保存しない `setPubkey()`）だけです。接続後に `{ persist: true }` で設定した鍵は、その後の `nlAuth` login で上書きされることがあります。
+`pubkey` 属性の削除、`auto-login` の削除、`nlAuth` の logout は、その出所の鍵だけを解除し、保存済みの鍵があればそちらに戻ります。`clearPubkey()` は保存済みの鍵も消してゲストに戻りますが、`auto-login` がある場合は、その後の `nlAuth` login で再びその鍵が適用されます。
 
-`enableLogin()` 自体は鍵を選びません。ログイン UI を表示するだけです（メソッド参照）。ログインをどう扱うかはホストページが決め、`nlAuth` を受けて `setPubkey()` を（`{ persist: true }` 付きでも無しでも）呼ぶと、その呼び出しが上記の `setPubkey()` の規則に従います。
-
-`pubkey` 属性の削除、`auto-login` の削除、`nlAuth` の logout は、その出所の鍵だけを解除し、保存済みの鍵があればそちらに戻ります。`clearPubkey()` は保存済みの鍵も消してゲストに戻ります。ただし `auto-login` がある場合、その後の `nlAuth` login でその鍵が再び適用されます（接続前にキューした `clearPubkey()` の後でも同じです）。
-
-鍵については、同じオリジンに保存されるのは `setPubkey(pubkey, { persist: true })` で設定した鍵だけです。`pubkey` 属性、通常の `setPubkey()`、`auto-login` の鍵はホスト所有として保存されず、`enableLogin()` を呼んだかどうかで変わりません。同様に、`relays` / `theme` 属性の値や `addRelays()` で追加したリレーも、ビューア自身の保存設定を上書きしません。
+鍵で同じオリジンに保存されるのは、`setPubkey(pubkey, { persist: true })` で設定したものだけです。`pubkey` 属性、通常の `setPubkey()`、`auto-login` の鍵は保存されません。`relays` / `theme` 属性の値や `addRelays()` で追加したリレーも、ビューア自身の保存設定を上書きしません。
 
 ### メソッド
 

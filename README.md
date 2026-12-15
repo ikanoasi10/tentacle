@@ -40,19 +40,13 @@ All attributes are optional; none is required.
 
 ### Which key wins
 
-At connection, the effective public key is decided in this order (later wins):
+At connection, the saved key, the `pubkey` attribute, and the last valid pre-connection `setPubkey()` / `clearPubkey()` call are applied in that order, so the later one remains. `auto-login` starts after that, but it does not override a key set by the `pubkey` attribute or a non-persisting `setPubkey()`. It does override a saved key, including one saved with `{ persist: true }`.
 
-1. The key saved on the same origin, if any
-2. The `pubkey` attribute, if set to a valid key
-3. The last valid `setPubkey()` / `clearPubkey()` call made before connection, if any (an invalid `setPubkey()` is not queued and does not replace an earlier queued call)
+After connection, changing the `pubkey` attribute or calling `setPubkey()` switches the key. A key set by a non-persisting `setPubkey()` is not overridden by `auto-login`, while a key set with `{ persist: true }` counts as a saved key and can be overridden later. `enableLogin()` does not choose a key by itself; it only shows the login UI, and the host page handles `nlAuth` and calls `setPubkey()` after login.
 
-`auto-login` starts after that. It overrides a saved key (including one saved with `{ persist: true }`), but it never overrides a host-fixed key from the `pubkey` attribute or a non-persisting `setPubkey()`. After connection, changing the `pubkey` attribute or calling `setPubkey()` switches the key, but only a host-fixed key (the attribute or a non-persisting `setPubkey()`) is protected from `auto-login`: a key set with `{ persist: true }` after connection can still be overridden by a later `nlAuth` login.
+Removing the `pubkey` attribute, removing `auto-login`, or an `nlAuth` logout clears only the key that came from that source and returns to a saved key if any. `clearPubkey()` also clears the saved key and returns to a guest, but if `auto-login` is present, a later `nlAuth` login applies that key again.
 
-`enableLogin()` does not choose a key by itself; it only shows the login UI (see Methods). The host page decides what a login means by handling `nlAuth` and calling `setPubkey()` — with or without `{ persist: true }` — and that call then follows the `setPubkey()` rules above.
-
-Removing the `pubkey` attribute, removing `auto-login`, or an `nlAuth` logout clears only the key that came from that source and returns to a saved key if any. `clearPubkey()` also clears the saved key and returns to a guest — but if `auto-login` is present, a later `nlAuth` login applies that key again (including after a queued pre-connection `clearPubkey()`).
-
-As for keys, the only one saved on the same origin is a key set with `setPubkey(pubkey, { persist: true })`. Keys from the `pubkey` attribute, a plain `setPubkey()`, and `auto-login` are host-owned and never saved, whether or not `enableLogin()` was called. Likewise, `relays` and `theme` attribute values and relays added with `addRelays()` are not saved over the viewer's own saved settings.
+The only key saved on the same origin is one set with `setPubkey(pubkey, { persist: true })`. Keys from the `pubkey` attribute, a plain `setPubkey()`, and `auto-login` are not saved. Likewise, `relays` and `theme` attribute values and relays added with `addRelays()` are not saved over the viewer's own saved settings.
 
 ### Methods
 
