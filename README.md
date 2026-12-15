@@ -44,7 +44,7 @@ The key has exactly one source, decided when the element is first connected and 
 
 1. With a `pubkey` attribute: that key is used. Changing the attribute switches the key; removing it or giving an invalid value returns to guest. The key is not saved and never overwrites a saved key
 2. With an `auto-login` attribute: the host page's `window.nostr` (NIP-07 / nostr-login) is read with `getPublicKey()` only — it never signs — and that key is used. An `nlAuth` logout or removing the attribute returns to guest. The key is not saved and never overwrites a saved key
-3. With neither: the saved key (if any) is used. A key set with `setPubkey()` is saved, and `clearPubkey()` deletes it. The login UI is shown only after `enableLogin()` is called
+3. With neither: the saved key (if any) is used. A key set with `setPubkey()` is saved, and `clearPubkey()` deletes it. The embedded element shows no login UI
 
 `pubkey` and `auto-login` cannot be combined: with both present at first connection the element stays inert and an error is logged to the console (remove one and reconnect to recover). Presence is what counts, so `pubkey=""` and `auto-login="false"` still fix that source. A `pubkey` / `auto-login` attribute added after connection only takes effect when it matches the source (changing `pubkey` in case 1, toggling `auto-login` in case 2).
 
@@ -53,7 +53,6 @@ The key has exactly one source, decided when the element is first connected and 
 Call methods after the element is connected; calling them before connection throws.
 
 - `setPubkey(pubkey)` / `clearPubkey()`: set and clear the public key (hex or npub). Only available in case 3, and the key is saved. An invalid value makes `setPubkey()` return `false` and leaves the key unchanged. In cases 1 and 2 they throw
-- `enableLogin()`: show the login UI. Only available in case 3. The host page loads nostr-login; pressing a login button dispatches the standard `nlLaunch` event (`detail: "welcome-login"`) on `document`. Applying the result is also the host's job: on `nlAuth` login / signup, pass `window.nostr.getPublicKey()` to `setPubkey()`, and call `clearPubkey()` on logout
 - `addRelays(urls)`: add relays
 
 ### Events

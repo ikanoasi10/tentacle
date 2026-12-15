@@ -135,6 +135,7 @@ import { browserFlavor } from "./browser-flavor";
 import { defineViewer } from "./viewer";
 
 defineViewer(browserFlavor);
+defineViewer({ ...browserFlavor, loginUi: true }, "tentacle-viewer-official");
 
 describe("TentacleViewer card lifecycle (characterization)", () => {
   it("opens and closes the about card from its button", async () => {
@@ -1298,12 +1299,12 @@ describe("TentacleViewer auto-login", () => {
     const el = (await mountAuto({ "auto-login": "" })) as ViewerEl & {
       setPubkey: (v: string) => boolean;
       clearPubkey: () => void;
-      enableLogin: () => void;
+      enableLogin?: () => void;
     };
     await waitFor(() => keyColor(el) === rgbOf(host.pk));
     expect(() => el.setPubkey(fixed.pk)).toThrow(/auto-login/);
     expect(() => el.clearPubkey()).toThrow(/auto-login/);
-    expect(() => el.enableLogin()).toThrow(/auto-login/);
+    expect(el.enableLogin).toBeUndefined();
     expect(keyColor(el)).toBe(rgbOf(host.pk));
     el.remove();
   });
@@ -1357,7 +1358,7 @@ describe("TentacleViewer key modes and events", () => {
   type KeyEl = ViewerEl & {
     setPubkey: (v: string) => boolean;
     clearPubkey: () => void;
-    enableLogin: () => void;
+    enableLogin?: () => void;
   };
 
   function keyColor(el: ViewerEl): string {
@@ -1390,6 +1391,13 @@ describe("TentacleViewer key modes and events", () => {
   async function mountKey(attrs: Record<string, string> = {}): Promise<KeyEl> {
     const el = document.createElement("tentacle-viewer") as KeyEl;
     for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    document.body.appendChild(el);
+    await flush();
+    return el;
+  }
+
+  async function mountOfficial(): Promise<KeyEl> {
+    const el = document.createElement("tentacle-viewer-official") as KeyEl;
     document.body.appendChild(el);
     await flush();
     return el;
@@ -1461,7 +1469,7 @@ describe("TentacleViewer key modes and events", () => {
     const el = await mountKey({ pubkey: attr.pk });
     expect(() => el.setPubkey(fixed.pk)).toThrow(/pubkey/);
     expect(() => el.clearPubkey()).toThrow(/pubkey/);
-    expect(() => el.enableLogin()).toThrow(/pubkey/);
+    expect(el.enableLogin).toBeUndefined();
     el.setAttribute("auto-login", "");
     await flush();
     expect(keyColor(el)).toBe(rgbOf(attr.pk));
@@ -1473,7 +1481,7 @@ describe("TentacleViewer key modes and events", () => {
     const me = makeAuthor();
     expect(() => el.setPubkey(me.pk)).toThrow(/not connected/);
     expect(() => el.clearPubkey()).toThrow(/not connected/);
-    expect(() => el.enableLogin()).toThrow(/not connected/);
+    expect(el.enableLogin).toBeUndefined();
     expect(() => el.addRelays(["wss://relay.example.com"])).toThrow(/not connected/);
   });
 
@@ -1487,8 +1495,8 @@ describe("TentacleViewer key modes and events", () => {
     el.remove();
   });
 
-  it("launches nostr-login with nlLaunch once login is enabled, ignoring private globals", async () => {
-    const el = await mountKey();
+  it("launches nostr-login with nlLaunch on the official page, ignoring private globals", async () => {
+    const el = await mountOfficial();
     const legacy = vi.fn();
     const w = window as unknown as Record<string, unknown>;
     w.tentacleNostrLogin = false;
@@ -1497,7 +1505,6 @@ describe("TentacleViewer key modes and events", () => {
     const fn = (e: Event) => seen.push((e as CustomEvent).detail);
     document.addEventListener("nlLaunch", fn);
     try {
-      el.enableLogin();
       const easy = el.shadowRoot?.querySelector(".easywrap") as HTMLElement | null;
       expect(easy).not.toBeNull();
       easy?.dispatchEvent(new Event("action"));
@@ -1509,6 +1516,25 @@ describe("TentacleViewer key modes and events", () => {
       delete w.tentacleNostrLoginLaunch;
       el.remove();
     }
+  });
+
+  it("shows no login UI in the embedded element, and shows it on the official page", async () => {
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({ relays: [], positions: {}, feed: "follow" }),
+    );
+    const embedded = await mountKey();
+    const embeddedAccount = embedded.shadowRoot?.querySelector(".feedaccount") as HTMLElement;
+    const embeddedImport = embedded.shadowRoot?.querySelector(".import") as HTMLElement;
+    expect(embeddedAccount.hidden).toBe(true);
+    expect(embeddedImport.hidden).toBe(true);
+    embedded.remove();
+    const official = await mountOfficial();
+    const officialAccount = official.shadowRoot?.querySelector(".feedaccount") as HTMLElement;
+    const officialImport = official.shadowRoot?.querySelector(".import") as HTMLElement;
+    expect(officialAccount.hidden).toBe(false);
+    expect(officialImport.hidden).toBe(false);
+    official.remove();
   });
 
   it("saves the key set with setPubkey in self mode and clears it with clearPubkey", async () => {
@@ -1532,8 +1558,7 @@ describe("TentacleViewer key modes and events", () => {
   it("logging out from the feed clears the saved key in self mode", async () => {
     const stored = makeAuthor();
     seedStored(stored.pk);
-    const el = await mountKey();
-    el.enableLogin();
+    const el = await mountOfficial();
     const wrap = el.shadowRoot?.querySelector(".feedaccount ui-button") as HTMLElement | null;
     expect(wrap).not.toBeNull();
     wrap?.dispatchEvent(new Event("action"));

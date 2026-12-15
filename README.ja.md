@@ -44,7 +44,7 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 
 1. `pubkey` 属性がある場合：その鍵を使います。属性を変更すると鍵が切り替わり、削除・不正な値ではゲストになります。鍵は保存されず、保存済みの鍵も上書きしません
 2. `auto-login` 属性がある場合：ホストページの `window.nostr`（NIP-07 / nostr-login）を `getPublicKey()` だけで読み（署名はしません）、その鍵を使います。`nlAuth` の logout や属性の削除でゲストに戻ります。鍵は保存されず、保存済みの鍵も上書きしません
-3. どちらも無い場合：保存済みの鍵（あれば）を使います。`setPubkey()` で設定した鍵は保存され、`clearPubkey()` で消えます。ログイン UI は `enableLogin()` を呼んだときだけ表示されます
+3. どちらも無い場合：保存済みの鍵（あれば）を使います。`setPubkey()` で設定した鍵は保存され、`clearPubkey()` で消えます。埋め込み要素にログイン UI は表示されません
 
 `pubkey` と `auto-login` は併用できません。最初の接続時点で両方あると要素は動作せず、コンソールにエラーが出ます（片方を外して再接続すると動作します）。属性は有無で判定するため、`pubkey=""` や `auto-login="false"` でもその出所に固定されます。接続後に後から付けた `pubkey` / `auto-login` 属性は、出所が一致する場合にだけ効きます（1では `pubkey` の変更、2では `auto-login` の付け外し）。
 
@@ -53,7 +53,6 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 メソッドは接続後に呼んでください。接続前に呼ぶとエラーになります。
 
 - `setPubkey(pubkey)` / `clearPubkey()`：公開鍵の設定と解除（hex または npub）。出所3の場合だけ使え、設定した鍵は保存されます。不正な値では `setPubkey()` は `false` を返し、鍵は変わりません。出所1・2ではエラーになります
-- `enableLogin()`：ログイン UI を表示します。出所3の場合だけ使えます。nostr-login はホストページが読み込み、ログインボタンを押すと標準の `nlLaunch` イベント（`detail: "welcome-login"`）が `document` に発火します。ログイン結果の反映もホスト側の仕事で、`nlAuth` の login / signup で `window.nostr.getPublicKey()` の鍵を `setPubkey()` に渡し、logout で `clearPubkey()` を呼んでください
 - `addRelays(urls)`：リレーの追加
 
 ### イベント

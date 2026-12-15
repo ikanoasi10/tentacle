@@ -8,7 +8,7 @@ const initialAuth = new Promise<void>((resolve) => {
   document.addEventListener("nlAuth", done, { once: true });
   window.setTimeout(done, BOOT_AUTH_WAIT_MS);
 });
-defineViewer({ ...browserFlavor, bootReady: initialAuth });
+defineViewer({ ...browserFlavor, bootReady: initialAuth, loginUi: true });
 registerServiceWorker(import.meta.env.PROD);
 
 interface Nip07 {
@@ -19,15 +19,11 @@ interface TentacleViewerEl extends HTMLElement {
   setPubkey?: (v: string) => boolean;
   clearPubkey?: () => void;
   addRelays?: (urls: string[]) => void;
-  enableLogin?: () => void;
 }
 
 const nlStyle = document.createElement("style");
 nlStyle.textContent = "dialog:has(> nl-auth) { padding:0; border:0; background:transparent; }";
 document.head.appendChild(nlStyle);
-
-const viewer = document.querySelector("tentacle-viewer") as TentacleViewerEl | null;
-viewer?.enableLogin?.();
 
 const authState = { selfLogout: false, timer: 0 };
 

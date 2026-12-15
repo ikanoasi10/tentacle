@@ -112,7 +112,7 @@ export class TentacleViewer extends HTMLElement {
       hosted: this.flavor.hosted,
       relayPopOpen: this.relayPopOpen,
       totalCount: this.wired?.cardStage.totalCount() ?? 0,
-      loginEnabled: this.loginEnabled,
+      loginUi: this.loginUi,
     }),
     launchLogin: () => this.panel.launchLogin(),
   });
@@ -129,7 +129,6 @@ export class TentacleViewer extends HTMLElement {
   private loader = new LoaderControl(() => this.root);
   private resizeObs: ResizeObserver | null = null;
   private live = false;
-  private loginEnabled = false;
   private keyMode: "host" | "auto" | "self" | null = null;
   private localeRefreshing = false;
   private autoLogin = new AutoLoginControl({
@@ -172,7 +171,7 @@ export class TentacleViewer extends HTMLElement {
       beginImport: () => this.identity.beginImport(),
       save: () => this.save(),
       readOnly: () => !!this.host.relays,
-      loginEnabled: () => this.loginEnabled,
+      loginUi: () => this.loginUi,
     });
     this.identity = new IdentityControl({
       settings: this.settings,
@@ -319,7 +318,7 @@ export class TentacleViewer extends HTMLElement {
         this.empty.update();
       },
       buzzEnabled: () => !this.flavor.hosted,
-      loginEnabled: () => this.loginEnabled,
+      loginUi: () => this.loginUi,
       onLogin: () => this.panel.launchLogin(),
       onLogout: () => {
         this.clearPubkey();
@@ -524,12 +523,8 @@ export class TentacleViewer extends HTMLElement {
     });
   }
 
-  enableLogin() {
-    if (this.inert) return;
-    this.requireSelfKeyMode("enableLogin");
-    this.loginEnabled = true;
-    this.panel.showLogin();
-    this.feed?.showLogin();
+  private get loginUi(): boolean {
+    return !!this.flavor.loginUi && this.keyMode === "self";
   }
 
   addRelays(urls: string[]) {

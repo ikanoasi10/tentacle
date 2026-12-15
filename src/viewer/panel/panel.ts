@@ -12,7 +12,7 @@ interface PanelDeps {
   beginImport: () => void;
   save: () => void;
   readOnly?: () => boolean;
-  loginEnabled: () => boolean;
+  loginUi: () => boolean;
 }
 
 export class SettingsPanel {
@@ -75,13 +75,9 @@ export class SettingsPanel {
     });
   }
 
-  showLogin() {
-    this.syncImport();
-  }
-
   syncImport() {
     const el = this.importEl();
-    if (el) el.hidden = !(this.deps.loginEnabled() || this.settings.pubkey);
+    if (el) el.hidden = !(this.deps.loginUi() || this.settings.pubkey);
   }
 
   wireImport() {
