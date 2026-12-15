@@ -274,7 +274,7 @@ export class BuzzControl {
     const step = buzzWindowStep(
       this.session.windowSec,
       nowSec,
-      Math.floor(this.session.lastFetchAt / 1000),
+      Math.floor(this.session.watermarkAt / 1000),
     );
     const slice = await this.fetchSlice(
       relays,
@@ -300,6 +300,8 @@ export class BuzzControl {
       windowSec: step.nextWindowSec,
       at: Date.now(),
     });
+    if (slice.status === "ok" && step.untilSec === undefined)
+      this.dispatch({ type: "watermarkAdvanced", at: nowSec * 1000 });
     this.queue.prune(nowSec);
     if (this.active()) this.reschedule();
     if (wasReserved && this.active()) {
@@ -358,10 +360,12 @@ export class BuzzControl {
           ids.slice(i * BUZZ_NOTE_CHUNK, (i + 1) * BUZZ_NOTE_CHUNK),
         );
         const fetchedParts: (NostrEvent[] | null)[] = chunks.map(() => null);
+        const noteChunkFailed = { value: false };
         await runLimited(
           chunks.map((chunk, chunkIndex) => ({ chunk, chunkIndex })),
           BUZZ_CHUNK_CONCURRENCY,
           async ({ chunk, chunkIndex }) => {
+            if (noteChunkFailed.value) return;
             const result = await oneShotQueryResult(
               url,
               { kinds: [1], ids: chunk },
@@ -369,6 +373,7 @@ export class BuzzControl {
               chunk.length,
               signal,
             );
+            if (!result.ok) noteChunkFailed.value = true;
             fetchedParts[chunkIndex] = result.ok ? result.events : null;
           },
           signal,
@@ -407,10 +412,12 @@ export class BuzzControl {
           own.slice(i * BUZZ_NOTE_CHUNK, (i + 1) * BUZZ_NOTE_CHUNK),
         );
         const chunkOk: boolean[] = chunks.map(() => false);
+        const deletionChunkFailed = { value: false };
         await runLimited(
           chunks.map((chunk, chunkIndex) => ({ chunk, chunkIndex })),
           BUZZ_CHUNK_CONCURRENCY,
           async ({ chunk, chunkIndex }) => {
+            if (deletionChunkFailed.value) return;
             const ids = chunk.map((candidate) => candidate.event.id);
             const authors = [...new Set(chunk.map((candidate) => candidate.event.pubkey))];
             const result = await oneShotQueryResult(
@@ -421,6 +428,7 @@ export class BuzzControl {
               signal,
             );
             deletions.push(...result.events);
+            if (!result.ok) deletionChunkFailed.value = true;
             chunkOk[chunkIndex] = result.ok;
           },
           signal,

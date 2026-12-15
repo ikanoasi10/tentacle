@@ -174,7 +174,7 @@ export interface BuzzWindowStep {
 export function buzzWindowStep(
   windowSec: number,
   nowSec: number,
-  lastFetchSec = 0,
+  watermarkSec = 0,
 ): BuzzWindowStep {
   const expanding = windowSec < BUZZ_MAX_WINDOW_SEC;
   const nextWindowSec = !expanding
@@ -188,7 +188,7 @@ export function buzzWindowStep(
     nextWindowSec,
     sinceSec: expanding
       ? nowSec - nextWindowSec
-      : Math.max(nowSec - BUZZ_WINDOW_SEC, lastFetchSec - BUZZ_REFETCH_OVERLAP_SEC),
+      : Math.max(nowSec - BUZZ_WINDOW_SEC, watermarkSec - BUZZ_REFETCH_OVERLAP_SEC),
     untilSec: expanding && windowSec > 0 ? nowSec - windowSec : undefined,
   };
 }
