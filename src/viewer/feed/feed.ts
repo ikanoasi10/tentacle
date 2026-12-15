@@ -64,8 +64,10 @@ export class FeedControl {
   }
 
   private setSetting(v: string) {
-    if (this.deps.clearing?.())
+    if (this.deps.clearing?.()) {
+      this.refresh();
       throw new Error("tentacle-viewer: feed is not editable while clearing local data");
+    }
     if (v === "buzz" && !this.deps.buzzEnabled())
       throw new Error("tentacle-viewer: buzz feed is not available");
     if (v === "follow" && !this.followEnabled())

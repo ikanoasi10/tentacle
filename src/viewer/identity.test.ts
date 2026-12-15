@@ -41,7 +41,7 @@ function listEv(id: string, createdAt: number, urls: string[]): NostrEvent {
   };
 }
 
-function harness(relays: string[], withBusy = true, hosted = false) {
+function harness(relays: string[], withBusy = true, hosted = false, relaysFixed = false) {
   const settings = {
     relays: relays.map((url) => ({ url, on: true })),
     positions: {},
@@ -76,6 +76,7 @@ function harness(relays: string[], withBusy = true, hosted = false) {
     dropBacklog: () => drops.push(1),
     followAvailable: () => followState.available,
     hosted: () => hosted,
+    relaysFixed: () => relaysFixed,
     ...(withBusy ? { onImportBusy: (b: boolean) => busy.push(b) } : {}),
   });
   return {
@@ -1436,7 +1437,7 @@ describe("IdentityControl import cancellation and timeout", () => {
 
   it("settles an import whose relay list never arrives", async () => {
     vi.useFakeTimers();
-    const { identity, settings, busy } = harness(["wss://own.example.com"]);
+    const { identity, settings, busy, adds } = harness(["wss://own.example.com"]);
     settings.pubkey = PK;
     identity.importRelays();
     let settled = false;
@@ -1449,6 +1450,76 @@ describe("IdentityControl import cancellation and timeout", () => {
     await waiting;
     expect(settled).toBe(true);
     expect(busy.at(-1)).toBe(false);
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
+    vi.useRealTimers();
+  });
+
+  it("expires an armed import left by a stale list, and resumes an armed import on reconnect", async () => {
+    vi.useFakeTimers();
+    const { identity, settings, relayListWants } = harness(["wss://own.example.com"]);
+    settings.pubkey = PK;
+    identity.importRelays();
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    identity.importRelays();
+    identity.applyRelayList(listEv("ev0", 90, ["wss://stale.example.com"]));
+    await vi.advanceTimersByTimeAsync(RELAY_LIST_TIMEOUT_MS);
+    identity.resumeImport();
+    expect(relayListWants).toEqual([PK, PK]);
+    identity.beginImport();
+    identity.resumeImport();
+    expect(relayListWants).toEqual([PK, PK, PK]);
+    vi.useRealTimers();
+  });
+
+  it("times out during bootstrap lookup and discards its late result", async () => {
+    vi.useFakeTimers();
+    let release: (ev: unknown) => void = () => {};
+    lookups.relayListGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    lookups.relayList = 0;
+    const { identity, settings, adds, busy } = harness([]);
+    settings.pubkey = PK;
+    identity.importRelays();
+    await vi.advanceTimersByTimeAsync(RELAY_LIST_TIMEOUT_MS);
+    expect(busy.at(-1)).toBe(false);
+    release(listEv("ev1", 100, ["wss://listed.example.com"]));
+    await flush();
+    expect(adds).toEqual([]);
+    lookups.relayListGate = null;
+    lookups.relayListEv = null;
+    identity.importRelays();
+    await flush();
+    expect(lookups.relayList).toBe(2);
+    vi.useRealTimers();
+  });
+
+  it("rearming an import restarts its timeout", async () => {
+    vi.useFakeTimers();
+    const { identity, settings, busy } = harness(["wss://own.example.com"]);
+    settings.pubkey = PK;
+    identity.importRelays();
+    await vi.advanceTimersByTimeAsync(RELAY_LIST_TIMEOUT_MS - 1000);
+    identity.importRelays();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(busy.at(-1)).toBe(true);
+    await vi.advanceTimersByTimeAsync(RELAY_LIST_TIMEOUT_MS - 1000);
+    expect(busy.at(-1)).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("never uses lookup relays when relays are fixed by attribute", async () => {
+    lookups.relayList = 0;
+    lookups.contacts = 0;
+    const { identity, settings } = harness([], true, false, true);
+    settings.pubkey = PK;
+    settings.feed = "follow";
+    identity.importRelays();
+    identity.applyFeed();
+    await flush();
+    expect(lookups.relayList).toBe(0);
+    expect(lookups.contacts).toBe(0);
   });
 
   it("releases waiters when a lookup finishes after its generation was superseded", async () => {

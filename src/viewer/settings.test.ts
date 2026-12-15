@@ -177,6 +177,17 @@ describe("feedMode", () => {
 });
 
 describe("legacy pubkey preservation", () => {
+  it("scrubs legacy followees and unknown fields on load", () => {
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({ relays: [], positions: {}, followees: ["a".repeat(64)], unknown: 1 }),
+    );
+    loadSettings();
+    expect(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}")).not.toHaveProperty("followees");
+    expect(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}")).not.toHaveProperty("unknown");
+    localStorage.removeItem(SETTINGS_KEY);
+  });
+
   it("keeps a pre-migration pubkey through an embed save", () => {
     const pk = "c".repeat(64);
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], positions: {}, pubkey: pk }));

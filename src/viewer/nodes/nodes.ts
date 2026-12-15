@@ -124,7 +124,7 @@ export class NodeControl {
     this.dragging.add(url);
     const id = e.pointerId;
     const move = (ev: PointerEvent) => {
-      if (ev.pointerId !== id) return;
+      if (ev.pointerId !== id || this.deps.clearing?.()) return;
       const r = this.deps.stage().getBoundingClientRect();
       const fx = Math.min(DRAG_MAX_X, Math.max(DRAG_MIN_X, (ev.clientX - r.left) / r.width));
       const fy = Math.min(DRAG_MAX_Y, Math.max(DRAG_MIN_Y, (ev.clientY - r.top) / r.height));
@@ -137,6 +137,7 @@ export class NodeControl {
     const up = (ev: PointerEvent) => {
       if (ev.pointerId !== id) return;
       cleanupRef.fn?.();
+      if (this.deps.clearing?.()) return;
       this.nodes.forEach((_el, u) => this.place(u));
       const frac = this.nodeFrac.get(url);
       if (frac) this.deps.settings().positions[url] = { ...frac };

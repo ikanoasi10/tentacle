@@ -108,6 +108,19 @@ function clearStores(db: IDBDatabase, names: string[]): Promise<void> {
 abstract class BaseStore {
   private db: Promise<IDBDatabase | null> | null = null;
   protected generation = 0;
+  private suspendCount = 0;
+
+  suspend() {
+    this.suspendCount += 1;
+  }
+
+  resume() {
+    this.suspendCount = Math.max(0, this.suspendCount - 1);
+  }
+
+  protected get suspended(): boolean {
+    return this.suspendCount > 0;
+  }
 
   protected beginClear() {
     this.generation += 1;
@@ -166,6 +179,7 @@ export class RelayListStore extends BaseStore {
   }
 
   async load(pubkey: string): Promise<StoredRelayList | undefined> {
+    if (this.suspended) return undefined;
     const hit = this.get(pubkey);
     if (hit) return hit;
     const generation = this.generation;
@@ -194,6 +208,7 @@ export class RelayListStore extends BaseStore {
   }
 
   put(ev: NostrEvent) {
+    if (this.suspended) return;
     if (ev.kind !== 10002) return;
     if (!isNewerReplaceable(ev, this.mem.get(ev.pubkey))) return;
     const generation = this.generation;
@@ -304,6 +319,7 @@ export class ProfileStore extends BaseStore {
   }
 
   async load(pubkey: string): Promise<StoredProfile | undefined> {
+    if (this.suspended) return undefined;
     const hit = this.get(pubkey);
     if (hit) return hit;
     const generation = this.generation;
@@ -335,6 +351,7 @@ export class ProfileStore extends BaseStore {
   }
 
   put(ev: NostrEvent) {
+    if (this.suspended) return;
     const rec = profileFromEvent(ev, Date.now());
     if (!rec) return;
     if (!isNewerReplaceable(ev, this.mem.get(ev.pubkey))) return;
@@ -370,6 +387,7 @@ export class ProfileStore extends BaseStore {
   }
 
   async missAt(pubkey: string): Promise<number | undefined> {
+    if (this.suspended) return undefined;
     const m = this.missMem.get(pubkey);
     if (m) return m;
     const generation = this.generation;
@@ -397,6 +415,7 @@ export class ProfileStore extends BaseStore {
   }
 
   async putMiss(pubkey: string) {
+    if (this.suspended) return;
     const generation = this.generation;
     const at = Date.now();
     this.missMem.set(pubkey, at);

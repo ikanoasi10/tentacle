@@ -2121,6 +2121,59 @@ describe("TentacleViewer clear races and invalid key changes", () => {
     el.remove();
   });
 
+  it("defers ready until clear finishes when reconnected during clear", async () => {
+    seedClearSettings();
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    const readys: { relays: string[] }[] = [];
+    el.addEventListener("tentacle-ready", (e) => {
+      readys.push((e as CustomEvent<{ relays: string[] }>).detail);
+    });
+    document.body.appendChild(el);
+    await flush();
+    expect(readys).toHaveLength(1);
+    const gate = gateShellCache();
+    try {
+      const clearing = el.clearLocalData();
+      el.remove();
+      document.body.appendChild(el);
+      await flush();
+      expect(readys).toHaveLength(1);
+      gate.release();
+      await clearing;
+    } finally {
+      gate.restore();
+    }
+    expect(readys).toHaveLength(2);
+    expect(readys[1].relays).toEqual([]);
+    el.remove();
+  });
+
+  it("follows a clear from another tab and rejects stale UI after disconnect", async () => {
+    seedClearSettings();
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
+    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
+    const old = localStorage.getItem("tentacle-settings");
+    localStorage.removeItem("tentacle-settings");
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: "tentacle-settings", oldValue: old, newValue: null }),
+    );
+    await flush();
+    await flush();
+    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
+    expect(localStorage.getItem("tentacle-settings")).toBeNull();
+    const feedSeg = el.shadowRoot?.querySelector(".feedpanel ui-segmented-control") as unknown as {
+      value?: string;
+    } & HTMLElement;
+    el.remove();
+    feedSeg.value = "buzz";
+    expect(captureErrors(() => feedSeg.dispatchEvent(new Event("change"))).length).toBeGreaterThan(
+      0,
+    );
+    expect(localStorage.getItem("tentacle-settings")).toBeNull();
+  });
+
   it("does not revive settings when invalidated during clear, and notifies the key change on recovery", async () => {
     seedClearSettings();
     const first = makeAuthor();

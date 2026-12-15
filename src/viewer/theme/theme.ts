@@ -67,8 +67,10 @@ export class ThemeControl {
   }
 
   private setSetting(v: string) {
-    if (this.deps.clearing?.())
+    if (this.deps.clearing?.()) {
+      this.refresh();
       throw new Error("tentacle-viewer: theme is not editable while clearing local data");
+    }
     if (this.deps.override())
       throw new Error("tentacle-viewer: theme is fixed by the theme attribute");
     this.deps.settings.theme = v === "light" || v === "dark" || v === "custom" ? v : undefined;

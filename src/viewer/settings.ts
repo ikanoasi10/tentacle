@@ -70,8 +70,8 @@ export function loadSettings(): Settings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
       const p = JSON.parse(raw) as Settings;
-      if (Array.isArray(p.relays) && p.relays.every(isRelayEntry))
-        return {
+      if (Array.isArray(p.relays) && p.relays.every(isRelayEntry)) {
+        const loaded: Settings = {
           relays: relayEntries(p.relays),
           positions: validPositions(p.positions),
           legacyPubkey:
@@ -87,6 +87,19 @@ export function loadSettings(): Settings {
           customTheme: isValidCustomTheme(p.customTheme) ? p.customTheme : undefined,
           dataSaver: p.dataSaver === true ? true : undefined,
         };
+        const known = new Set([
+          "relays",
+          "positions",
+          "pubkey",
+          "feed",
+          "theme",
+          "customTheme",
+          "dataSaver",
+        ]);
+        if (Object.keys(p).some((k) => !known.has(k)))
+          localStorage.setItem(SETTINGS_KEY, JSON.stringify(persistedSettings(loaded, {}, loaded)));
+        return loaded;
+      }
     }
   } catch {}
   // allow-comment

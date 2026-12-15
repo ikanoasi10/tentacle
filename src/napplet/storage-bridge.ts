@@ -33,6 +33,10 @@ export async function installNappletStorage(storage: NappletStorage | undefined)
   const persist = (v: string | null) => {
     if (!storage) return;
     state.pending = { v };
+    if (v === null) {
+      flush();
+      return;
+    }
     if (state.timer === undefined) state.timer = window.setTimeout(flush, PERSIST_DELAY_MS);
   };
   const ls: Storage = {

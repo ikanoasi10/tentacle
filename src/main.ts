@@ -10,7 +10,8 @@ const SAVED_PUBKEY_KEY = "tentacle-pubkey";
 function savedPubkey(): string | null {
   try {
     const saved = parsePubkey(localStorage.getItem(SAVED_PUBKEY_KEY) ?? "");
-    const legacy = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as {
+    const parsed = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as unknown;
+    const legacy = (parsed && typeof parsed === "object" ? parsed : {}) as {
       pubkey?: unknown;
     } & Record<string, unknown>;
     const legacyPk = typeof legacy.pubkey === "string" ? parsePubkey(legacy.pubkey) : null;
@@ -25,7 +26,8 @@ function savedPubkey(): string | null {
   }
 }
 
-function applyPubkey(pk: string | null) {
+function applyPubkey(value: string | null) {
+  const pk = value ? parsePubkey(value) : null;
   try {
     if (pk) localStorage.setItem(SAVED_PUBKEY_KEY, pk);
     else localStorage.removeItem(SAVED_PUBKEY_KEY);
@@ -42,6 +44,8 @@ const initialAuth = new Promise<void>((resolve) => {
   document.addEventListener("nlAuth", done, { once: true });
   window.setTimeout(done, BOOT_AUTH_WAIT_MS);
 });
+const authState = { ownLogout: false, timer: 0, generation: 0 };
+
 defineViewer({
   ...browserFlavor,
   bootReady: initialAuth,
@@ -49,7 +53,10 @@ defineViewer({
     launch: () => document.dispatchEvent(new CustomEvent("nlLaunch", { detail: "welcome-login" })),
     logout: () => applyPubkey(null),
   },
-  onClearLocalData: () => applyPubkey(null),
+  onClearLocalData: () => {
+    authState.generation += 1;
+    applyPubkey(null);
+  },
 });
 registerServiceWorker(import.meta.env.PROD);
 
@@ -61,17 +68,16 @@ const nlStyle = document.createElement("style");
 nlStyle.textContent = "dialog:has(> nl-auth) { padding:0; border:0; background:transparent; }";
 document.head.appendChild(nlStyle);
 
-const authState = { ownLogout: false, timer: 0 };
-
 document.addEventListener("nlAuth", async (e) => {
   const detail = (e as CustomEvent).detail as { type?: string } | undefined;
   if (!viewer?.isConnected) return;
   if (detail?.type === "login" || detail?.type === "signup") {
     const nostr = (window as unknown as { nostr?: Nip07 }).nostr;
     if (!nostr) return;
+    const generation = authState.generation;
     try {
       const pk = await nostr.getPublicKey();
-      if (pk) {
+      if (pk && generation === authState.generation) {
         applyPubkey(pk);
         authState.ownLogout = true;
         window.clearTimeout(authState.timer);
@@ -82,6 +88,7 @@ document.addEventListener("nlAuth", async (e) => {
       }
     } catch {}
   } else if (detail?.type === "logout") {
+    authState.generation += 1;
     if (authState.ownLogout) {
       authState.ownLogout = false;
       window.clearTimeout(authState.timer);

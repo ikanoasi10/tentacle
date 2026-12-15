@@ -935,6 +935,25 @@ describe("store clear generation and caps", () => {
     expect(await new RelayListStore().load("gen-l")).toBeUndefined();
   }, 20000);
 
+  it("drops writes that arrive while suspended for clear", async () => {
+    const profiles = new ProfileStore();
+    const lists = new RelayListStore();
+    profiles.suspend();
+    lists.suspend();
+    profiles.put(profFor("susp-p", "ev-s", 100, "sue"));
+    await profiles.putMiss("susp-m");
+    lists.put(listEv("susp-l", "ev-s", 100, [["r", "wss://w1.example.com"]]));
+    await Promise.all([profiles.clear(), lists.clear()]);
+    profiles.resume();
+    lists.resume();
+    await flush();
+    expect(profiles.get("susp-p")).toBeUndefined();
+    expect(await profiles.missAt("susp-m")).toBeUndefined();
+    expect(lists.get("susp-l")).toBeUndefined();
+    expect(await new ProfileStore().load("susp-p")).toBeUndefined();
+    expect(await new RelayListStore().load("susp-l")).toBeUndefined();
+  }, 20000);
+
   it("caps misses in memory even without a database", async () => {
     globalThis.indexedDB = {
       open: () => {

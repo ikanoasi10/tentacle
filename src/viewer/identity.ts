@@ -17,6 +17,7 @@ export interface IdentityDeps {
   onImportBusy?: (busy: boolean) => void;
   followAvailable: () => boolean;
   hosted?: () => boolean;
+  relaysFixed?: () => boolean;
 }
 
 interface Watermark {
@@ -99,7 +100,7 @@ export class IdentityControl {
     this.clearImportTimer();
     this.importTimer = setTimeout(() => {
       this.importTimer = undefined;
-      if (!this.isAwaiting()) return;
+      if (!this.manualArmed) return;
       this.relayListGeneration++;
       if (this.bootstrap === "running") this.bootstrap = "tried";
       this.importPhase = "idle";
@@ -146,6 +147,10 @@ export class IdentityControl {
     this.importPhase = this.isAwaiting() ? "awaiting" : "armed";
   }
 
+  resumeImport() {
+    if (this.importPhase === "armed" && this.settings.pubkey) this.importRelays();
+  }
+
   importRelays() {
     const pk = this.settings.pubkey;
     if (!pk) return;
@@ -160,7 +165,6 @@ export class IdentityControl {
 
   private settleAwaitingList() {
     if (!this.isAwaiting()) return;
-    this.clearImportTimer();
     this.importPhase = "armed";
     this.notifyImportWaiters();
   }
@@ -185,7 +189,7 @@ export class IdentityControl {
   }
 
   async bootstrapFromLookup(pk: string) {
-    if (this.deps.hosted?.()) {
+    if (this.deps.hosted?.() || this.deps.relaysFixed?.()) {
       this.settleAwaitingList();
       return;
     }
@@ -235,7 +239,7 @@ export class IdentityControl {
 
   private ensureContacts(pk: string) {
     this.pool.wantContacts(pk);
-    if (this.deps.hosted?.()) return;
+    if (this.deps.hosted?.() || this.deps.relaysFixed?.()) return;
     if (!onRelays(this.settings).length) {
       void this.contactsFromLookup(pk);
       return;
@@ -248,7 +252,7 @@ export class IdentityControl {
   }
 
   private async contactsFromLookup(pk: string) {
-    if (this.deps.hosted?.()) return;
+    if (this.deps.hosted?.() || this.deps.relaysFixed?.()) return;
     if (this.contacts.triedFor === pk) return;
     this.contacts.triedFor = pk;
     const generation = this.contactsGeneration;
