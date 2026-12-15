@@ -2,9 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildCandidates,
+  candidateFrame,
+  evictRecommendEntries,
+  mergeRecommendEntries,
+  pickRecommendEntry,
+  pruneRecommendEntries,
+  recommendWindowStep,
   RecommendBudget,
   RecommendQueue,
   type RecommendCandidate,
+  type RecommendEntry,
 } from "./recommend";
 import { type NostrEvent } from "../types";
 
@@ -72,15 +79,13 @@ describe("buildCandidates", () => {
       [note("b", { createdAt: NOW - 10 }), note("a", { createdAt: NOW - 100 })],
     );
     expect(ids(built)).toEqual(["a", "b"]);
-    expect(built[0].reactions).toBe(2);
+    expect(built[0].reactors.length).toBe(2);
     expect(built[0].reactors).toEqual(["reactor1", "reactor2"]);
-    expect(built[0].discovery).toBe(false);
-    expect(built[0].discoveryEligible).toBe(true);
+    expect(candidateFrame(built[0], NOW)).toBe("main");
     expect(built[0].deliveredBy).toEqual([RELAY]);
-    expect(built[1].reactions).toBe(1);
+    expect(built[1].reactors.length).toBe(1);
     expect(built[1].reactors).toEqual(["reactor1"]);
-    expect(built[1].discovery).toBe(true);
-    expect(built[1].discoveryEligible).toBe(true);
+    expect(candidateFrame(built[1], NOW)).toBe("discovery");
     expect(built[0]).not.toHaveProperty("seen");
   });
 
@@ -123,9 +128,9 @@ describe("buildCandidates", () => {
       [note("a")],
     );
     expect(ids(built)).toEqual(["a"]);
-    expect(built[0].reactions).toBe(1);
+    expect(built[0].reactors.length).toBe(1);
     expect(built[0].reactors).toEqual(["r1"]);
-    expect(built[0].discovery).toBe(true);
+    expect(candidateFrame(built[0], NOW)).toBe("discovery");
   });
 
   it("keeps one past reaction per reactor for replay, oldest first", () => {
@@ -140,7 +145,7 @@ describe("buildCandidates", () => {
       ],
       [note("a")],
     );
-    expect(built[0].reactions).toBe(2);
+    expect(built[0].reactors.length).toBe(2);
     expect(built[0].reactionEvents.map((e) => e.id)).toEqual(["r1-early", "r2-late"]);
   });
 
@@ -177,7 +182,7 @@ describe("buildCandidates", () => {
       [note("a"), note("b"), note("c")],
     );
     expect(ids(built)).toEqual(["a"]);
-    expect(built[0].reactions).toBe(2);
+    expect(built[0].reactors.length).toBe(2);
     expect(built[0].reactors).toEqual(["r1", "r2"]);
     expect(built[0].reactionEvents.map((e) => e.id)).toEqual(["a-r1", "a-r2"]);
   });
@@ -192,7 +197,7 @@ describe("buildCandidates", () => {
     );
     expect(tied[0].reactionEvents.map((e) => e.id)).toEqual(["a-reaction", "b"]);
     const many = build(reactionsFor("a", 20), [note("a")]);
-    expect(many[0].reactions).toBe(20);
+    expect(many[0].reactors.length).toBe(20);
     expect(many[0].reactionEvents).toHaveLength(16);
   });
 
@@ -202,7 +207,7 @@ describe("buildCandidates", () => {
       [note("a")],
     );
     expect(ids(built)).toEqual(["a"]);
-    expect(built[0].reactions).toBe(2);
+    expect(built[0].reactors.length).toBe(2);
   });
 
   it("takes the last e tag as the reaction target", () => {
@@ -275,8 +280,9 @@ describe("buildCandidates", () => {
     ({ age, count, discovery }) => {
       const built = build(reactionsFor("a", count), [note("a", { createdAt: NOW - age })]);
       expect(ids(built)).toEqual(["a"]);
-      expect(built[0].discovery).toBe(discovery);
-      expect(built[0].discoveryEligible).toBe(age <= 12 * HOUR);
+      expect(candidateFrame(built[0], NOW)).toBe(
+        discovery ? "discovery" : count >= 2 ? "main" : null,
+      );
     },
   );
 
@@ -290,12 +296,10 @@ describe("buildCandidates", () => {
   ])("keeps $name out of discovery but allows it in main", ({ tags }) => {
     const single = build(reactionsFor("a", 1), [note("a", { tags })]);
     expect(ids(single)).toEqual(["a"]);
-    expect(single[0].discovery).toBe(false);
-    expect(single[0].discoveryEligible).toBe(false);
+    expect(candidateFrame(single[0], NOW)).toBeNull();
     const built = build(reactionsFor("a", 2), [note("a", { tags })]);
     expect(ids(built)).toEqual(["a"]);
-    expect(built[0].discovery).toBe(false);
-    expect(built[0].discoveryEligible).toBe(false);
+    expect(candidateFrame(built[0], NOW)).toBe("main");
   });
 
   it("allows a quoted note with no e tag into discovery", () => {
@@ -306,8 +310,7 @@ describe("buildCandidates", () => {
     ];
     const built = build(reactionsFor("a", 1), [note("a", { tags })]);
     expect(ids(built)).toEqual(["a"]);
-    expect(built[0].discovery).toBe(true);
-    expect(built[0].discoveryEligible).toBe(true);
+    expect(candidateFrame(built[0], NOW)).toBe("discovery");
   });
 
   it.each([
@@ -384,7 +387,7 @@ describe("buildCandidates", () => {
     );
     expect(ids(built)).toEqual(["a"]);
     expect(built[0].event.pubkey).toBe("author");
-    expect(built[0].reactions).toBe(2);
+    expect(built[0].reactors.length).toBe(2);
     expect(built[0].deliveredBy).toEqual([RELAY, relay2]);
   });
 
@@ -412,36 +415,33 @@ describe("buildCandidates", () => {
 
 interface CandOpts {
   discovery?: boolean;
-  discoveryEligible?: boolean;
   reactions?: number;
   reactors?: string[];
   createdAt?: number;
   deliveredBy?: string[];
   reactionEvents?: NostrEvent[];
+  tags?: string[][];
 }
 
 const cand = (id: string, author: string = id, opts: CandOpts = {}): RecommendCandidate => {
   const reactions = opts.reactions ?? (opts.discovery ? 1 : 2);
   return {
-    event: note(id, { author, createdAt: opts.createdAt ?? NOW - 60 }),
+    event: note(id, { author, createdAt: opts.createdAt ?? NOW - 60, tags: opts.tags }),
     deliveredBy: opts.deliveredBy ?? [RELAY],
-    reactions,
     reactors: opts.reactors ?? Array.from({ length: reactions }, (_, i) => `reactor${i + 1}`),
     reactionEvents: opts.reactionEvents ?? [],
-    discovery: opts.discovery ?? false,
-    discoveryEligible: opts.discoveryEligible ?? opts.discovery ?? false,
   };
 };
 
 const queueWith = (candidates: RecommendCandidate[]): RecommendQueue => {
   const queue = new RecommendQueue();
-  queue.merge(candidates);
+  queue.merge(candidates, NOW);
   return queue;
 };
 
 const serve = (queue: RecommendQueue, exclude?: ReadonlySet<string>): string | null => {
-  const item = queue.next(exclude);
-  if (item) queue.confirm(item);
+  const item = queue.next(NOW, exclude);
+  if (item) queue.confirm(item.event.id);
   return item?.event.id ?? null;
 };
 
@@ -449,8 +449,8 @@ const take = (queue: RecommendQueue, count: number): (string | null)[] =>
   Array.from({ length: count }, () => serve(queue));
 
 const onlyCandidate = (queue: RecommendQueue, allIds: string[], id: string): string | null => {
-  const item = queue.next(new Set(allIds.filter((other) => other !== id)));
-  if (item) queue.reject(item);
+  const item = queue.next(NOW, new Set(allIds.filter((other) => other !== id)));
+  if (item) queue.reject(item.event.id);
   return item?.event.id ?? null;
 };
 
@@ -461,8 +461,8 @@ describe("RecommendQueue", () => {
       cand("d1", "d1", { discovery: true }),
       cand("d2", "d2", { discovery: true }),
     ]);
-    expect(queue.total()).toBe(10);
-    expect(queue.remaining()).toBe(10);
+    expect(queue.total(NOW)).toBe(10);
+    expect(queue.remaining(NOW)).toBe(10);
     expect(take(queue, 15)).toEqual([
       "m1",
       "m2",
@@ -480,20 +480,20 @@ describe("RecommendQueue", () => {
       "m4",
       "d1",
     ]);
-    expect(queue.remaining()).toBe(0);
-    expect(queue.total()).toBe(10);
+    expect(queue.remaining(NOW)).toBe(0);
+    expect(queue.total(NOW)).toBe(10);
   });
 
   it("counts remaining down only on confirm", () => {
     const queue = queueWith([cand("m1"), cand("m2"), cand("d1", "d1", { discovery: true })]);
-    expect(queue.remaining()).toBe(3);
-    const item = queue.next();
+    expect(queue.remaining(NOW)).toBe(3);
+    const item = queue.next(NOW);
     expect(item?.event.id).toBe("m1");
-    expect(queue.remaining()).toBe(3);
-    if (item) queue.confirm(item);
-    expect(queue.remaining()).toBe(2);
+    expect(queue.remaining(NOW)).toBe(3);
+    if (item) queue.confirm(item.event.id);
+    expect(queue.remaining(NOW)).toBe(2);
     expect(serve(queue)).toBe("m2");
-    expect(queue.remaining()).toBe(1);
+    expect(queue.remaining(NOW)).toBe(1);
   });
 
   it.each([
@@ -530,8 +530,8 @@ describe("RecommendQueue", () => {
   ])("serves the other frame with $name", ({ candidates, expected }) => {
     const queue = queueWith(candidates);
     expect(take(queue, expected.length)).toEqual(expected);
-    expect(queue.remaining()).toBe(0);
-    if (expected.length === 0) expect(queue.next()).toBeNull();
+    expect(queue.remaining(NOW)).toBe(0);
+    if (expected.length === 0) expect(queue.next(NOW)).toBeNull();
   });
 
   it("avoids serving the same author twice in a row within main", () => {
@@ -573,7 +573,7 @@ describe("RecommendQueue", () => {
       setup: () => {
         const queue = queueWith([cand("a1", "X"), cand("a2", "Y")]);
         take(queue, 2);
-        queue.merge([cand("u1", "Y"), cand("u2", "Z")]);
+        queue.merge([cand("u1", "Y"), cand("u2", "Z")], NOW);
         return queue;
       },
       expected: "u2",
@@ -583,7 +583,7 @@ describe("RecommendQueue", () => {
       setup: () => {
         const queue = queueWith([cand("a1", "X"), cand("a2", "Y")]);
         take(queue, 2);
-        queue.merge([cand("u1", "Y")]);
+        queue.merge([cand("u1", "Y")], NOW);
         return queue;
       },
       expected: "a1",
@@ -593,7 +593,7 @@ describe("RecommendQueue", () => {
       setup: () => {
         const queue = queueWith([cand("a1", "Y")]);
         take(queue, 1);
-        queue.merge([cand("u1", "Y")]);
+        queue.merge([cand("u1", "Y")], NOW);
         return queue;
       },
       expected: "u1",
@@ -612,10 +612,9 @@ describe("RecommendQueue", () => {
   });
 
   it("prefers the slot frame within a rung, falling back to the other frame", () => {
-    const nowSec = Math.floor(Date.now() / 1000);
     const mainSlot = queueWith([
-      cand("d1", "D", { discovery: true, createdAt: nowSec - 60 }),
-      cand("m1", "M", { createdAt: nowSec - 13 * HOUR }),
+      cand("d1", "D", { discovery: true, createdAt: NOW - 60 }),
+      cand("m1", "M", { createdAt: NOW - 13 * HOUR }),
     ]);
     expect(serve(mainSlot)).toBe("m1");
     const discoverySlot = queueWith([
@@ -625,10 +624,13 @@ describe("RecommendQueue", () => {
       cand("m4", "D"),
     ]);
     take(discoverySlot, 4);
-    discoverySlot.merge([
-      cand("m5", "E", { createdAt: nowSec - 60 }),
-      cand("d1", "F", { discovery: true, createdAt: nowSec - 13 * HOUR }),
-    ]);
+    discoverySlot.merge(
+      [
+        cand("m5", "E", { createdAt: NOW - 60 }),
+        cand("d1", "F", { discovery: true, createdAt: NOW - 60 }),
+      ],
+      NOW,
+    );
     expect(serve(discoverySlot)).toBe("d1");
     const fallback = queueWith([
       cand("m1", "A"),
@@ -637,20 +639,19 @@ describe("RecommendQueue", () => {
       cand("m4", "D"),
     ]);
     take(fallback, 4);
-    fallback.merge([cand("m5", "E")]);
+    fallback.merge([cand("m5", "E")], NOW);
     expect(serve(fallback)).toBe("m5");
   });
 
   it("ranks merged candidates by freshness bucket, then reactions", () => {
-    const nowSec = Math.floor(Date.now() / 1000);
     const queue = queueWith([
-      cand("old", "A", { reactions: 10, createdAt: nowSec - 13 * HOUR }),
-      cand("fresh", "B", { reactions: 2, createdAt: nowSec - HOUR }),
+      cand("old", "A", { reactions: 10, createdAt: NOW - 13 * HOUR }),
+      cand("fresh", "B", { reactions: 2, createdAt: NOW - HOUR }),
     ]);
     expect(serve(queue)).toBe("fresh");
     const byReactions = queueWith([
-      cand("low", "A", { reactions: 2, createdAt: nowSec - 60 }),
-      cand("high", "B", { reactions: 5, createdAt: nowSec - 60 }),
+      cand("low", "A", { reactions: 2, createdAt: NOW - 60 }),
+      cand("high", "B", { reactions: 5, createdAt: NOW - 60 }),
     ]);
     expect(serve(byReactions)).toBe("high");
   });
@@ -668,8 +669,8 @@ describe("RecommendQueue", () => {
   it("loops a single candidate without a gap", () => {
     const queue = queueWith([cand("a1", "A")]);
     expect(take(queue, 3)).toEqual(["a1", "a1", "a1"]);
-    expect(queue.remaining()).toBe(0);
-    expect(queue.total()).toBe(1);
+    expect(queue.remaining(NOW)).toBe(0);
+    expect(queue.total(NOW)).toBe(1);
   });
 
   it("alternates two candidates by the same author without a gap", () => {
@@ -681,7 +682,7 @@ describe("RecommendQueue", () => {
     const queue = queueWith([cand("a1", "A"), cand("b1", "B"), cand("c1", "C")]);
     expect(serve(queue, new Set(["a1"]))).toBe("b1");
     expect(serve(queue, new Set(["a1", "c1"]))).toBe("b1");
-    expect(queue.next(new Set(["a1", "b1", "c1"]))).toBeNull();
+    expect(queue.next(NOW, new Set(["a1", "b1", "c1"]))).toBeNull();
     expect(serve(queue)).toBe("a1");
   });
 
@@ -694,29 +695,29 @@ describe("RecommendQueue", () => {
       cand("m5"),
       cand("d1", "d1", { discovery: true }),
     ]);
-    const first = queue.next();
+    const first = queue.next(NOW);
     expect(first?.event.id).toBe("m1");
-    expect(queue.next()).toBe(first);
-    expect(queue.next(new Set(["m1"]))).toBe(first);
-    if (first) queue.reject(first);
-    expect(queue.next()?.event.id).toBe("m1");
-    const pending = queue.next();
-    if (pending) queue.confirm(pending);
+    expect(queue.next(NOW)).toBe(first);
+    expect(queue.next(NOW, new Set(["m1"]))).toBe(first);
+    if (first) queue.reject(first.event.id);
+    expect(queue.next(NOW)?.event.id).toBe("m1");
+    const pending = queue.next(NOW);
+    if (pending) queue.confirm(pending.event.id);
     expect(take(queue, 4)).toEqual(["m2", "m3", "m4", "d1"]);
   });
 
   it("ignores confirm and reject for a candidate that is not pending", () => {
     const queue = queueWith([cand("a1", "A"), cand("b1", "B")]);
-    queue.confirm(cand("a1", "A"));
-    queue.reject(cand("a1", "A"));
-    const item = queue.next();
+    queue.confirm("a1");
+    queue.reject("a1");
+    const item = queue.next(NOW);
     expect(item?.event.id).toBe("a1");
-    queue.confirm(cand("b1", "B"));
-    queue.reject(cand("b1", "B"));
-    expect(queue.next()).toBe(item);
-    expect(queue.remaining()).toBe(2);
-    if (item) queue.confirm(item);
-    expect(queue.remaining()).toBe(1);
+    queue.confirm("b1");
+    queue.reject("b1");
+    expect(queue.next(NOW)).toBe(item);
+    expect(queue.remaining(NOW)).toBe(2);
+    if (item) queue.confirm(item.event.id);
+    expect(queue.remaining(NOW)).toBe(1);
     expect(serve(queue)).toBe("b1");
   });
 
@@ -729,30 +730,33 @@ describe("RecommendQueue", () => {
         reactionEvents: [reaction("a1", "r1", { id: "late", createdAt: NOW - 10 })],
       }),
     ]);
-    queue.merge([
-      cand("a1", "A", {
-        reactions: 2,
-        deliveredBy: [relay2, RELAY],
-        reactionEvents: [
-          reaction("a1", "r1", { id: "early", createdAt: NOW - 40 }),
-          reaction("a1", "r2", { id: "r2", createdAt: NOW - 20 }),
-        ],
-      }),
-    ]);
-    expect(queue.total()).toBe(1);
-    const item = queue.next();
-    expect(item?.reactions).toBe(2);
-    expect(item?.discovery).toBe(false);
+    queue.merge(
+      [
+        cand("a1", "A", {
+          reactions: 2,
+          deliveredBy: [relay2, RELAY],
+          reactionEvents: [
+            reaction("a1", "r1", { id: "early", createdAt: NOW - 40 }),
+            reaction("a1", "r2", { id: "r2", createdAt: NOW - 20 }),
+          ],
+        }),
+      ],
+      NOW,
+    );
+    expect(queue.total(NOW)).toBe(1);
+    const item = queue.next(NOW);
+    expect(item?.reactors.length).toBe(2);
+    expect(candidateFrame(item!, NOW)).toBe("main");
     expect(item?.deliveredBy).toEqual([RELAY, relay2]);
     expect(item?.reactionEvents.map((e) => e.id)).toEqual(["early", "r2"]);
   });
 
   it("keeps the higher reaction count and main frame when merging a weaker copy", () => {
     const queue = queueWith([cand("a1", "A", { reactions: 5 })]);
-    queue.merge([cand("a1", "A", { discovery: true })]);
-    const item = queue.next();
-    expect(item?.reactions).toBe(5);
-    expect(item?.discovery).toBe(false);
+    queue.merge([cand("a1", "A", { discovery: true })], NOW);
+    const item = queue.next(NOW);
+    expect(item?.reactors.length).toBe(5);
+    expect(candidateFrame(item!, NOW)).toBe("main");
   });
 
   it("caps merged replay reactions at the card reaction cap, oldest first", () => {
@@ -767,7 +771,7 @@ describe("RecommendQueue", () => {
         ),
       }),
     ]);
-    const item = queue.next();
+    const item = queue.next(NOW);
     expect(item?.reactionEvents).toHaveLength(16);
     expect(item?.reactionEvents[0].id).toBe("r00");
     expect(item?.reactionEvents[15].id).toBe("r15");
@@ -776,8 +780,8 @@ describe("RecommendQueue", () => {
   it("merges duplicates inside one batch", () => {
     const relay2 = "wss://other.example.com";
     const queue = queueWith([cand("a1", "A"), cand("a1", "A", { deliveredBy: [relay2] })]);
-    expect(queue.total()).toBe(1);
-    expect(queue.next()?.deliveredBy).toEqual([RELAY, relay2]);
+    expect(queue.total(NOW)).toBe(1);
+    expect(queue.next(NOW)?.deliveredBy).toEqual([RELAY, relay2]);
   });
 
   it("leaves other candidates untouched when merging a duplicate", () => {
@@ -799,74 +803,75 @@ describe("RecommendQueue", () => {
         reactionEvents: [reaction("b1", "r9", { id: "b-r9", createdAt: NOW - 25 })],
       }),
     ]);
-    queue.merge([
-      cand("a1", "A", {
-        reactors: ["r3"],
-        deliveredBy: [relay2],
-        discoveryEligible: true,
-        reactionEvents: [reaction("a1", "r3", { id: "a-r3", createdAt: NOW - 20 })],
-      }),
-    ]);
-    expect(queue.total()).toBe(2);
-    const other = queue.next(new Set(["a1"]));
+    queue.merge(
+      [
+        cand("a1", "A", {
+          reactors: ["r3"],
+          deliveredBy: [relay2],
+          reactionEvents: [reaction("a1", "r3", { id: "a-r3", createdAt: NOW - 20 })],
+        }),
+      ],
+      NOW,
+    );
+    expect(queue.total(NOW)).toBe(2);
+    const other = queue.next(NOW, new Set(["a1"]));
     expect(other?.event.id).toBe("b1");
-    expect(other?.reactions).toBe(1);
+    expect(other?.reactors.length).toBe(1);
     expect(other?.reactors).toEqual(["r9"]);
     expect(other?.deliveredBy).toEqual([relay3]);
     expect(other?.reactionEvents.map((e) => e.id)).toEqual(["b-r9"]);
-    expect(other?.discovery).toBe(true);
-    expect(other?.discoveryEligible).toBe(true);
-    if (other) queue.reject(other);
-    const merged = queue.next(new Set(["b1"]));
+    expect(candidateFrame(other!, NOW)).toBe("discovery");
+    if (other) queue.reject(other.event.id);
+    const merged = queue.next(NOW, new Set(["b1"]));
     expect(merged?.event.id).toBe("a1");
-    expect(merged?.reactions).toBe(3);
+    expect(merged?.reactors.length).toBe(3);
     expect(merged?.reactors).toEqual(["r1", "r2", "r3"]);
     expect(merged?.deliveredBy).toEqual([RELAY, relay2]);
     expect(merged?.reactionEvents.map((e) => e.id)).toEqual(["a-r1", "a-r2", "a-r3"]);
-    expect(merged?.discovery).toBe(false);
+    expect(candidateFrame(merged!, NOW)).toBe("main");
   });
 
   it("preserves shown state, last author, and served count across merge", () => {
     const shown = queueWith([cand("a1", "A"), cand("b1", "B")]);
     expect(take(shown, 2)).toEqual(["a1", "b1"]);
-    shown.merge([cand("a1", "A", { reactions: 9 }), cand("b1", "B"), cand("c1", "C")]);
-    expect(shown.total()).toBe(3);
-    expect(shown.remaining()).toBe(1);
+    shown.merge([cand("a1", "A", { reactions: 9 }), cand("b1", "B"), cand("c1", "C")], NOW);
+    expect(shown.total(NOW)).toBe(3);
+    expect(shown.remaining(NOW)).toBe(1);
     expect(take(shown, 2)).toEqual(["c1", "a1"]);
 
     const lastAuthor = queueWith([cand("a1", "A")]);
     expect(serve(lastAuthor)).toBe("a1");
-    lastAuthor.merge([cand("a2", "A"), cand("b1", "B")]);
+    lastAuthor.merge([cand("a2", "A"), cand("b1", "B")], NOW);
     expect(serve(lastAuthor)).toBe("b1");
 
     const servedCount = queueWith([cand("m1"), cand("m2"), cand("m3"), cand("m4")]);
     take(servedCount, 4);
-    servedCount.merge([cand("m5"), cand("d1", "d1", { discovery: true })]);
+    servedCount.merge([cand("m5"), cand("d1", "d1", { discovery: true })], NOW);
     expect(serve(servedCount)).toBe("d1");
   });
 
   it("forgets unseen, shown, and pending candidates", () => {
     const unseen = queueWith([cand("a1", "A"), cand("b1", "B")]);
-    unseen.forget(cand("a1", "A"));
-    expect(unseen.total()).toBe(1);
-    expect(unseen.remaining()).toBe(1);
+    unseen.forget("a1");
+    expect(unseen.total(NOW)).toBe(1);
+    expect(unseen.remaining(NOW)).toBe(1);
     expect(take(unseen, 2)).toEqual(["b1", "b1"]);
 
     const shown = queueWith([cand("a1", "A"), cand("b1", "B"), cand("c1", "C")]);
     take(shown, 2);
-    shown.forget(cand("a1", "A"));
+    shown.forget("a1");
     expect(take(shown, 3)).toEqual(["c1", "b1", "c1"]);
 
     const pending = queueWith([cand("a1", "A"), cand("b1", "B")]);
-    const item = pending.next();
+    const item = pending.next(NOW);
     expect(item?.event.id).toBe("a1");
-    if (item) pending.forget(item);
-    expect(pending.total()).toBe(1);
+    if (item) pending.forget(item.event.id);
+    expect(pending.total(NOW)).toBe(1);
     expect(serve(pending)).toBe("b1");
 
     const unknown = queueWith([cand("a1", "A")]);
-    unknown.forget(cand("zz", "Z"));
-    expect(unknown.total()).toBe(1);
+    unknown.forget("zz");
+    expect(unknown.total(NOW)).toBe(1);
     expect(serve(unknown)).toBe("a1");
   });
 
@@ -877,21 +882,21 @@ describe("RecommendQueue", () => {
       cand("fresh", "C", { createdAt: NOW - 60 }),
     ]);
     queue.prune(NOW);
-    expect(queue.total()).toBe(2);
-    expect(queue.remaining()).toBe(2);
+    expect(queue.total(NOW)).toBe(2);
+    expect(queue.remaining(NOW)).toBe(2);
     expect(take(queue, 2)).toEqual(["fresh", "edge"]);
 
     const pending = queueWith([
       cand("old", "A", { createdAt: NOW - 24 * HOUR - 1 }),
       cand("fresh", "B", { createdAt: NOW - 60 }),
     ]);
-    const item = pending.next(new Set(["fresh"]));
+    const item = pending.next(NOW, new Set(["fresh"]));
     expect(item?.event.id).toBe("old");
     pending.prune(NOW);
-    expect(pending.total()).toBe(2);
-    if (item) pending.reject(item);
+    expect(pending.total(NOW)).toBe(2);
+    if (item) pending.reject(item.event.id);
     pending.prune(NOW);
-    expect(pending.total()).toBe(1);
+    expect(pending.total(NOW)).toBe(1);
     expect(serve(pending)).toBe("fresh");
   });
 
@@ -901,31 +906,65 @@ describe("RecommendQueue", () => {
     );
     const queue = queueWith(candidates);
     const allIds = candidates.map((c) => c.event.id);
-    expect(queue.total()).toBe(1000);
-    expect(queue.remaining()).toBe(1000);
+    expect(queue.total(NOW)).toBe(1000);
+    expect(queue.remaining(NOW)).toBe(1000);
     expect(onlyCandidate(queue, allIds, "n0004")).toBeNull();
     expect(onlyCandidate(queue, allIds, "n0005")).toBe("n0005");
     expect(onlyCandidate(queue, allIds, "n1004")).toBe("n1004");
   });
 
-  it.each([
-    { name: "the last shown candidate", confirmFirst: true },
-    { name: "the pending candidate", confirmFirst: false },
-  ])("keeps $name when evicting past the pool cap", ({ confirmFirst }) => {
+  it("evicts a shown candidate before unseen ones past the pool cap", () => {
     const queue = queueWith([cand("p", "P", { createdAt: NOW - 80_000 })]);
-    const held = queue.next();
-    expect(held?.event.id).toBe("p");
-    if (confirmFirst && held) queue.confirm(held);
+    expect(serve(queue)).toBe("p");
     const others = Array.from({ length: 1000 }, (_, i) =>
       cand(`n${String(i).padStart(4, "0")}`, `author${i}`, { createdAt: NOW - 2000 + i }),
     );
-    queue.merge(others);
-    expect(queue.total()).toBe(1000);
-    if (!confirmFirst && held) queue.reject(held);
+    queue.merge(others, NOW);
+    expect(queue.total(NOW)).toBe(1000);
+    const allIds = ["p", ...others.map((c) => c.event.id)];
+    expect(onlyCandidate(queue, allIds, "p")).toBeNull();
+    expect(onlyCandidate(queue, allIds, "n0000")).toBe("n0000");
+    expect(onlyCandidate(queue, allIds, "n0999")).toBe("n0999");
+  });
+
+  it("keeps the reserved candidate when evicting past the pool cap", () => {
+    const queue = queueWith([cand("p", "P", { createdAt: NOW - 80_000 })]);
+    const held = queue.next(NOW);
+    expect(held?.event.id).toBe("p");
+    expect(queue.pending()?.event.id).toBe("p");
+    const others = Array.from({ length: 1000 }, (_, i) =>
+      cand(`n${String(i).padStart(4, "0")}`, `author${i}`, { createdAt: NOW - 2000 + i }),
+    );
+    queue.merge(others, NOW);
+    expect(queue.total(NOW)).toBe(1000);
+    expect(queue.pending()?.event.id).toBe("p");
+    if (held) queue.reject(held.event.id);
     const allIds = ["p", ...others.map((c) => c.event.id)];
     expect(onlyCandidate(queue, allIds, "n0000")).toBeNull();
     expect(onlyCandidate(queue, allIds, "p")).toBe("p");
     expect(onlyCandidate(queue, allIds, "n0001")).toBe("n0001");
+  });
+
+  it("marks a candidate shown only on confirm of the reserved id", () => {
+    const queue = queueWith([cand("a1", "A"), cand("b1", "B")]);
+    expect(queue.pending()).toBeNull();
+    expect(queue.confirm("a1")).toBe(false);
+    expect(queue.reject("a1")).toBe(false);
+    const item = queue.next(NOW);
+    expect(item?.event.id).toBe("a1");
+    expect(queue.pending()).toBe(item);
+    expect(queue.remaining(NOW)).toBe(2);
+    expect(queue.confirm("b1")).toBe(false);
+    expect(queue.reject("b1")).toBe(false);
+    expect(queue.pending()).toBe(item);
+    expect(queue.reject("a1")).toBe(true);
+    expect(queue.pending()).toBeNull();
+    expect(queue.confirm("a1")).toBe(false);
+    expect(queue.remaining(NOW)).toBe(2);
+    expect(queue.next(NOW)?.event.id).toBe("a1");
+    expect(queue.confirm("a1")).toBe(true);
+    expect(queue.pending()).toBeNull();
+    expect(queue.remaining(NOW)).toBe(1);
   });
 
   it("does not mutate the candidates it was given", () => {
@@ -935,7 +974,7 @@ describe("RecommendQueue", () => {
     expect(serve(queue)).toBe("m1");
     expect(main.deliveredBy).toEqual([RELAY]);
     expect(discovery.deliveredBy).toEqual([RELAY]);
-    queue.merge([cand("m1", "m1", { deliveredBy: ["wss://other.example.com"] })]);
+    queue.merge([cand("m1", "m1", { deliveredBy: ["wss://other.example.com"] })], NOW);
     expect(main.deliveredBy).toEqual([RELAY]);
   });
 });
@@ -943,20 +982,20 @@ describe("RecommendQueue", () => {
 describe("RecommendQueue cross-slice promotion", () => {
   it("promotes a discovery candidate when a later slice adds another reactor", () => {
     const queue = new RecommendQueue();
-    queue.merge(build([reaction("a", "r1")], [note("a")]));
-    expect(queue.total()).toBe(1);
-    expect(queue.remaining()).toBe(1);
-    const first = queue.next();
-    expect(first?.reactions).toBe(1);
-    expect(first?.discovery).toBe(true);
-    if (first) queue.reject(first);
-    queue.merge(build([reaction("a", "r2")], [note("a")]));
-    expect(queue.total()).toBe(1);
-    expect(queue.remaining()).toBe(1);
-    const promoted = queue.next();
-    expect(promoted?.reactions).toBe(2);
+    queue.merge(build([reaction("a", "r1")], [note("a")]), NOW);
+    expect(queue.total(NOW)).toBe(1);
+    expect(queue.remaining(NOW)).toBe(1);
+    const first = queue.next(NOW);
+    expect(first?.reactors.length).toBe(1);
+    expect(candidateFrame(first!, NOW)).toBe("discovery");
+    if (first) queue.reject(first.event.id);
+    queue.merge(build([reaction("a", "r2")], [note("a")]), NOW);
+    expect(queue.total(NOW)).toBe(1);
+    expect(queue.remaining(NOW)).toBe(1);
+    const promoted = queue.next(NOW);
+    expect(promoted?.reactors.length).toBe(2);
     expect(promoted?.reactors).toEqual(["r1", "r2"]);
-    expect(promoted?.discovery).toBe(false);
+    expect(candidateFrame(promoted!, NOW)).toBe("main");
   });
 
   it.each([
@@ -965,35 +1004,37 @@ describe("RecommendQueue cross-slice promotion", () => {
     { name: "a note older than 12 hours", noteOpts: { createdAt: NOW - 20 * HOUR } },
   ])("holds $name at one reaction until a later slice promotes it", ({ noteOpts }) => {
     const queue = new RecommendQueue();
-    queue.merge(build([reaction("a", "r1")], [note("a", noteOpts)]));
-    expect(queue.total()).toBe(0);
-    expect(queue.remaining()).toBe(0);
-    expect(queue.next()).toBeNull();
-    queue.merge(build([reaction("a", "r2")], [note("a", noteOpts)]));
-    expect(queue.total()).toBe(1);
-    expect(queue.remaining()).toBe(1);
-    const promoted = queue.next();
+    queue.merge(build([reaction("a", "r1")], [note("a", noteOpts)]), NOW);
+    expect(queue.total(NOW)).toBe(0);
+    expect(queue.remaining(NOW)).toBe(0);
+    expect(queue.next(NOW)).toBeNull();
+    queue.merge(build([reaction("a", "r2")], [note("a", noteOpts)]), NOW);
+    expect(queue.total(NOW)).toBe(1);
+    expect(queue.remaining(NOW)).toBe(1);
+    const promoted = queue.next(NOW);
     expect(promoted?.event.id).toBe("a");
-    expect(promoted?.reactions).toBe(2);
+    expect(promoted?.reactors.length).toBe(2);
     expect(promoted?.reactors).toEqual(["r1", "r2"]);
-    expect(promoted?.discovery).toBe(false);
-    expect(promoted?.discoveryEligible).toBe(false);
+    expect(candidateFrame(promoted!, NOW)).toBe("main");
   });
 
   it("does not double count the same reactor across slices", () => {
     const queue = new RecommendQueue();
-    queue.merge(build([reaction("a", "r1", { id: "first" })], [note("a")]));
-    queue.merge(build([reaction("a", "r1", { id: "second" })], [note("a")]));
-    expect(queue.total()).toBe(1);
-    const item = queue.next();
-    expect(item?.reactions).toBe(1);
+    queue.merge(build([reaction("a", "r1", { id: "first" })], [note("a")]), NOW);
+    queue.merge(build([reaction("a", "r1", { id: "second" })], [note("a")]), NOW);
+    expect(queue.total(NOW)).toBe(1);
+    const item = queue.next(NOW);
+    expect(item?.reactors.length).toBe(1);
     expect(item?.reactors).toEqual(["r1"]);
-    expect(item?.discovery).toBe(true);
+    expect(candidateFrame(item!, NOW)).toBe("discovery");
   });
 
   it("keeps the earliest reaction per reactor when merging slices", () => {
     const queue = new RecommendQueue();
-    queue.merge(build([reaction("a", "r1", { id: "early", createdAt: NOW - 40 })], [note("a")]));
+    queue.merge(
+      build([reaction("a", "r1", { id: "early", createdAt: NOW - 40 })], [note("a")]),
+      NOW,
+    );
     queue.merge(
       build(
         [
@@ -1002,14 +1043,18 @@ describe("RecommendQueue cross-slice promotion", () => {
         ],
         [note("a")],
       ),
+      NOW,
     );
-    const item = queue.next();
-    expect(item?.reactions).toBe(2);
+    const item = queue.next(NOW);
+    expect(item?.reactors.length).toBe(2);
     expect(item?.reactors).toEqual(["r1", "r2"]);
     expect(item?.reactionEvents.map((e) => e.id)).toEqual(["early", "r2"]);
 
     const tied = new RecommendQueue();
-    tied.merge(build([reaction("a", "r1", { id: "a-first", createdAt: NOW - 30 })], [note("a")]));
+    tied.merge(
+      build([reaction("a", "r1", { id: "a-first", createdAt: NOW - 30 })], [note("a")]),
+      NOW,
+    );
     tied.merge(
       build(
         [
@@ -1018,40 +1063,189 @@ describe("RecommendQueue cross-slice promotion", () => {
         ],
         [note("a")],
       ),
+      NOW,
     );
-    expect(tied.next()?.reactionEvents.map((e) => e.id)).toEqual(["a-first", "r2"]);
+    expect(tied.next(NOW)?.reactionEvents.map((e) => e.id)).toEqual(["a-first", "r2"]);
   });
 
   it("unions reactors instead of keeping the larger count when merging", () => {
     const queue = queueWith([cand("a1", "A", { reactors: ["r1", "r2"] })]);
-    queue.merge([cand("a1", "A", { reactions: 1, reactors: ["r3"] })]);
-    const item = queue.next();
-    expect(item?.reactions).toBe(3);
+    queue.merge([cand("a1", "A", { reactions: 1, reactors: ["r3"] })], NOW);
+    const item = queue.next(NOW);
+    expect(item?.reactors.length).toBe(3);
     expect(item?.reactors).toEqual(["r1", "r2", "r3"]);
-    expect(item?.discovery).toBe(false);
+    expect(candidateFrame(item!, NOW)).toBe("main");
   });
 
-  it("derives reactions and discovery from reactors and eligibility on merge", () => {
+  it("derives the frame from reactors and the note itself on merge", () => {
     const queue = queueWith([
       cand("a1", "A", { reactions: 99, reactors: ["r2", "r1", "r1"], discovery: true }),
-      cand("b1", "B", { discovery: true, discoveryEligible: false }),
+      cand("b1", "B", { discovery: true, tags: [["e", "parent"]] }),
     ]);
-    expect(queue.total()).toBe(1);
-    expect(queue.remaining()).toBe(1);
-    const item = queue.next();
+    expect(queue.total(NOW)).toBe(1);
+    expect(queue.remaining(NOW)).toBe(1);
+    const item = queue.next(NOW);
     expect(item?.event.id).toBe("a1");
-    expect(item?.reactions).toBe(2);
+    expect(item?.reactors.length).toBe(2);
     expect(item?.reactors).toEqual(["r1", "r2"]);
-    expect(item?.discovery).toBe(false);
+    expect(candidateFrame(item!, NOW)).toBe("main");
   });
 
-  it("drops discovery when a later merge reports the note no longer eligible", () => {
+  it("drops discovery once the note ages past 12 hours", () => {
     const queue = queueWith([cand("a1", "A", { discovery: true })]);
-    expect(queue.total()).toBe(1);
-    queue.merge([cand("a1", "A", { discovery: true, discoveryEligible: false })]);
-    expect(queue.total()).toBe(0);
-    expect(queue.remaining()).toBe(0);
-    expect(queue.next()).toBeNull();
+    expect(queue.total(NOW)).toBe(1);
+    expect(queue.total(NOW + 12 * HOUR)).toBe(0);
+    expect(queue.remaining(NOW + 12 * HOUR)).toBe(0);
+    expect(queue.next(NOW + 12 * HOUR)).toBeNull();
+  });
+});
+
+describe("recommend decision functions", () => {
+  const entry = (
+    id: string,
+    servedSeq: number,
+    opts: CandOpts & { author?: string } = {},
+  ): RecommendEntry => ({ candidate: cand(id, opts.author ?? id, opts), servedSeq });
+  const entryIds = (entries: RecommendEntry[]): string[] =>
+    entries.map((e) => e.candidate.event.id);
+
+  it.each([
+    { name: "no reactors", candidate: cand("a", "A", { reactors: [] }), frame: null },
+    { name: "one reactor", candidate: cand("a", "A", { discovery: true }), frame: "discovery" },
+    {
+      name: "one reactor on a reply",
+      candidate: cand("a", "A", { discovery: true, tags: [["e", "parent"]] }),
+      frame: null,
+    },
+    {
+      name: "one reactor at exactly 12 hours",
+      candidate: cand("a", "A", { discovery: true, createdAt: NOW - 12 * HOUR }),
+      frame: "discovery",
+    },
+    {
+      name: "one reactor past 12 hours",
+      candidate: cand("a", "A", { discovery: true, createdAt: NOW - 12 * HOUR - 1 }),
+      frame: null,
+    },
+    {
+      name: "two reactors on a reply past 12 hours",
+      candidate: cand("a", "A", { createdAt: NOW - 20 * HOUR, tags: [["e", "parent"]] }),
+      frame: "main",
+    },
+  ])("classifies $name at pick time", ({ candidate, frame }) => {
+    expect(candidateFrame(candidate, NOW)).toBe(frame);
+  });
+
+  it("evicts shown entries oldest first, protecting unseen and reserved", () => {
+    const entries = [
+      entry("shown-new", 3),
+      entry("unseen-low", 0, { reactions: 2, createdAt: NOW - 20 * HOUR }),
+      entry("shown-old", 1),
+      entry("reserved", 2),
+      entry("unseen-high", 0, { reactions: 9 }),
+    ];
+    expect(
+      entryIds(evictRecommendEntries(entries, { reservedId: "reserved", nowSec: NOW, cap: 5 })),
+    ).toEqual(entryIds(entries));
+    expect(
+      entryIds(evictRecommendEntries(entries, { reservedId: "reserved", nowSec: NOW, cap: 4 })),
+    ).toEqual(["shown-new", "unseen-low", "reserved", "unseen-high"]);
+    expect(
+      entryIds(evictRecommendEntries(entries, { reservedId: "reserved", nowSec: NOW, cap: 2 })),
+    ).toEqual(["reserved", "unseen-high"]);
+    expect(
+      entryIds(evictRecommendEntries(entries, { reservedId: null, nowSec: NOW, cap: 1 })),
+    ).toEqual(["unseen-high"]);
+    expect(evictRecommendEntries([], { reservedId: null, nowSec: NOW, cap: 0 })).toEqual([]);
+  });
+
+  it("picks by ladder rung, then the discovery slot, then rank", () => {
+    const entries = [
+      entry("shown-diff", 1, { author: "B" }),
+      entry("unseen-same", 0, { author: "A", reactions: 9 }),
+      entry("unseen-diff-disc", 0, { author: "C", discovery: true }),
+      entry("unseen-diff-main", 0, { author: "D", reactions: 3 }),
+    ];
+    const pick = (served: number, exclude = new Set<string>()) =>
+      pickRecommendEntry(entries, { exclude, lastAuthor: "A", served, nowSec: NOW })?.candidate
+        .event.id;
+    expect(pick(3)).toBe("unseen-diff-main");
+    expect(pick(4)).toBe("unseen-diff-disc");
+    expect(pick(5)).toBe("unseen-diff-main");
+    expect(pick(9)).toBe("unseen-diff-disc");
+    expect(pick(3, new Set(["unseen-diff-main", "unseen-diff-disc"]))).toBe("shown-diff");
+    expect(pick(3, new Set(["unseen-diff-main", "unseen-diff-disc", "shown-diff"]))).toBe(
+      "unseen-same",
+    );
+    expect(
+      pickRecommendEntry([], { exclude: new Set(), lastAuthor: null, served: 0, nowSec: NOW }),
+    ).toBeNull();
+    expect(
+      pickRecommendEntry([entry("reply", 0, { discovery: true, tags: [["e", "parent"]] })], {
+        exclude: new Set(),
+        lastAuthor: null,
+        served: 0,
+        nowSec: NOW,
+      }),
+    ).toBeNull();
+  });
+
+  it("merges entries purely, preserving served order and evicting shown first", () => {
+    const entries = [entry("a1", 1, { author: "A" }), entry("b1", 0, { author: "B" })];
+    const merged = mergeRecommendEntries(
+      entries,
+      [cand("a1", "A", { reactors: ["r3"] }), cand("c1", "C")],
+      { reservedId: null, nowSec: NOW, cap: 2 },
+    );
+    expect(entryIds(merged)).toEqual(["b1", "c1"]);
+    const kept = mergeRecommendEntries(entries, [cand("a1", "A", { reactors: ["r3"] })], {
+      reservedId: null,
+      nowSec: NOW,
+    });
+    expect(kept[0].servedSeq).toBe(1);
+    expect(kept[0].candidate.reactors).toEqual(["r3", "reactor1", "reactor2"]);
+    expect(entries[0].candidate.reactors).toEqual(["reactor1", "reactor2"]);
+  });
+
+  it("prunes past 24 hours, keeping the boundary and the reserved entry", () => {
+    const entries = [
+      entry("old", 0, { createdAt: NOW - 24 * HOUR - 1 }),
+      entry("edge", 0, { createdAt: NOW - 24 * HOUR }),
+      entry("reserved-old", 0, { createdAt: NOW - 30 * HOUR }),
+    ];
+    expect(
+      entryIds(pruneRecommendEntries(entries, { reservedId: "reserved-old", nowSec: NOW })),
+    ).toEqual(["edge", "reserved-old"]);
+    expect(entryIds(pruneRecommendEntries(entries, { reservedId: null, nowSec: NOW }))).toEqual([
+      "edge",
+    ]);
+  });
+
+  it.each([
+    { windowSec: 0, next: 6 * HOUR, since: NOW - 6 * HOUR, until: undefined },
+    { windowSec: 6 * HOUR - 1, next: 6 * HOUR, since: NOW - 6 * HOUR, until: NOW - 6 * HOUR + 1 },
+    { windowSec: 6 * HOUR, next: 12 * HOUR, since: NOW - 12 * HOUR, until: NOW - 6 * HOUR },
+    {
+      windowSec: 12 * HOUR - 1,
+      next: 12 * HOUR,
+      since: NOW - 12 * HOUR,
+      until: NOW - 12 * HOUR + 1,
+    },
+    { windowSec: 12 * HOUR, next: 24 * HOUR, since: NOW - 24 * HOUR, until: NOW - 12 * HOUR },
+    {
+      windowSec: 24 * HOUR - 1,
+      next: 24 * HOUR,
+      since: NOW - 24 * HOUR,
+      until: NOW - 24 * HOUR + 1,
+    },
+    { windowSec: 24 * HOUR, next: 24 * HOUR, since: NOW - 6 * HOUR, until: undefined },
+    { windowSec: 25 * HOUR, next: 24 * HOUR, since: NOW - 6 * HOUR, until: undefined },
+  ])("steps the fetch window from $windowSec", ({ windowSec, next, since, until }) => {
+    expect(recommendWindowStep(windowSec, NOW)).toEqual({
+      nextWindowSec: next,
+      sinceSec: since,
+      untilSec: until,
+    });
   });
 });
 

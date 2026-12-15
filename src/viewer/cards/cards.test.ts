@@ -69,13 +69,73 @@ describe("CardStage show retry", () => {
       },
       deliveredBy: ["wss://relay.example.com"],
     };
-    stage_.show(item);
+    const acks: boolean[] = [];
+    stage_.show(item, (shown) => acks.push(shown));
     expect(root.querySelector(".card")).toBeNull();
+    expect(acks).toEqual([]);
     window.setTimeout(() => {
       sized = true;
     }, 600);
     await waitFor(() => root.querySelector(".card") !== null);
     expect(root.querySelector(".card .body")?.textContent).toContain("hello");
+    expect(acks).toEqual([true]);
+  });
+
+  it("acks not shown once retries run out on a zero-size stage", async () => {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<div class="stage"><svg class="edges"></svg><div class="cards"></div></div>`;
+    const stage = root.querySelector(".stage") as HTMLElement;
+    const svg = root.querySelector("svg.edges") as unknown as SVGSVGElement;
+    stage.getBoundingClientRect = () =>
+      ({
+        width: 0,
+        height: 0,
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const profiles = {
+      get: () => undefined,
+      load: async () => null,
+    } as unknown as ProfileStore;
+    const aggregator = { drain: () => {} } as unknown as Aggregator;
+    const stage_ = new CardStage({
+      root,
+      stage,
+      svg,
+      profiles,
+      aggregator,
+      authorRelays: () => null,
+      ownRelays: () => new Set<string>(),
+      nodeCenter: () => ({ x: 100, y: 100 }),
+      markDeliveredBy: () => {},
+      pulseNode: () => {},
+      onCardsChanged: () => {},
+    });
+    const acks: boolean[] = [];
+    stage_.show(
+      {
+        event: {
+          id: "evt-give-up",
+          pubkey: "pk-give-up",
+          created_at: 1700000000,
+          kind: 1,
+          tags: [],
+          content: "hello",
+          sig: "sig",
+        },
+        deliveredBy: ["wss://relay.example.com"],
+      },
+      (shown) => acks.push(shown),
+    );
+    await waitFor(() => acks.length === 1);
+    expect(acks).toEqual([false]);
+    expect(root.querySelector(".card")).toBeNull();
   });
 });
 

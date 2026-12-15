@@ -7,6 +7,7 @@ import {
   NODE_RING_RX,
   NODE_RING_RY,
   PIXEL_SHIFT_PX,
+  SHOW_RETRY_MAX,
   STAGE_CENTER_X,
   STAGE_CENTER_Y,
 } from "../constants";
@@ -117,4 +118,11 @@ export function frameSizeFor(w: number, h: number): { width: number; height: num
     width: Math.max(1, Math.round(w * scale)),
     height: Math.max(1, Math.round(h * scale)),
   };
+}
+
+export type ShowAttempt = "show" | "retry" | "give-up";
+
+export function showAttempt(width: number, height: number, retry: number): ShowAttempt {
+  if (width > 0 && height > 0) return "show";
+  return retry < SHOW_RETRY_MAX ? "retry" : "give-up";
 }
