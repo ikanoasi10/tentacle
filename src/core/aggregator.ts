@@ -122,6 +122,7 @@ export class Aggregator {
       window.clearTimeout(entry.timer);
       this.pending.delete(id);
       this.addTombstone(id, pubkey);
+      this.onDrop(id);
       return false;
     }
     const waiting = this.queued.get(id);
@@ -130,6 +131,7 @@ export class Aggregator {
       this.queue = this.queue.filter((i) => i.event.id !== id);
       this.queued.delete(id);
       this.addTombstone(id, pubkey);
+      this.onDrop(id);
       return false;
     }
     this.addTombstone(id, pubkey);
@@ -149,25 +151,33 @@ export class Aggregator {
   }
 
   removeRelay(url: string) {
+    const dropped: string[] = [];
     this.pending.forEach((entry, id) => {
       entry.deliveredBy.delete(url);
       if (entry.deliveredBy.size === 0) {
         window.clearTimeout(entry.timer);
         this.pending.delete(id);
+        dropped.push(id);
       }
     });
     this.queue = this.queue.filter((item) => {
       item.deliveredBy = item.deliveredBy.filter((r) => r !== url);
       if (item.deliveredBy.length > 0) return true;
       this.queued.delete(item.event.id);
+      dropped.push(item.event.id);
       return false;
     });
+    dropped.forEach((id) => this.onDrop(id));
   }
 
   dropBacklog() {
+    const dropped = [
+      ...new Set([...this.pending.keys(), ...this.queue.map((item) => item.event.id)]),
+    ];
     this.pending.forEach((entry) => window.clearTimeout(entry.timer));
     this.pending.clear();
     this.queue = [];
     this.queued.clear();
+    dropped.forEach((id) => this.onDrop(id));
   }
 }

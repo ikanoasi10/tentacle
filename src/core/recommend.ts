@@ -7,6 +7,10 @@ import {
   RECOMMEND_MAIN_MIN_REACTIONS,
   RECOMMEND_MAX_WINDOW_SEC,
   RECOMMEND_POOL_CAP,
+  RECOMMEND_REACTION_BUDGET,
+  RECOMMEND_REACTION_BUDGET_SAVER,
+  RECOMMEND_REACTION_LIMIT,
+  RECOMMEND_REACTION_LIMIT_SAVER,
   RECOMMEND_WINDOW_SEC,
 } from "../constants";
 import { reactionTargetId } from "./reactions";
@@ -17,8 +21,10 @@ export interface RecommendCandidate {
   event: NostrEvent;
   deliveredBy: string[];
   reactions: number;
+  reactors: string[];
   reactionEvents: NostrEvent[];
   discovery: boolean;
+  discoveryEligible: boolean;
 }
 
 function inWindow(createdAt: number, nowSec: number, windowSec: number): boolean {
@@ -60,6 +66,21 @@ function mergeReactionEvents(a: NostrEvent[], b: NostrEvent[]): NostrEvent[] {
     .slice(0, REACTION_CARD_CAP);
 }
 
+function sortedUnique(values: string[]): string[] {
+  return [...new Set(values)].sort((a, b) => a.localeCompare(b));
+}
+
+function isDiscovery(reactions: number, discoveryEligible: boolean): boolean {
+  return reactions === RECOMMEND_DISCOVERY_REACTIONS && discoveryEligible;
+}
+
+function isEligible(candidate: RecommendCandidate): boolean {
+  return (
+    candidate.reactions >= RECOMMEND_MAIN_MIN_REACTIONS ||
+    isDiscovery(candidate.reactions, candidate.discoveryEligible)
+  );
+}
+
 export function buildCandidates(
   reactionEvents: { event: NostrEvent; relay: string }[],
   notes: { event: NostrEvent; relay: string }[],
@@ -91,25 +112,56 @@ export function buildCandidates(
   return [...notesById.values()]
     .map(({ event, deliveredBy }) => {
       const byReactor = reactionsById.get(event.id);
-      const reactions = byReactor?.size ?? 0;
+      const reactors = sortedUnique([...(byReactor?.keys() ?? [])]);
+      const reactions = reactors.length;
+      const discoveryEligible =
+        !isReply(event) &&
+        contentWarning(event) === null &&
+        nowSec - event.created_at <= RECOMMEND_DISCOVERY_WINDOW_SEC;
       return {
         event,
         deliveredBy: [...deliveredBy],
         reactions,
+        reactors,
         reactionEvents: mergeReactionEvents([...(byReactor?.values() ?? [])], []),
-        discovery: reactions < RECOMMEND_MAIN_MIN_REACTIONS,
+        discovery: isDiscovery(reactions, discoveryEligible),
+        discoveryEligible,
       };
     })
-    .filter(
-      (c) =>
-        c.reactions >= RECOMMEND_MAIN_MIN_REACTIONS ||
-        (c.reactions === RECOMMEND_DISCOVERY_REACTIONS &&
-          !isReply(c.event) &&
-          contentWarning(c.event) === null &&
-          nowSec - c.event.created_at <= RECOMMEND_DISCOVERY_WINDOW_SEC),
-    )
+    .filter((c) => c.reactions >= RECOMMEND_DISCOVERY_REACTIONS)
     .sort(byRank(nowSec))
     .slice(0, RECOMMEND_POOL_CAP);
+}
+
+function distributeBudget(total: number, count: number, cap: number): number[] {
+  if (count <= 0) return [];
+  const base = Math.floor(total / count);
+  const extra = total % count;
+  return Array.from({ length: count }, (_, i) => Math.min(cap, base + (i < extra ? 1 : 0)));
+}
+
+export class RecommendBudget {
+  private reactionsLeft: number;
+  private noteIdsLeft: number;
+  private reactionLimit: number;
+
+  constructor(dataSaver: boolean) {
+    this.reactionsLeft = dataSaver ? RECOMMEND_REACTION_BUDGET_SAVER : RECOMMEND_REACTION_BUDGET;
+    this.noteIdsLeft = RECOMMEND_POOL_CAP;
+    this.reactionLimit = dataSaver ? RECOMMEND_REACTION_LIMIT_SAVER : RECOMMEND_REACTION_LIMIT;
+  }
+
+  sliceLimits(relayCount: number): { reactions: number[]; noteIds: number[] } {
+    return {
+      reactions: distributeBudget(this.reactionsLeft, relayCount, this.reactionLimit),
+      noteIds: distributeBudget(this.noteIdsLeft, relayCount, RECOMMEND_POOL_CAP),
+    };
+  }
+
+  consume(reactions: number, noteIds: number): void {
+    this.reactionsLeft = Math.max(0, this.reactionsLeft - reactions);
+    this.noteIdsLeft = Math.max(0, this.noteIdsLeft - noteIds);
+  }
 }
 
 interface PoolEntry {
@@ -119,12 +171,16 @@ interface PoolEntry {
 }
 
 function normalize(candidate: RecommendCandidate): RecommendCandidate {
+  const reactors = sortedUnique(candidate.reactors);
+  const reactions = reactors.length;
   return {
     event: candidate.event,
     deliveredBy: [...new Set(candidate.deliveredBy)],
-    reactions: candidate.reactions,
+    reactions,
+    reactors,
     reactionEvents: mergeReactionEvents(candidate.reactionEvents, []),
-    discovery: candidate.reactions >= RECOMMEND_MAIN_MIN_REACTIONS ? false : candidate.discovery,
+    discovery: isDiscovery(reactions, candidate.discoveryEligible),
+    discoveryEligible: candidate.discoveryEligible,
   };
 }
 
@@ -132,14 +188,16 @@ function mergeCandidate(
   held: RecommendCandidate,
   incoming: RecommendCandidate,
 ): RecommendCandidate {
-  const reactions = Math.max(held.reactions, incoming.reactions);
+  const reactors = sortedUnique([...held.reactors, ...incoming.reactors]);
+  const reactions = reactors.length;
   return {
     event: held.event,
     deliveredBy: [...new Set([...held.deliveredBy, ...incoming.deliveredBy])],
     reactions,
+    reactors,
     reactionEvents: mergeReactionEvents(held.reactionEvents, incoming.reactionEvents),
-    discovery:
-      reactions >= RECOMMEND_MAIN_MIN_REACTIONS ? false : held.discovery || incoming.discovery,
+    discovery: isDiscovery(reactions, incoming.discoveryEligible),
+    discoveryEligible: incoming.discoveryEligible,
   };
 }
 
@@ -178,18 +236,20 @@ export class RecommendQueue {
   }
 
   remaining(): number {
-    return this.pool.filter((entry) => !entry.shown).length;
+    return this.pool.filter((entry) => !entry.shown && isEligible(entry.candidate)).length;
   }
 
   total(): number {
-    return this.pool.length;
+    return this.pool.filter((entry) => isEligible(entry.candidate)).length;
   }
 
   next(exclude: ReadonlySet<string> = new Set()): RecommendCandidate | null {
     const pending = this.pool.find((entry) => entry.candidate.event.id === this.pendingId);
     if (pending) return pending.candidate;
     this.pendingId = null;
-    const eligible = this.pool.filter((entry) => !exclude.has(entry.candidate.event.id));
+    const eligible = this.pool.filter(
+      (entry) => isEligible(entry.candidate) && !exclude.has(entry.candidate.event.id),
+    );
     const unseen = eligible.filter((entry) => !entry.shown);
     const shown = eligible.filter((entry) => entry.shown).sort((a, b) => a.servedSeq - b.servedSeq);
     const different = (entries: PoolEntry[]) =>

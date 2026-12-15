@@ -841,7 +841,7 @@ describe("Aggregator onDrop", () => {
     expect(dropped).toEqual([]);
   });
 
-  it("does not report retracted items", async () => {
+  it("reports retracted pending and queued items, but not shown ones", async () => {
     const agg = new Aggregator(10);
     const dropped: string[] = [];
     agg.onDrop = (id) => dropped.push(id);
@@ -856,6 +856,73 @@ describe("Aggregator onDrop", () => {
     await vi.advanceTimersByTimeAsync(40);
     agg.retract("shown", "pk-shown");
     agg.drain();
+    expect(dropped).toEqual(["pending", "queued"]);
+  });
+
+  it("does not report a retraction from someone other than the author", async () => {
+    const agg = new Aggregator(10);
+    const shown: ShowItem[] = [];
+    const dropped: string[] = [];
+    agg.onShow = (item) => shown.push(item);
+    agg.onDrop = (id) => dropped.push(id);
+    agg.push(noteEv("pending"), A);
+    agg.retract("pending", "pk-other");
+    agg.canShow = () => false;
+    agg.push(noteEv("queued"), A);
+    await vi.advanceTimersByTimeAsync(40);
+    agg.retract("queued", "pk-other");
     expect(dropped).toEqual([]);
+    agg.canShow = () => true;
+    agg.drain();
+    expect(shown.map((i) => i.event.id)).toEqual(["pending", "queued"]);
+    expect(dropped).toEqual([]);
+  });
+
+  it("reports pending and queued items dropped by removeRelay exactly once", async () => {
+    const agg = new Aggregator(10);
+    const shown: ShowItem[] = [];
+    const dropped: string[] = [];
+    agg.onShow = (item) => shown.push(item);
+    agg.onDrop = (id) => dropped.push(id);
+    agg.canShow = () => false;
+    agg.push(noteEv("queued"), A);
+    agg.push(noteEv("kept-queued"), A);
+    agg.push(noteEv("kept-queued"), "wss://r2.example.com");
+    await vi.advanceTimersByTimeAsync(40);
+    agg.push(noteEv("pending"), A);
+    agg.push(noteEv("kept-pending"), A);
+    agg.push(noteEv("kept-pending"), "wss://r2.example.com");
+    agg.removeRelay(A);
+    expect(dropped).toEqual(["pending", "queued"]);
+    agg.removeRelay(A);
+    expect(dropped).toEqual(["pending", "queued"]);
+    agg.canShow = () => true;
+    await vi.advanceTimersByTimeAsync(40);
+    agg.drain();
+    expect(shown.map((i) => i.event.id)).toEqual(["kept-queued", "kept-pending"]);
+    expect(dropped).toEqual(["pending", "queued"]);
+  });
+
+  it("reports pending and queued items dropped by dropBacklog exactly once", async () => {
+    const agg = new Aggregator(10);
+    const shown: ShowItem[] = [];
+    const dropped: string[] = [];
+    agg.onShow = (item) => shown.push(item);
+    agg.onDrop = (id) => dropped.push(id);
+    agg.push(noteEv("shown"), A);
+    await vi.advanceTimersByTimeAsync(40);
+    agg.canShow = () => false;
+    agg.push(noteEv("queued"), A);
+    await vi.advanceTimersByTimeAsync(40);
+    agg.push(noteEv("pending"), A);
+    agg.dropBacklog();
+    expect(dropped).toEqual(["pending", "queued"]);
+    agg.dropBacklog();
+    expect(dropped).toEqual(["pending", "queued"]);
+    agg.canShow = () => true;
+    await vi.advanceTimersByTimeAsync(40);
+    agg.drain();
+    expect(shown.map((i) => i.event.id)).toEqual(["shown"]);
+    expect(dropped).toEqual(["pending", "queued"]);
   });
 });

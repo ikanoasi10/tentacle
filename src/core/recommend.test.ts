@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { buildCandidates, RecommendQueue, type RecommendCandidate } from "./recommend";
+import {
+  buildCandidates,
+  RecommendBudget,
+  RecommendQueue,
+  type RecommendCandidate,
+} from "./recommend";
 import { type NostrEvent } from "../types";
 
 const NOW = 1_700_000_000;
@@ -68,10 +73,14 @@ describe("buildCandidates", () => {
     );
     expect(ids(built)).toEqual(["a", "b"]);
     expect(built[0].reactions).toBe(2);
+    expect(built[0].reactors).toEqual(["reactor1", "reactor2"]);
     expect(built[0].discovery).toBe(false);
+    expect(built[0].discoveryEligible).toBe(true);
     expect(built[0].deliveredBy).toEqual([RELAY]);
     expect(built[1].reactions).toBe(1);
+    expect(built[1].reactors).toEqual(["reactor1"]);
     expect(built[1].discovery).toBe(true);
+    expect(built[1].discoveryEligible).toBe(true);
     expect(built[0]).not.toHaveProperty("seen");
   });
 
@@ -115,6 +124,7 @@ describe("buildCandidates", () => {
     );
     expect(ids(built)).toEqual(["a"]);
     expect(built[0].reactions).toBe(1);
+    expect(built[0].reactors).toEqual(["r1"]);
     expect(built[0].discovery).toBe(true);
   });
 
@@ -240,17 +250,18 @@ describe("buildCandidates", () => {
   });
 
   it.each([
-    { age: 12 * HOUR, count: 1, expected: ["a"] },
-    { age: 12 * HOUR + 1, count: 1, expected: [] },
-    { age: 20 * HOUR, count: 1, expected: [] },
-    { age: 12 * HOUR + 1, count: 2, expected: ["a"] },
-    { age: 20 * HOUR, count: 2, expected: ["a"] },
+    { age: 12 * HOUR, count: 1, discovery: true },
+    { age: 12 * HOUR + 1, count: 1, discovery: false },
+    { age: 20 * HOUR, count: 1, discovery: false },
+    { age: 12 * HOUR + 1, count: 2, discovery: false },
+    { age: 20 * HOUR, count: 2, discovery: false },
   ])(
     "limits discovery to 12 hours but not main (age $age, reactions $count)",
-    ({ age, count, expected }) => {
+    ({ age, count, discovery }) => {
       const built = build(reactionsFor("a", count), [note("a", { createdAt: NOW - age })]);
-      expect(ids(built)).toEqual(expected);
-      if (expected.length) expect(built[0].discovery).toBe(count === 1);
+      expect(ids(built)).toEqual(["a"]);
+      expect(built[0].discovery).toBe(discovery);
+      expect(built[0].discoveryEligible).toBe(age <= 12 * HOUR);
     },
   );
 
@@ -262,10 +273,14 @@ describe("buildCandidates", () => {
     { name: "an empty content warning", tags: [["content-warning"]] },
     { name: "a blank content warning reason", tags: [["content-warning", ""]] },
   ])("keeps $name out of discovery but allows it in main", ({ tags }) => {
-    expect(build(reactionsFor("a", 1), [note("a", { tags })])).toEqual([]);
+    const single = build(reactionsFor("a", 1), [note("a", { tags })]);
+    expect(ids(single)).toEqual(["a"]);
+    expect(single[0].discovery).toBe(false);
+    expect(single[0].discoveryEligible).toBe(false);
     const built = build(reactionsFor("a", 2), [note("a", { tags })]);
     expect(ids(built)).toEqual(["a"]);
     expect(built[0].discovery).toBe(false);
+    expect(built[0].discoveryEligible).toBe(false);
   });
 
   it("allows a quoted note with no e tag into discovery", () => {
@@ -277,6 +292,7 @@ describe("buildCandidates", () => {
     const built = build(reactionsFor("a", 1), [note("a", { tags })]);
     expect(ids(built)).toEqual(["a"]);
     expect(built[0].discovery).toBe(true);
+    expect(built[0].discoveryEligible).toBe(true);
   });
 
   it.each([
@@ -381,19 +397,26 @@ describe("buildCandidates", () => {
 
 interface CandOpts {
   discovery?: boolean;
+  discoveryEligible?: boolean;
   reactions?: number;
+  reactors?: string[];
   createdAt?: number;
   deliveredBy?: string[];
   reactionEvents?: NostrEvent[];
 }
 
-const cand = (id: string, author: string = id, opts: CandOpts = {}): RecommendCandidate => ({
-  event: note(id, { author, createdAt: opts.createdAt ?? NOW - 60 }),
-  deliveredBy: opts.deliveredBy ?? [RELAY],
-  reactions: opts.reactions ?? (opts.discovery ? 1 : 2),
-  reactionEvents: opts.reactionEvents ?? [],
-  discovery: opts.discovery ?? false,
-});
+const cand = (id: string, author: string = id, opts: CandOpts = {}): RecommendCandidate => {
+  const reactions = opts.reactions ?? (opts.discovery ? 1 : 2);
+  return {
+    event: note(id, { author, createdAt: opts.createdAt ?? NOW - 60 }),
+    deliveredBy: opts.deliveredBy ?? [RELAY],
+    reactions,
+    reactors: opts.reactors ?? Array.from({ length: reactions }, (_, i) => `reactor${i + 1}`),
+    reactionEvents: opts.reactionEvents ?? [],
+    discovery: opts.discovery ?? false,
+    discoveryEligible: opts.discoveryEligible ?? opts.discovery ?? false,
+  };
+};
 
 const queueWith = (candidates: RecommendCandidate[]): RecommendQueue => {
   const queue = new RecommendQueue();
@@ -853,5 +876,148 @@ describe("RecommendQueue", () => {
     expect(discovery.deliveredBy).toEqual([RELAY]);
     queue.merge([cand("m1", "m1", { deliveredBy: ["wss://other.example.com"] })]);
     expect(main.deliveredBy).toEqual([RELAY]);
+  });
+});
+
+describe("RecommendQueue cross-slice promotion", () => {
+  it("promotes a discovery candidate when a later slice adds another reactor", () => {
+    const queue = new RecommendQueue();
+    queue.merge(build([reaction("a", "r1")], [note("a")]));
+    expect(queue.total()).toBe(1);
+    expect(queue.remaining()).toBe(1);
+    const first = queue.next();
+    expect(first?.reactions).toBe(1);
+    expect(first?.discovery).toBe(true);
+    if (first) queue.reject(first);
+    queue.merge(build([reaction("a", "r2")], [note("a")]));
+    expect(queue.total()).toBe(1);
+    expect(queue.remaining()).toBe(1);
+    const promoted = queue.next();
+    expect(promoted?.reactions).toBe(2);
+    expect(promoted?.reactors).toEqual(["r1", "r2"]);
+    expect(promoted?.discovery).toBe(false);
+  });
+
+  it.each([
+    { name: "a reply", noteOpts: { tags: [["e", "parent"]] } },
+    { name: "a content warning", noteOpts: { tags: [["content-warning", "spoiler"]] } },
+    { name: "a note older than 12 hours", noteOpts: { createdAt: NOW - 20 * HOUR } },
+  ])("holds $name at one reaction until a later slice promotes it", ({ noteOpts }) => {
+    const queue = new RecommendQueue();
+    queue.merge(build([reaction("a", "r1")], [note("a", noteOpts)]));
+    expect(queue.total()).toBe(0);
+    expect(queue.remaining()).toBe(0);
+    expect(queue.next()).toBeNull();
+    queue.merge(build([reaction("a", "r2")], [note("a", noteOpts)]));
+    expect(queue.total()).toBe(1);
+    expect(queue.remaining()).toBe(1);
+    const promoted = queue.next();
+    expect(promoted?.event.id).toBe("a");
+    expect(promoted?.reactions).toBe(2);
+    expect(promoted?.reactors).toEqual(["r1", "r2"]);
+    expect(promoted?.discovery).toBe(false);
+    expect(promoted?.discoveryEligible).toBe(false);
+  });
+
+  it("does not double count the same reactor across slices", () => {
+    const queue = new RecommendQueue();
+    queue.merge(build([reaction("a", "r1", { id: "first" })], [note("a")]));
+    queue.merge(build([reaction("a", "r1", { id: "second" })], [note("a")]));
+    expect(queue.total()).toBe(1);
+    const item = queue.next();
+    expect(item?.reactions).toBe(1);
+    expect(item?.reactors).toEqual(["r1"]);
+    expect(item?.discovery).toBe(true);
+  });
+
+  it("unions reactors instead of keeping the larger count when merging", () => {
+    const queue = queueWith([cand("a1", "A", { reactors: ["r1", "r2"] })]);
+    queue.merge([cand("a1", "A", { reactions: 1, reactors: ["r3"] })]);
+    const item = queue.next();
+    expect(item?.reactions).toBe(3);
+    expect(item?.reactors).toEqual(["r1", "r2", "r3"]);
+    expect(item?.discovery).toBe(false);
+  });
+
+  it("derives reactions and discovery from reactors and eligibility on merge", () => {
+    const queue = queueWith([
+      cand("a1", "A", { reactions: 99, reactors: ["r2", "r1", "r1"], discovery: true }),
+      cand("b1", "B", { discovery: true, discoveryEligible: false }),
+    ]);
+    expect(queue.total()).toBe(1);
+    expect(queue.remaining()).toBe(1);
+    const item = queue.next();
+    expect(item?.event.id).toBe("a1");
+    expect(item?.reactions).toBe(2);
+    expect(item?.reactors).toEqual(["r1", "r2"]);
+    expect(item?.discovery).toBe(false);
+  });
+
+  it("drops discovery when a later merge reports the note no longer eligible", () => {
+    const queue = queueWith([cand("a1", "A", { discovery: true })]);
+    expect(queue.total()).toBe(1);
+    queue.merge([cand("a1", "A", { discovery: true, discoveryEligible: false })]);
+    expect(queue.total()).toBe(0);
+    expect(queue.remaining()).toBe(0);
+    expect(queue.next()).toBeNull();
+  });
+});
+
+describe("RecommendBudget", () => {
+  it("distributes the reaction budget across relays without exceeding it", () => {
+    const budget = new RecommendBudget(false);
+    const limits = budget.sliceLimits(7);
+    expect(limits.reactions).toEqual([858, 857, 857, 857, 857, 857, 857]);
+    expect(limits.reactions.reduce((sum, n) => sum + n, 0)).toBe(6000);
+    expect(limits.noteIds).toEqual([143, 143, 143, 143, 143, 143, 142]);
+    expect(limits.noteIds.reduce((sum, n) => sum + n, 0)).toBe(1000);
+  });
+
+  it("caps each relay and uses the saver budget and limit", () => {
+    expect(new RecommendBudget(false).sliceLimits(1)).toEqual({
+      reactions: [1000],
+      noteIds: [1000],
+    });
+    expect(new RecommendBudget(true).sliceLimits(1)).toEqual({
+      reactions: [300],
+      noteIds: [1000],
+    });
+    const saver = new RecommendBudget(true).sliceLimits(4);
+    expect(saver.reactions).toEqual([225, 225, 225, 225]);
+    expect(saver.noteIds).toEqual([250, 250, 250, 250]);
+  });
+
+  it("gives no limit to relays past the remaining budget", () => {
+    const budget = new RecommendBudget(true);
+    budget.consume(898, 998);
+    expect(budget.sliceLimits(5)).toEqual({
+      reactions: [1, 1, 0, 0, 0],
+      noteIds: [1, 1, 0, 0, 0],
+    });
+    expect(budget.sliceLimits(0)).toEqual({ reactions: [], noteIds: [] });
+  });
+
+  it("carries the remaining budget across slices of one dig", () => {
+    const budget = new RecommendBudget(false);
+    const first = budget.sliceLimits(1);
+    expect(first).toEqual({ reactions: [1000], noteIds: [1000] });
+    budget.consume(1000, 400);
+    expect(budget.sliceLimits(1)).toEqual({ reactions: [1000], noteIds: [600] });
+    budget.consume(1000, 600);
+    expect(budget.sliceLimits(1)).toEqual({ reactions: [1000], noteIds: [0] });
+    for (let slice = 0; slice < 4; slice++) {
+      expect(budget.sliceLimits(1).reactions).toEqual([1000]);
+      budget.consume(1000, 0);
+    }
+    expect(budget.sliceLimits(3)).toEqual({ reactions: [0, 0, 0], noteIds: [0, 0, 0] });
+  });
+
+  it("keeps unused allocation for later slices and never goes below zero", () => {
+    const budget = new RecommendBudget(false);
+    budget.sliceLimits(2);
+    budget.consume(10, 10);
+    expect(budget.sliceLimits(1)).toEqual({ reactions: [1000], noteIds: [990] });
+    budget.consume(999999, 999999);
+    expect(budget.sliceLimits(2)).toEqual({ reactions: [0, 0], noteIds: [0, 0] });
   });
 });

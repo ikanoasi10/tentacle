@@ -9,7 +9,12 @@ import "@ui-sdk/web/switch";
 import "@ui-sdk/web/tooltip";
 import { Aggregator } from "../core/aggregator";
 import { oneShotQuery, runLimited } from "../core/query";
-import { buildCandidates, RecommendQueue, type RecommendCandidate } from "../core/recommend";
+import {
+  buildCandidates,
+  RecommendBudget,
+  RecommendQueue,
+  type RecommendCandidate,
+} from "../core/recommend";
 import { reactionTargetId } from "../core/reactions";
 import type { NostrEvent } from "../types";
 import { locale, resolveLocale, setLocale, t } from "../core/i18n";
@@ -50,18 +55,12 @@ import {
   RECOMMEND_MAX_WINDOW_SEC,
   RECOMMEND_NOTE_CHUNK,
   RECOMMEND_QUERY_TIMEOUT_MS,
-  RECOMMEND_REACTION_BUDGET,
-  RECOMMEND_REACTION_BUDGET_SAVER,
-  RECOMMEND_REACTION_LIMIT,
-  RECOMMEND_REACTION_LIMIT_SAVER,
   RECOMMEND_REFETCH_AFTER_MS,
   RECOMMEND_REFETCH_AFTER_SAVER_MS,
   RECOMMEND_WINDOW_SEC,
   RESUME_DROP_AFTER_MS,
   SETTINGS_KEY,
 } from "../constants";
-
-const RECOMMEND_NOTE_ID_CAP = 1000;
 
 const activeViewer: { current: TentacleViewer | null } = { current: null };
 
@@ -607,6 +606,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private resetRecommend(relayKey: string, lastDripAt = this.recommend.lastDripAt) {
+    if (this.recommend.pending) this.aggregator.dropBacklog();
     window.clearTimeout(this.recommend.timer);
     this.recommend = {
       queue: new RecommendQueue(),
@@ -614,7 +614,7 @@ export class TentacleViewer extends HTMLElement {
       relayKey,
       pending: null,
       timer: 0,
-      fetching: false,
+      fetching: this.recommend.fetching,
       lastFetchAt: 0,
       lastDripAt,
       generation: this.recommend.generation + 1,
@@ -623,6 +623,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private leaveRecommend() {
+    if (this.recommend.pending) this.aggregator.dropBacklog();
     window.clearTimeout(this.recommend.timer);
     this.recommend.timer = 0;
     if (this.recommend.pending) this.recommend.queue.reject(this.recommend.pending);
@@ -746,29 +747,35 @@ export class TentacleViewer extends HTMLElement {
     this.recommend.lastFetchAt = Date.now();
     const state = { failed: false };
     try {
-      await this.digRecommend(relays, generation, nowSec);
+      const budget = new RecommendBudget(!!this.settings.dataSaver);
+      await this.digRecommend(relays, generation, nowSec, budget);
     } catch {
       state.failed = true;
     } finally {
-      if (generation === this.recommend.generation) {
-        this.recommend.fetching = false;
-        if (this.recommendActive() && state.failed) {
-          window.clearTimeout(this.recommend.timer);
-          this.recommend.timer = 0;
-          this.scheduleRecommend(
-            Math.max(
-              5000,
-              this.recommend.lastDripAt
-                ? RECOMMEND_DRIP_MS - (Date.now() - this.recommend.lastDripAt)
-                : 0,
-            ),
-          );
-        } else if (this.recommendActive()) this.rescheduleRecommend();
-      }
+      this.recommend.fetching = false;
+      if (generation !== this.recommend.generation) {
+        if (this.recommendActive()) this.maybeFetchRecommend();
+      } else if (this.recommendActive() && state.failed) {
+        window.clearTimeout(this.recommend.timer);
+        this.recommend.timer = 0;
+        this.scheduleRecommend(
+          Math.max(
+            5000,
+            this.recommend.lastDripAt
+              ? RECOMMEND_DRIP_MS - (Date.now() - this.recommend.lastDripAt)
+              : 0,
+          ),
+        );
+      } else if (this.recommendActive()) this.rescheduleRecommend();
     }
   }
 
-  private async digRecommend(relays: string[], generation: number, nowSec: number) {
+  private async digRecommend(
+    relays: string[],
+    generation: number,
+    nowSec: number,
+    budget: RecommendBudget,
+  ) {
     const windowSec = this.recommend.windowSec;
     const expanding = windowSec < RECOMMEND_MAX_WINDOW_SEC;
     const nextWindowSec = !expanding
@@ -782,8 +789,8 @@ export class TentacleViewer extends HTMLElement {
       relays,
       expanding ? nowSec - nextWindowSec : nowSec - RECOMMEND_WINDOW_SEC,
       expanding && windowSec > 0 ? nowSec - windowSec : undefined,
-      expanding ? nextWindowSec : RECOMMEND_WINDOW_SEC,
       nowSec,
+      budget,
     );
     if (generation !== this.recommend.generation) return;
     this.recommend.queue.merge(candidates);
@@ -794,26 +801,23 @@ export class TentacleViewer extends HTMLElement {
       this.recommend.windowSec < RECOMMEND_MAX_WINDOW_SEC &&
       this.recommend.queue.remaining() < RECOMMEND_BACKFILL_BELOW
     )
-      await this.digRecommend(relays, generation, nowSec);
+      await this.digRecommend(relays, generation, nowSec, budget);
   }
 
   private async fetchRecommendSlice(
     relays: string[],
     since: number,
     until: number | undefined,
-    windowSec: number,
     nowSec: number,
+    budget: RecommendBudget,
   ): Promise<RecommendCandidate[]> {
-    const saver = !!this.settings.dataSaver;
-    const limit = Math.min(
-      saver ? RECOMMEND_REACTION_LIMIT_SAVER : RECOMMEND_REACTION_LIMIT,
-      Math.ceil(
-        (saver ? RECOMMEND_REACTION_BUDGET_SAVER : RECOMMEND_REACTION_BUDGET) / relays.length,
-      ),
-    );
+    const limits = budget.sliceLimits(relays.length);
     const reactions: { event: NostrEvent; relay: string }[] = [];
     const notes: { event: NostrEvent; relay: string }[] = [];
-    await runLimited(relays, RECOMMEND_FETCH_CONCURRENCY, async (url) => {
+    const noteIdCounts: number[] = [];
+    const targets = relays.map((url, index) => ({ url, index }));
+    await runLimited(targets, RECOMMEND_FETCH_CONCURRENCY, async ({ url, index }) => {
+      const limit = limits.reactions[index];
       const found = (
         await oneShotQuery(
           url,
@@ -829,7 +833,8 @@ export class TentacleViewer extends HTMLElement {
             .map((ev) => reactionTargetId(ev))
             .filter((id): id is string => !!id && /^[0-9a-f]{64}$/.test(id)),
         ),
-      ].slice(0, RECOMMEND_NOTE_ID_CAP);
+      ].slice(0, limits.noteIds[index]);
+      noteIdCounts.push(ids.length);
       const chunks = Array.from({ length: Math.ceil(ids.length / RECOMMEND_NOTE_CHUNK) }, (_, i) =>
         ids.slice(i * RECOMMEND_NOTE_CHUNK, (i + 1) * RECOMMEND_NOTE_CHUNK),
       );
@@ -847,7 +852,11 @@ export class TentacleViewer extends HTMLElement {
       );
       notes.push(...fetched.map((event) => ({ event, relay: url })));
     });
-    return buildCandidates(reactions, notes, nowSec, windowSec);
+    budget.consume(
+      reactions.length,
+      noteIdCounts.reduce((sum, count) => sum + count, 0),
+    );
+    return buildCandidates(reactions, notes, nowSec, RECOMMEND_MAX_WINDOW_SEC);
   }
 }
 
