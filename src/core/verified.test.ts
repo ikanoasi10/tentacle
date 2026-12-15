@@ -17,6 +17,7 @@ describe("VerifiedCache", () => {
   it("rejects malformed events instead of throwing", () => {
     const cache = new VerifiedCache();
     expect(cache.verify({ id: "x" } as never)).toBe(false);
+    expect(cache.verify("x" as never)).toBe(false);
     const ev = finalizeEvent(
       { kind: 1, created_at: 100, tags: [], content: "hi" },
       generateSecretKey(),
