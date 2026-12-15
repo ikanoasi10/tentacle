@@ -13,13 +13,10 @@ export interface Settings {
   pubkey?: string;
   feed?: string;
   followees?: string[];
-  recommendSeen?: string[];
   theme?: string;
   customTheme?: CustomTheme;
   dataSaver?: boolean;
 }
-
-export const RECOMMEND_SEEN_CAP = 1000;
 
 export const onRelays = (s: Settings): string[] => s.relays.filter((r) => r.on).map((r) => r.url);
 
@@ -63,9 +60,6 @@ export function loadSettings(): Settings {
           feed: p.feed === "follow" || p.feed === "recommend" ? p.feed : undefined,
           followees: Array.isArray(p.followees)
             ? [...new Set(p.followees.filter(isPubkeyHex))]
-            : undefined,
-          recommendSeen: Array.isArray(p.recommendSeen)
-            ? [...new Set(p.recommendSeen.filter(isPubkeyHex))].slice(-RECOMMEND_SEEN_CAP)
             : undefined,
           theme:
             p.theme === "light" || p.theme === "dark" || p.theme === "custom" ? p.theme : undefined,

@@ -824,7 +824,7 @@ describe("TentacleViewer node separation", () => {
 });
 
 describe("TentacleViewer recommend feed", () => {
-  it("fetches reacted notes, shows one, records seen, and discards live notes", async () => {
+  it("fetches reacted notes, shows one without recording seen, and discards live notes", async () => {
     localStorage.setItem(
       "tentacle-settings",
       JSON.stringify({
@@ -860,9 +860,15 @@ describe("TentacleViewer recommend feed", () => {
     expect(reactionWs.url).toBe("wss://r0.example.com");
     reactionWs.open();
     const reactionReq = reactionWs.sent.find((m) => m[1] === "tentacle-oneshot");
-    const reactionFilter = reactionReq![2] as { kinds: number[]; since: number; limit: number };
+    const reactionFilter = reactionReq![2] as {
+      kinds: number[];
+      since: number;
+      until?: number;
+      limit: number;
+    };
     expect(reactionFilter.kinds).toEqual([7]);
-    expect(reactionFilter.limit).toBe(2000);
+    expect(reactionFilter.limit).toBe(1000);
+    expect(reactionFilter.until).toBeUndefined();
     expect(reactionFilter.since).toBeGreaterThanOrEqual(nowSec - 6 * 3600 - 5);
     expect(reactionFilter.since).toBeLessThanOrEqual(nowSec - 6 * 3600 + 5);
     reactionWs.push(["EVENT", "tentacle-oneshot", reaction]);
@@ -879,7 +885,7 @@ describe("TentacleViewer recommend feed", () => {
     const saved = JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}") as {
       recommendSeen?: string[];
     };
-    expect(saved.recommendSeen).toContain(note.id);
+    expect(saved.recommendSeen).toBeUndefined();
     poolWs.open();
     poolWs.push(["EVENT", "tentacle-main", signed(author, 1, "y".repeat(120))]);
     await sleep(700);

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SETTINGS_KEY } from "../constants";
-import { loadSettings, onRelays, persistedSettings, RECOMMEND_SEEN_CAP } from "./settings";
+import { loadSettings, onRelays, persistedSettings } from "./settings";
 
 describe("loadSettings dataSaver", () => {
   it("keeps a stored true and drops anything else", () => {
@@ -134,30 +134,12 @@ describe("loadSettings feed", () => {
 });
 
 describe("loadSettings recommendSeen", () => {
-  it("keeps valid event ids, drops invalid and duplicate ones", () => {
-    const a = "a".repeat(64);
-    const b = "b".repeat(64);
+  it("ignores a legacy recommendSeen field instead of saving it back", () => {
     localStorage.setItem(
       SETTINGS_KEY,
-      JSON.stringify({ relays: [], recommendSeen: [a, "not-an-id", b, a, 42, "A".repeat(64)] }),
+      JSON.stringify({ relays: [], recommendSeen: ["a".repeat(64)] }),
     );
-    expect(loadSettings().recommendSeen).toEqual([a, b]);
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], recommendSeen: "nope" }));
-    expect(loadSettings().recommendSeen).toBeUndefined();
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [] }));
-    expect(loadSettings().recommendSeen).toBeUndefined();
-    localStorage.removeItem(SETTINGS_KEY);
-  });
-
-  it("caps the list at the newest entries", () => {
-    const ids = Array.from({ length: RECOMMEND_SEEN_CAP + 5 }, (_, i) =>
-      i.toString(16).padStart(64, "0"),
-    );
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], recommendSeen: ids }));
-    const seen = loadSettings().recommendSeen ?? [];
-    expect(seen).toHaveLength(RECOMMEND_SEEN_CAP);
-    expect(seen[0]).toBe(ids[5]);
-    expect(seen[seen.length - 1]).toBe(ids[ids.length - 1]);
+    expect(loadSettings()).not.toHaveProperty("recommendSeen");
     localStorage.removeItem(SETTINGS_KEY);
   });
 });
