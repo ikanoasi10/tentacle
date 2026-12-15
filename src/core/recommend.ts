@@ -196,21 +196,35 @@ export function recommendBackoffMs(failures: number): number {
   );
 }
 
-export function dropDeletedCandidates(
-  candidates: RecommendCandidate[],
-  deletions: NostrEvent[],
-  verifiedRelays: ReadonlySet<string>,
-): RecommendCandidate[] {
-  const deletedBy = deletions.reduce((map, ev) => {
+function deletedByAuthor(deletions: NostrEvent[]): Map<string, string[]> {
+  return deletions.reduce((map, ev) => {
     if (ev.kind !== 5) return map;
     ev.tags.forEach((tag) => {
       if (tag[0] === "e" && tag[1]) map.set(tag[1], [...(map.get(tag[1]) ?? []), ev.pubkey]);
     });
     return map;
   }, new Map<string, string[]>());
+}
+
+export function deletedCandidates(
+  candidates: RecommendCandidate[],
+  deletions: NostrEvent[],
+): RecommendCandidate[] {
+  const deletedBy = deletedByAuthor(deletions);
+  return candidates.filter((candidate) =>
+    (deletedBy.get(candidate.event.id) ?? []).includes(candidate.event.pubkey),
+  );
+}
+
+export function dropDeletedCandidates(
+  candidates: RecommendCandidate[],
+  deletions: NostrEvent[],
+  verifiedRelays: ReadonlySet<string>,
+): RecommendCandidate[] {
+  const deleted = new Set(deletedCandidates(candidates, deletions).map((c) => c.event.id));
   return candidates.filter(
     (candidate) =>
-      !(deletedBy.get(candidate.event.id) ?? []).includes(candidate.event.pubkey) &&
+      !deleted.has(candidate.event.id) &&
       candidate.deliveredBy.some((relay) => verifiedRelays.has(relay)),
   );
 }
@@ -389,10 +403,12 @@ export class RecommendQueue {
     if (this.reservedId === id) this.reservedId = null;
   }
 
-  forgetId(id: string, pubkey: string): void {
+  forgetId(id: string, pubkey: string): boolean {
     const entry = this.pool.get(id);
-    if (!entry || entry.candidate.event.pubkey !== pubkey) return;
+    if (!entry || entry.candidate.event.pubkey !== pubkey) return false;
+    const wasReserved = this.reservedId === id;
     this.forget(id);
+    return wasReserved;
   }
 
   prune(nowSec: number): void {

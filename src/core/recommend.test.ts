@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildCandidates,
   candidateFrame,
+  deletedCandidates,
   dropDeletedCandidates,
   evictRecommendEntries,
   mergeRecommendEntries,
@@ -1369,14 +1370,48 @@ describe("recommendBackoffMs", () => {
   });
 });
 
+describe("deletedCandidates", () => {
+  it("returns only candidates deleted by their own author", () => {
+    const candidate = (id: string, author: string): RecommendCandidate => ({
+      event: note(id, { author }),
+      deliveredBy: [RELAY],
+      reactors: ["r1", "r2"],
+      reactionEvents: [],
+    });
+    const deletion = (target: string, author: string): NostrEvent =>
+      note(`del-${target}-${author}`, { author, kind: 5, tags: [["e", target]] });
+    expect(
+      ids(
+        deletedCandidates(
+          [candidate("a", "alice"), candidate("b", "bob")],
+          [deletion("a", "alice"), deletion("b", "mallory")],
+        ),
+      ),
+    ).toEqual(["a"]);
+  });
+});
+
 describe("RecommendQueue forgetId", () => {
   it("removes only the author's own candidate", () => {
     const queue = new RecommendQueue();
     const [built] = build(reactionsFor("a", 2), [note("a")]);
     queue.merge([built], NOW);
-    queue.forgetId("a", "mallory");
+    expect(queue.forgetId("a", "mallory")).toBe(false);
     expect(queue.total(NOW)).toBe(1);
-    queue.forgetId("a", "author");
+    expect(queue.forgetId("a", "author")).toBe(false);
     expect(queue.total(NOW)).toBe(0);
+  });
+
+  it("reports when the removed candidate was the reserved one", () => {
+    const queue = new RecommendQueue();
+    const built = build([...reactionsFor("a", 2), ...reactionsFor("b", 2)], [note("a"), note("b")]);
+    queue.merge(built, NOW);
+    const reserved = queue.next(NOW);
+    expect(reserved).not.toBeNull();
+    const other = built.find((c) => c.event.id !== reserved!.event.id)!;
+    expect(queue.forgetId(other.event.id, "author")).toBe(false);
+    expect(queue.pending()?.event.id).toBe(reserved!.event.id);
+    expect(queue.forgetId(reserved!.event.id, "author")).toBe(true);
+    expect(queue.pending()).toBeNull();
   });
 });

@@ -11,6 +11,7 @@ import { Aggregator } from "../core/aggregator";
 import { oneShotQueryResult, runLimited } from "../core/query";
 import {
   buildCandidates,
+  deletedCandidates,
   dropDeletedCandidates,
   recommendBackoffMs,
   recommendWindowStep,
@@ -580,8 +581,13 @@ export class TentacleViewer extends HTMLElement {
       void this.profileControl.ensure(ev.pubkey);
     };
     this.pool.onDelete = (id, pubkey) => {
-      this.recommend.queue.forgetId(id, pubkey);
+      const wasReserved = this.recommend.queue.forgetId(id, pubkey);
       if (this.aggregator.retract(id, pubkey)) this.cardStage.splat(id, pubkey);
+      if (wasReserved && this.recommendActive()) {
+        window.clearTimeout(this.recommend.timer);
+        this.recommend.timer = 0;
+        this.scheduleRecommend(1000);
+      }
     };
     this.pool.onReaction = (ev) => {
       const target = reactionTargetId(ev);
@@ -728,7 +734,9 @@ export class TentacleViewer extends HTMLElement {
           : this.recommend.fetching
             ? 5000
             : Math.max(
-                this.recommend.lastFetchAt + this.recommendRefetchAfterMs() - Date.now(),
+                this.recommend.failures > 0
+                  ? 0
+                  : this.recommend.lastFetchAt + this.recommendRefetchAfterMs() - Date.now(),
                 this.recommend.retryAt - Date.now(),
                 1000,
               ),
@@ -799,18 +807,8 @@ export class TentacleViewer extends HTMLElement {
         if (this.recommendActive()) this.rescheduleRecommend();
       } else if (this.recommendActive()) {
         this.recommend.failures += 1;
-        const backoff = recommendBackoffMs(this.recommend.failures);
-        this.recommend.retryAt = Date.now() + backoff;
-        window.clearTimeout(this.recommend.timer);
-        this.recommend.timer = 0;
-        this.scheduleRecommend(
-          Math.max(
-            backoff,
-            this.recommend.lastDripAt
-              ? RECOMMEND_DRIP_MS - (Date.now() - this.recommend.lastDripAt)
-              : 0,
-          ),
-        );
+        this.recommend.retryAt = Date.now() + recommendBackoffMs(this.recommend.failures);
+        this.rescheduleRecommend();
       }
     }
   }
@@ -832,12 +830,25 @@ export class TentacleViewer extends HTMLElement {
       signal,
     );
     if (signal.aborted || generation !== this.recommend.generation) return "stale";
+    const wasReserved = slice.deleted
+      .map((candidate) => {
+        const reserved = this.recommend.queue.forgetId(candidate.event.id, candidate.event.pubkey);
+        if (this.aggregator.retract(candidate.event.id, candidate.event.pubkey))
+          this.cardStage.splat(candidate.event.id, candidate.event.pubkey);
+        return reserved;
+      })
+      .some(Boolean);
     if (slice.status === "failed") return "failed";
     this.recommend.queue.merge(slice.candidates, nowSec);
     this.recommend.windowSec = step.nextWindowSec;
     this.recommend.lastFetchAt = Date.now();
     this.recommend.queue.prune(nowSec);
     if (this.recommendActive()) this.rescheduleRecommend();
+    if (wasReserved && this.recommendActive()) {
+      window.clearTimeout(this.recommend.timer);
+      this.recommend.timer = 0;
+      this.scheduleRecommend(1000);
+    }
     if (slice.status === "partial") return "partial";
     if (
       this.recommend.windowSec < RECOMMEND_MAX_WINDOW_SEC &&
@@ -854,7 +865,11 @@ export class TentacleViewer extends HTMLElement {
     nowSec: number,
     budget: RecommendBudget,
     signal: AbortSignal,
-  ): Promise<{ candidates: RecommendCandidate[]; status: "ok" | "partial" | "failed" }> {
+  ): Promise<{
+    candidates: RecommendCandidate[];
+    deleted: RecommendCandidate[];
+    status: "ok" | "partial" | "failed";
+  }> {
     const limits = budget.sliceLimits(relays.length);
     const reactions: { event: NostrEvent; relay: string }[] = [];
     const notes: { event: NostrEvent; relay: string }[] = [];
@@ -909,10 +924,11 @@ export class TentacleViewer extends HTMLElement {
       signal,
     );
     budget.consume(counts.reactions, counts.noteIds);
-    if (signal.aborted || counts.succeeded === 0) return { candidates: [], status: "failed" };
+    if (signal.aborted || counts.succeeded === 0)
+      return { candidates: [], deleted: [], status: "failed" };
     const candidates = buildCandidates(reactions, notes, nowSec, RECOMMEND_MAX_WINDOW_SEC);
     const partial = counts.succeeded < relays.length;
-    if (!candidates.length) return { candidates, status: partial ? "partial" : "ok" };
+    if (!candidates.length) return { candidates, deleted: [], status: partial ? "partial" : "ok" };
     const deletions: NostrEvent[] = [];
     const verified = new Set<string>();
     const deleteTargets = relays
@@ -947,9 +963,11 @@ export class TentacleViewer extends HTMLElement {
       },
       signal,
     );
-    if (signal.aborted || verified.size === 0) return { candidates: [], status: "failed" };
+    const deleted = deletedCandidates(candidates, deletions);
+    if (signal.aborted || verified.size === 0) return { candidates: [], deleted, status: "failed" };
     return {
       candidates: dropDeletedCandidates(candidates, deletions, verified),
+      deleted,
       status: partial || verified.size < deleteTargets.length ? "partial" : "ok",
     };
   }

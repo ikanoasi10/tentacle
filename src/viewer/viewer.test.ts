@@ -1079,6 +1079,60 @@ describe("TentacleViewer recommend feed", () => {
     el.remove();
   }, 30000);
 
+  it("shows a partial-slice candidate without waiting out the fetch backoff", async () => {
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({
+        relays: [
+          { url: "wss://r0.example.com", on: true },
+          { url: "wss://r1.example.com", on: true },
+        ],
+        positions: {},
+        feed: "recommend",
+      }),
+    );
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
+    await waitFor(() => FakeWS.instances.length >= 4);
+    const authWs = FakeWS.instances[2];
+    oneshotFilter(authWs);
+    authWs.push(["CLOSED", "tentacle-oneshot", "auth-required: sign in"]);
+    const author = makeAuthor();
+    const reactor = makeAuthor();
+    const nowSec = Math.floor(Date.now() / 1000);
+    const note = finalizeEvent(
+      { kind: 1, created_at: nowSec - 3600, tags: [], content: "partial buzz" },
+      author.sk,
+    );
+    const reaction = finalizeEvent(
+      {
+        kind: 7,
+        created_at: nowSec - 1800,
+        tags: [
+          ["e", note.id],
+          ["p", author.pk],
+        ],
+        content: "+",
+      },
+      reactor.sk,
+    );
+    const reactionWs = FakeWS.instances[3];
+    oneshotFilter(reactionWs);
+    reactionWs.push(["EVENT", "tentacle-oneshot", reaction]);
+    reactionWs.push(["EOSE", "tentacle-oneshot"]);
+    await waitFor(() => FakeWS.instances.length >= 5);
+    const noteWs = FakeWS.instances[4];
+    expect(oneshotFilter(noteWs).ids).toEqual([note.id]);
+    noteWs.push(["EVENT", "tentacle-oneshot", note]);
+    noteWs.push(["EOSE", "tentacle-oneshot"]);
+    await waitFor(() => FakeWS.instances.length >= 6);
+    answerEmpty(FakeWS.instances[5]);
+    await waitFor(() => cards(el).length === 1, 3000);
+    expect(cards(el)[0].textContent).toContain("partial buzz");
+    el.remove();
+  }, 30000);
+
   it("cancels the in-flight fetch when the viewer disconnects", async () => {
     const el = await mountRecommend();
     const reactionWs = FakeWS.instances[1];
@@ -1088,6 +1142,7 @@ describe("TentacleViewer recommend feed", () => {
     await sleep(300);
     expect(FakeWS.instances).toHaveLength(2);
   }, 30000);
+
   it("shows buzz with data saver while the live subscription stays deletions-only", async () => {
     const el = await mountRecommend(true);
     await feedCandidate();
