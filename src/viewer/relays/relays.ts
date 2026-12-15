@@ -5,6 +5,7 @@ interface RelayDeps {
   settings: () => Settings;
   host: () => HostConfig;
   hosted?: () => boolean;
+  clearing?: () => boolean;
   save: () => void;
   onAdded: (url: string, urls: string[]) => void;
   onRemoved: (url: string, urls: string[]) => void;
@@ -14,6 +15,8 @@ export class RelayControl {
   constructor(private deps: RelayDeps) {}
 
   add(raw: string, manual = false) {
+    if (this.deps.clearing?.())
+      throw new Error("tentacle-viewer: relays are not editable while clearing local data");
     if (manual && this.deps.hosted?.())
       throw new Error("tentacle-viewer: relays are not editable in hosted mode");
     if (manual && this.deps.host().relays)
@@ -31,6 +34,8 @@ export class RelayControl {
   }
 
   remove(url: string) {
+    if (this.deps.clearing?.())
+      throw new Error("tentacle-viewer: relays are not editable while clearing local data");
     if (this.deps.hosted?.())
       throw new Error("tentacle-viewer: relays are not editable in hosted mode");
     if (this.deps.host().relays)

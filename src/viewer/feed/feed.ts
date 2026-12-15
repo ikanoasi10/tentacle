@@ -12,6 +12,7 @@ interface FeedDeps {
   onLogout: () => void;
   showLogin: () => boolean;
   buzzEnabled: () => boolean;
+  clearing?: () => boolean;
 }
 
 export class FeedControl {
@@ -63,6 +64,8 @@ export class FeedControl {
   }
 
   private setSetting(v: string) {
+    if (this.deps.clearing?.())
+      throw new Error("tentacle-viewer: feed is not editable while clearing local data");
     if (v === "buzz" && !this.deps.buzzEnabled())
       throw new Error("tentacle-viewer: buzz feed is not available");
     if (v === "follow" && !this.followEnabled())
@@ -87,6 +90,10 @@ export class FeedControl {
     this.accountBtn = accountBtn;
     this.accountWrap = accountWrap;
     accountWrap.addEventListener("action", () => {
+      if (this.deps.clearing?.())
+        throw new Error(
+          "tentacle-viewer: login and logout are not available while clearing local data",
+        );
       if (accountWrap.hidden)
         throw new Error("tentacle-viewer: login and logout are not available");
       if (this.deps.settings.pubkey) this.deps.onLogout();

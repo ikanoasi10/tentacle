@@ -8,6 +8,7 @@ export interface NodeDeps {
   stage: () => HTMLElement;
   settings: () => Settings;
   relayCount: () => number;
+  clearing?: () => boolean;
   pokeEdges: () => void;
   save: () => void;
 }
@@ -23,6 +24,10 @@ export class NodeControl {
 
   has(url: string): boolean {
     return this.nodes.has(url);
+  }
+
+  urls(): string[] {
+    return [...this.nodes.keys()];
   }
 
   get(url: string): HTMLElement | undefined {
@@ -113,6 +118,7 @@ export class NodeControl {
   }
 
   private drag(e: PointerEvent, url: string) {
+    if (this.deps.clearing?.()) return;
     e.preventDefault();
     if (this.dragging.has(url)) return;
     this.dragging.add(url);

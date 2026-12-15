@@ -1083,3 +1083,32 @@ describe("store clear generation and caps", () => {
     expect(await lists.load("exp-l")).toBeUndefined();
   });
 });
+
+describe("store eviction keys", () => {
+  it("deletes no database record when the memory cache is under the cap", async () => {
+    const sentinel = "Stryker was here!";
+    await new Promise<void>((resolve) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction("profiles", "readwrite");
+        tx.objectStore("profiles").put({
+          pubkey: sentinel,
+          name: "sentinel",
+          createdAt: 1,
+          eventId: "e-sentinel",
+          fetchedAt: Date.now(),
+        });
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+      };
+    });
+    const store = new ProfileStore();
+    store.put(profFor("under-cap", "ev-under", 100, "uma"));
+    await flush();
+    expect((await new ProfileStore().load(sentinel))?.name).toBe("sentinel");
+    expect((await new ProfileStore().load("under-cap"))?.name).toBe("uma");
+  });
+});

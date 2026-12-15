@@ -33,23 +33,23 @@ The element needs an explicit height.
 All attributes are optional.
 
 - `relays`
-  - Form: `wss://relay.example.com,wss://relay2.example.com` (comma-separated relay URLs)
-  - Description: When set, they are the relay set and cannot be changed in the UI; changing the attribute replaces the set, and removing it (or setting it empty) returns to the settings saved on the same origin. An invalid value logs a console error and the viewer is not displayed until the attribute is corrected or removed. When omitted, viewers can change relays in the UI (the settings saved on the same origin are used)
+  - Form: `wss://relay.example.com,wss://relay2.example.com` (comma-separated relay URLs; `ws://` and scheme-less hosts are also accepted and normalized)
+  - Description: When set, they are the relay set and cannot be changed in the UI; changing the attribute replaces the set, and removing it (or setting it empty) returns to the settings saved on the same origin. An invalid value logs a console error and the viewer is not displayed until the attribute is corrected or removed. The relays from this attribute are not saved. When omitted, viewers can change relays in the UI (the settings saved on the same origin are used; with no saved settings, it starts with no relays)
 - `pubkey`
-  - Form: hex, `npub1...`, or `session`
-  - Description: The public key of the user whose follow feed is shown. Changing the attribute switches the user; removing it or giving an invalid value is treated as no public key set. With `session`, the embedding page's `window.nostr` (NIP-07) is read once when the element connects or the attribute changes to `session` (waiting up to 12 seconds for it to appear), with `getPublicKey()` only — it never signs — and that public key is used; if it never appears or the read fails, the viewer is treated as having no public key set, and later login or logout on the embedding page is not followed (reconnect, or change the attribute away and back, to read it again). The key is not saved. When omitted, it is treated as no public key set until this attribute is set, and `window.nostr` is not read
+  - Form: 64-character hex, `npub1...`, `nprofile1...`, or `session`
+  - Description: The user's public key, used to make the follow feed available and for easy add. Changing the attribute switches the user; removing it or giving an invalid value is treated as no public key set. With `session`, the embedding page's `window.nostr` (NIP-07) is read once when the element connects or the attribute changes to `session` (waiting up to 12 seconds for it to appear), with `getPublicKey()` only — it never signs — and that public key is used; if it never appears or the read fails, the viewer is treated as having no public key set, and later login or logout on the embedding page is not followed (reconnect, or change the attribute away and back, to read it again). The key is not saved. When omitted, it is treated as no public key set until this attribute is set, and `window.nostr` is not read
 - `theme`
   - Form: `light` or `dark`
-  - Description: Fixes the theme (the theme switch button is not shown); changing the attribute changes the theme, and removing it returns to the saved theme setting. An invalid value logs a console error and the viewer is not displayed until the attribute is corrected or removed. When omitted, the saved theme setting is used
+  - Description: Fixes the theme (the theme switch button is not shown); changing the attribute changes the theme, and removing it returns to the saved theme setting. An invalid value logs a console error and the viewer is not displayed until the attribute is corrected or removed. The theme from this attribute is not saved. When omitted, the saved theme setting is used (with no saved setting, it follows the system)
 - `lang`
   - Form: A language tag, such as `ja` or `en`
-  - Description: UI language. Unsupported languages fall back to English. When omitted, it follows the page's `<html lang>`, and falls back to Japanese if that is absent too
+  - Description: UI language; changing the attribute updates it. Unsupported languages fall back to English. When omitted, it follows the nearest `lang` attribute on the element or an ancestor (including `<html lang>`), then the browser language, and falls back to Japanese if no language can be determined
 
 ### Methods
 
 Call methods after the element is connected; calling them before connection throws.
 
-- `clearLocalData()`: delete everything this component saved — settings and caches (profiles, relay lists) in the same origin's localStorage (`tentacle-settings`) and IndexedDB (`tentacle`), shared by embeds on that origin. The user from the `pubkey` attribute and the relays from the `relays` attribute stay. Returns a promise that resolves when deletion finishes
+- `clearLocalData()`: delete everything this component saved — settings and caches (profiles, profile misses, relay lists) in the same origin's localStorage (`tentacle-settings`), IndexedDB (`tentacle`), and Cache Storage (`tentacle-*`). These are shared by everything on that origin that uses the same keys, including the official page and other embeds, so clearing also clears their saved settings and caches. The user from the `pubkey` attribute and the relays from the `relays` attribute stay. Returns a promise that resolves when deletion finishes
 
 ### Events
 

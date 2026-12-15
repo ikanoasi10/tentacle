@@ -8,6 +8,7 @@ interface ThemeDeps {
   settings: Settings;
   save: () => void;
   override: () => string | undefined;
+  clearing?: () => boolean;
 }
 
 export class ThemeControl {
@@ -66,6 +67,8 @@ export class ThemeControl {
   }
 
   private setSetting(v: string) {
+    if (this.deps.clearing?.())
+      throw new Error("tentacle-viewer: theme is not editable while clearing local data");
     if (this.deps.override())
       throw new Error("tentacle-viewer: theme is fixed by the theme attribute");
     this.deps.settings.theme = v === "light" || v === "dark" || v === "custom" ? v : undefined;
@@ -104,6 +107,8 @@ export class ThemeControl {
     };
     (["bg", "surface", "accent"] as const).forEach((key) => {
       inputs[key].addEventListener("input", () => {
+        if (this.deps.clearing?.())
+          throw new Error("tentacle-viewer: theme is not editable while clearing local data");
         if (this.deps.override() || this.deps.settings.theme !== "custom")
           throw new Error("tentacle-viewer: custom theme is not available");
         const cur = { ...(this.deps.settings.customTheme ?? DEFAULT_CUSTOM_THEME) };

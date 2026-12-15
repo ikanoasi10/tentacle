@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PoolLike } from "../core/pool";
 import type { RelayListStore } from "../core/stores";
 import type { NostrEvent } from "../types";
-import { CONTACTS_FALLBACK_MS } from "../constants";
+import { CONTACTS_FALLBACK_MS, RELAY_LIST_TIMEOUT_MS } from "../constants";
 import { IdentityControl } from "./identity";
 import type { Settings } from "./settings";
 import { flush } from "../test-helpers";
@@ -12,16 +12,18 @@ const lookups = vi.hoisted(() => ({
   contacts: 0,
   contactsEv: null as unknown,
   relayListEv: null as unknown,
+  relayListGate: null as Promise<unknown> | null,
+  contactsGate: null as Promise<unknown> | null,
 }));
 
 vi.mock("../core/query", () => ({
   fetchRelayListViaLookup: async () => {
     lookups.relayList += 1;
-    return lookups.relayListEv;
+    return lookups.relayListGate ?? lookups.relayListEv;
   },
   fetchContactsViaLookup: async () => {
     lookups.contacts += 1;
-    return lookups.contactsEv;
+    return lookups.contactsGate ?? lookups.contactsEv;
   },
 }));
 
@@ -39,7 +41,7 @@ function listEv(id: string, createdAt: number, urls: string[]): NostrEvent {
   };
 }
 
-function harness(relays: string[], withBusy = true) {
+function harness(relays: string[], withBusy = true, hosted = false) {
   const settings = {
     relays: relays.map((url) => ({ url, on: true })),
     positions: {},
@@ -73,6 +75,7 @@ function harness(relays: string[], withBusy = true) {
     retainAuthors: (authors: Set<string>) => retains.push([...authors].sort()),
     dropBacklog: () => drops.push(1),
     followAvailable: () => followState.available,
+    hosted: () => hosted,
     ...(withBusy ? { onImportBusy: (b: boolean) => busy.push(b) } : {}),
   });
   return {
@@ -1392,5 +1395,122 @@ describe("IdentityControl import settling", () => {
     expect(() =>
       identity.applyRelayList(listEv("ev-fixed", 100, ["wss://listed.example.com"])),
     ).not.toThrow();
+  });
+});
+
+describe("IdentityControl import cancellation and timeout", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", globalThis);
+    lookups.relayListGate = null;
+    lookups.contactsGate = null;
+    lookups.relayListEv = null;
+    lookups.contactsEv = null;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("cancels an armed import when the pubkey disappears", () => {
+    const { identity, relayListWants, busy } = harness(["wss://own.example.com"]);
+    identity.beginImport();
+    identity.clearPubkey();
+    identity.setPubkey(PK);
+    expect(relayListWants).toEqual([]);
+    expect(busy.at(-1)).toBe(false);
+  });
+
+  it("cancels an awaiting import when the pubkey disappears", () => {
+    const { identity, adds, relayListWants, busy } = harness(["wss://own.example.com"]);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    expect(relayListWants).toEqual([PK]);
+    identity.clearPubkey();
+    expect(busy.at(-1)).toBe(false);
+    identity.setPubkey(PK);
+    expect(relayListWants).toEqual([PK]);
+    identity.applyRelayList(listEv("ev1", 100, ["wss://listed.example.com"]));
+    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
+  });
+
+  it("settles an import whose relay list never arrives", async () => {
+    vi.useFakeTimers();
+    const { identity, settings, busy } = harness(["wss://own.example.com"]);
+    settings.pubkey = PK;
+    identity.importRelays();
+    let settled = false;
+    const waiting = identity.whenImportSettled().then(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(RELAY_LIST_TIMEOUT_MS - 1);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await waiting;
+    expect(settled).toBe(true);
+    expect(busy.at(-1)).toBe(false);
+  });
+
+  it("releases waiters when a lookup finishes after its generation was superseded", async () => {
+    let release: (ev: unknown) => void = () => {};
+    lookups.relayListGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const { identity, adds, busy } = harness([]);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    let settled = false;
+    const waiting = identity.whenImportSettled().then(() => {
+      settled = true;
+    });
+    await flush();
+    identity.clearPubkey();
+    await flush();
+    expect(settled).toBe(true);
+    const busyBeforeRelease = busy.length;
+    release(listEv("ev1", 100, ["wss://listed.example.com"]));
+    await waiting;
+    await flush();
+    expect(busy.length).toBeGreaterThan(busyBeforeRelease);
+    expect(busy.at(-1)).toBe(false);
+    expect(adds).toEqual([]);
+  });
+
+  it("never uses lookup relays in hosted mode", async () => {
+    lookups.relayList = 0;
+    lookups.contacts = 0;
+    const { identity, settings, busy } = harness([], true, true);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    await flush();
+    expect(lookups.contacts).toBe(0);
+    identity.importRelays();
+    await flush();
+    expect(lookups.relayList).toBe(0);
+    expect(busy.at(-1)).toBe(false);
+    await identity.whenImportSettled();
+  });
+
+  it("drops a contacts lookup that finishes after reset", async () => {
+    let release: (ev: unknown) => void = () => {};
+    lookups.contactsGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const { identity, settings } = harness([]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    await flush();
+    identity.reset();
+    release({
+      id: "c1",
+      pubkey: PK,
+      created_at: 100,
+      kind: 3,
+      tags: [["p", "b".repeat(64)]],
+      content: "",
+      sig: "s",
+    });
+    await flush();
+    expect(settings.followees).toBeUndefined();
   });
 });

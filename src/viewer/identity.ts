@@ -1,4 +1,4 @@
-import { CONTACTS_FALLBACK_MS } from "../constants";
+import { CONTACTS_FALLBACK_MS, RELAY_LIST_TIMEOUT_MS } from "../constants";
 import type { PoolLike } from "../core/pool";
 import { fetchContactsViaLookup, fetchRelayListViaLookup } from "../core/query";
 import { isNewerReplaceable, type RelayListStore } from "../core/stores";
@@ -16,6 +16,7 @@ export interface IdentityDeps {
   dropBacklog: () => void;
   onImportBusy?: (busy: boolean) => void;
   followAvailable: () => boolean;
+  hosted?: () => boolean;
 }
 
 interface Watermark {
@@ -49,6 +50,8 @@ export class IdentityControl {
   private importPhase: ImportPhase = "idle";
   private bootstrap: BootstrapState = "not-tried";
   private relayListGeneration = 0;
+  private contactsGeneration = 0;
+  private importTimer: ReturnType<typeof setTimeout> | undefined;
   private importWaiters: (() => void)[] = [];
   private contacts: {
     seen: Watermark;
@@ -87,6 +90,29 @@ export class IdentityControl {
     waiters.forEach((resolve) => resolve());
   }
 
+  private clearImportTimer() {
+    clearTimeout(this.importTimer);
+    this.importTimer = undefined;
+  }
+
+  private armImportTimeout() {
+    this.clearImportTimer();
+    this.importTimer = setTimeout(() => {
+      this.importTimer = undefined;
+      if (!this.isAwaiting()) return;
+      this.relayListGeneration++;
+      if (this.bootstrap === "running") this.bootstrap = "tried";
+      this.importPhase = "idle";
+      this.notifyImportWaiters();
+    }, RELAY_LIST_TIMEOUT_MS);
+  }
+
+  cancelImport() {
+    this.clearImportTimer();
+    this.importPhase = "idle";
+    this.notifyImportWaiters();
+  }
+
   whenImportSettled(): Promise<void> {
     if (!this.importBusy) return Promise.resolve();
     return new Promise((resolve) => this.importWaiters.push(resolve));
@@ -105,9 +131,9 @@ export class IdentityControl {
 
   clearPubkey() {
     this.relayListGeneration++;
+    this.contactsGeneration++;
     if (this.bootstrap === "running") this.bootstrap = "tried";
-    if (this.isAwaiting()) this.importPhase = "armed";
-    this.notifyImportWaiters();
+    this.cancelImport();
     delete this.settings.pubkey;
     delete this.settings.followees;
     this.contacts.seen = NO_EVENT;
@@ -126,6 +152,7 @@ export class IdentityControl {
     this.beginImport();
     if (this.bootstrap !== "running") this.bootstrap = "not-tried";
     this.importPhase = "awaiting";
+    this.armImportTimeout();
     this.emitImportBusy();
     this.pool.wantRelayList(pk);
     if (!onRelays(this.settings).length) void this.bootstrapFromLookup(pk);
@@ -133,6 +160,7 @@ export class IdentityControl {
 
   private settleAwaitingList() {
     if (!this.isAwaiting()) return;
+    this.clearImportTimer();
     this.importPhase = "armed";
     this.notifyImportWaiters();
   }
@@ -146,6 +174,7 @@ export class IdentityControl {
       return;
     }
     this.rlistSeen = watermarkOf(ev);
+    this.clearImportTimer();
     this.importPhase = "idle";
     this.notifyImportWaiters();
     readRelaysOf(ev).forEach((url) => {
@@ -156,6 +185,10 @@ export class IdentityControl {
   }
 
   async bootstrapFromLookup(pk: string) {
+    if (this.deps.hosted?.()) {
+      this.settleAwaitingList();
+      return;
+    }
     if (this.bootstrap !== "not-tried") {
       this.settleAwaitingList();
       return;
@@ -202,6 +235,7 @@ export class IdentityControl {
 
   private ensureContacts(pk: string) {
     this.pool.wantContacts(pk);
+    if (this.deps.hosted?.()) return;
     if (!onRelays(this.settings).length) {
       void this.contactsFromLookup(pk);
       return;
@@ -214,9 +248,12 @@ export class IdentityControl {
   }
 
   private async contactsFromLookup(pk: string) {
+    if (this.deps.hosted?.()) return;
     if (this.contacts.triedFor === pk) return;
     this.contacts.triedFor = pk;
+    const generation = this.contactsGeneration;
     const ev = await fetchContactsViaLookup(pk);
+    if (generation !== this.contactsGeneration || this.settings.pubkey !== pk) return;
     if (ev) {
       this.applyContacts(ev);
       return;
@@ -249,6 +286,7 @@ export class IdentityControl {
     if (pk !== this.settings.pubkey) {
       this.rlistSeen = NO_EVENT;
       this.relayListGeneration++;
+      this.contactsGeneration++;
       if (this.bootstrap === "running") this.bootstrap = "tried";
     }
     this.settings.pubkey = pk;
@@ -259,6 +297,7 @@ export class IdentityControl {
     if (!this.manualArmed) return;
     if (this.bootstrap !== "running") this.bootstrap = "not-tried";
     this.importPhase = "awaiting";
+    this.armImportTimeout();
     this.emitImportBusy();
     this.pool.wantRelayList(pk);
     if (!onRelays(this.settings).length) void this.bootstrapFromLookup(pk);
@@ -266,9 +305,11 @@ export class IdentityControl {
 
   reset() {
     this.relayListGeneration++;
+    this.contactsGeneration++;
     this.bootstrap = "not-tried";
     this.resetContacts();
     this.rlistSeen = NO_EVENT;
+    this.clearImportTimer();
     this.importPhase = this.manualArmed ? "armed" : "idle";
     this.notifyImportWaiters();
     window.clearTimeout(this.contacts.timer);
@@ -276,7 +317,9 @@ export class IdentityControl {
 
   stop() {
     window.clearTimeout(this.contacts.timer);
+    this.contactsGeneration++;
     if (this.bootstrap === "running") this.bootstrap = "tried";
+    this.clearImportTimer();
     if (this.isAwaiting()) this.importPhase = "idle";
     this.notifyImportWaiters();
   }

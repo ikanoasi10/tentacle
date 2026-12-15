@@ -10,17 +10,16 @@ const SAVED_PUBKEY_KEY = "tentacle-pubkey";
 function savedPubkey(): string | null {
   try {
     const saved = parsePubkey(localStorage.getItem(SAVED_PUBKEY_KEY) ?? "");
-    if (saved) return saved;
     const legacy = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as {
       pubkey?: unknown;
     } & Record<string, unknown>;
-    const pk = typeof legacy.pubkey === "string" ? parsePubkey(legacy.pubkey) : null;
-    if (pk) {
-      localStorage.setItem(SAVED_PUBKEY_KEY, pk);
+    const legacyPk = typeof legacy.pubkey === "string" ? parsePubkey(legacy.pubkey) : null;
+    if (legacyPk) {
+      if (!saved) localStorage.setItem(SAVED_PUBKEY_KEY, legacyPk);
       delete legacy.pubkey;
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(legacy));
     }
-    return pk;
+    return saved ?? legacyPk;
   } catch {
     return null;
   }

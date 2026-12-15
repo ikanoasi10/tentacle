@@ -2025,3 +2025,204 @@ describe("TentacleViewer review regressions", () => {
     el.remove();
   });
 });
+
+describe("TentacleViewer clear races and invalid key changes", () => {
+  function seedClearSettings() {
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({
+        relays: [{ url: "wss://mine.example.com", on: true }],
+        positions: { "wss://mine.example.com": { x: 0.2, y: 0.3 } },
+        theme: "dark",
+        feed: "buzz",
+        dataSaver: true,
+      }),
+    );
+  }
+
+  function gateShellCache() {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    Object.defineProperty(globalThis, "caches", {
+      configurable: true,
+      value: {
+        keys: async () => {
+          await gate;
+          return ["tentacle-test"];
+        },
+        delete: async () => true,
+      },
+    });
+    return {
+      release,
+      restore: () => {
+        delete (globalThis as { caches?: unknown }).caches;
+      },
+    };
+  }
+
+  function saverChecked(el: ViewerEl): boolean {
+    return !!(el.shadowRoot?.querySelector(".saverbtn") as { checked?: boolean } | null)?.checked;
+  }
+
+  afterEach(() => {
+    delete (globalThis as { caches?: unknown }).caches;
+    delete (window as unknown as { nostr?: unknown }).nostr;
+  });
+
+  it("rejects edits while clearing and does not revive settings after disconnect", async () => {
+    seedClearSettings();
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
+    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
+    expect(saverChecked(el)).toBe(true);
+    const gate = gateShellCache();
+    try {
+      const clearing = el.clearLocalData();
+      expect(() => el.relayControl.add("wss://late.example.com", true)).toThrow(/clearing/);
+      const saver = el.shadowRoot?.querySelector(".saverbtn") as HTMLElement & {
+        checked?: boolean;
+      };
+      saver.checked = false;
+      expect(captureErrors(() => saver.dispatchEvent(new Event("change"))).length).toBeGreaterThan(
+        0,
+      );
+      expect(saverChecked(el)).toBe(true);
+      const feedSeg = el.shadowRoot?.querySelector(
+        ".feedpanel ui-segmented-control",
+      ) as unknown as { value?: string } & HTMLElement;
+      feedSeg.value = "public";
+      expect(
+        captureErrors(() => feedSeg.dispatchEvent(new Event("change"))).length,
+      ).toBeGreaterThan(0);
+      const themeSeg = el.shadowRoot?.querySelector(
+        ".themebar ui-segmented-control",
+      ) as unknown as { value?: string } & HTMLElement;
+      themeSeg.value = "light";
+      expect(
+        captureErrors(() => themeSeg.dispatchEvent(new Event("change"))).length,
+      ).toBeGreaterThan(0);
+      el.remove();
+      gate.release();
+      await clearing;
+    } finally {
+      gate.restore();
+    }
+    expect(localStorage.getItem("tentacle-settings")).toBeNull();
+    document.body.appendChild(el);
+    await flush();
+    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
+    expect(el.shadowRoot?.querySelectorAll(".chip")).toHaveLength(0);
+    expect(saverChecked(el)).toBe(false);
+    expect(el.getAttribute("data-theme")).toBeNull();
+    el.remove();
+  });
+
+  it("does not revive settings when invalidated during clear, and notifies the key change on recovery", async () => {
+    seedClearSettings();
+    const first = makeAuthor();
+    const second = makeAuthor();
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    el.setAttribute("pubkey", first.pk);
+    const changes: (string | null)[] = [];
+    el.addEventListener("tentacle-pubkey-change", (e) => {
+      changes.push((e as CustomEvent<{ pubkey: string | null }>).detail.pubkey);
+    });
+    document.body.appendChild(el);
+    await flush();
+    const gate = gateShellCache();
+    try {
+      const clearing = el.clearLocalData();
+      el.setAttribute("theme", "bogus");
+      el.setAttribute("pubkey", second.pk);
+      gate.release();
+      await clearing;
+    } finally {
+      gate.restore();
+    }
+    expect(localStorage.getItem("tentacle-settings")).toBeNull();
+    expect(changes).toEqual([]);
+    el.removeAttribute("theme");
+    await flush();
+    expect(changes).toEqual([second.pk]);
+    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
+    expect(saverChecked(el)).toBe(false);
+    el.remove();
+  });
+
+  it("does not revive settings when the language changes during clear", async () => {
+    seedClearSettings();
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
+    const gate = gateShellCache();
+    try {
+      const clearing = el.clearLocalData();
+      el.setAttribute("lang", "en");
+      await flush();
+      expect(el.shadowRoot?.querySelector(".toolbar .toolbtn")?.getAttribute("aria-label")).toBe(
+        "Relay settings",
+      );
+      gate.release();
+      await clearing;
+    } finally {
+      gate.restore();
+    }
+    expect(localStorage.getItem("tentacle-settings")).toBeNull();
+    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
+    expect(el.shadowRoot?.querySelectorAll(".chip")).toHaveLength(0);
+    expect(saverChecked(el)).toBe(false);
+    el.remove();
+  });
+
+  it("clears local data while an invalid attribute hides the viewer", async () => {
+    seedClearSettings();
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
+    el.setAttribute("theme", "bogus");
+    await flush();
+    expect(el.shadowRoot?.querySelector(".stage")).toBeNull();
+    await el.clearLocalData();
+    expect(localStorage.getItem("tentacle-settings")).toBeNull();
+    el.removeAttribute("theme");
+    await flush();
+    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
+    expect(saverChecked(el)).toBe(false);
+    el.remove();
+  });
+
+  it("defers a session key that arrives while invalid and notifies once on recovery", async () => {
+    const pk = "f".repeat(64);
+    let reads = 0;
+    let release: (value: string) => void = () => {};
+    (window as unknown as { nostr?: unknown }).nostr = {
+      getPublicKey: () => {
+        reads += 1;
+        return new Promise<string>((resolve) => {
+          release = resolve;
+        });
+      },
+    };
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    el.setAttribute("pubkey", "session");
+    const changes: (string | null)[] = [];
+    el.addEventListener("tentacle-pubkey-change", (e) => {
+      changes.push((e as CustomEvent<{ pubkey: string | null }>).detail.pubkey);
+    });
+    document.body.appendChild(el);
+    await flush();
+    el.setAttribute("theme", "bogus");
+    release(pk);
+    await flush();
+    expect(changes).toEqual([]);
+    el.removeAttribute("theme");
+    await flush();
+    expect(reads).toBe(1);
+    expect(changes).toEqual([pk]);
+    el.remove();
+  });
+});

@@ -13,6 +13,7 @@ interface PanelDeps {
   save: () => void;
   readOnly?: () => boolean;
   hosted?: () => boolean;
+  clearing?: () => boolean;
   showLogin: () => boolean;
   launchLogin: () => void;
 }
@@ -72,6 +73,10 @@ export class SettingsPanel {
     if (!btn) return;
     this.syncSaverState();
     btn.addEventListener("change", () => {
+      if (this.deps.clearing?.()) {
+        this.syncSaverState();
+        throw new Error("tentacle-viewer: data saver is not editable while clearing local data");
+      }
       this.settings.dataSaver = btn.checked ? true : undefined;
       this.saveFn();
     });
@@ -89,6 +94,8 @@ export class SettingsPanel {
   wireImport() {
     const easy = this.root.querySelector(".easywrap") as HTMLElement | null;
     easy?.addEventListener("action", () => {
+      if (this.deps.clearing?.())
+        throw new Error("tentacle-viewer: easy add is not available while clearing local data");
       if (
         this.deps.hosted?.() ||
         this.deps.readOnly?.() ||
