@@ -1,4 +1,5 @@
 import { SETTINGS_KEY } from "../constants";
+import type { LiveFeedMode } from "../core/pool";
 import { isPubkeyHex, normalizeRelayUrl } from "../core/text";
 import { isValidCustomTheme, type CustomTheme } from "./theme/custom-theme";
 
@@ -18,9 +19,9 @@ export interface Settings {
   dataSaver?: boolean;
 }
 
-export type FeedMode = "public" | "follow" | "buzz";
+export type FeedMode = LiveFeedMode;
 
-export function feedMode(settings: Settings, buzzEnabled = true): FeedMode {
+export function feedMode(settings: Settings, buzzEnabled: boolean): FeedMode {
   if (settings.feed === "follow") return "follow";
   if (settings.feed === "buzz" && buzzEnabled) return "buzz";
   return "public";

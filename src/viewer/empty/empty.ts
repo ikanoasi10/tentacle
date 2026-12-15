@@ -50,7 +50,7 @@ export class EmptyControl {
     state.stage?.classList.toggle("egg", eggOn);
     const hint = (this.hint ??= el.querySelector(".hint") as HTMLElement | null);
     const hasRelays = onRelays(settings).length > 0;
-    const followNoKey = feedMode(settings) === "follow" && !settings.pubkey;
+    const followNoKey = feedMode(settings, false) === "follow" && !settings.pubkey;
     if (hint) {
       hint.hidden = eggOn ? false : hasRelays && !followNoKey;
       if (!eggOn && followNoKey) {

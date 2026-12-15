@@ -156,9 +156,10 @@ describe("loadSettings recommendSeen", () => {
 describe("feedMode", () => {
   it("is the single place that decides the current feed", () => {
     const base = { relays: [], positions: {} };
-    expect(feedMode(base)).toBe("public");
-    expect(feedMode({ ...base, feed: "follow" })).toBe("follow");
-    expect(feedMode({ ...base, feed: "buzz" })).toBe("buzz");
+    expect(feedMode(base, true)).toBe("public");
+    expect(feedMode(base, false)).toBe("public");
+    expect(feedMode({ ...base, feed: "follow" }, true)).toBe("follow");
+    expect(feedMode({ ...base, feed: "buzz" }, true)).toBe("buzz");
     expect(feedMode({ ...base, feed: "buzz" }, false)).toBe("public");
     expect(feedMode({ ...base, feed: "follow" }, false)).toBe("follow");
   });

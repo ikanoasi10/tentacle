@@ -357,7 +357,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private syncLivePlan() {
-    const mode: LiveFeedMode = this.buzz.active() ? "buzz" : feedMode(this.settings, false);
+    const mode: LiveFeedMode = feedMode(this.settings, this.buzz.active());
     this.pool.setLivePlan(mode, !!this.settings.dataSaver);
   }
 

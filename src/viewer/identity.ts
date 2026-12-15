@@ -93,7 +93,9 @@ export class IdentityControl {
 
   private get feedSweepPending(): boolean {
     return (
-      feedMode(this.settings) === "follow" && !!this.settings.pubkey && !this.settings.followees
+      feedMode(this.settings, false) === "follow" &&
+      !!this.settings.pubkey &&
+      !this.settings.followees
     );
   }
 
@@ -172,7 +174,7 @@ export class IdentityControl {
 
   applyFeed() {
     this.deps.dropBacklog();
-    if (feedMode(this.settings) !== "follow") {
+    if (feedMode(this.settings, false) !== "follow") {
       this.pool.setFeedAuthors(null);
       return;
     }
@@ -231,7 +233,7 @@ export class IdentityControl {
     const sweep = this.feedSweepPending;
     this.settings.followees = followeesOf(ev);
     this.deps.save();
-    if (feedMode(this.settings) === "follow") {
+    if (feedMode(this.settings, false) === "follow") {
       const pk = this.settings.pubkey;
       this.pool.setFeedAuthors([...new Set([...this.settings.followees, pk])]);
       if (sweep) this.deps.retainAuthors(new Set([...this.settings.followees, pk]));
@@ -248,7 +250,7 @@ export class IdentityControl {
     delete this.settings.followees;
     this.resetContacts();
     this.deps.save();
-    if (feedMode(this.settings) === "follow") this.applyFeed();
+    if (feedMode(this.settings, false) === "follow") this.applyFeed();
     if (!this.manualArmed) return;
     if (this.bootstrap !== "running") this.bootstrap = "not-tried";
     this.importPhase = "awaiting";
