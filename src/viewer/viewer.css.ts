@@ -306,10 +306,7 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
   pre { white-space:pre-wrap; font-size:var(--fs-11); line-height:1.5; margin:var(--sp-4) 0 var(--sp-8); } }
 .reaction-particle { position:absolute; z-index:25; pointer-events:none; will-change:transform,opacity; }
 .reaction-glyph { display:block; line-height:1; background-size:contain; background-position:center; background-repeat:no-repeat; }
-.reaction-custom { display:block; background:var(--t-muted);
-  -webkit-mask-size:contain; mask-size:contain;
-  -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat;
-  -webkit-mask-position:center; mask-position:center; }
+.reaction-custom { display:block; }
 .packet { position:absolute; left:0; top:0; width:var(--sz-packet); height:var(--sz-packet); border-radius:50%; z-index:5;
   background:var(--t-accent); opacity:.85;
   pointer-events:none; will-change:transform;

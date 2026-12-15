@@ -1589,13 +1589,13 @@ describe("CardStage reactions", () => {
         },
         deliveredBy: ["wss://relay.example.com"],
       });
-    const reaction = (id: string, target: string, content = "+") =>
+    const reaction = (id: string, target: string, content = "+", tags: string[][] = []) =>
       ({
         id,
         pubkey: "pk-reactor",
         created_at: 1700000001,
         kind: 7,
-        tags: [["e", target]],
+        tags: [["e", target], ...tags],
         content,
         sig: "sig",
       }) as never;
@@ -1623,6 +1623,77 @@ describe("CardStage reactions", () => {
     await sleep(500);
     expect(particles()).toHaveLength(1);
     restore();
+  });
+
+  it("bursts a custom emoji as a canvas silhouette", async () => {
+    const { stage_, show, reaction, particles, restore } = setup();
+    const origImage = globalThis.Image;
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    const ops: string[] = [];
+    class FakeImage {
+      naturalWidth = 40;
+      naturalHeight = 20;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_url: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    globalThis.Image = FakeImage as never;
+    HTMLCanvasElement.prototype.getContext = (() => ({
+      drawImage: () => ops.push("draw"),
+      fillRect: () => ops.push("fill"),
+      set globalCompositeOperation(value: string) {
+        ops.push(value);
+      },
+      set fillStyle(_value: string) {},
+    })) as never;
+    try {
+      show("evt-custom");
+      stage_.burstReaction(
+        "evt-custom",
+        reaction("r-custom", "evt-custom", ":squid:", [
+          ["emoji", "squid", "https://example.com/squid.png"],
+        ]),
+      );
+      await sleep(200);
+      expect(particles()).toHaveLength(1);
+      expect(particles()[0].querySelector("canvas.reaction-custom")).not.toBeNull();
+      expect(ops).toEqual(["draw", "source-in", "fill"]);
+    } finally {
+      globalThis.Image = origImage;
+      HTMLCanvasElement.prototype.getContext = origGetContext;
+      restore();
+    }
+  });
+
+  it("does not burst a square when a custom emoji fails to load", async () => {
+    const { stage_, show, reaction, particles, restore } = setup();
+    const origImage = globalThis.Image;
+    class FakeImage {
+      naturalWidth = 0;
+      naturalHeight = 0;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_url: string) {
+        queueMicrotask(() => this.onerror?.());
+      }
+    }
+    globalThis.Image = FakeImage as never;
+    try {
+      show("evt-custom-ng");
+      stage_.burstReaction(
+        "evt-custom-ng",
+        reaction("r-custom-ng", "evt-custom-ng", ":squid:", [
+          ["emoji", "squid", "https://example.com/squid.png"],
+        ]),
+      );
+      await sleep(200);
+      expect(particles()).toHaveLength(0);
+    } finally {
+      globalThis.Image = origImage;
+      restore();
+    }
   });
 
   it("extends the card by 3s on tap, once per card", { timeout: 12000 }, async () => {

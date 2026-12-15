@@ -267,12 +267,20 @@ export class CardStage {
       this.tickCard(card);
     }
     if (glyph.type === "glyph") this.spawnReaction(card, glyph, null);
-    else if (this.deps.resolveImage) {
-      void this.deps.resolveImage(glyph.url).then((url) => {
-        if (this.cards.get(id) === card && !card.splatted) this.spawnReaction(card, glyph, url);
-        else URL.revokeObjectURL(url);
-      });
-    } else this.spawnReaction(card, glyph, glyph.url);
+    else {
+      const load = this.deps.resolveImage
+        ? this.deps.resolveImage(glyph.url)
+        : Promise.resolve(glyph.url);
+      void load
+        .then(async (url) => {
+          const image = await this.customSilhouette(url);
+          if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+          if (image && this.cards.get(id) === card && !card.splatted) {
+            this.spawnReaction(card, glyph, image);
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   private silhouetteFor(glyph: string): string | null {
@@ -301,7 +309,33 @@ export class CardStage {
     return image;
   }
 
-  private spawnReaction(card: CardState, glyph: ReactionGlyph, imageUrl: string | null) {
+  private customSilhouette(url: string): Promise<HTMLCanvasElement | null> {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 72;
+        canvas.height = 72;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        const iw = img.naturalWidth || 72;
+        const ih = img.naturalHeight || 72;
+        const scale = Math.min(72 / iw, 72 / ih);
+        ctx.drawImage(img, (72 - iw * scale) / 2, (72 - ih * scale) / 2, iw * scale, ih * scale);
+        ctx.globalCompositeOperation = "source-in";
+        ctx.fillStyle = getComputedStyle(this.stage).getPropertyValue("--t-muted").trim();
+        ctx.fillRect(0, 0, 72, 72);
+        resolve(canvas);
+      };
+      img.onerror = () => resolve(null);
+      img.src = url;
+    });
+  }
+
+  private spawnReaction(card: CardState, glyph: ReactionGlyph, image: HTMLCanvasElement | null) {
     const sr = this.stage.getBoundingClientRect();
     const cr = card.el.getBoundingClientRect();
     if (cr.width === 0) return;
@@ -328,22 +362,17 @@ export class CardStage {
         span.style.fontSize = `${flight.size}px`;
       }
       el.appendChild(span);
-    } else {
-      const span = document.createElement("span");
-      span.className = "reaction-custom";
-      span.style.width = `${flight.size}px`;
-      span.style.height = `${flight.size}px`;
-      const mask = `url("${imageUrl ?? glyph.url}")`;
-      span.style.webkitMaskImage = mask;
-      span.style.maskImage = mask;
-      el.appendChild(span);
+    } else if (image) {
+      image.className = "reaction-custom";
+      image.style.width = `${flight.size}px`;
+      image.style.height = `${flight.size}px`;
+      el.appendChild(image);
     }
     this.stage.appendChild(el);
     this.particles.add(el);
     const finish = () => {
       this.particles.delete(el);
       el.remove();
-      if (imageUrl && imageUrl.startsWith("blob:")) URL.revokeObjectURL(imageUrl);
     };
     if (typeof el.animate === "function") {
       el.animate(flight.frames, { duration: flight.dur, easing: REACTION_EASING }).onfinish =
