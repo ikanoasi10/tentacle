@@ -669,6 +669,17 @@ describe("Aggregator stale items", () => {
     expect(shownItems[0].deliveredBy).toEqual(["wss://r1.example.com", "wss://r2.example.com"]);
   });
 
+  it("does not grant stale allowance from a second live copy", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    const ev = staleEv("old");
+    agg.push(ev, "wss://r1.example.com");
+    agg.push(ev, "wss://r2.example.com");
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shownItems).toHaveLength(0);
+  });
+
   it("defaults to dropping stale items", async () => {
     const agg = new Aggregator(10);
     const shownItems: ShowItem[] = [];
