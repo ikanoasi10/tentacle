@@ -21,8 +21,12 @@ export interface Settings {
 
 export type FeedMode = LiveFeedMode;
 
+export function isFollowFeed(settings: Settings): boolean {
+  return settings.feed === "follow";
+}
+
 export function feedMode(settings: Settings, buzzEnabled: boolean): FeedMode {
-  if (settings.feed === "follow") return "follow";
+  if (isFollowFeed(settings)) return "follow";
   if (settings.feed === "buzz" && buzzEnabled) return "buzz";
   return "public";
 }

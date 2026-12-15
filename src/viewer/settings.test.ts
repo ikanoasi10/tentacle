@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SETTINGS_KEY } from "../constants";
-import { feedMode, loadSettings, onRelays, persistedSettings } from "./settings";
+import { feedMode, isFollowFeed, loadSettings, onRelays, persistedSettings } from "./settings";
 
 describe("loadSettings dataSaver", () => {
   it("keeps a stored true and drops anything else", () => {
@@ -162,5 +162,12 @@ describe("feedMode", () => {
     expect(feedMode({ ...base, feed: "buzz" }, true)).toBe("buzz");
     expect(feedMode({ ...base, feed: "buzz" }, false)).toBe("public");
     expect(feedMode({ ...base, feed: "follow" }, false)).toBe("follow");
+  });
+
+  it("isFollowFeed only matches the follow feed", () => {
+    const base = { relays: [], positions: {} };
+    expect(isFollowFeed(base)).toBe(false);
+    expect(isFollowFeed({ ...base, feed: "follow" })).toBe(true);
+    expect(isFollowFeed({ ...base, feed: "buzz" })).toBe(false);
   });
 });
