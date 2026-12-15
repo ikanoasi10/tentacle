@@ -10,7 +10,7 @@ interface EmptyState {
   hosted: boolean;
   relayPopOpen: boolean;
   totalCount: number;
-  loginUi: boolean;
+  showLogin: boolean;
 }
 
 interface EmptyDeps {
@@ -51,7 +51,7 @@ export class EmptyControl {
     state.stage?.classList.toggle("egg", eggOn);
     const hint = (this.hint ??= el.querySelector(".hint") as HTMLElement | null);
     const hasRelays = onRelays(settings).length > 0;
-    const followGuide = isFollowFeed(settings) && !settings.pubkey && state.loginUi;
+    const followGuide = isFollowFeed(settings) && !settings.pubkey && state.showLogin;
     if (hint) {
       hint.hidden = eggOn ? false : hasRelays && !followGuide;
       if (!eggOn && followGuide) {

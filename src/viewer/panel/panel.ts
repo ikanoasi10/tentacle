@@ -12,7 +12,8 @@ interface PanelDeps {
   beginImport: () => void;
   save: () => void;
   readOnly?: () => boolean;
-  loginUi: () => boolean;
+  showLogin: () => boolean;
+  launchLogin: () => void;
 }
 
 export class SettingsPanel {
@@ -77,7 +78,7 @@ export class SettingsPanel {
 
   syncImport() {
     const el = this.importEl();
-    if (el) el.hidden = !(this.deps.loginUi() || this.settings.pubkey);
+    if (el) el.hidden = !(this.deps.showLogin() || this.settings.pubkey);
   }
 
   wireImport() {
@@ -93,7 +94,7 @@ export class SettingsPanel {
   }
 
   launchLogin() {
-    document.dispatchEvent(new CustomEvent("nlLaunch", { detail: "welcome-login" }));
+    this.deps.launchLogin();
   }
 
   renderChips() {

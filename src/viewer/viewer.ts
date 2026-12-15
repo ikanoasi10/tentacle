@@ -34,7 +34,7 @@ import { licenses } from "./licenses.generated";
 import { FeedControl } from "./feed/feed";
 import { BuzzControl } from "./buzz/buzz";
 import { IdentityControl } from "./identity";
-import { AutoLoginControl, type Nip07Like } from "./auto-login";
+import { SessionControl, type Nip07Like } from "./session";
 import { ProfileControl } from "./profiles/profiles";
 import { ThemeControl } from "./theme/theme";
 
@@ -112,9 +112,9 @@ export class TentacleViewer extends HTMLElement {
       hosted: this.flavor.hosted,
       relayPopOpen: this.relayPopOpen,
       totalCount: this.wired?.cardStage.totalCount() ?? 0,
-      loginUi: this.loginUi,
+      showLogin: this.showLogin,
     }),
-    launchLogin: () => this.panel.launchLogin(),
+    launchLogin: () => this.flavor.login?.launch(),
   });
   private wired: { cardStage: CardStage; stage: HTMLElement; svg: SVGSVGElement } | null = null;
   private get cardStage(): CardStage {
@@ -129,12 +129,12 @@ export class TentacleViewer extends HTMLElement {
   private loader = new LoaderControl(() => this.root);
   private resizeObs: ResizeObserver | null = null;
   private live = false;
-  private keyMode: "host" | "auto" | "self" | null = null;
+  private keyMode: "pubkey" | "session" | null = null;
   private localeRefreshing = false;
-  private autoLogin = new AutoLoginControl({
+  private session = new SessionControl({
     nostr: () => (window as unknown as { nostr?: Nip07Like }).nostr,
-    apply: (pubkey) => this.applyAutoPubkey(pubkey),
-    miss: () => this.clearAutoPubkey(),
+    apply: (pubkey) => this.applySessionPubkey(pubkey),
+    miss: () => this.clearSessionPubkey(),
   });
   private langObs: MutationObserver | null = null;
   private boot: BootScreen | null = null;
@@ -165,7 +165,8 @@ export class TentacleViewer extends HTMLElement {
       beginImport: () => this.identity.beginImport(),
       save: () => this.save(),
       readOnly: () => !!this.host.relays,
-      loginUi: () => this.loginUi,
+      showLogin: () => this.showLogin,
+      launchLogin: () => this.flavor.login?.launch(),
     });
     this.identity = new IdentityControl({
       settings: this.settings,
@@ -187,9 +188,7 @@ export class TentacleViewer extends HTMLElement {
     }
     if (!this.decideKeyMode()) {
       this.blocked = true;
-      console.error(
-        "tentacle-viewer: pubkey and auto-login cannot be combined; element stays inert",
-      );
+      console.error("tentacle-viewer: pubkey and session cannot be combined; element stays inert");
       return;
     }
     this.blocked = false;
@@ -227,7 +226,7 @@ export class TentacleViewer extends HTMLElement {
     this.startObservers();
     this.live = true;
     this.buzz.sync();
-    if (this.keyMode === "auto" && this.hasAttribute("auto-login")) this.autoLogin.start();
+    if (this.keyMode === "session" && this.hasAttribute("session")) this.session.start();
     if (!this.localeRefreshing)
       this.dispatchEvent(
         new CustomEvent("tentacle-ready", {
@@ -256,38 +255,30 @@ export class TentacleViewer extends HTMLElement {
     }
   }
 
-  // allow-comment
-  // The key has exactly one source, fixed at first connection: the pubkey
-  // attribute, auto-login, or the viewer's own saved key. Other paths never
-  // compete, so there is no priority order to document or test.
   private decideKeyMode(): boolean {
-    if (this.keyMode === "host") {
-      this.syncHostPubkey();
+    if (this.keyMode === "pubkey") {
+      this.syncPubkeyAttribute();
       return true;
     }
-    if (this.keyMode === "auto") {
-      if (!this.hasAttribute("auto-login") || !this.localeRefreshing) this.dropExternalPubkey();
+    if (this.keyMode === "session") {
+      if (!this.hasAttribute("session") || !this.localeRefreshing) this.dropPubkey();
       return true;
     }
-    if (this.keyMode) return true;
     const hasPubkey = this.hasAttribute("pubkey");
-    const hasAutoLogin = this.hasAttribute("auto-login");
-    if (hasPubkey && hasAutoLogin) return false;
-    this.keyMode = hasPubkey ? "host" : hasAutoLogin ? "auto" : "self";
-    if (this.keyMode === "self") return true;
-    this.host.externalKey = true;
-    this.dropExternalPubkey();
-    if (this.keyMode === "host") this.syncHostPubkey();
+    const hasSession = this.hasAttribute("session");
+    if (hasPubkey && hasSession) return false;
+    this.keyMode = hasSession ? "session" : "pubkey";
+    if (this.keyMode === "pubkey") this.syncPubkeyAttribute();
     return true;
   }
 
-  private dropExternalPubkey() {
+  private dropPubkey() {
     if (this.settings.pubkey) this.identity.reset();
     delete this.settings.pubkey;
     delete this.settings.followees;
   }
 
-  private syncHostPubkey() {
+  private syncPubkeyAttribute() {
     const attr = this.getAttribute("pubkey");
     const pk = attr ? parsePubkey(attr) : null;
     if ((pk ?? undefined) === this.settings.pubkey) return;
@@ -312,10 +303,10 @@ export class TentacleViewer extends HTMLElement {
         this.empty.update();
       },
       buzzEnabled: () => !this.flavor.hosted,
-      loginUi: () => this.loginUi,
-      onLogin: () => this.panel.launchLogin(),
+      showLogin: () => this.showLogin,
+      onLogin: () => this.flavor.login?.launch(),
       onLogout: () => {
-        this.clearPubkey();
+        this.flavor.login?.logout();
         this.settings.feed = undefined;
         this.save();
         this.identity.applyFeed();
@@ -349,22 +340,22 @@ export class TentacleViewer extends HTMLElement {
     });
   }
 
-  static observedAttributes = ["lang", "auto-login", "pubkey"];
+  static observedAttributes = ["lang", "session", "pubkey"];
 
   attributeChangedCallback(name: string, _oldValue: string | null, newValue: string | null) {
     if (!this.live || this.inert) return;
     if (name === "pubkey") {
-      if (this.keyMode !== "host") return;
+      if (this.keyMode !== "pubkey") return;
       const pk = newValue ? parsePubkey(newValue) : null;
-      this.applyExternalPubkey(pk);
+      this.applyPubkey(pk);
       return;
     }
-    if (name === "auto-login") {
-      if (this.keyMode !== "auto") return;
-      if (this.hasAttribute("auto-login")) this.autoLogin.start();
+    if (name === "session") {
+      if (this.keyMode !== "session") return;
+      if (this.hasAttribute("session")) this.session.start();
       else {
-        this.autoLogin.stop();
-        this.clearAutoPubkey();
+        this.session.stop();
+        this.clearSessionPubkey();
       }
       return;
     }
@@ -391,7 +382,7 @@ export class TentacleViewer extends HTMLElement {
       return;
     }
     if (activeViewer.current === this) activeViewer.current = null;
-    this.autoLogin.stop();
+    if (!this.localeRefreshing) this.session.stop();
     this.live = false;
     this.langObs?.disconnect();
     this.langObs = null;
@@ -517,8 +508,8 @@ export class TentacleViewer extends HTMLElement {
     });
   }
 
-  private get loginUi(): boolean {
-    return !!this.flavor.loginUi && this.keyMode === "self";
+  private get showLogin(): boolean {
+    return !!this.flavor.login && this.keyMode === "pubkey";
   }
 
   addRelays(urls: string[]) {
@@ -527,36 +518,6 @@ export class TentacleViewer extends HTMLElement {
     const added = urls.map((u) => normalizeRelayUrl(u)).filter((u): u is string => !!u);
     this.host.addedRelays = [...new Set([...(this.host.addedRelays ?? []), ...added])];
     urls.forEach((u) => this.relayControl.add(u));
-  }
-
-  setPubkey(value: string): boolean {
-    if (this.inert) return false;
-    this.requireSelfKeyMode("setPubkey");
-    const pk = parsePubkey(value);
-    if (!pk) return false;
-    if (pk === this.settings.pubkey) return true;
-    const prev = this.settings.pubkey;
-    this.identity.setPubkey(pk);
-    this.refreshIdentityUi();
-    this.emitPubkeyChange(prev);
-    return true;
-  }
-
-  clearPubkey() {
-    if (this.inert) return;
-    this.requireSelfKeyMode("clearPubkey");
-    const prev = this.settings.pubkey;
-    this.identity.clearPubkey();
-    this.refreshIdentityUi();
-    this.emitPubkeyChange(prev);
-  }
-
-  private requireSelfKeyMode(method: string) {
-    if (!this.live) throw new Error("tentacle-viewer: not connected yet");
-    if (this.keyMode !== "self")
-      throw new Error(
-        `tentacle-viewer: ${method} is unavailable; the key source is fixed by the ${this.keyMode === "host" ? "pubkey" : "auto-login"} attribute`,
-      );
   }
 
   private emitPubkeyChange(prev: string | undefined) {
@@ -576,7 +537,7 @@ export class TentacleViewer extends HTMLElement {
     this.empty.update();
   }
 
-  private applyExternalPubkey(pk: string | null) {
+  private applyPubkey(pk: string | null) {
     if ((pk ?? undefined) === this.settings.pubkey) return;
     const prev = this.settings.pubkey;
     if (pk) this.identity.setPubkey(pk);
@@ -585,18 +546,19 @@ export class TentacleViewer extends HTMLElement {
     this.emitPubkeyChange(prev);
   }
 
-  private applyAutoPubkey(value: string) {
-    if (this.keyMode !== "auto") return;
-    this.applyExternalPubkey(parsePubkey(value));
+  private applySessionPubkey(value: string) {
+    if (this.keyMode !== "session") return;
+    this.applyPubkey(parsePubkey(value));
   }
 
-  private clearAutoPubkey() {
-    if (this.keyMode !== "auto") return;
-    this.applyExternalPubkey(null);
+  private clearSessionPubkey() {
+    if (this.keyMode !== "session") return;
+    this.applyPubkey(null);
   }
 
   private async clearLocalData() {
     const prevPubkey = this.settings.pubkey;
+    this.flavor.onClearLocalData?.();
     onRelays(this.settings).forEach((url) => this.relayControl.remove(url));
     await this.profiles.clear();
     await this.relayLists.clear();
@@ -613,10 +575,8 @@ export class TentacleViewer extends HTMLElement {
     Object.assign(this.settings, fresh);
     this.buzz.reset("", 0);
     this.identity.reset();
-    if (this.keyMode !== "self" || currentPubkey !== prevPubkey) {
-      if (currentPubkey) this.settings.pubkey = currentPubkey;
-      if (currentFollowees) this.settings.followees = currentFollowees;
-    }
+    if (currentPubkey) this.settings.pubkey = currentPubkey;
+    if (currentFollowees) this.settings.followees = currentFollowees;
     this.cardStage.retainAuthors(new Set());
     this.identity.applyFeed();
     this.buzz.sync();

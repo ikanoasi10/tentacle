@@ -1,21 +1,21 @@
-import { AUTO_LOGIN_POLL_MS, AUTO_LOGIN_WAIT_MS } from "../constants";
+import { SESSION_POLL_MS, SESSION_WAIT_MS } from "../constants";
 
 export interface Nip07Like {
   getPublicKey(): Promise<string>;
 }
 
-export interface AutoLoginDeps {
+export interface SessionDeps {
   nostr: () => Nip07Like | undefined;
   apply: (pubkey: string) => void;
   miss: () => void;
 }
 
-export class AutoLoginControl {
+export class SessionControl {
   private running = false;
   private generation = 0;
   private timer: ReturnType<typeof setInterval> | undefined;
 
-  constructor(private deps: AutoLoginDeps) {}
+  constructor(private deps: SessionDeps) {}
 
   start() {
     if (this.running) return;
@@ -45,8 +45,7 @@ export class AutoLoginControl {
       void this.fetchAndApply(nostr, generation);
       return;
     }
-    if (this.timer !== undefined) return;
-    const deadline = Date.now() + AUTO_LOGIN_WAIT_MS;
+    const deadline = Date.now() + SESSION_WAIT_MS;
     this.timer = window.setInterval(() => {
       const appeared = this.deps.nostr();
       if (appeared) {
@@ -56,7 +55,7 @@ export class AutoLoginControl {
         this.clearTimer();
         this.deps.miss();
       }
-    }, AUTO_LOGIN_POLL_MS);
+    }, SESSION_POLL_MS);
   }
 
   private async fetchAndApply(nostr: Nip07Like, generation: number) {

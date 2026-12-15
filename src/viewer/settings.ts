@@ -1,6 +1,6 @@
 import { SETTINGS_KEY } from "../constants";
 import type { LiveFeedMode } from "../core/pool";
-import { isPubkeyHex, normalizeRelayUrl } from "../core/text";
+import { normalizeRelayUrl } from "../core/text";
 import { isValidCustomTheme, type CustomTheme } from "./theme/custom-theme";
 
 export interface RelayEntry {
@@ -69,16 +69,12 @@ export function loadSettings(): Settings {
         return {
           relays: relayEntries(p.relays),
           positions: validPositions(p.positions),
-          pubkey: isPubkeyHex(p.pubkey) ? p.pubkey : undefined,
           feed:
             p.feed === "follow" || p.feed === "buzz"
               ? p.feed
               : p.feed === "recommend"
                 ? "buzz"
                 : undefined,
-          followees: Array.isArray(p.followees)
-            ? [...new Set(p.followees.filter(isPubkeyHex))]
-            : undefined,
           theme:
             p.theme === "light" || p.theme === "dark" || p.theme === "custom" ? p.theme : undefined,
           customTheme: isValidCustomTheme(p.customTheme) ? p.customTheme : undefined,
@@ -95,7 +91,6 @@ export function loadSettings(): Settings {
 export interface HostConfig {
   relays?: RelayEntry[];
   addedRelays?: string[];
-  externalKey?: boolean;
   theme?: string;
 }
 
@@ -110,8 +105,8 @@ export function persistedSettings(
     relays: host.relays
       ? stored.relays
       : settings.relays.filter((r) => storedUrls.has(r.url) || !host.addedRelays?.includes(r.url)),
-    pubkey: host.externalKey ? stored.pubkey : settings.pubkey,
-    followees: host.externalKey ? stored.followees : settings.followees,
+    pubkey: undefined,
+    followees: undefined,
     theme: host.theme ? stored.theme : settings.theme,
   };
 }
