@@ -628,7 +628,7 @@ describe("Aggregator queued ids", () => {
   });
 });
 
-describe("Aggregator allowStale", () => {
+describe("Aggregator stale items", () => {
   const staleEv = (id: string): NostrEvent => {
     const ev = noteEv(id);
     ev.created_at =
@@ -638,30 +638,27 @@ describe("Aggregator allowStale", () => {
     return ev;
   };
 
-  it("shows stale items while allowStale is on", async () => {
+  it("shows stale items that arrive through replay", async () => {
     const agg = new Aggregator(10);
     const shownItems: ShowItem[] = [];
     agg.onShow = (item) => shownItems.push(item);
-    agg.allowStale = true;
-    agg.push(staleEv("old"), "wss://r1.example.com");
+    agg.replay(staleEv("old"), ["wss://r1.example.com"]);
     await vi.advanceTimersByTimeAsync(40);
     expect(shownItems.map((i) => i.event.id)).toEqual(["old"]);
   });
 
-  it("drops stale items again once allowStale is turned back off", async () => {
+  it("drops stale live items even after a stale replay was shown", async () => {
     const agg = new Aggregator(10);
     const shownItems: ShowItem[] = [];
     agg.onShow = (item) => shownItems.push(item);
-    agg.allowStale = true;
-    agg.allowStale = false;
+    agg.replay(staleEv("replayed"), ["wss://r1.example.com"]);
     agg.push(staleEv("old"), "wss://r1.example.com");
     await vi.advanceTimersByTimeAsync(40);
-    expect(shownItems).toHaveLength(0);
+    expect(shownItems.map((i) => i.event.id)).toEqual(["replayed"]);
   });
 
   it("defaults to dropping stale items", async () => {
     const agg = new Aggregator(10);
-    expect(agg.allowStale).toBe(false);
     const shownItems: ShowItem[] = [];
     agg.onShow = (item) => shownItems.push(item);
     agg.push(staleEv("old"), "wss://r1.example.com");
@@ -831,11 +828,10 @@ describe("Aggregator onDrop", () => {
     const dropped: string[] = [];
     agg.onShow = (item) => shown.push(item);
     agg.onDrop = (id) => dropped.push(id);
-    agg.allowStale = true;
     const stale = noteEv("stale");
     stale.created_at = Math.floor(Date.now() / 1000) - 86400;
     agg.push(noteEv("fresh"), A);
-    agg.push(stale, A);
+    agg.replay(stale, [A]);
     await vi.advanceTimersByTimeAsync(40);
     expect(shown.map((i) => i.event.id)).toEqual(["fresh", "stale"]);
     expect(dropped).toEqual([]);

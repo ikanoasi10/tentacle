@@ -5,6 +5,7 @@ import {
   BUZZ_FETCH_BACKOFF_BASE_MS,
   BUZZ_FETCH_BACKOFF_MAX_MS,
   BUZZ_FRESH_BUCKET_SEC,
+  BUZZ_HOT_BUCKET_SEC,
   BUZZ_FUTURE_SKEW_SEC,
   BUZZ_MAIN_MIN_REACTIONS,
   BUZZ_MAX_WINDOW_SEC,
@@ -58,7 +59,13 @@ export function candidateFrame(candidate: BuzzCandidate, nowSec: number): BuzzFr
 
 function freshnessBucket(createdAt: number, nowSec: number): number {
   const age = nowSec - createdAt;
-  return age <= BUZZ_FRESH_BUCKET_SEC ? 0 : age <= BUZZ_RECENT_BUCKET_SEC ? 1 : 2;
+  return age <= BUZZ_HOT_BUCKET_SEC
+    ? 0
+    : age <= BUZZ_FRESH_BUCKET_SEC
+      ? 1
+      : age <= BUZZ_RECENT_BUCKET_SEC
+        ? 2
+        : 3;
 }
 
 function byRank(nowSec: number): (a: BuzzCandidate, b: BuzzCandidate) => number {

@@ -48,6 +48,7 @@ interface BuzzDeps {
   cardStage: () => CardStage;
   ensureProfile: (pubkey: string) => Promise<void>;
   syncLivePlan: () => void;
+  onBusy: (busy: boolean) => void;
 }
 
 export class BuzzControl {
@@ -126,6 +127,7 @@ export class BuzzControl {
   }
 
   leave() {
+    this.deps.onBusy(false);
     this.cancelFetch();
     const pending = this.queue.pending();
     if (pending) this.deps.aggregator.dropBacklog();
@@ -141,7 +143,6 @@ export class BuzzControl {
     this.deps.syncLivePlan();
     const relayKey = [...onRelays(this.deps.settings)].sort().join("\n");
     if (relayKey !== this.session.relayKey) this.reset(relayKey);
-    this.deps.aggregator.allowStale = this.active();
     if (!this.active()) {
       this.leave();
       return;
@@ -243,6 +244,7 @@ export class BuzzControl {
     const nowSec = Math.floor(Date.now() / 1000);
     this.abort = controller;
     this.dispatch({ type: "fetchStarted" });
+    this.deps.onBusy(this.queue.total(nowSec) === 0);
     const state = { outcome: "failed" as "ok" | "partial" | "failed" | "stale" };
     try {
       const budget = new BuzzBudget(!!this.deps.settings.dataSaver);
@@ -252,6 +254,7 @@ export class BuzzControl {
     } finally {
       if (this.abort === controller) this.abort = null;
       this.dispatch({ type: "fetchSettled" });
+      this.deps.onBusy(false);
       if (generation !== this.session.generation || state.outcome === "stale") {
         if (this.active()) this.maybeFetch();
       } else if (state.outcome === "ok") {

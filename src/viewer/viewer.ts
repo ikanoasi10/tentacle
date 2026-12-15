@@ -138,6 +138,7 @@ export class TentacleViewer extends HTMLElement {
     cardStage: () => this.cardStage,
     ensureProfile: (pubkey) => this.profileControl.ensure(pubkey),
     syncLivePlan: () => this.syncLivePlan(),
+    onBusy: (busy) => this.loader.setBusy(busy, "buzz"),
   });
   private saverSeen = !!this.settings.dataSaver;
 

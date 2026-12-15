@@ -271,10 +271,11 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
   &.done { opacity:0; pointer-events:none; }
   img { width:var(--sz-boot); height:var(--sz-boot); border-radius:var(--r-16); } }
 .loader { position:absolute; inset:0; z-index:60; display:flex; flex-direction:column; align-items:center;
-  justify-content:center; gap:var(--sp-16); backdrop-filter:blur(var(--sp-4));
+  justify-content:center; gap:var(--sp-16); backdrop-filter:blur(var(--sp-4)); animation:loader-in .18s ease;
   &[hidden] { display:none; }
   .spin { width:var(--sz-loader); height:var(--sz-loader); border:var(--bw-2) solid var(--t-border-strong);
     border-top-color:var(--t-accent); border-radius:50%; animation:spin .7s linear infinite; } }
+@keyframes loader-in { from { opacity:0; } }
 .loadermsg { color:var(--t-hint); font-size:var(--fs-13); letter-spacing:.08em; }
 .bootmsg { color:var(--t-hint); font-size:var(--fs-13); letter-spacing:.08em; height:var(--sz-boot-msg); opacity:0;
   transition:opacity .45s ease;

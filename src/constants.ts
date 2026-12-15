@@ -155,6 +155,7 @@ export const BUZZ_QUERY_TIMEOUT_MS = 10000;
 export const BUZZ_MAX_CARDS = 2;
 export const BUZZ_REFETCH_AFTER_MS = 15 * 60 * 1000;
 export const BUZZ_REFETCH_AFTER_SAVER_MS = 30 * 60 * 1000;
+export const BUZZ_HOT_BUCKET_SEC = 3600;
 export const BUZZ_FRESH_BUCKET_SEC = 6 * 3600;
 export const BUZZ_RECENT_BUCKET_SEC = 12 * 3600;
 export const BUZZ_REPLAY_CAP = 16;
