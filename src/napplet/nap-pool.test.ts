@@ -741,6 +741,10 @@ describe("NapPool live plan", () => {
       pool.setLivePlan("buzz", false);
       await vi.advanceTimersByTimeAsync(400);
       expect(outbox.subs).toHaveLength(3);
+      pool.setLivePlan("follow", false);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(outbox.subs).toHaveLength(3);
+      expect(outbox.subs[2].closed).toBe(false);
     } finally {
       vi.useRealTimers();
     }
