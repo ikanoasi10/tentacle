@@ -32,6 +32,7 @@ The element needs an explicit height.
 
 - `relays`: comma-separated relay URLs. When set, they are the relay set and cannot be changed in the UI. When omitted, the settings saved on the same origin (what was added or removed in the UI) are used
 - `pubkey`: hex or npub. Fixes whose follow feed is shown; no login UI is shown
+- `auto-login`: when present, the viewer reads the host page's `window.nostr` (NIP-07 / nostr-login) with `getPublicKey()` only — it never signs — and uses that public key for the follow feed. The key is host-owned and is not saved; an `nlAuth` logout clears it again. Without this attribute nothing is read. If a `pubkey` attribute or `setPubkey()` fixes the key, that wins
 - `theme`: fixes the theme to `light` / `dark` (the theme switch button is not shown)
 - `lang`: UI language (`ja` / `en`). When omitted, it follows the page's `<html lang>`, and falls back to Japanese if that is absent too. Unsupported languages fall back to English
 
