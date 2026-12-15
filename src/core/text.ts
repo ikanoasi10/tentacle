@@ -207,6 +207,11 @@ export function followeesOf(ev: NostrEvent): string[] {
   return [...new Set(pks)];
 }
 
+export function parsePubkey(value: string): string | null {
+  const v = value.trim();
+  return isPubkeyHex(v) ? v : pubkeyFromBech32(v);
+}
+
 export function pubkeyFromBech32(bech: string): string | null {
   try {
     const d = decode(bech);
