@@ -657,6 +657,18 @@ describe("Aggregator stale items", () => {
     expect(shownItems.map((i) => i.event.id)).toEqual(["replayed"]);
   });
 
+  it("keeps stale allowance when a live copy arrives after replay", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    const ev = staleEv("old");
+    agg.replay(ev, ["wss://r1.example.com"]);
+    agg.push(ev, "wss://r2.example.com");
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shownItems.map((i) => i.event.id)).toEqual(["old"]);
+    expect(shownItems[0].deliveredBy).toEqual(["wss://r1.example.com", "wss://r2.example.com"]);
+  });
+
   it("defaults to dropping stale items", async () => {
     const agg = new Aggregator(10);
     const shownItems: ShowItem[] = [];
