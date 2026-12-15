@@ -119,6 +119,7 @@ export class TentacleViewer extends HTMLElement {
       relayPopOpen: this.relayPopOpen,
       totalCount: this.wired?.cardStage.totalCount() ?? 0,
       showLogin: this.showLogin,
+      relaysFixed: !!this.host.relays,
     }),
     launchLogin: () => this.flavor.login?.launch(),
   });
@@ -578,6 +579,7 @@ export class TentacleViewer extends HTMLElement {
     const bag = this.settings as unknown as Record<string, unknown>;
     Object.keys(bag).forEach((k) => delete bag[k]);
     Object.assign(this.settings, fresh);
+    if (this.host.relays) this.settings.relays = this.host.relays.map((r) => ({ ...r }));
     this.buzz.reset("", 0);
     this.identity.reset();
     if (currentPubkey) this.settings.pubkey = currentPubkey;
@@ -588,6 +590,7 @@ export class TentacleViewer extends HTMLElement {
     this.theme?.refresh();
     this.feed?.refresh();
     this.panel.renderChips();
+    onRelays(this.settings).forEach((url) => this.nodeControl.mount(url));
     this.pool.setRelays(onRelays(this.settings));
     this.empty.update();
     try {
