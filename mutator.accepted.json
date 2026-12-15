@@ -15,10 +15,6 @@
     "reason": "the transaction call sits in a try with an empty catch, so falling through with a null database is swallowed identically",
     "where": "src/core/stores.ts:96:11 !db -> false"
   },
-  "122q1vzjyau": {
-    "reason": "import phase is only compared against idle/awaiting, so an empty armed marker is manual-armed and not awaiting identically",
-    "where": "src/viewer/identity.ts:263:43 \"armed\" -> \"\""
-  },
   "12hxq6u64uh": {
     "reason": "at zero excess the victim slice is empty, so entering the eviction path returns every entry unchanged",
     "where": "src/core/buzz.ts:266:7 excess <= 0 -> false"
@@ -286,6 +282,10 @@
   "220wtrb07e5": {
     "reason": "REPO_URL is unset in every environment the mutator runs in, so the condition is always falsy there and forcing it false is indistinguishable",
     "where": "src/constants.ts:103:48 REPO_URL -> false"
+  },
+  "2279l3npui2": {
+    "reason": "import phase is only compared against idle/awaiting, so an empty armed marker is manual-armed and not awaiting identically",
+    "where": "src/viewer/identity.ts:263:43 \"armed\" -> \"\""
   },
   "22fpdgqeug0": {
     "reason": "bootstrap is only matched against not-tried and running, so any other string behaves exactly like tried",
