@@ -884,7 +884,8 @@ describe("store cache pruning on ready", () => {
 });
 
 describe("ProfileStore in-memory cache cap", () => {
-  it("keeps the newest 1000 profiles in memory", () => {
+  it("keeps the newest 1000 profiles in memory", async () => {
+    await new ProfileStore().clear();
     const store = new ProfileStore();
     const put = (i: number) =>
       store.put(profFor(`trim-${String(i).padStart(4, "0")}`, `ev-${i}`, 100, `n${i}`));
@@ -894,11 +895,16 @@ describe("ProfileStore in-memory cache cap", () => {
     expect(store.get("trim-0000")).toBeUndefined();
     expect(store.get("trim-0001")?.name).toBe("n1");
     expect(store.get("trim-1000")?.name).toBe("n1000");
-  });
+    await vi.waitFor(
+      async () => expect(await new ProfileStore().load("trim-0000")).toBeUndefined(),
+      { timeout: 15000 },
+    );
+  }, 20000);
 });
 
 describe("RelayListStore in-memory cache cap", () => {
-  it("keeps the newest 1000 relay lists in memory", () => {
+  it("keeps the newest 1000 relay lists in memory", async () => {
+    await new RelayListStore().clear();
     const store = new RelayListStore();
     const put = (i: number) =>
       store.put(
@@ -911,7 +917,11 @@ describe("RelayListStore in-memory cache cap", () => {
     put(1000);
     expect(store.get("trim-list-0000")).toBeUndefined();
     expect(store.get("trim-list-1000")).toBeDefined();
-  });
+    await vi.waitFor(
+      async () => expect(await new RelayListStore().load("trim-list-0000")).toBeUndefined(),
+      { timeout: 15000 },
+    );
+  }, 20000);
 });
 
 describe("store clear generation and caps", () => {
@@ -1198,4 +1208,393 @@ describe("store eviction keys", () => {
     expect((await new ProfileStore().load(sentinel))?.name).toBe("sentinel");
     expect((await new ProfileStore().load("under-cap"))?.name).toBe("uma");
   });
+});
+
+describe("store mutation churn coverage", () => {
+  const realIDB = globalThis.indexedDB;
+  const eventually = (fn: () => Promise<void>) => vi.waitFor(fn, { timeout: 25000, interval: 250 });
+  afterEach(() => {
+    globalThis.indexedDB = realIDB;
+  });
+
+  const seedRaw = (storeName: string, records: object[], clearFirst = false) =>
+    new Promise<void>((resolve) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        ["profiles", "misses", "lists"].forEach((name) => {
+          if (!db.objectStoreNames.contains(name))
+            db.createObjectStore(name, { keyPath: "pubkey" });
+        });
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(storeName, "readwrite");
+        if (clearFirst) tx.objectStore(storeName).clear();
+        records.forEach((r) => tx.objectStore(storeName).put(r));
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+      };
+    });
+
+  const countRaw = (storeName: string) =>
+    new Promise<number>((resolve) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        ["profiles", "misses", "lists"].forEach((name) => {
+          if (!db.objectStoreNames.contains(name))
+            db.createObjectStore(name, { keyPath: "pubkey" });
+        });
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        const get = db.transaction(storeName).objectStore(storeName).getAll();
+        get.onsuccess = () => {
+          db.close();
+          resolve(get.result.length);
+        };
+      };
+    });
+
+  const deleteRaw = (storeName: string, key: string) =>
+    new Promise<void>((resolve) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        ["profiles", "misses", "lists"].forEach((name) => {
+          if (!db.objectStoreNames.contains(name))
+            db.createObjectStore(name, { keyPath: "pubkey" });
+        });
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(storeName, "readwrite");
+        tx.objectStore(storeName).delete(key);
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+      };
+    });
+
+  type Handler = (() => void) | null;
+  type FakeReq = { onsuccess: Handler; onerror: Handler; result: unknown };
+  const installFakeDb = (delayOpen = false) => {
+    const calls: unknown[][] = [];
+    const getReqs: { store: string; key: string; req: FakeReq }[] = [];
+    let releaseOpen: () => void = () => {};
+    const db = {
+      transaction: (stores: string | string[]) => {
+        const tx: { oncomplete?: () => void; objectStore: (name: string) => unknown } = {
+          objectStore: (name: string) => ({
+            get: (key: string) => {
+              const req: FakeReq = { onsuccess: null, onerror: null, result: undefined };
+              getReqs.push({ store: name, key, req });
+              calls.push(["get", name, key]);
+              return req;
+            },
+            put: (rec: { pubkey: string }) => calls.push(["put", name, rec.pubkey]),
+            delete: (key: string) => calls.push(["delete", name, key]),
+            clear: () => {
+              calls.push(["clear", name]);
+              queueMicrotask(() => tx.oncomplete?.());
+            },
+            count: () => ({ onsuccess: null, onerror: null, result: 0 }),
+            getAll: () => ({ onsuccess: null, onerror: null, result: [] }),
+          }),
+        };
+        calls.push(["transaction", stores]);
+        return tx;
+      },
+    };
+    globalThis.indexedDB = {
+      open: () => {
+        const req = {
+          onupgradeneeded: null as Handler,
+          onsuccess: null as Handler,
+          onerror: null as Handler,
+          result: db,
+        };
+        if (delayOpen) releaseOpen = () => req.onsuccess?.();
+        else queueMicrotask(() => req.onsuccess?.());
+        return req;
+      },
+    } as unknown as IDBFactory;
+    return { calls, getReqs, releaseOpen: () => releaseOpen() };
+  };
+
+  it("serves no profile or miss while suspended and drops suspended misses", async () => {
+    const store = new ProfileStore();
+    store.put(profFor("susp-prof", "ev-sp", 100, "sue"));
+    await store.putMiss("susp-miss");
+    store.suspend();
+    expect(await store.load("susp-prof")).toBeUndefined();
+    expect(await store.missAt("susp-miss")).toBeUndefined();
+    await store.putMiss("susp-miss-new");
+    store.resume();
+    expect((await store.load("susp-prof"))?.name).toBe("sue");
+    expect(await store.missAt("susp-miss")).toBeTypeOf("number");
+    expect(await store.missAt("susp-miss-new")).toBeUndefined();
+    expect(await new ProfileStore().missAt("susp-miss-new")).toBeUndefined();
+  });
+
+  it("does not resurrect a profile load that began before clear", async () => {
+    const fake = installFakeDb();
+    const store = new ProfileStore();
+    const pending = store.load("gen-prof");
+    await flush();
+    expect(fake.getReqs).toHaveLength(1);
+    await store.clear();
+    fake.getReqs[0].req.result = {
+      pubkey: "gen-prof",
+      name: "gina",
+      createdAt: 100,
+      eventId: "ev-gen",
+      fetchedAt: Date.now(),
+    };
+    fake.getReqs[0].req.onsuccess?.();
+    await expect(pending).resolves.toBeUndefined();
+    expect(store.get("gen-prof")).toBeUndefined();
+  });
+
+  it("does not resurrect a miss lookup that began before clear", async () => {
+    const fake = installFakeDb();
+    const store = new ProfileStore();
+    const pending = store.missAt("gen-miss");
+    await flush();
+    expect(fake.getReqs).toHaveLength(1);
+    await store.clear();
+    fake.getReqs[0].req.result = { pubkey: "gen-miss", at: 123 };
+    fake.getReqs[0].req.onsuccess?.();
+    await expect(pending).resolves.toBeUndefined();
+  });
+
+  it("writes nothing for a relay list put that began before clear", async () => {
+    const fake = installFakeDb(true);
+    const store = new RelayListStore();
+    store.put(listEv("gen-put-list", "ev-gpl", 100, [["r", "wss://w1.example.com"]]));
+    const clearing = store.clear();
+    fake.releaseOpen();
+    await clearing;
+    await flush();
+    expect(fake.calls.filter((c) => c[0] !== "transaction")).toEqual([["clear", "lists"]]);
+  });
+
+  it("writes nothing for a profile put that began before clear", async () => {
+    const fake = installFakeDb(true);
+    const store = new ProfileStore();
+    store.put(profFor("gen-put-prof", "ev-gpp", 100, "gina"));
+    const clearing = store.clear();
+    fake.releaseOpen();
+    await clearing;
+    await flush();
+    expect(fake.calls.filter((c) => c[0] !== "transaction")).toEqual([
+      ["clear", "profiles"],
+      ["clear", "misses"],
+    ]);
+  });
+
+  it("writes nothing for a miss recorded before clear", async () => {
+    const fake = installFakeDb(true);
+    const store = new ProfileStore();
+    const recording = store.putMiss("gen-put-miss");
+    const clearing = store.clear();
+    fake.releaseOpen();
+    await Promise.all([recording, clearing]);
+    await flush();
+    expect(fake.calls.filter((c) => c[0] !== "transaction")).toEqual([
+      ["clear", "profiles"],
+      ["clear", "misses"],
+    ]);
+  });
+
+  it("does not write a relay list whose database check finishes after clear", async () => {
+    const fake = installFakeDb();
+    const store = new RelayListStore();
+    store.put(listEv("gen-cb-list", "ev-gcl", 100, [["r", "wss://w1.example.com"]]));
+    await flush();
+    expect(fake.getReqs).toHaveLength(1);
+    await store.clear();
+    fake.getReqs[0].req.onsuccess?.();
+    await flush();
+    expect(fake.calls.filter((c) => c[0] === "put")).toEqual([]);
+  });
+
+  it("does not write a profile whose database check finishes after clear", async () => {
+    const fake = installFakeDb();
+    const store = new ProfileStore();
+    store.put(profFor("gen-cb-prof", "ev-gcp", 100, "gina"));
+    await flush();
+    expect(fake.getReqs).toHaveLength(1);
+    await store.clear();
+    fake.getReqs[0].req.onsuccess?.();
+    await flush();
+    expect(fake.calls.filter((c) => c[0] === "put")).toEqual([]);
+  });
+
+  it("keeps a fresh in-memory miss across ready when the database copy is gone", async () => {
+    const store = new ProfileStore();
+    await store.putMiss("ready-miss");
+    await eventually(async () =>
+      expect(await new ProfileStore().missAt("ready-miss")).toBeTypeOf("number"),
+    );
+    await deleteRaw("misses", "ready-miss");
+    await store.ready();
+    expect(await store.missAt("ready-miss")).toBeTypeOf("number");
+  });
+
+  it("deletes the evicted relay list from the database on load", async () => {
+    await seedRaw("lists", [], true);
+    const store = new RelayListStore();
+    for (let i = 0; i < 1000; i++)
+      store.put(
+        listEv(`load-evict-l-${String(i).padStart(4, "0")}`, `ev-${i}`, 100, [
+          ["r", "wss://w.example.com"],
+        ]),
+      );
+    await eventually(async () =>
+      expect(await new RelayListStore().load("load-evict-l-0000")).toBeDefined(),
+    );
+    await seedRaw("lists", [
+      {
+        pubkey: "load-evict-l-target",
+        relays: ["wss://w.example.com"],
+        createdAt: 100,
+        eventId: "ev-target",
+        fetchedAt: Date.now() + 60000,
+      },
+    ]);
+    expect(await store.load("load-evict-l-target")).toBeDefined();
+    expect(store.get("load-evict-l-0000")).toBeUndefined();
+    await eventually(async () =>
+      expect(await new RelayListStore().load("load-evict-l-0000")).toBeUndefined(),
+    );
+  }, 30000);
+
+  it("deletes the evicted profile from the database on load", async () => {
+    await seedRaw("profiles", [], true);
+    const store = new ProfileStore();
+    for (let i = 0; i < 1000; i++)
+      store.put(profFor(`load-evict-p-${String(i).padStart(4, "0")}`, `ev-${i}`, 100, `n${i}`));
+    await eventually(async () => expect(await countRaw("profiles")).toBe(1000));
+    await seedRaw("profiles", [
+      {
+        pubkey: "load-evict-p-target",
+        name: "target",
+        createdAt: 100,
+        eventId: "ev-target",
+        fetchedAt: Date.now() + 60000,
+      },
+    ]);
+    expect((await store.load("load-evict-p-target"))?.name).toBe("target");
+    expect(store.get("load-evict-p-0000")).toBeUndefined();
+    await eventually(async () =>
+      expect(await new ProfileStore().load("load-evict-p-0000")).toBeUndefined(),
+    );
+  }, 30000);
+
+  it("deletes the evicted miss from the database on lookup", async () => {
+    await seedRaw("misses", [], true);
+    const store = new ProfileStore();
+    for (let i = 0; i < 1000; i++) void store.putMiss(`load-evict-m-${String(i).padStart(4, "0")}`);
+    await eventually(async () =>
+      expect(await new ProfileStore().missAt("load-evict-m-0000")).toBeTypeOf("number"),
+    );
+    await seedRaw("misses", [{ pubkey: "load-evict-m-target", at: Date.now() + 60000 }]);
+    expect(await store.missAt("load-evict-m-target")).toBeTypeOf("number");
+    await eventually(async () =>
+      expect(await new ProfileStore().missAt("load-evict-m-0000")).toBeUndefined(),
+    );
+  }, 30000);
+
+  it("deletes the evicted miss from the database on record", async () => {
+    await seedRaw("misses", [], true);
+    const store = new ProfileStore();
+    for (let i = 0; i < 1000; i++) void store.putMiss(`put-evict-m-${String(i).padStart(4, "0")}`);
+    await eventually(async () =>
+      expect(await new ProfileStore().missAt("put-evict-m-0000")).toBeTypeOf("number"),
+    );
+    await store.putMiss("put-evict-m-new");
+    await eventually(async () =>
+      expect(await new ProfileStore().missAt("put-evict-m-0000")).toBeUndefined(),
+    );
+    expect(await new ProfileStore().missAt("put-evict-m-new")).toBeTypeOf("number");
+  }, 30000);
+
+  it("deletes the evicted relay list when a put exceeds the memory cap", async () => {
+    const fake = installFakeDb();
+    const store = new RelayListStore();
+    for (let i = 0; i < 1000; i++)
+      store.put(
+        listEv(`fake-evict-l-${String(i).padStart(4, "0")}`, `ev-${i}`, 100, [
+          ["r", "wss://w.example.com"],
+        ]),
+      );
+    await flush();
+    fake.calls.length = 0;
+    store.put(listEv("fake-evict-l-new", "ev-new", 100, [["r", "wss://w.example.com"]]));
+    await flush();
+    expect(fake.calls).toContainEqual(["delete", "lists", "fake-evict-l-0000"]);
+  });
+
+  it("deletes the evicted profile when a put exceeds the memory cap", async () => {
+    const fake = installFakeDb();
+    const store = new ProfileStore();
+    for (let i = 0; i < 1000; i++)
+      store.put(profFor(`fake-evict-p-${String(i).padStart(4, "0")}`, `ev-${i}`, 100, `n${i}`));
+    await flush();
+    fake.calls.length = 0;
+    store.put(profFor("fake-evict-p-new", "ev-new", 100, "new"));
+    await flush();
+    expect(fake.calls).toContainEqual(["delete", "profiles", "fake-evict-p-0000"]);
+  });
+
+  it("deletes the evicted miss when recording exceeds the memory cap", async () => {
+    const fake = installFakeDb();
+    const store = new ProfileStore();
+    for (let i = 0; i < 1000; i++) void store.putMiss(`fake-evict-m-${String(i).padStart(4, "0")}`);
+    await flush();
+    fake.calls.length = 0;
+    await store.putMiss("fake-evict-m-new");
+    expect(fake.calls).toContainEqual(["delete", "misses", "fake-evict-m-0000"]);
+  });
+
+  it("prunes stored relay lists beyond the cap on put", async () => {
+    const base = Date.now() - 3600 * 1000;
+    await seedRaw(
+      "lists",
+      Array.from({ length: 1001 }, (_, i) => ({
+        pubkey: `put-prune-l-${i}`,
+        relays: [],
+        createdAt: 1,
+        eventId: `e${i}`,
+        fetchedAt: base + i * 10,
+      })),
+      true,
+    );
+    const store = new RelayListStore();
+    store.put(listEv("put-prune-l-new", "ev-new", 100, [["r", "wss://w.example.com"]]));
+    await eventually(async () => expect(await countRaw("lists")).toBe(1000));
+    expect(await new RelayListStore().load("put-prune-l-0")).toBeUndefined();
+    expect(await new RelayListStore().load("put-prune-l-1000")).toBeDefined();
+    expect(await new RelayListStore().load("put-prune-l-new")).toBeDefined();
+  }, 30000);
+
+  it("prunes stored misses beyond the cap on record", async () => {
+    const base = Date.now() - 3600 * 1000;
+    await seedRaw(
+      "misses",
+      Array.from({ length: 1001 }, (_, i) => ({ pubkey: `put-prune-m-${i}`, at: base + i * 10 })),
+      true,
+    );
+    const store = new ProfileStore();
+    await store.putMiss("put-prune-m-new");
+    await eventually(async () => expect(await countRaw("misses")).toBe(1000));
+    expect(await new ProfileStore().missAt("put-prune-m-0")).toBeUndefined();
+    expect(await new ProfileStore().missAt("put-prune-m-1000")).toBeTypeOf("number");
+    expect(await new ProfileStore().missAt("put-prune-m-new")).toBeTypeOf("number");
+  }, 30000);
 });
