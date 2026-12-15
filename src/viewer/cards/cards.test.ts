@@ -1336,7 +1336,8 @@ describe("CardStage imeta", () => {
     await waitFor(() => root.querySelector(".imgframe") !== null);
     const frame = root.querySelector(".imgframe") as HTMLElement;
     expect(frame.style.width).toBe("69px");
-    expect(frame.style.height).toBe("115px");
+    expect(frame.style.aspectRatio).toBe("69 / 115");
+    expect(frame.style.height).toBe("");
   });
 
   it("sets the imeta alt text", async () => {

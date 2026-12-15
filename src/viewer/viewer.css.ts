@@ -337,11 +337,11 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
     svg { fill:var(--t-muted); } }
   .quotebadge { display:inline-flex; align-items:center; gap:var(--sp-4); height:var(--ctl-sm); margin:0 var(--sp-2); padding:0 var(--sp-6); border:var(--bw-1) solid var(--t-border); border-radius:var(--r-4); background:var(--t-chip-bg); color:var(--t-muted); font-size:var(--fs-12); line-height:1; white-space:nowrap; vertical-align:1px;
     svg { fill:var(--t-muted); flex:none; } }
-  .imgwrap { display:block; margin:var(--sp-4) 0; }
+  .imgwrap { display:block; max-width:100%; margin:var(--sp-4) 0; }
   .bodyrow { display:flex; @media (orientation: portrait) { flex-direction:column; } gap:var(--sp-12); align-items:flex-start;
     .body { flex:1 1 auto; min-width:0; }
     .imgwrap { flex:0 1 auto; min-width:0; margin:0; } }
-  .imgframe { display:block; width:${IMAGE_FRAME_MAX_W_PX}px; max-width:100%; height:${IMAGE_FRAME_MAX_H_PX}px; border-radius:var(--r-8);
+  .imgframe { display:block; width:${IMAGE_FRAME_MAX_W_PX}px; max-width:100%; aspect-ratio:${IMAGE_FRAME_MAX_W_PX}/${IMAGE_FRAME_MAX_H_PX}; border-radius:var(--r-8);
     background:var(--t-chip-bg); overflow:hidden; position:relative; }
   .imgthumb { display:block; width:100%; height:100%; object-fit:contain; opacity:0;
     transition:opacity .25s ease;

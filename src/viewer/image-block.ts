@@ -16,7 +16,7 @@ export function imageBlock(
   if (meta?.width && meta?.height) {
     const size = frameSizeFor(meta.width, meta.height);
     frame.style.width = `${size.width}px`;
-    frame.style.height = `${size.height}px`;
+    frame.style.aspectRatio = `${size.width} / ${size.height}`;
   }
   const img = document.createElement("img");
   img.className = "imgthumb";

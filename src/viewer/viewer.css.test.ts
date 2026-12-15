@@ -14,7 +14,6 @@ describe("viewer css", () => {
       "vertical-align:-1px",
       "vertical-align:1px",
       `width:${IMAGE_FRAME_MAX_W_PX}px`,
-      `height:${IMAGE_FRAME_MAX_H_PX}px`,
     ];
     const body = rawOk
       .reduce((acc, ok) => acc.replaceAll(ok, ""), css)
@@ -131,6 +130,15 @@ describe("viewer css", () => {
       [...css.matchAll(/var\((--t-[a-z0-9-]+)\)/g)].map((m) => m[1] as string),
     );
     for (const name of referenced) expect(defined.has(name), name).toBe(true);
+  });
+
+  it("keeps card images inside the card width", () => {
+    const wrap = css.match(/\.imgwrap \{[^}]*\}/)?.[0] ?? "";
+    expect(wrap).toContain("max-width:100%");
+    const frame = css.match(/\.imgframe \{[^}]*\}/)?.[0] ?? "";
+    expect(frame).toContain("max-width:100%");
+    expect(frame).toContain(`aspect-ratio:${IMAGE_FRAME_MAX_W_PX}/${IMAGE_FRAME_MAX_H_PX}`);
+    expect(frame).not.toContain("height:");
   });
 
   it("caps the relay panel height and scrolls it without layout shift", () => {

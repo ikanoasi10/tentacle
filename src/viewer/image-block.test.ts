@@ -52,8 +52,9 @@ describe("imageBlock", () => {
     expect(img.decoding).toBe("async");
     expect(el.querySelector(".imgbadge")?.textContent).toBe("+2");
     const frame = el.children[0];
-    expect(frame.style.width).toBeTruthy();
-    expect(frame.style.height).toBeTruthy();
+    expect(frame.style.width).toBe("190px");
+    expect(frame.style.aspectRatio).toBe("190 / 95");
+    expect(frame.style.height).toBeUndefined();
     img.onload?.();
     img.onload?.();
     expect(img.classes.has("ready")).toBe(true);
@@ -197,6 +198,7 @@ describe("structure and guards", () => {
       { width: 800 },
     ) as unknown as FakeEl;
     expect(widthOnly.children[0].style.width).toBeUndefined();
+    expect(widthOnly.children[0].style.aspectRatio).toBeUndefined();
     expect(widthOnly.children[0].style.height).toBeUndefined();
     const heightOnly = imageBlock(
       "https://example.com/a.png",
@@ -207,6 +209,7 @@ describe("structure and guards", () => {
       { height: 400 },
     ) as unknown as FakeEl;
     expect(heightOnly.children[0].style.width).toBeUndefined();
+    expect(heightOnly.children[0].style.aspectRatio).toBeUndefined();
     expect(heightOnly.children[0].style.height).toBeUndefined();
   });
 
