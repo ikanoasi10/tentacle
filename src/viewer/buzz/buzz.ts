@@ -19,7 +19,7 @@ import {
 import type { Aggregator } from "../../core/aggregator";
 import type { NostrEvent } from "../../types";
 import type { CardStage } from "../cards/cards";
-import { onRelays, type Settings } from "../settings";
+import { feedMode, onRelays, type Settings } from "../settings";
 import {
   BUZZ_BACKFILL_BELOW,
   BUZZ_BUSY_RETRY_MS,
@@ -106,7 +106,7 @@ export class BuzzControl {
   }
 
   active(): boolean {
-    return this.deps.live() && !this.deps.hosted() && this.deps.settings.feed === "buzz";
+    return this.deps.live() && feedMode(this.deps.settings, !this.deps.hosted()) === "buzz";
   }
 
   cancelFetch() {

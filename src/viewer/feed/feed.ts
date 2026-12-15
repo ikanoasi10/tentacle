@@ -1,6 +1,6 @@
 import { t } from "../../core/i18n";
 import { pubkeyColor } from "../../core/pubkey-color";
-import type { Settings } from "../settings";
+import { feedMode, type Settings } from "../settings";
 import { createFeedControl, feedButtonIcon } from "./feed.view";
 
 interface FeedDeps {
@@ -25,9 +25,7 @@ export class FeedControl {
   constructor(private deps: FeedDeps) {}
 
   private current(): string {
-    if (this.deps.settings.feed === "follow") return "follow";
-    if (this.deps.settings.feed === "buzz" && this.deps.buzzEnabled()) return "buzz";
-    return "public";
+    return feedMode(this.deps.settings, this.deps.buzzEnabled());
   }
 
   showLogin() {
@@ -54,7 +52,7 @@ export class FeedControl {
   private setSetting(v: string) {
     if (v === "buzz" && !this.deps.buzzEnabled()) return;
     const changed = v !== this.current();
-    this.deps.settings.feed = v === "public" ? undefined : v;
+    this.deps.settings.feed = v === "follow" || v === "buzz" ? v : undefined;
     this.deps.save();
     this.refresh();
     if (changed) this.deps.onChange();

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SETTINGS_KEY } from "../constants";
-import { loadSettings, onRelays, persistedSettings } from "./settings";
+import { feedMode, loadSettings, onRelays, persistedSettings } from "./settings";
 
 describe("loadSettings dataSaver", () => {
   it("keeps a stored true and drops anything else", () => {
@@ -150,5 +150,16 @@ describe("loadSettings recommendSeen", () => {
     );
     expect(loadSettings()).not.toHaveProperty("recommendSeen");
     localStorage.removeItem(SETTINGS_KEY);
+  });
+});
+
+describe("feedMode", () => {
+  it("is the single place that decides the current feed", () => {
+    const base = { relays: [], positions: {} };
+    expect(feedMode(base)).toBe("public");
+    expect(feedMode({ ...base, feed: "follow" })).toBe("follow");
+    expect(feedMode({ ...base, feed: "buzz" })).toBe("buzz");
+    expect(feedMode({ ...base, feed: "buzz" }, false)).toBe("public");
+    expect(feedMode({ ...base, feed: "follow" }, false)).toBe("follow");
   });
 });

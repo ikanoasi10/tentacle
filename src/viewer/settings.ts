@@ -11,11 +11,19 @@ export interface Settings {
   relays: RelayEntry[];
   positions: Record<string, { x: number; y: number }>;
   pubkey?: string;
-  feed?: string;
+  feed?: "follow" | "buzz";
   followees?: string[];
   theme?: string;
   customTheme?: CustomTheme;
   dataSaver?: boolean;
+}
+
+export type FeedMode = "public" | "follow" | "buzz";
+
+export function feedMode(settings: Settings, buzzEnabled = true): FeedMode {
+  if (settings.feed === "follow") return "follow";
+  if (settings.feed === "buzz" && buzzEnabled) return "buzz";
+  return "public";
 }
 
 export const onRelays = (s: Settings): string[] => s.relays.filter((r) => r.on).map((r) => r.url);
