@@ -5,7 +5,7 @@
   },
   "10usjc392qm": {
     "reason": "with an empty tail the slice removes zero characters and returns the same string",
-    "where": "src/core/text.ts:77:19 tail -> true"
+    "where": "src/core/text.ts:81:19 tail -> true"
   },
   "10xeiaivkli": {
     "reason": "the else arm is only reached when the stored record is not older, which requires cur to exist",
@@ -13,15 +13,11 @@
   },
   "11p37f08o7x": {
     "reason": "the transaction call sits in a try with an empty catch, so falling through with a null database is swallowed identically",
-    "where": "src/core/stores.ts:94:11 !db -> false"
+    "where": "src/core/stores.ts:96:11 !db -> false"
   },
   "122q1vzjyau": {
     "reason": "import phase is only compared against idle/awaiting, so an empty armed marker is manual-armed and not awaiting identically",
     "where": "src/viewer/identity.ts:264:43 \"armed\" -> \"\""
-  },
-  "136c1kqgrv5": {
-    "reason": "a second finish call only repeats a resolve that is already settled and a close of an already-closed socket, both no-ops",
-    "where": "src/core/query.ts:83:11 state.done -> false"
   },
   "13z7ed97ucx": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
@@ -29,7 +25,7 @@
   },
   "143tqupa5bs": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put",
-    "where": "src/core/stores.ts:214:18 !db || mem !== rec -> false"
+    "where": "src/core/stores.ts:214:18 this.mem.get(ev.pubkey) !== rec -> false"
   },
   "14avslenm2t": {
     "reason": "hue is taken modulo 360, so adding or subtracting 360 gives the same hue",
@@ -43,13 +39,9 @@
     "reason": "a real AUTH event id is a sha256 hex string the placeholder can never equal, and the field is overwritten by the first challenge",
     "where": "src/core/pool.ts:37:16 \"\" -> \"Stryker was here!\""
   },
-  "15jz8r4811h": {
-    "reason": "lookup relay endpoints are configuration data, not behavior",
-    "where": "src/core/query.ts:17:3 \"wss://indexer.coracle.social\" -> \"\""
-  },
   "161hzi17v3j": {
     "reason": "the fallthrough after the catch returns null as well",
-    "where": "src/core/text.ts:211:11 { return null; } -> {}"
+    "where": "src/core/text.ts:215:11 { return null; } -> {}"
   },
   "16b5b2mpmei": {
     "reason": "the watermark id is only compared when created_at equals -1, which no real event has",
@@ -59,17 +51,9 @@
     "reason": "no hex pair has contrast exactly 2.5, so >= and > coincide",
     "where": "src/viewer/theme/custom-theme.ts:143:21 contrastRatio(cand, bgHex) >= 2.5 -> contrastRatio(cand, bgHex) > 2.5"
   },
-  "1779qyox608": {
-    "reason": "connect() resets the flag to false before it is read",
-    "where": "src/core/pool.ts:28:24 false -> true"
-  },
   "17oqr7v7mfx": {
     "reason": "equal ids mean the same reaction event, so picking either side of the tie returns the same event and < and <= coincide",
-    "where": "src/core/buzz.ts:73:39 b.id.localeCompare(a.id) < 0 -> b.id.localeCompare(a.id) <= 0"
-  },
-  "190un4x778s": {
-    "reason": "phase is only ever matched against awaiting and armed, never against idle itself",
-    "where": "src/viewer/identity.ts:39:36 \"idle\" -> \"\""
+    "where": "src/core/buzz.ts:81:39 b.id.localeCompare(a.id) < 0 -> b.id.localeCompare(a.id) <= 0"
   },
   "193tl3vmrr1": {
     "reason": "generation is only equality-compared and every invalidation also increments, so decrementing at bootstrap start still mismatches after any invalidation",
@@ -81,43 +65,31 @@
   },
   "19eqlnqcooo": {
     "reason": "not storing the plan only recomputes the identical plan next time; the difference is performance, not behavior",
-    "where": "src/core/pool.ts:458:5 this.planCache.set(...) -> ;"
+    "where": "src/core/pool.ts:473:5 this.planCache.set(...) -> ;"
   },
   "19k5wx18yed": {
     "reason": "state written for a non-open connection is never observed: sends no-op while closed, settled counts only open connections, and the entry is reset on open and deleted on close",
-    "where": "src/core/pool.ts:408:9 conn.status !== \"open\" -> false"
+    "where": "src/core/pool.ts:493:9 conn.status !== \"open\" -> false"
   },
   "1a7l5gtrty8": {
     "reason": "an empty catch block returns undefined implicitly, which is exactly what the explicit return produces",
-    "where": "src/core/pool.ts:187:11 { return undefined; } -> {}"
+    "where": "src/core/pool.ts:217:11 { return undefined; } -> {}"
   },
   "1akffrum6ym": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
     "where": "src/viewer/identity.ts:108:56 \"tried\" -> \"\""
   },
-  "1apg3tzks20": {
-    "reason": "the only candidates are black and white, and no 8-bit color has a contrast ratio of exactly 2, 2.5, 3 or 4.5 against black or white (checked exhaustively), so the boundary itself never occurs",
-    "where": "src/viewer/theme/custom-theme.ts:73:7 minRatio(color, bgs) >= target -> minRatio(color, bgs) > target"
-  },
-  "1avk9a95976": {
-    "reason": "lookup relay endpoints are configuration data, not behavior",
-    "where": "src/core/query.ts:16:3 \"wss://user.kindpag.es\" -> \"\""
-  },
-  "1d6a37hrvcx": {
-    "reason": "no 8-bit color has luminance exactly 0.35 (checked exhaustively over all 2^24 colors), so the boundary itself never occurs",
-    "where": "src/viewer/theme/custom-theme.ts:59:10 luminance(c.bg) < 0.35 -> luminance(c.bg) <= 0.35"
-  },
   "1dofbiaja2e": {
-    "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
-    "where": "src/viewer/identity.ts:1:1 generation"
+    "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does",
+    "where": "src/viewer/identity.ts:259:5 this.relayListGeneration++ -> this.relayListGeneration--"
   },
   "1eqkl569o7x": {
     "reason": "looking up a boolean key in the notes map finds nothing, so the reaction is skipped exactly as with a null target",
-    "where": "src/core/buzz.ts:113:18 targetId -> true"
+    "where": "src/core/buzz.ts:121:18 targetId -> true"
   },
   "1fdxi6idfqk": {
     "reason": "the placeholder string joins the field list and is destructured as a pair whose key is S, a key no reader looks up",
-    "where": "src/core/text.ts:142:25 [] -> [\"Stryker was here!\"]"
+    "where": "src/core/text.ts:149:25 [] -> [\"Stryker was here!\"]"
   },
   "1flr9scaxie": {
     "reason": "settled starts undefined instead of false, both falsy, and the first settle sets it true identically",
@@ -129,11 +101,11 @@
   },
   "1ftrcuamov3": {
     "reason": "a field starting with a space splits into an empty key, and no reader looks up an empty key",
-    "where": "src/core/text.ts:142:9 sp <= 0 -> sp < 0"
+    "where": "src/core/text.ts:149:9 sp <= 0 -> sp < 0"
   },
   "1g3510iy08c": {
     "reason": "a socket reports close only once and a fired retry timer is already spent, so no reachable state has a pending retry for this clearTimeout to cancel",
-    "where": "src/core/pool.ts:116:5 window.clearTimeout(this.retry); -> ;"
+    "where": "src/core/pool.ts:141:5 window.clearTimeout(this.retry); -> ;"
   },
   "1gxqb8ws75i": {
     "reason": "the !== guard above excludes equality, so > and >= coincide on this branch",
@@ -141,23 +113,19 @@
   },
   "1hk4if18dx9": {
     "reason": "with no tombstone stored, the guarded body still falls through harmlessly: undefined never equals the pubkey and deleting an absent key is a no-op",
-    "where": "src/core/aggregator.ts:36:9 tomb !== undefined -> true"
+    "where": "src/core/aggregator.ts:45:9 tomb !== undefined -> true"
   },
   "1hwqe8ama9x": {
     "reason": "queue guard: entering the branch at or below the cap splices zero items, identical behavior",
-    "where": "src/core/aggregator.ts:67:9 this.queue.length > QUEUE_MAX -> true"
+    "where": "src/core/aggregator.ts:100:9 this.queue.length > QUEUE_MAX -> true"
   },
   "1ig6yfdrxzh": {
-    "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
-    "where": "src/viewer/identity.ts:1:1 generation"
+    "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does",
+    "where": "src/viewer/identity.ts:107:5 this.relayListGeneration++ -> this.relayListGeneration--"
   },
   "1igfapybdd3": {
     "reason": "the tombstone added on the same path blocks any later push of this id before the pending lookup, and the cleared timer cannot release it, so the stale entry is unreachable",
-    "where": "src/core/aggregator.ts:95:7 this.pending.delete(id); -> ;"
-  },
-  "1iwowm7ysg2": {
-    "reason": "the memory lookup is a truthiness test, so caching an undefined result is indistinguishable from not caching it",
-    "where": "src/core/stores.ts:78:15 raw -> true"
+    "where": "src/core/aggregator.ts:132:7 this.pending.delete(id); -> ;"
   },
   "1j6nisv4p3c": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
@@ -169,55 +137,35 @@
   },
   "1kfj30ogxbs": {
     "reason": "the only difference is +0 versus -0, which no rendering or arithmetic consumer can observe",
-    "where": "src/viewer/stage.ts:89:8 Math.round(...) + 0 -> Math.round(...) - 0"
-  },
-  "1kg9l3l3cbn": {
-    "reason": "the comparison differs only when both ids are equal, which means the same event, so replacing best with it is unobservable",
-    "where": "src/core/query.ts:35:45 ev.id < best.id -> ev.id <= best.id"
-  },
-  "1lcocu3t7vh": {
-    "reason": "channel values are multiples of 1/255, and no multiple equals 0.03928, so the boundary itself never occurs",
-    "where": "src/viewer/theme/custom-theme.ts:53:12 s <= 0.03928 -> s < 0.03928"
+    "where": "src/viewer/stage.ts:90:8 Math.round(Math.sin(angle) * PIXEL_SHIFT_PX) + 0 -> Math.round(Math.sin(angle) * PIXEL_SHIFT_PX) - 0"
   },
   "1ldeiv5jti7": {
     "reason": "the pending entry is deleted on the next line, so if the timer still fires, release finds no entry and returns at once",
-    "where": "src/core/aggregator.ts:94:7 window.clearTimeout(entry.timer); -> ;"
+    "where": "src/core/aggregator.ts:131:7 window.clearTimeout(entry.timer); -> ;"
   },
   "1lvqi33627b": {
     "reason": "the set holds at least the id just added whenever its size exceeds the cap, so the oldest entry always exists",
     "where": "src/core/verified.ts:26:11 oldest !== undefined -> true"
   },
-  "1lxffaed4ai": {
-    "reason": "verifyEvent in nostr-tools catches internally and returns false, so the catch block is unreachable",
-    "where": "src/core/pool.ts:159:13 { return; } -> {}"
-  },
   "1lysnn4p3k6": {
     "reason": "the empty string and the placeholder both fail the 64-hex pubkey pattern, so the tag is dropped either way",
-    "where": "src/core/text.ts:195:66 \"\" -> \"Stryker was here!\""
+    "where": "src/core/text.ts:205:66 \"\" -> \"Stryker was here!\""
   },
   "1m74z8yercn": {
     "reason": "with a non-positive overflow the splice removes zero items, so always entering the block is a no-op",
-    "where": "src/core/pool.ts:318:9 overflow > 0 -> true"
+    "where": "src/core/pool.ts:434:9 overflow > 0 -> true"
   },
   "1mehkjh0o0p": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put",
-    "where": "src/core/stores.ts:214:11 !db || mem !== rec -> false"
-  },
-  "1mfydywoqpv": {
-    "reason": "tied scores only occur between candidates that saturated to the same color, so either choice returns the same candidate",
-    "where": "src/viewer/theme/custom-theme.ts:79:38 s.score > best.score -> s.score >= best.score"
+    "where": "src/core/stores.ts:214:11 !db || this.mem.get(ev.pubkey) !== rec -> false"
   },
   "1mrvvbpij62": {
     "reason": "the empty string and the placeholder both miss every case and take the same default branch",
-    "where": "src/core/pool.ts:456:63 \"\" -> \"Stryker was here!\""
-  },
-  "1n5ednpinza": {
-    "reason": "size above the cap guarantees an oldest entry exists, and deleting undefined would be harmless anyway",
-    "where": "src/core/pool.ts:323:11 oldest !== undefined -> true"
+    "where": "src/core/pool.ts:582:63 \"\" -> \"Stryker was here!\""
   },
   "1nn98ltrs9p": {
     "reason": "importRelays unconditionally assigns awaiting(true) immediately after, overwriting whatever beginImport set",
-    "where": "src/viewer/identity.ts:131:5 this.beginImport(); -> ;"
+    "where": "src/viewer/identity.ts:124:5 this.beginImport(); -> ;"
   },
   "1np60rxujq6": {
     "reason": "channel inputs are 8-bit integers over 255, so s never equals the 0.03928 threshold",
@@ -225,7 +173,7 @@
   },
   "1om6kq4x3nm": {
     "reason": "the transaction call sits in a try with an empty catch, so falling through with a null database is swallowed identically",
-    "where": "src/core/stores.ts:233:9 !db -> false"
+    "where": "src/core/stores.ts:255:9 !db -> false"
   },
   "1p06tk29zz": {
     "reason": "a null database throws inside the promise executor try, whose catch resolves the memory value exactly as the early return does",
@@ -237,27 +185,15 @@
   },
   "1qj5trb1ge8": {
     "reason": "at overflow 0 the guarded splice removes zero items, so entering the block changes nothing",
-    "where": "src/core/pool.ts:318:9 overflow > 0 -> overflow >= 0"
-  },
-  "1qlvn1mowr5": {
-    "reason": "no pair of 8-bit colors has an OKLCH hue difference of exactly 180 (checked over the RGB cube faces), so the boundary itself never occurs",
-    "where": "src/viewer/theme/custom-theme.ts:128:42 dhRaw < -180 -> dhRaw <= -180"
+    "where": "src/core/pool.ts:434:9 overflow > 0 -> overflow >= 0"
   },
   "1qocea3717x": {
     "reason": "an open connection always has a profileSubs entry, set when it opens and deleted only as it closes, so the guard never fires for an open connection",
-    "where": "src/core/pool.ts:406:14 st !== undefined -> true"
-  },
-  "1r0haallk95": {
-    "reason": "when JSON.parse throws, parsed stays undefined and the array check below returns null anyway",
-    "where": "src/core/pool.ts:190:11 { return null; } -> {}"
+    "where": "src/core/pool.ts:617:14 st !== undefined -> true"
   },
   "1r30d7v4r0x": {
     "reason": "the call sits in a try with an empty catch, so dereferencing a null socket lands in the same empty catch",
-    "where": "src/core/pool.ts:85:14 this.ws?.close() -> this.ws.close()"
-  },
-  "1s8yfq7a59k": {
-    "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
-    "where": "src/viewer/identity.ts:1:1 generation"
+    "where": "src/core/pool.ts:98:14 this.ws?.close() -> this.ws.close()"
   },
   "1sgqhxcl1e8": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
@@ -265,11 +201,7 @@
   },
   "1u7wh0rx9kv": {
     "reason": "the placeholder string joins the field list and is destructured as a pair whose key is S, a key no reader looks up",
-    "where": "src/core/text.ts:144:61 [] -> [\"Stryker was here!\"]"
-  },
-  "1vohlns1nt3": {
-    "reason": "every caller filters the collected events by kind and author, so a non-event string element is always removed",
-    "where": "src/core/query.ts:75:34 [] -> [\"Stryker was here!\"]"
+    "where": "src/core/text.ts:151:61 [] -> [\"Stryker was here!\"]"
   },
   "1vt1cl7nthe": {
     "reason": "public and follow produce the same subscription plan and buzz is mapped to public, so returning early on a mode change with the same data saver changes nothing observable",
@@ -277,23 +209,19 @@
   },
   "1w0fg6zdt6n": {
     "reason": "skipping the plan cache only recomputes the identical plan; the difference is performance, not behavior",
-    "where": "src/core/pool.ts:456:9 cached && cached.generation === this.planGeneration -> false"
+    "where": "src/core/pool.ts:471:9 cached && cached.generation === this.planGeneration -> false"
   },
   "1xkjrpptrbb": {
     "reason": "the url comes from the map's own keys in the same synchronous pass, so the entry always exists",
-    "where": "src/core/pool.ts:347:7 this.relays.get(url)?.close() -> this.relays.get(url).close()"
+    "where": "src/core/pool.ts:405:32 this.connections.get(url)?.close() -> this.connections.get(url).close()"
   },
   "1yhc5ehkg78": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put, so neither arm is observable",
-    "where": "src/core/stores.ts:214:11 !db || mem !== rec -> !db && mem !== rec"
-  },
-  "1yie8ig5ssz": {
-    "reason": "every caller filters the returned events by kind and author, so a non-event string element is always removed",
-    "where": "src/core/query.ts:73:35 [] -> [\"Stryker was here!\"]"
+    "where": "src/core/stores.ts:214:11 !db || this.mem.get(ev.pubkey) !== rec -> (!db && this.mem.get(ev.pubkey) !== rec)"
   },
   "1yoslvdao17": {
     "reason": "sendProfileSubs rebuilds the entry when the connection reopens, before anything reads the map",
-    "where": "src/core/pool.ts:470:5 this.profileSubs.delete(conn); -> ;"
+    "where": "src/core/pool.ts:608:5 this.profileSubs.delete(conn); -> ;"
   },
   "20lztp2pbyw": {
     "reason": "public and follow produce the same subscription plan, so always mapping to public is indistinguishable from keeping follow",
@@ -305,35 +233,31 @@
   },
   "21j9m9njsnj": {
     "reason": "at excess 0 the eviction slice is empty either way, so the looser comparison deletes nothing extra",
-    "where": "src/core/pool.ts:309:11 excess > 0 -> excess >= 0"
+    "where": "src/core/pool.ts:359:11 excess > 0 -> excess >= 0"
   },
   "21qcw9hwpug": {
     "reason": "the fallback applies only when no relay hints exist, and hintless deliveries are treated as the unknown relay whatever string stands there",
-    "where": "src/napplet/nap-pool.ts:146:61 [] -> [\"Stryker was here!\"]"
+    "where": "src/napplet/nap-pool.ts:243:61 [] -> [\"Stryker was here!\"]"
   },
   "220wtrb07e5": {
     "reason": "REPO_URL is unset in every environment the mutator runs in, so the condition is always falsy there and forcing it false is indistinguishable",
-    "where": "src/constants.ts:86:48 REPO_URL -> false"
+    "where": "src/constants.ts:103:48 REPO_URL -> false"
   },
   "22fpdgqeug0": {
     "reason": "bootstrap is only matched against not-tried and running, so any other string behaves exactly like tried",
-    "where": "src/viewer/identity.ts:169:22 \"tried\" -> \"\""
+    "where": "src/viewer/identity.ts:162:22 \"tried\" -> \"\""
   },
   "22qlfx5v3xm": {
     "reason": "the tag name imeta contains no space, so including it among the fields changes nothing: the key/value split drops it like any other spaceless field",
-    "where": "src/core/text.ts:140:18 t.slice(1) -> t"
+    "where": "src/core/text.ts:147:18 t.slice(1) -> t"
   },
   "23hfz1wk56m": {
     "reason": "the only caller uses the result as a boolean condition, so falling through to undefined on a decode failure is indistinguishable from returning false",
-    "where": "src/core/text.ts:186:11 { return false; } -> {}"
-  },
-  "240um7d7443": {
-    "reason": "a non-object event fails signature verification and is dropped either way; other frames never reach this branch",
-    "where": "src/core/query.ts:96:49 typeof parsed[2] === \"object\" -> true"
+    "where": "src/core/text.ts:195:11 { return false; } -> {}"
   },
   "242ke76hqpr": {
     "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
-    "where": "src/viewer/identity.ts:1:1 generation"
+    "where": "src/viewer/identity.ts:240:38 { this.rlistSeen = NO_EVENT; this.relayListGeneration++; if (this.boots… -> {}"
   },
   "243r5mwpu66": {
     "reason": "import phase is only compared against idle/awaiting, so an empty armed marker is manual-armed and not awaiting identically",
@@ -341,7 +265,7 @@
   },
   "246tx7v8jfa": {
     "reason": "with no database the transaction call throws inside the try and the empty catch swallows it, so falling through matches the early return",
-    "where": "src/core/stores.ts:236:9 !db -> false"
+    "where": "src/core/stores.ts:265:9 !db -> false"
   },
   "25c29nckpaz": {
     "reason": "the meta?.width check short-circuits first: when it is falsy height is never evaluated, and when it is truthy meta is defined",
@@ -349,27 +273,11 @@
   },
   "26seijbgg0g": {
     "reason": "a note with no reactors is filtered out by the discovery threshold, so the placeholder reaction never reaches a candidate",
-    "where": "src/core/buzz.ts:128:73 [] -> [\"Stryker was here!\"]"
-  },
-  "27h7k6ghd5x": {
-    "reason": "channel values are multiples of 1/255, and no multiple equals 0.04045, so the boundary itself never occurs",
-    "where": "src/viewer/theme/custom-theme.ts:89:12 s <= 0.04045 -> s < 0.04045"
-  },
-  "27zixg9miqj": {
-    "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
-    "where": "src/viewer/identity.ts:1:1 generation"
-  },
-  "280dzspzyda": {
-    "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
-    "where": "src/viewer/identity.ts:1:1 generation"
+    "where": "src/core/buzz.ts:136:73 [] -> [\"Stryker was here!\"]"
   },
   "284qlok7gtt": {
     "reason": "the only caller tests the result for falsiness, and an implicit undefined return is as falsy as the explicit null",
-    "where": "src/core/stores.ts:137:11 { return null; } -> {}"
-  },
-  "287q7tssw5v": {
-    "reason": "phase is only ever matched against awaiting and armed, so an undefined phase behaves exactly like idle",
-    "where": "src/viewer/identity.ts:39:27 { phase: \"idle\" } -> {}"
+    "where": "src/core/stores.ts:145:11 { return null; } -> {}"
   },
   "28at007ipnz": {
     "reason": "accentText is contrast-floored against bg, so its luminance never equals the background luminance",
@@ -377,7 +285,7 @@
   },
   "28yolqq8mq3": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put",
-    "where": "src/core/stores.ts:96:18 !db || mem !== rec -> false"
+    "where": "src/core/stores.ts:96:18 this.mem.get(ev.pubkey) !== rec -> false"
   },
   "29vcbstwvhf": {
     "reason": "channel inputs are 8-bit integers over 255, so s never equals the 0.04045 threshold",
@@ -385,7 +293,7 @@
   },
   "29yi6uqcbg3": {
     "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
-    "where": "src/viewer/identity.ts:1:1 generation"
+    "where": "src/viewer/identity.ts:261:5 this.notifyImportWaiters(); -> ;"
   },
   "2a79mnr5oq1": {
     "reason": "no 8-bit hex color has luminance exactly 0.35, so < and <= coincide",
@@ -395,45 +303,25 @@
     "reason": "settled starts undefined instead of false, both falsy, and the first settle sets it true identically",
     "where": "src/viewer/image-block.ts:26:23 { settled: false } -> {}"
   },
-  "2b6tisucdiw": {
-    "reason": "a real AUTH event id is a sha256 hex string, which the placeholder can never equal; the field is also overwritten by the first challenge",
-    "where": "src/core/pool.ts:29:16 \"\" -> \"Stryker was here!\""
-  },
-  "2blyti8fia8": {
-    "reason": "no 8-bit color pair reaches a contrast ratio of exactly 2.5 in this check, so the boundary itself never occurs",
-    "where": "src/viewer/theme/custom-theme.ts:137:7 contrastRatio(accentHex, bgHex) >= 2.5 -> contrastRatio(accentHex, bgHex) > 2.5"
-  },
   "2bobrq0vmuk": {
     "reason": "at exactly -180 degrees both ramp directions reach the same endpoint and the antipodal direction is arbitrary",
     "where": "src/viewer/theme/custom-theme.ts:128:42 dhRaw < -180 -> dhRaw <= -180"
   },
-  "2bylmkfm4z4": {
-    "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
-    "where": "src/viewer/identity.ts:1:1 generation"
-  },
   "2ccl8yfajjl": {
     "reason": "release only runs from the pending timer and every removal path clears that timer, so entry always exists",
-    "where": "src/core/aggregator.ts:72:9 !entry -> false"
+    "where": "src/core/aggregator.ts:91:9 !entry -> false"
   },
   "2ceisrfpdjm": {
     "reason": "the only caller tests the result for falsiness, and an implicit undefined return is as falsy as the explicit null",
-    "where": "src/core/query.ts:53:11 { return null; } -> {}"
+    "where": "src/core/query.ts:48:11 { return null; } -> {}"
   },
   "2coyuwvylf3": {
-    "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
-    "where": "src/viewer/identity.ts:1:1 generation"
-  },
-  "2ct6bofbq7d": {
-    "reason": "for JSON-parsed event objects verifyEvent in nostr-tools validates internally and returns false for malformed events instead of throwing, and ev.id is read before the try, so this catch block is unreachable on that path",
-    "where": "src/core/pool.ts:317:13 { return false; } -> {}"
-  },
-  "2cxma179w2t": {
-    "reason": "the URL, mention, quote and emoji patterns cannot overlap on ordinary input, so the skip never engages",
-    "where": "src/core/text.ts:255:13 h.start < st.pos -> false"
+    "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does",
+    "where": "src/viewer/identity.ts:242:7 this.relayListGeneration++ -> this.relayListGeneration--"
   },
   "2dsdnb0kroo": {
     "reason": "addTombstone adds at most one entry per call, so after a single eviction the size is back at the cap and the recursive call always returns without doing anything",
-    "where": "src/core/aggregator.ts:118:7 trim(); -> ;"
+    "where": "src/core/aggregator.ts:157:7 trim(); -> ;"
   },
   "2e2m1x29c14": {
     "reason": "never returning early only reassigns the same mode and data saver, and reactions are rescheduled only when the plan flag actually flips",
@@ -441,15 +329,15 @@
   },
   "2eh215cta1r": {
     "reason": "QUOTE_RE matches only note1 and nevent1 strings, so a successful decode always yields one of the two types",
-    "where": "src/core/text.ts:185:12 d.type === \"note\" || d.type === \"nevent\" -> true"
+    "where": "src/core/text.ts:194:12 d.type === \"note\" || d.type === \"nevent\" -> true"
   },
   "2etrbkqp5so": {
     "reason": "at t=1 the interpolation formula already returns the full arc, so the guard boundary is unobservable",
-    "where": "src/viewer/stage.ts:40:7 t >= 1 -> t > 1"
+    "where": "src/viewer/stage.ts:41:7 t >= 1 -> t > 1"
   },
   "2g2qsp0zuk1": {
     "reason": "the item is already out of the queue array and later pushes are tombstone-blocked; only the return value of a duplicate retract changes, and its sole caller spends that on a splat lookup for a card that was never displayed",
-    "where": "src/core/aggregator.ts:103:7 this.queued.delete(id); -> ;"
+    "where": "src/core/aggregator.ts:141:7 this.queued.delete(id); -> ;"
   },
   "2imokknhr6": {
     "reason": "an empty string falls back to black when parsed as a color, so it is indistinguishable from the black candidate",
@@ -465,59 +353,27 @@
   },
   "3inon2f87n": {
     "reason": "a mismatched tombstone is inert: every later push rechecks it and falls through identically, and a retract by the author overwrites it via addTombstone",
-    "where": "src/core/aggregator.ts:38:7 this.tombstones.delete(ev.id); -> ;"
+    "where": "src/core/aggregator.ts:47:7 this.tombstones.delete(ev.id); -> ;"
   },
   "5heegq36i0": {
     "reason": "after close() the socket is null and the connection is not reused, so a late timer cannot send anything",
-    "where": "src/core/pool.ts:83:5 window.clearTimeout(this.resubTimer); -> ;"
+    "where": "src/core/pool.ts:96:5 window.clearTimeout(this.resubTimer); -> ;"
   },
   "64dxr5eljt": {
     "reason": "connect() resets the flag to false before it is read",
     "where": "src/core/pool.ts:36:24 false -> true"
   },
-  "6dydyb1y44": {
-    "reason": "for JSON-parsed event objects the catch is unreachable because verifyEvent returns false rather than throwing for malformed events, so the value returned there is never observed on that path",
-    "where": "src/core/pool.ts:318:14 false -> true"
-  },
-  "7f56s5r229": {
-    "reason": "an empty string falls back to black when parsed as a color, so it is indistinguishable from the black candidate",
-    "where": "src/viewer/theme/custom-theme.ts:74:30 \"#000000\" -> \"\""
-  },
   "85ynxaygxi": {
     "reason": "at t=0 the interpolation formula already returns the full arc, so the guard boundary is unobservable",
-    "where": "src/viewer/stage.ts:28:7 t <= 0 -> t < 0"
-  },
-  "87vnzdshls": {
-    "reason": "a URL span that overlaps the token always starts at least 7 characters before it (the scheme), so an end moved before the token start cannot change the in-url result",
-    "where": "src/core/text.ts:221:54 m.index + m[0].length -> m.index - m[0].length"
-  },
-  "8emq2b7led": {
-    "reason": "falling through reaches the verifyEvent path, which rejects the same malformed event and returns false",
-    "where": "src/core/pool.ts:311:15 { return false; } -> {}"
+    "where": "src/viewer/stage.ts:29:7 t <= 0 -> t < 0"
   },
   "8s43qam9d5": {
     "reason": "an empty cache entry never matches the generation check, so the identical plan is recomputed",
-    "where": "src/core/pool.ts:458:30 { generation, plan } -> {}"
-  },
-  "8uuv58yjhn": {
-    "reason": "done starts falsy either way, and timer is assigned before any read; clearing an unset timer is a no-op",
-    "where": "src/core/query.ts:81:19 { done: false, timer: 0 } -> {}"
-  },
-  "98f90ltjrl": {
-    "reason": "candidate scores are contrast ratios of black or white, which never equal the target exactly, so the boundary itself never occurs",
-    "where": "src/viewer/theme/custom-theme.ts:77:34 s.score >= target -> s.score > target"
+    "where": "src/core/pool.ts:473:30 { generation: this.planGeneration, plan } -> {}"
   },
   "9l389zu7yi": {
     "reason": "the memory lookup is a truthiness test, so caching an undefined result is indistinguishable from not caching it",
-    "where": "src/core/stores.ts:219:15 v -> true"
-  },
-  "9yo82brrgm": {
-    "reason": "no pair of 8-bit colors has an OKLCH hue difference of exactly 180 (checked over the RGB cube faces), so the boundary itself never occurs",
-    "where": "src/viewer/theme/custom-theme.ts:128:14 dhRaw > 180 -> dhRaw >= 180"
-  },
-  "aieszzlnk1": {
-    "reason": "the content comparison below subsumes it: the same reference has the same contents",
-    "where": "src/napplet/nap-pool.ts:48:9 cur === authors -> false"
+    "where": "src/core/stores.ts:241:15 v -> true"
   },
   "aqex07f0i7": {
     "reason": "generation is only equality-compared; a stale lookup still mismatches because invalidation increments past the captured value",
@@ -525,35 +381,27 @@
   },
   "armdcwx1if": {
     "reason": "with an empty emoji map every lookup misses and yields no hit, so entering the branch adds nothing",
-    "where": "src/core/text.ts:244:9 emojis.size -> true"
+    "where": "src/core/text.ts:248:9 emojis.size -> true"
   },
   "b3nzsixbtf": {
     "reason": "after stop the reaction timer callback checks target count and setReactionTargets replaces the list, so the sentinel is never subscribed",
-    "where": "src/napplet/nap-pool.ts:46:28 [] -> [\"Stryker was here!\"]"
+    "where": "src/napplet/nap-pool.ts:80:28 [] -> [\"Stryker was here!\"]"
   },
   "bbw9t3oo90": {
     "reason": "evaluated only when REPO_URL is set, which no mutator-runnable test does; the suites covering it are jsdom-based and excluded from the mutator scope",
-    "where": "src/constants.ts:87:5 `${REPO_URL}${ABOUT_LICENSE_PATH}` -> ``"
+    "where": "src/constants.ts:104:5 `${REPO_URL}${ABOUT_LICENSE_PATH}` -> ``"
   },
   "c2c5tzxek5": {
     "reason": "the callers test the result for falsiness, and an implicit undefined return is as falsy as the explicit null",
-    "where": "src/core/text.ts:43:11 { return null; } -> {}"
+    "where": "src/core/text.ts:47:11 { return null; } -> {}"
   },
   "drgd8549vl": {
     "reason": "an empty input still fails URL parsing once the scheme is prepended, and returns null",
-    "where": "src/core/text.ts:50:7 !trimmed -> false"
-  },
-  "dsy806oir6": {
-    "reason": "the ramp hue is only consumed through cos/sin in oklchToHex, which are 360-periodic, so the shift direction changes nothing",
-    "where": "src/viewer/theme/custom-theme.ts:132:9 a.h + dh * t + 360 -> a.h + dh * t - 360"
-  },
-  "dxhayvn9y2": {
-    "reason": "no candidate reaches a contrast ratio of exactly 2.5 against the background, so the boundary itself never occurs",
-    "where": "src/viewer/theme/custom-theme.ts:143:21 contrastRatio(cand, bgHex) >= 2.5 -> contrastRatio(cand, bgHex) > 2.5"
+    "where": "src/core/text.ts:54:7 !trimmed -> false"
   },
   "e40cjpwaa7": {
     "reason": "react is the lowest-priority allowance, computed after main, meta and prof, and sendReactionReq is gated on having targets: with no targets it returns regardless of the allowance and with targets the need is 1 either way",
-    "where": "src/core/pool.ts:468:14 this.reactionTargets.length ? 1 : 0 -> true ? 1 : 0"
+    "where": "src/core/pool.ts:483:14 this.reactionTargets.length ? 1 : 0 -> true ? 1 : 0"
   },
   "ert8ewjlq0": {
     "reason": "at exactly 180 degrees both ramp directions reach the same endpoint and the antipodal direction is arbitrary",
@@ -565,35 +413,27 @@
   },
   "f3u2jc3juq": {
     "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
-    "where": "src/viewer/identity.ts:1:1 generation"
-  },
-  "gsys4sejww": {
-    "reason": "the !== guard excludes equality, so > and >= coincide on this branch",
-    "where": "src/core/stores.ts:106:47 ev.created_at > cur.createdAt -> ev.created_at >= cur.createdAt"
-  },
-  "gup1ydjuk6": {
-    "reason": "settleAwaitingList only runs while awaiting, which is always manual, so the armed arm is always taken",
-    "where": "src/viewer/identity.ts:141:24 this.manualArmed -> true"
+    "where": "src/viewer/identity.ts:240:9 pk !== this.settings.pubkey -> false"
   },
   "h6k4epm0wn": {
     "reason": "the content comparison below subsumes it: the same reference has the same contents",
-    "where": "src/core/pool.ts:294:9 cur === authors -> false"
+    "where": "src/core/pool.ts:545:9 cur === authors -> false"
   },
   "hjy6g3fitg": {
     "reason": "queue guard: entering the branch at or below the cap splices zero items, identical behavior",
-    "where": "src/core/aggregator.ts:67:9 this.queue.length > QUEUE_MAX -> this.queue.length >= QUEUE_MAX"
+    "where": "src/core/aggregator.ts:100:9 this.queue.length > QUEUE_MAX -> this.queue.length >= QUEUE_MAX"
   },
   "hmmpzl4peu": {
     "reason": "stop also empties reactionTargets, so a late timer callback subscribes to nothing",
-    "where": "src/napplet/nap-pool.ts:50:5 clearTimeout(this.reactionTimer); -> ;"
+    "where": "src/napplet/nap-pool.ts:84:5 clearTimeout(this.reactionTimer); -> ;"
   },
   "iciejnko6p": {
     "reason": "the sentinel is an internal key only ever compared against itself and never displayed, so its exact value is not behavior",
-    "where": "src/core/pool.ts:205:30 \"unknown\" -> \"\""
+    "where": "src/core/pool.ts:306:30 \"unknown\" -> \"\""
   },
   "ido6ffp3zd": {
     "reason": "the fallback timer re-checks that no contacts have arrived before acting, so firing after arrival is a no-op",
-    "where": "src/viewer/identity.ts:235:5 window.clearTimeout(this.contacts.timer); -> ;"
+    "where": "src/viewer/identity.ts:228:5 window.clearTimeout(this.contacts.timer); -> ;"
   },
   "igw36hpxpu": {
     "reason": "import phase is only compared against idle/awaiting, so an empty armed marker is manual-armed and not awaiting identically",
@@ -601,7 +441,7 @@
   },
   "j89xgro9kr": {
     "reason": "the i === j case returns earlier in the same reducer, so the equality arm is unreachable",
-    "where": "src/viewer/stage.ts:76:46 i < j -> i <= j"
+    "where": "src/viewer/stage.ts:77:46 i < j -> i <= j"
   },
   "jiw8s6z1z0": {
     "reason": "bootstrap running check in applyPubkey: not running is the common path and resetting to not-tried is then overwritten by the manual-armed import start",
@@ -609,15 +449,11 @@
   },
   "jm00v8sm69": {
     "reason": "from idle or armed the settle reassigns the same phase, and waiters stay held while bootstrap is running",
-    "where": "src/viewer/identity.ts:140:9 !this.isAwaiting() -> false"
+    "where": "src/viewer/identity.ts:133:9 !this.isAwaiting() -> false"
   },
   "kfkq5sd5sd": {
     "reason": "the generation is only compared for equality and never repeats a previous value in either direction",
-    "where": "src/core/pool.ts:451:5 this.planGeneration++ -> this.planGeneration--"
-  },
-  "l9yxc7rnzh": {
-    "reason": "the counter is only compared for equality, so stepping it down reads the same as stepping it up",
-    "where": "src/napplet/nap-pool.ts:101:5 this.generation++ -> this.generation--"
+    "where": "src/core/pool.ts:466:5 this.planGeneration++ -> this.planGeneration--"
   },
   "lhye04y8jt": {
     "reason": "awaiting and a finished bootstrap do not coexist through public paths: importRelays resets bootstrap before awaiting",
@@ -629,23 +465,15 @@
   },
   "maq2p37x5y": {
     "reason": "split always returns at least one element, so the fallback never applies",
-    "where": "src/core/pool.ts:223:47 \"\" -> \"Stryker was here!\""
+    "where": "src/core/pool.ts:238:47 \"\" -> \"Stryker was here!\""
   },
   "mbay0g6ov6": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put, so neither arm is observable",
-    "where": "src/core/stores.ts:96:11 !db || mem !== rec -> !db && mem !== rec"
+    "where": "src/core/stores.ts:96:11 !db || this.mem.get(ev.pubkey) !== rec -> (!db && this.mem.get(ev.pubkey) !== rec)"
   },
   "ncu2czmpv4": {
     "reason": "with zero relays Array.from produces an empty array either way, and the division results are never used",
-    "where": "src/core/buzz.ts:137:7 count <= 0 -> false"
-  },
-  "oqfyqsm6f": {
-    "reason": "lookup relay endpoints are configuration data, not behavior",
-    "where": "src/core/query.ts:15:3 \"wss://purplepag.es\" -> \"\""
-  },
-  "p31tix46ht": {
-    "reason": "reaction subscription is gated on target count and setReactionTargets replaces the list, so the initial sentinel is never subscribed",
-    "where": "src/napplet/nap-pool.ts:31:39 [] -> [\"Stryker was here!\"]"
+    "where": "src/core/buzz.ts:145:7 count <= 0 -> false"
   },
   "pdicmyffjk": {
     "reason": "every caller filters the collected events by kind and author, so a non-event string element is always removed",
@@ -653,7 +481,7 @@
   },
   "s58s183qoa": {
     "reason": "adding a null pubkey to the keep set never matches any author string, so retention is unchanged",
-    "where": "src/viewer/identity.ts:186:11 if (this.settings.pubkey) -> if (true)"
+    "where": "src/viewer/identity.ts:179:11 if (this.settings.pubkey) -> if (true)"
   },
   "sk4l61kjcv": {
     "reason": "any non-buzz mode value yields the same subscription plan, so an empty marker behaves identically to public",
@@ -661,11 +489,7 @@
   },
   "tg1vo13j45": {
     "reason": "a null database throws inside the promise executor's try, whose catch resolves undefined, exactly what the early return produces",
-    "where": "src/core/stores.ts:213:9 !db -> false"
-  },
-  "thaa569kve": {
-    "reason": "connect() sets the status before anything can read the field, so the initial value is never observed",
-    "where": "src/core/pool.ts:25:25 \"closed\" -> \"\""
+    "where": "src/core/stores.ts:235:9 !db -> false"
   },
   "tsd82zxala": {
     "reason": "onopen resets the flag before any message is handled",
@@ -673,26 +497,14 @@
   },
   "uafswdsjyl": {
     "reason": "with no database the transaction call throws inside the try and the empty catch swallows it, so falling through matches the early return",
-    "where": "src/core/stores.ts:67:9 !db -> false"
-  },
-  "uajqizag6y": {
-    "reason": "lookup relay endpoints are configuration data, not behavior",
-    "where": "src/core/query.ts:14:30 [ \"wss://purplepag.es\", \"wss://user.kindpag.es\", \"wss://ind\u2026 -> []"
+    "where": "src/core/stores.ts:112:9 !db -> false"
   },
   "vnz3cxbfa2": {
     "reason": "an empty catch block returns undefined implicitly, which is exactly what the explicit return produces",
-    "where": "src/core/query.ts:45:11 { return undefined; } -> {}"
-  },
-  "vrz5cuknkc": {
-    "reason": "onopen resets the flag before any message is handled",
-    "where": "src/core/pool.ts:33:15 false -> true"
-  },
-  "wonq3grm9c": {
-    "reason": "awaiting is only ever constructed with manual true, so the two operators coincide",
-    "where": "src/viewer/identity.ts:76:8 phase === \"awaiting\" && manual -> phase === \"awaiting\" || manual"
+    "where": "src/core/query.ts:40:11 { return undefined; } -> {}"
   },
   "yhqcljqpf6": {
     "reason": "a token cannot start exactly at a URL span's end because the URL pattern consumes every non-space character, so the boundary is unreachable and < and <= coincide",
-    "where": "src/core/text.ts:207:69 s < b -> s <= b"
+    "where": "src/core/text.ts:225:69 s < b -> s <= b"
   }
 }
