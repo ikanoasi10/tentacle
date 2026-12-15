@@ -1,11 +1,12 @@
 import {
   REACTION_CARD_CAP,
-  RECOMMEND_DISCOVERY_CAP,
   RECOMMEND_DISCOVERY_EVERY,
   RECOMMEND_DISCOVERY_REACTIONS,
+  RECOMMEND_DISCOVERY_WINDOW_SEC,
   RECOMMEND_FUTURE_SKEW_SEC,
-  RECOMMEND_MAIN_CAP,
   RECOMMEND_MAIN_MIN_REACTIONS,
+  RECOMMEND_MAX_WINDOW_SEC,
+  RECOMMEND_POOL_CAP,
   RECOMMEND_WINDOW_SEC,
 } from "../constants";
 import { reactionTargetId } from "./reactions";
@@ -18,40 +19,55 @@ export interface RecommendCandidate {
   reactions: number;
   reactionEvents: NostrEvent[];
   discovery: boolean;
-  seen: boolean;
 }
 
-function inWindow(createdAt: number, nowSec: number): boolean {
-  return (
-    createdAt >= nowSec - RECOMMEND_WINDOW_SEC && createdAt <= nowSec + RECOMMEND_FUTURE_SKEW_SEC
-  );
+function inWindow(createdAt: number, nowSec: number, windowSec: number): boolean {
+  return createdAt >= nowSec - windowSec && createdAt <= nowSec + RECOMMEND_FUTURE_SKEW_SEC;
 }
 
 function isReply(ev: NostrEvent): boolean {
   return ev.tags.some((t) => t[0] === "e" && !!t[1]);
 }
 
-function byRank(a: RecommendCandidate, b: RecommendCandidate): number {
-  return (
+function freshnessBucket(createdAt: number, nowSec: number): number {
+  const age = nowSec - createdAt;
+  return age <= RECOMMEND_WINDOW_SEC ? 0 : age <= RECOMMEND_DISCOVERY_WINDOW_SEC ? 1 : 2;
+}
+
+function byRank(nowSec: number): (a: RecommendCandidate, b: RecommendCandidate) => number {
+  return (a, b) =>
+    freshnessBucket(a.event.created_at, nowSec) - freshnessBucket(b.event.created_at, nowSec) ||
     b.reactions - a.reactions ||
     b.event.created_at - a.event.created_at ||
-    a.event.id.localeCompare(b.event.id)
-  );
+    a.event.id.localeCompare(b.event.id);
+}
+
+function earlierReaction(a: NostrEvent, b: NostrEvent): NostrEvent {
+  return b.created_at < a.created_at ||
+    (b.created_at === a.created_at && b.id.localeCompare(a.id) < 0)
+    ? b
+    : a;
+}
+
+function mergeReactionEvents(a: NostrEvent[], b: NostrEvent[]): NostrEvent[] {
+  const byReactor = [...a, ...b].reduce((map, event) => {
+    const held = map.get(event.pubkey);
+    map.set(event.pubkey, held ? earlierReaction(held, event) : event);
+    return map;
+  }, new Map<string, NostrEvent>());
+  return [...byReactor.values()]
+    .sort((x, y) => x.created_at - y.created_at || x.id.localeCompare(y.id))
+    .slice(0, REACTION_CARD_CAP);
 }
 
 export function buildCandidates(
   reactionEvents: { event: NostrEvent; relay: string }[],
   notes: { event: NostrEvent; relay: string }[],
-  seen: Set<string>,
   nowSec: number,
-): {
-  main: RecommendCandidate[];
-  discovery: RecommendCandidate[];
-  seenMain: RecommendCandidate[];
-  seenDiscovery: RecommendCandidate[];
-} {
+  windowSec: number = RECOMMEND_MAX_WINDOW_SEC,
+): RecommendCandidate[] {
   const notesById = notes.reduce((map, { event, relay }) => {
-    if (event.kind !== 1 || !inWindow(event.created_at, nowSec)) return map;
+    if (event.kind !== 1 || !inWindow(event.created_at, nowSec, windowSec)) return map;
     const cur = map.get(event.id);
     if (cur) cur.deliveredBy.add(relay);
     else map.set(event.id, { event, deliveredBy: new Set([relay]) });
@@ -59,108 +75,163 @@ export function buildCandidates(
   }, new Map<string, { event: NostrEvent; deliveredBy: Set<string> }>());
   const reactionsById = reactionEvents.reduce((map, { event }) => {
     const targetId =
-      event.kind === 7 && event.content.trim() !== "-" && inWindow(event.created_at, nowSec)
+      event.kind === 7 &&
+      event.content.trim() !== "-" &&
+      inWindow(event.created_at, nowSec, windowSec)
         ? reactionTargetId(event)
         : null;
     const note = targetId ? notesById.get(targetId) : undefined;
     if (!note || event.pubkey === note.event.pubkey) return map;
     const byReactor = map.get(note.event.id) ?? new Map<string, NostrEvent>();
     const held = byReactor.get(event.pubkey);
-    if (
-      !held ||
-      event.created_at < held.created_at ||
-      (event.created_at === held.created_at && event.id.localeCompare(held.id) < 0)
-    )
-      byReactor.set(event.pubkey, event);
+    byReactor.set(event.pubkey, held ? earlierReaction(held, event) : event);
     map.set(note.event.id, byReactor);
     return map;
   }, new Map<string, Map<string, NostrEvent>>());
-  const candidates = [...notesById.values()].map(({ event, deliveredBy }) => {
-    const byReactor = reactionsById.get(event.id);
-    return {
-      event,
-      deliveredBy: [...deliveredBy],
-      reactions: byReactor?.size ?? 0,
-      reactionEvents: [...(byReactor?.values() ?? [])]
-        .sort((a, b) => a.created_at - b.created_at || a.id.localeCompare(b.id))
-        .slice(0, REACTION_CARD_CAP),
-      seen: seen.has(event.id),
-    };
-  });
-  const frame = (discovery: boolean, seenOnly: boolean) =>
-    candidates
-      .filter(
-        (c) =>
-          c.seen === seenOnly &&
-          (discovery
-            ? c.reactions === RECOMMEND_DISCOVERY_REACTIONS &&
-              !isReply(c.event) &&
-              contentWarning(c.event) === null
-            : c.reactions >= RECOMMEND_MAIN_MIN_REACTIONS),
-      )
-      .map((c) => ({ ...c, discovery }))
-      .sort(byRank)
-      .slice(0, discovery ? RECOMMEND_DISCOVERY_CAP : RECOMMEND_MAIN_CAP);
+  return [...notesById.values()]
+    .map(({ event, deliveredBy }) => {
+      const byReactor = reactionsById.get(event.id);
+      const reactions = byReactor?.size ?? 0;
+      return {
+        event,
+        deliveredBy: [...deliveredBy],
+        reactions,
+        reactionEvents: mergeReactionEvents([...(byReactor?.values() ?? [])], []),
+        discovery: reactions < RECOMMEND_MAIN_MIN_REACTIONS,
+      };
+    })
+    .filter(
+      (c) =>
+        c.reactions >= RECOMMEND_MAIN_MIN_REACTIONS ||
+        (c.reactions === RECOMMEND_DISCOVERY_REACTIONS &&
+          !isReply(c.event) &&
+          contentWarning(c.event) === null &&
+          nowSec - c.event.created_at <= RECOMMEND_DISCOVERY_WINDOW_SEC),
+    )
+    .sort(byRank(nowSec))
+    .slice(0, RECOMMEND_POOL_CAP);
+}
+
+interface PoolEntry {
+  candidate: RecommendCandidate;
+  shown: boolean;
+  servedSeq: number;
+}
+
+function normalize(candidate: RecommendCandidate): RecommendCandidate {
   return {
-    main: frame(false, false),
-    discovery: frame(true, false),
-    seenMain: frame(false, true),
-    seenDiscovery: frame(true, true),
+    event: candidate.event,
+    deliveredBy: [...new Set(candidate.deliveredBy)],
+    reactions: candidate.reactions,
+    reactionEvents: mergeReactionEvents(candidate.reactionEvents, []),
+    discovery: candidate.reactions >= RECOMMEND_MAIN_MIN_REACTIONS ? false : candidate.discovery,
   };
 }
 
-function takeDifferentAuthor(
-  list: RecommendCandidate[],
-  lastAuthor: string | null,
-): RecommendCandidate | null {
-  const idx = list.findIndex((c) => c.event.pubkey !== lastAuthor);
-  return idx >= 0 ? list.splice(idx, 1)[0] : null;
+function mergeCandidate(
+  held: RecommendCandidate,
+  incoming: RecommendCandidate,
+): RecommendCandidate {
+  const reactions = Math.max(held.reactions, incoming.reactions);
+  return {
+    event: held.event,
+    deliveredBy: [...new Set([...held.deliveredBy, ...incoming.deliveredBy])],
+    reactions,
+    reactionEvents: mergeReactionEvents(held.reactionEvents, incoming.reactionEvents),
+    discovery:
+      reactions >= RECOMMEND_MAIN_MIN_REACTIONS ? false : held.discovery || incoming.discovery,
+  };
 }
 
 export class RecommendQueue {
-  private main: RecommendCandidate[];
-  private discovery: RecommendCandidate[];
-  private repeatMain: RecommendCandidate[];
-  private repeatDiscovery: RecommendCandidate[];
+  private pool: PoolEntry[] = [];
+  private pendingId: string | null = null;
   private served = 0;
   private lastAuthor: string | null = null;
+  private lastShownId: string | null = null;
 
-  constructor(
-    main: RecommendCandidate[],
-    discovery: RecommendCandidate[],
-    seenMain: RecommendCandidate[] = [],
-    seenDiscovery: RecommendCandidate[] = [],
-  ) {
-    this.main = [...main];
-    this.discovery = [...discovery];
-    this.repeatMain = [...seenMain];
-    this.repeatDiscovery = [...seenDiscovery];
+  merge(candidates: RecommendCandidate[]): void {
+    const merged = candidates.reduce<PoolEntry[]>((pool, candidate) => {
+      const held = pool.find((entry) => entry.candidate.event.id === candidate.event.id);
+      return held
+        ? pool.map((entry) =>
+            entry === held
+              ? { ...entry, candidate: mergeCandidate(entry.candidate, candidate) }
+              : entry,
+          )
+        : [...pool, { candidate: normalize(candidate), shown: false, servedSeq: 0 }];
+    }, this.pool);
+    const ranked = [...merged].sort((a, b) => byRank(Date.now() / 1000)(a.candidate, b.candidate));
+    const evict = (pool: PoolEntry[]): PoolEntry[] => {
+      if (pool.length <= RECOMMEND_POOL_CAP) return pool;
+      const victim = pool.reduce(
+        (found, entry, index) =>
+          entry.candidate.event.id === this.pendingId ||
+          entry.candidate.event.id === this.lastShownId
+            ? found
+            : index,
+        -1,
+      );
+      return victim < 0 ? pool : evict(pool.filter((_, index) => index !== victim));
+    };
+    this.pool = evict(ranked);
   }
 
   remaining(): number {
-    return this.main.length + this.discovery.length;
+    return this.pool.filter((entry) => !entry.shown).length;
+  }
+
+  total(): number {
+    return this.pool.length;
+  }
+
+  next(exclude: ReadonlySet<string> = new Set()): RecommendCandidate | null {
+    const pending = this.pool.find((entry) => entry.candidate.event.id === this.pendingId);
+    if (pending) return pending.candidate;
+    this.pendingId = null;
+    const eligible = this.pool.filter((entry) => !exclude.has(entry.candidate.event.id));
+    const unseen = eligible.filter((entry) => !entry.shown);
+    const shown = eligible.filter((entry) => entry.shown).sort((a, b) => a.servedSeq - b.servedSeq);
+    const different = (entries: PoolEntry[]) =>
+      entries.filter((entry) => entry.candidate.event.pubkey !== this.lastAuthor);
+    const same = (entries: PoolEntry[]) =>
+      entries.filter((entry) => entry.candidate.event.pubkey === this.lastAuthor);
+    const preferDiscovery = (this.served + 1) % RECOMMEND_DISCOVERY_EVERY === 0;
+    const pick = (entries: PoolEntry[]): PoolEntry | null =>
+      entries.find((entry) => entry.candidate.discovery === preferDiscovery) ?? entries[0] ?? null;
+    const picked =
+      pick(different(unseen)) ?? pick(different(shown)) ?? pick(same(unseen)) ?? pick(same(shown));
+    if (!picked) return null;
+    this.pendingId = picked.candidate.event.id;
+    return picked.candidate;
+  }
+
+  confirm(item: RecommendCandidate): void {
+    const entry = this.pool.find((e) => e.candidate.event.id === this.pendingId);
+    if (!entry || item.event.id !== this.pendingId) return;
+    this.served += 1;
+    this.pool = this.pool.map((e) =>
+      e === entry ? { ...e, shown: true, servedSeq: this.served } : e,
+    );
+    this.lastAuthor = entry.candidate.event.pubkey;
+    this.lastShownId = entry.candidate.event.id;
+    this.pendingId = null;
+  }
+
+  reject(item: RecommendCandidate): void {
+    if (item.event.id === this.pendingId) this.pendingId = null;
   }
 
   forget(item: RecommendCandidate): void {
-    this.repeatMain = this.repeatMain.filter((c) => c.event.id !== item.event.id);
-    this.repeatDiscovery = this.repeatDiscovery.filter((c) => c.event.id !== item.event.id);
+    this.pool = this.pool.filter((entry) => entry.candidate.event.id !== item.event.id);
+    if (this.pendingId === item.event.id) this.pendingId = null;
   }
 
-  next(): RecommendCandidate | null {
-    const preferDiscovery = (this.served + 1) % RECOMMEND_DISCOVERY_EVERY === 0;
-    const preferred = preferDiscovery ? this.discovery : this.main;
-    const other = preferDiscovery ? this.main : this.discovery;
-    const repeatPreferred = preferDiscovery ? this.repeatDiscovery : this.repeatMain;
-    const repeatOther = preferDiscovery ? this.repeatMain : this.repeatDiscovery;
-    const picked =
-      takeDifferentAuthor(preferred, this.lastAuthor) ??
-      takeDifferentAuthor(other, this.lastAuthor) ??
-      takeDifferentAuthor(repeatPreferred, this.lastAuthor) ??
-      takeDifferentAuthor(repeatOther, this.lastAuthor);
-    if (!picked) return null;
-    (picked.discovery ? this.repeatDiscovery : this.repeatMain).push(picked);
-    this.served += 1;
-    this.lastAuthor = picked.event.pubkey;
-    return picked;
+  prune(nowSec: number): void {
+    this.pool = this.pool.filter(
+      (entry) =>
+        entry.candidate.event.id === this.pendingId ||
+        entry.candidate.event.created_at >= nowSec - RECOMMEND_MAX_WINDOW_SEC,
+    );
   }
 }
