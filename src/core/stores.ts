@@ -64,12 +64,14 @@ export function cacheKeysToPrune(
 }
 
 function trimMem<T>(mem: Map<string, T>, atOf: (rec: T) => number): boolean {
-  if (mem.size <= STORE_CACHE_CAP) return false;
-  const entries = [...mem].map(([pubkey, rec]) => ({ pubkey, at: atOf(rec) }));
-  cacheKeysToPrune(entries, STORE_CACHE_CAP, Number.NEGATIVE_INFINITY).forEach((k) =>
-    mem.delete(k),
-  );
-  return true;
+  const over = mem.size > STORE_CACHE_CAP;
+  if (over) {
+    const entries = [...mem].map(([pubkey, rec]) => ({ pubkey, at: atOf(rec) }));
+    cacheKeysToPrune(entries, STORE_CACHE_CAP, Number.NEGATIVE_INFINITY).forEach((k) =>
+      mem.delete(k),
+    );
+  }
+  return over;
 }
 
 function clearStores(db: IDBDatabase, names: string[]): Promise<void> {
@@ -117,9 +119,7 @@ abstract class BaseStore {
           );
           keys.forEach((k) => store.delete(k));
         };
-        req.onerror = () => resolve();
         tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
         tx.onabort = () => resolve();
       } catch {
         resolve();
