@@ -1,4 +1,5 @@
-import { buzzBackoffMs } from "./buzz";
+import { BUZZ_MAX_WINDOW_SEC } from "../constants";
+import { buzzBackoffMs, buzzWindowStep, type BuzzWindowStep } from "./buzz";
 
 export interface BuzzSession {
   windowSec: number;
@@ -72,4 +73,26 @@ export function buzzSessionReducer(session: BuzzSession, action: BuzzSessionActi
 
 export function buzzDripDelayMs(session: BuzzSession, dripMs: number, now: number): number {
   return session.lastDripAt ? Math.max(dripMs - (now - session.lastDripAt), 0) : 0;
+}
+
+// allow-comment
+// Digging only older slices while the pool lasts would leave fresh
+// candidates unfetched until the window is fully dug, so a fetch in the
+// digging phase refreshes the recent slice before it digs deeper.
+export function buzzFetchSteps(
+  windowSec: number,
+  nowSec: number,
+  watermarkSec = 0,
+): BuzzWindowStep[] {
+  if (windowSec <= 0 || windowSec >= BUZZ_MAX_WINDOW_SEC)
+    return [buzzWindowStep(windowSec, nowSec, watermarkSec)];
+  const digSteps = (w: number): BuzzWindowStep[] => {
+    const step = buzzWindowStep(w, nowSec, watermarkSec);
+    return [
+      step,
+      ...(step.nextWindowSec >= BUZZ_MAX_WINDOW_SEC ? [] : digSteps(step.nextWindowSec)),
+    ];
+  };
+  const fresh = buzzWindowStep(BUZZ_MAX_WINDOW_SEC, nowSec, watermarkSec);
+  return [{ ...fresh, nextWindowSec: windowSec }, ...digSteps(windowSec)];
 }

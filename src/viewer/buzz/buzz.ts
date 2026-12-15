@@ -3,14 +3,15 @@ import {
   buildCandidates,
   deletedCandidates,
   dropDeletedCandidates,
-  buzzWindowStep,
   BuzzBudget,
   BuzzQueue,
   type BuzzCandidate,
+  type BuzzWindowStep,
 } from "../../core/buzz";
 import { reactionTargetId } from "../../core/reactions";
 import {
   buzzDripDelayMs,
+  buzzFetchSteps,
   buzzSessionReducer,
   initialBuzzSession,
   type BuzzSession,
@@ -273,12 +274,14 @@ export class BuzzControl {
     nowSec: number,
     budget: BuzzBudget,
     signal: AbortSignal,
-  ): Promise<"ok" | "partial" | "failed" | "stale"> {
-    const step = buzzWindowStep(
+    steps: BuzzWindowStep[] = buzzFetchSteps(
       this.session.windowSec,
       nowSec,
       Math.floor(this.session.watermarkAt / 1000),
-    );
+    ),
+  ): Promise<"ok" | "partial" | "failed" | "stale"> {
+    const [step, ...rest] = steps;
+    if (!step) return "ok";
     const slice = await this.fetchSlice(
       relays,
       step.sinceSec,
@@ -312,11 +315,8 @@ export class BuzzControl {
       this.kick();
     }
     if (slice.status === "partial") return "partial";
-    if (
-      this.session.windowSec < BUZZ_MAX_WINDOW_SEC &&
-      this.queue.remaining(nowSec) < BUZZ_BACKFILL_BELOW
-    )
-      return this.dig(relays, generation, nowSec, budget, signal);
+    if (rest.length && this.queue.remaining(nowSec) < BUZZ_BACKFILL_BELOW)
+      return this.dig(relays, generation, nowSec, budget, signal, rest);
     return "ok";
   }
 
