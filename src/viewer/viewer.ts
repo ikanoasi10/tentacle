@@ -134,13 +134,7 @@ export class TentacleViewer extends HTMLElement {
   private autoLogin = new AutoLoginControl({
     nostr: () => (window as unknown as { nostr?: Nip07Like }).nostr,
     apply: (pubkey) => this.applyAutoPubkey(pubkey),
-    clearOwn: () => this.clearAutoPubkey(),
     miss: () => this.clearAutoPubkey(),
-    listen: (handler) => {
-      const fn = (e: Event) => handler((e as CustomEvent<{ type?: string }>).detail?.type);
-      document.addEventListener("nlAuth", fn);
-      return () => document.removeEventListener("nlAuth", fn);
-    },
   });
   private langObs: MutationObserver | null = null;
   private boot: BootScreen | null = null;

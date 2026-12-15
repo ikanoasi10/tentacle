@@ -1221,7 +1221,7 @@ describe("TentacleViewer auto-login", () => {
     el.remove();
   });
 
-  it("applies the host key without saving it, and nlAuth logout returns to guest", async () => {
+  it("applies the host key without saving it, and nlAuth logout does not clear it", async () => {
     const stored = makeAuthor();
     const host = makeAuthor();
     seedStored(stored.pk);
@@ -1232,14 +1232,15 @@ describe("TentacleViewer auto-login", () => {
     await waitFor(() => keyColor(el) === rgbOf(host.pk));
     expect(savedPubkey()).toBe(stored.pk);
     nlAuth("logout");
-    await waitFor(() => accountHidden(el));
+    await sleep(50);
+    expect(keyColor(el)).toBe(rgbOf(host.pk));
     expect(savedPubkey()).toBe(stored.pk);
     expect(nlLogout).not.toHaveBeenCalled();
     document.removeEventListener("nlLogout", nlLogout);
     el.remove();
   });
 
-  it("stays guest when getPublicKey rejects, then applies on nlAuth login and signup", async () => {
+  it("stays guest when getPublicKey rejects, and nlAuth login does not retry", async () => {
     const first = makeAuthor();
     const second = makeAuthor();
     const state = { pk: "", fail: true };
@@ -1253,10 +1254,15 @@ describe("TentacleViewer auto-login", () => {
     state.fail = false;
     state.pk = first.pk;
     nlAuth("login");
-    await waitFor(() => keyColor(el) === rgbOf(first.pk));
+    await sleep(50);
+    expect(accountHidden(el)).toBe(true);
     expect(savedPubkey()).toBeUndefined();
     state.pk = second.pk;
     nlAuth("signup");
+    await sleep(50);
+    expect(accountHidden(el)).toBe(true);
+    el.remove();
+    document.body.appendChild(el);
     await waitFor(() => keyColor(el) === rgbOf(second.pk));
     el.remove();
   });
@@ -1309,7 +1315,7 @@ describe("TentacleViewer auto-login", () => {
     el.remove();
   });
 
-  it("stops listening on disconnect and retries on reconnect", async () => {
+  it("does not fetch while disconnected and retries on reconnect", async () => {
     const first = makeAuthor();
     const second = makeAuthor();
     const state = { pk: first.pk };
