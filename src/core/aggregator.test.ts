@@ -689,11 +689,25 @@ describe("Aggregator stale items", () => {
     const ev = staleEv("old");
     agg.push(ev, "wss://r1.example.com");
     await vi.advanceTimersByTimeAsync(40);
-    expect(agg.replay(ev, ["wss://r2.example.com"])).toBe(true);
+    expect(agg.replay(ev, ["wss://r1.example.com", "wss://r2.example.com"])).toBe(true);
     agg.canShow = () => true;
     agg.drain();
     expect(shownItems.map((i) => i.event.id)).toEqual(["old"]);
     expect(shownItems[0].deliveredBy).toEqual(["wss://r1.example.com", "wss://r2.example.com"]);
+  });
+
+  it("replay of another item does not promote the queued live item", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    agg.canShow = () => false;
+    agg.push(staleEv("live"), "wss://r1.example.com");
+    await vi.advanceTimersByTimeAsync(40);
+    expect(agg.replay(staleEv("buzz"), ["wss://r1.example.com"])).toBe(true);
+    await vi.advanceTimersByTimeAsync(40);
+    agg.canShow = () => true;
+    agg.drain();
+    expect(shownItems.map((i) => i.event.id)).toEqual(["buzz"]);
   });
 
   it("does not grant stale allowance from a second live copy", async () => {
