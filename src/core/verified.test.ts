@@ -14,6 +14,17 @@ describe("VerifiedCache", () => {
     expect(cache.verify({ ...ev, content: "tampered" })).toBe(false);
   });
 
+  it("rejects malformed events instead of throwing", () => {
+    const cache = new VerifiedCache();
+    expect(cache.verify({ id: "x" } as never)).toBe(false);
+    const ev = finalizeEvent(
+      { kind: 1, created_at: 100, tags: [], content: "hi" },
+      generateSecretKey(),
+    );
+    expect(cache.verify(ev)).toBe(true);
+    expect(cache.verify({ ...ev, tags: null } as never)).toBe(false);
+  });
+
   it("rejects an invalid signature", () => {
     const ev = finalizeEvent(
       { kind: 1, created_at: 100, tags: [], content: "hi" },
