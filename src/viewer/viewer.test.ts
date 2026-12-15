@@ -1333,7 +1333,7 @@ describe("TentacleViewer auto-login", () => {
 
 describe("TentacleViewer pubkey attribute, queue and events", () => {
   type KeyEl = ViewerEl & {
-    setPubkey: (v: string) => boolean;
+    setPubkey: (v: string, options?: { persist?: boolean }) => boolean;
     clearPubkey: () => void;
     enableLogin: () => void;
   };
@@ -1537,6 +1537,70 @@ describe("TentacleViewer pubkey attribute, queue and events", () => {
     const el = document.createElement("tentacle-viewer") as KeyEl;
     expect(() => el.enableLogin()).toThrow();
     expect(() => el.addRelays(["wss://relay.example.com"])).toThrow();
+  });
+
+  it("saves a setPubkey key only with persist:true, regardless of enableLogin", async () => {
+    const stored = makeAuthor();
+    const host = makeAuthor();
+    const official = makeAuthor();
+    const later = makeAuthor();
+    seedStored(stored.pk);
+    const el = await mountKey();
+    el.enableLogin();
+    expect(el.setPubkey(host.pk)).toBe(true);
+    expect(keyColor(el)).toBe(rgbOf(host.pk));
+    expect(savedPubkey()).toBe(stored.pk);
+    expect(el.setPubkey(official.pk, { persist: true })).toBe(true);
+    expect(keyColor(el)).toBe(rgbOf(official.pk));
+    expect(savedPubkey()).toBe(official.pk);
+    expect(el.setPubkey(later.pk, { persist: false })).toBe(true);
+    expect(keyColor(el)).toBe(rgbOf(later.pk));
+    expect(savedPubkey()).toBe(official.pk);
+    el.clearPubkey();
+    expect(accountHidden(el)).toBe(true);
+    expect(savedPubkey()).toBeUndefined();
+    el.remove();
+  });
+
+  it("queues a persist:true setPubkey before connection and saves it without enableLogin", async () => {
+    const stored = makeAuthor();
+    const queued = makeAuthor();
+    seedStored(stored.pk);
+    const el = document.createElement("tentacle-viewer") as KeyEl;
+    expect(el.setPubkey(queued.pk, { persist: true })).toBe(true);
+    document.body.appendChild(el);
+    await flush();
+    expect(keyColor(el)).toBe(rgbOf(queued.pk));
+    expect(savedPubkey()).toBe(queued.pk);
+    el.remove();
+  });
+
+  it("clearPubkey clears the saved key under a host key instead of restoring it", async () => {
+    const stored = makeAuthor();
+    const attr = makeAuthor();
+    seedStored(stored.pk);
+    const el = await mountKey({ pubkey: attr.pk });
+    expect(keyColor(el)).toBe(rgbOf(attr.pk));
+    el.clearPubkey();
+    expect(accountHidden(el)).toBe(true);
+    expect(savedPubkey()).toBeUndefined();
+    el.remove();
+  });
+
+  it("logging out from the feed clears the saved key under a host key", async () => {
+    const stored = makeAuthor();
+    const host = makeAuthor();
+    seedStored(stored.pk);
+    const el = await mountKey();
+    el.enableLogin();
+    expect(el.setPubkey(host.pk)).toBe(true);
+    expect(savedPubkey()).toBe(stored.pk);
+    const wrap = el.shadowRoot?.querySelector(".feedaccount ui-button") as HTMLElement | null;
+    expect(wrap).not.toBeNull();
+    wrap?.dispatchEvent(new Event("action"));
+    expect(accountHidden(el)).toBe(true);
+    expect(savedPubkey()).toBeUndefined();
+    el.remove();
   });
 
   it("fires tentacle-ready with the effective key and relays, bubbling and composed", async () => {

@@ -40,9 +40,9 @@ Even without attributes, viewers can change relays in the UI. The login button i
 
 ### Methods
 
-`setPubkey()` / `clearPubkey()` may be called before the element is connected; the last call is queued and applied on connection (`setPubkey()` returns whether the value is a valid key). Other methods throw if called before connection. Keys set this way are host-owned and are not saved; clearing a host-owned key returns to a saved key, if any.
+`setPubkey()` / `clearPubkey()` may be called before the element is connected; the last call is queued and applied on connection (`setPubkey()` returns whether the value is a valid key). Other methods throw if called before connection. A key set with `setPubkey()` is host-owned and is not saved, whether or not `enableLogin()` was called; only `setPubkey(pubkey, { persist: true })` saves it. Removing the `pubkey` attribute or logging out of auto-login clears that host-owned key and returns to a saved key, if any, while `clearPubkey()` clears the saved key too and returns to a guest.
 
-- `setPubkey(pubkey)` / `clearPubkey()`: set and clear the public key (hex or npub)
+- `setPubkey(pubkey, { persist }?)` / `clearPubkey()`: set and clear the public key (hex or npub); `persist: true` saves the key, otherwise it is host-owned and not saved
 - `enableLogin()`: show the login UI. The host page loads nostr-login; pressing a login button dispatches the standard `nlLaunch` event (`detail: "welcome-login"`) on `document`
 - `addRelays(urls)`: add relays
 
