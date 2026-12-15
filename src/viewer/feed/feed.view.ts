@@ -15,13 +15,18 @@ const SEGMENT_ITEMS = [
   ["buzz", "feedBuzz", buzzIcon],
 ] as const;
 
-export function createFeedControl(buzzEnabled = true): {
+export function createFeedControl(
+  buzzEnabled = true,
+  followEnabled = true,
+): {
   pop: HTMLElement;
   btn: HTMLButtonElement;
   seg: HTMLElement;
+  followItem: HTMLElement;
   account: HTMLElement;
   accountName: HTMLElement;
   accountBtn: HTMLButtonElement;
+  accountWrap: HTMLElement;
 } {
   const { pop, trigger, content } = createPopover("feedpanel", "start");
   const { wrap, btn } = createToolButton("feedbtn", t().feed, feedButtonIcon("public"));
@@ -30,6 +35,8 @@ export function createFeedControl(buzzEnabled = true): {
     t().feed,
     SEGMENT_ITEMS.filter(([value]) => buzzEnabled || value !== "buzz"),
   );
+  const followItem = seg.querySelector('[value="follow"]') as HTMLElement;
+  if (!followEnabled) followItem.remove();
   const account = document.createElement("div");
   account.className = "feedaccount";
   account.hidden = true;
@@ -49,6 +56,7 @@ export function createFeedControl(buzzEnabled = true): {
     pop,
     btn,
     seg,
+    followItem,
     account,
     accountName,
     accountBtn,

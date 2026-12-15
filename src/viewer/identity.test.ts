@@ -53,6 +53,7 @@ function harness(relays: string[], withBusy = true) {
   const drops: number[] = [];
   const busy: boolean[] = [];
   const feedAuthors: (string[] | null)[] = [];
+  const followState = { available: true };
   const identity = new IdentityControl({
     settings,
     pool: {
@@ -71,6 +72,7 @@ function harness(relays: string[], withBusy = true) {
     },
     retainAuthors: (authors: Set<string>) => retains.push([...authors].sort()),
     dropBacklog: () => drops.push(1),
+    followAvailable: () => followState.available,
     ...(withBusy ? { onImportBusy: (b: boolean) => busy.push(b) } : {}),
   });
   return {
@@ -81,6 +83,7 @@ function harness(relays: string[], withBusy = true) {
     relayListWants,
     retains,
     feedAuthors,
+    followState,
     saves,
     puts,
     drops,
@@ -529,6 +532,18 @@ describe("IdentityControl import settling and clearing", () => {
     expect(settings.followees).toBeUndefined();
     expect(feedAuthors.at(-1)).toEqual([]);
     expect(retains.at(-1)).toEqual([]);
+    identity.stop();
+  });
+
+  it("falls back to public authors when follow is unavailable", () => {
+    const { identity, settings, retains, feedAuthors, followState } = harness([
+      "wss://own.example.com",
+    ]);
+    settings.feed = "follow";
+    followState.available = false;
+    identity.applyFeed();
+    expect(feedAuthors).toEqual([null]);
+    expect(retains).toEqual([]);
     identity.stop();
   });
 
