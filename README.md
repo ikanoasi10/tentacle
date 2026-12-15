@@ -43,6 +43,7 @@ Even without attributes, viewers can change relays in the UI. The login button i
 `setPubkey()` / `clearPubkey()` may be called before the element is connected; the last call is queued and applied on connection (`setPubkey()` returns whether the value is a valid key). Other methods throw if called before connection. Keys set this way are host-owned and are not saved; clearing a host-owned key returns to a saved key, if any.
 
 - `setPubkey(pubkey)` / `clearPubkey()`: set and clear the public key (hex or npub)
+- `enableLogin()`: show the login UI. The host page loads nostr-login; pressing a login button dispatches the standard `nlLaunch` event (`detail: "welcome-login"`) on `document`
 - `addRelays(urls)`: add relays
 
 ### Events
