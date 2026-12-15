@@ -88,8 +88,8 @@ describe("constants", () => {
 
   it("sets buzz drip and refetch timings", () => {
     expect(BUZZ_DRIP_MS).toBe(6_000);
-    expect(BUZZ_REFETCH_AFTER_MS).toBe(900_000);
-    expect(BUZZ_REFETCH_AFTER_SAVER_MS).toBe(1_800_000);
+    expect(BUZZ_REFETCH_AFTER_MS).toBe(300_000);
+    expect(BUZZ_REFETCH_AFTER_SAVER_MS).toBe(600_000);
   });
 
   it("sets the profile cache TTL to 24 hours", () => {
