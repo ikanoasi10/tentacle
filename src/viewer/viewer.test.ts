@@ -520,13 +520,29 @@ describe("TentacleViewer follow feed", () => {
 });
 
 describe("TentacleViewer cache clear", () => {
-  it("clears only Tentacle's own storage, once the guard delay has passed", async () => {
+  async function mountOfficial(relayCount = 0) {
+    const el = document.createElement("tentacle-viewer-official") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
+    if (relayCount) {
+      el.addRelays(Array.from({ length: relayCount }, (_, i) => `wss://r${i}.example.com`));
+      FakeWS.instances.slice(-relayCount).forEach((ws) => ws.open());
+    }
+    return el;
+  }
+
+  it("shows no bomb in the embedded element", async () => {
+    const { el } = await mount(0);
+    expect(el.shadowRoot?.querySelector(".bombbtn")).toBeNull();
+  });
+
+  it("clears all of Tentacle's own storage, once the guard delay has passed", async () => {
     localStorage.setItem(
       "tentacle-settings",
       JSON.stringify({ relays: [], positions: {}, theme: "dark" }),
     );
     localStorage.setItem("host-app-key", "keep-me");
-    const { el } = await mount(1);
+    const el = await mountOfficial(1);
     const root = el.shadowRoot as ShadowRoot;
     expect(root.querySelectorAll(".node")).toHaveLength(1);
     expect(root.querySelectorAll(".chip")).toHaveLength(1);
@@ -541,27 +557,26 @@ describe("TentacleViewer cache clear", () => {
     expect(root.querySelectorAll(".node")).toHaveLength(1);
     await waitFor(() => !armBtn.disabled);
     armBtn.click();
-    await waitFor(() => {
-      const saved = JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}") as {
-        theme?: string;
-      };
-      return saved.theme === undefined;
-    });
+    await waitFor(() => localStorage.getItem("tentacle-settings") === null);
     expect(localStorage.getItem("host-app-key")).toBe("keep-me");
-    expect(root.querySelectorAll(".node")).toHaveLength(1);
-    expect(root.querySelectorAll(".chip")).toHaveLength(1);
+    expect(root.querySelectorAll(".node")).toHaveLength(0);
+    expect(root.querySelectorAll(".chip")).toHaveLength(0);
+    expect(root.querySelector(".hint")?.textContent).toContain("リレー");
+    await waitFor(
+      () => root.querySelector(".toolbar .toolbtn")?.getAttribute("aria-expanded") === "true",
+    );
   }, 20000);
 
-  it("keeps the user's relays across a cache clear so the viewer is not stranded", async () => {
+  it("clears the user's relays too, then guides back to relay settings", async () => {
     localStorage.setItem(
       "tentacle-settings",
       JSON.stringify({
         relays: [{ url: "wss://mine.example.com", on: true }],
-        positions: {},
+        positions: { "wss://mine.example.com": { x: 1, y: 2 } },
         theme: "dark",
       }),
     );
-    const { el } = await mount(0);
+    const el = await mountOfficial();
     const root = el.shadowRoot as ShadowRoot;
     expect(root.querySelectorAll(".node")).toHaveLength(1);
     const pop = root.querySelector(".bombbar ui-popover") as HTMLElement;
@@ -569,15 +584,13 @@ describe("TentacleViewer cache clear", () => {
     pop.dispatchEvent(new CustomEvent("openchange", { detail: { value: true } }));
     await waitFor(() => !armBtn.disabled);
     armBtn.click();
-    await waitFor(() => {
-      const saved = JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}") as {
-        theme?: string;
-        relays?: { url: string; on: boolean }[];
-      };
-      return saved.theme === undefined && saved.relays?.[0]?.url === "wss://mine.example.com";
-    });
-    expect(root.querySelectorAll(".node")).toHaveLength(1);
-    expect(root.querySelectorAll(".chip")).toHaveLength(1);
+    await waitFor(() => localStorage.getItem("tentacle-settings") === null);
+    expect(root.querySelectorAll(".node")).toHaveLength(0);
+    expect(root.querySelectorAll(".chip")).toHaveLength(0);
+    expect(root.querySelector(".hint")?.textContent).toContain("リレー");
+    await waitFor(
+      () => root.querySelector(".toolbar .toolbtn")?.getAttribute("aria-expanded") === "true",
+    );
   }, 20000);
 });
 
@@ -643,13 +656,7 @@ describe("icon button tooltips", () => {
     const root = el.shadowRoot!;
     const tips = [...root.querySelectorAll("ui-tooltip-content")].map((t) => t.textContent);
     expect(tips).toEqual(
-      expect.arrayContaining([
-        "リレー設定",
-        "テーマ",
-        "フィード",
-        "キャッシュ消去",
-        "Tentacle について",
-      ]),
+      expect.arrayContaining(["リレー設定", "テーマ", "フィード", "Tentacle について"]),
     );
     for (const btn of root.querySelectorAll<HTMLButtonElement>(".toolbtn")) {
       expect(btn.getAttribute("aria-label")).toBeTruthy();
@@ -678,13 +685,7 @@ describe("icon button tooltips", () => {
     const root = el.shadowRoot!;
     const tips = [...root.querySelectorAll("ui-tooltip-content")].map((t) => t.textContent);
     expect(tips).toEqual(
-      expect.arrayContaining([
-        "リレー設定",
-        "テーマ",
-        "フィード",
-        "キャッシュ消去",
-        "Tentacle について",
-      ]),
+      expect.arrayContaining(["リレー設定", "テーマ", "フィード", "Tentacle について"]),
     );
     for (const btn of root.querySelectorAll<HTMLButtonElement>(".toolbtn")) {
       expect(btn.getAttribute("aria-label")).toBeTruthy();
@@ -715,7 +716,7 @@ describe("one viewer per page", () => {
 
 describe("ui language", () => {
   async function mountLang(lang: string | null) {
-    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    const el = document.createElement("tentacle-viewer-official") as ViewerEl;
     if (lang) el.setAttribute("lang", lang);
     document.body.appendChild(el);
     await flush();

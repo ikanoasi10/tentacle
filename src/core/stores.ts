@@ -45,6 +45,20 @@ export interface StoredRelayList {
   fetchedAt: number;
 }
 
+function clearStores(db: IDBDatabase, names: string[]): Promise<void> {
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(names, "readwrite");
+      names.forEach((name) => tx.objectStore(name).clear());
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
 abstract class BaseStore {
   private db: Promise<IDBDatabase | null> | null = null;
 
@@ -110,9 +124,7 @@ export class RelayListStore extends BaseStore {
     this.mem.clear();
     const db = await this.open();
     if (!db) return;
-    try {
-      db.transaction("lists", "readwrite").objectStore("lists").clear();
-    } catch {}
+    await clearStores(db, ["lists"]);
   }
 }
 
@@ -263,10 +275,6 @@ export class ProfileStore extends BaseStore {
     this.missMem.clear();
     const db = await this.open();
     if (!db) return;
-    try {
-      const tx = db.transaction(["profiles", "misses"], "readwrite");
-      tx.objectStore("profiles").clear();
-      tx.objectStore("misses").clear();
-    } catch {}
+    await clearStores(db, ["profiles", "misses"]);
   }
 }

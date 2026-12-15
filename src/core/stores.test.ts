@@ -685,23 +685,74 @@ describe("stores mutation-gap coverage", () => {
     installDb({
       transaction: (...args: unknown[]) => {
         calls.push(["transaction", ...args]);
-        return {
+        const tx: { oncomplete?: () => void; objectStore: (name: string) => unknown } = {
           objectStore: (name: string) => {
             calls.push(["objectStore", name]);
             return {
               clear: () => {
                 calls.push(["clear"]);
+                queueMicrotask(() => tx.oncomplete?.());
               },
             };
           },
         };
+        return tx;
       },
     });
     await new RelayListStore().clear();
     expect(calls).toEqual([
-      ["transaction", "lists", "readwrite"],
+      ["transaction", ["lists"], "readwrite"],
       ["objectStore", "lists"],
       ["clear"],
     ]);
+  });
+
+  it("waits for the clear transaction to finish, fail, or abort", async () => {
+    for (const handler of ["oncomplete", "onerror", "onabort"] as const) {
+      let tx: Record<string, unknown> = {};
+      installDb({
+        transaction: () => {
+          tx = { objectStore: () => ({ clear: () => {} }) };
+          return tx;
+        },
+      });
+      const pending = new RelayListStore().clear();
+      const state = tracked(pending);
+      await flush();
+      expect(state.done).toBe(false);
+      (tx[handler] as () => void)();
+      await pending;
+      expect(state.done).toBe(true);
+    }
+  });
+
+  it("waits for the profile clear transaction to finish", async () => {
+    let tx: Record<string, unknown> = {};
+    const names: string[] = [];
+    installDb({
+      transaction: (stores: string[]) => {
+        names.push(...stores);
+        tx = { objectStore: () => ({ clear: () => {} }) };
+        return tx;
+      },
+    });
+    const pending = new ProfileStore().clear();
+    const state = tracked(pending);
+    await flush();
+    expect(names).toEqual(["profiles", "misses"]);
+    expect(state.done).toBe(false);
+    (tx.oncomplete as () => void)();
+    await pending;
+    expect(state.done).toBe(true);
+  });
+
+  it("resolves clear when the transaction cannot start", async () => {
+    installDb({
+      transaction: () => {
+        throw new Error("no transaction");
+      },
+    });
+    await expect(new RelayListStore().clear()).resolves.toBeUndefined();
+    await expect(new ProfileStore().clear()).resolves.toBeUndefined();
   });
 });

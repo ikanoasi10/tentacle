@@ -28,6 +28,7 @@ describe("hosted mode", () => {
     expect(el.shadowRoot?.querySelector(".toolbar .toolbtn")?.getAttribute("aria-label")).toBe(
       "Relay list",
     );
+    expect(el.shadowRoot?.querySelector(".bombbtn")).toBeNull();
     el.remove();
   });
 
@@ -61,7 +62,7 @@ describe("hosted mode", () => {
     const stage = el.shadowRoot?.querySelector(".stage");
     expect(stage?.classList.contains("hosted")).toBe(true);
     expect(stage?.classList.contains("stored")).toBe(true);
-    expect(el.shadowRoot?.querySelector(".bombbar")).not.toBeNull();
+    expect(el.shadowRoot?.querySelector(".bombbtn")).not.toBeNull();
     el.remove();
     delete (window as { napplet?: unknown }).napplet;
   });

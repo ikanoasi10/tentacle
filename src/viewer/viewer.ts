@@ -289,10 +289,13 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private startControls() {
-    this.bomb = new BombControl({
-      root: this.root,
-      onClear: () => void this.clearLocalData(),
-    });
+    this.bomb =
+      this.flavor.login || (this.flavor.hosted && this.flavor.hasStorage)
+        ? new BombControl({
+            root: this.root,
+            onClear: () => void this.clearLocalData(),
+          })
+        : null;
     this.feed = new FeedControl({
       root: this.root,
       settings: this.settings,
@@ -558,30 +561,21 @@ export class TentacleViewer extends HTMLElement {
 
   private async clearLocalData() {
     const prevPubkey = this.settings.pubkey;
-    const keptRelays = this.settings.relays.map((r) => ({ ...r }));
-    const keptPositions = Object.fromEntries(
-      Object.entries(this.settings.positions).map(([url, pos]) => [url, { ...pos }]),
-    );
     this.flavor.onClearLocalData?.();
-    await this.profiles.clear();
-    await this.relayLists.clear();
+    onRelays(this.settings).forEach((url) => this.nodeControl.remove(url));
+    await Promise.all([this.profiles.clear(), this.relayLists.clear(), this.clearShellCache()]);
     this.pool.clearWants();
     try {
       localStorage.removeItem(SETTINGS_KEY);
     } catch {}
     const currentPubkey = this.settings.pubkey;
-    const currentFollowees = this.settings.followees;
     const fresh = loadSettings();
-    this.stored = loadSettings();
     const bag = this.settings as unknown as Record<string, unknown>;
     Object.keys(bag).forEach((k) => delete bag[k]);
     Object.assign(this.settings, fresh);
-    this.settings.relays = keptRelays;
-    this.settings.positions = keptPositions;
     this.buzz.reset("", 0);
     this.identity.reset();
     if (currentPubkey) this.settings.pubkey = currentPubkey;
-    if (currentFollowees) this.settings.followees = currentFollowees;
     this.cardStage.retainAuthors(new Set());
     this.identity.applyFeed();
     this.buzz.sync();
@@ -589,10 +583,27 @@ export class TentacleViewer extends HTMLElement {
     this.theme?.refresh();
     this.feed?.refresh();
     this.panel.renderChips();
-    this.empty.update();
     this.pool.setRelays(onRelays(this.settings));
-    this.save();
+    this.empty.update();
+    try {
+      localStorage.removeItem(SETTINGS_KEY);
+    } catch {}
+    this.stored = loadSettings();
     this.emitPubkeyChange(prevPubkey);
+    if (!this.flavor.hosted && !this.host.relays && !onRelays(this.settings).length)
+      this.openRelaySettings();
+  }
+
+  private async clearShellCache() {
+    try {
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((k) => k.startsWith("tentacle-")).map((k) => caches.delete(k)));
+    } catch {}
+  }
+
+  private openRelaySettings() {
+    if (this.relayPopOpen) return;
+    (this.root.querySelector(".toolbar .toolbtn") as HTMLElement | null)?.click();
   }
 
   private wire() {
