@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildMainReqs, isMainSubId, RelayPool } from "./pool";
+import { buildMainReqs, isMainSubId, liveSubscriptionPlan, RelayPool } from "./pool";
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
 
 class FakeWS {
@@ -2232,5 +2232,176 @@ describe("RelayPool plan cache invalidation", () => {
     expect(profReqs(ws)).toHaveLength(0);
     pool.setRelays([]);
     (globalThis as unknown as { fetch: unknown }).fetch = async () => ({ ok: false });
+  });
+});
+
+describe("liveSubscriptionPlan", () => {
+  it("derives main kinds and reactions from mode and data saver", () => {
+    expect(liveSubscriptionPlan("public", false)).toEqual({ mainKinds: [1, 5], reactions: true });
+    expect(liveSubscriptionPlan("public", true)).toEqual({ mainKinds: [1, 5], reactions: false });
+    expect(liveSubscriptionPlan("follow", false)).toEqual({ mainKinds: [1, 5], reactions: true });
+    expect(liveSubscriptionPlan("follow", true)).toEqual({ mainKinds: [1, 5], reactions: false });
+    expect(liveSubscriptionPlan("buzz", false)).toEqual({
+      mainKinds: [5],
+      reactions: true,
+    });
+    expect(liveSubscriptionPlan("buzz", true)).toEqual({ mainKinds: [5], reactions: false });
+  });
+
+  it("keeps a deletions-only main req unfiltered by author", () => {
+    expect(buildMainReqs(null, 42, [5])).toEqual([
+      { id: "tentacle-main", filter: { kinds: [5], since: 42 } },
+    ]);
+    expect(buildMainReqs([], 42, [5])).toEqual([
+      { id: "tentacle-main", filter: { kinds: [5], since: 42 } },
+    ]);
+    expect(buildMainReqs([PK_A], 42, [5])).toEqual([
+      { id: "tentacle-main", filter: { kinds: [5], since: 42 } },
+    ]);
+  });
+});
+
+describe("RelayPool live plan", () => {
+  const mainReqs = (ws: FakeWS) =>
+    ws.sent.filter((m) => m[0] === "REQ" && isMainSubId(m[1] as string));
+  const reactReqs = (ws: FakeWS) =>
+    ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react");
+
+  it("subscribes to deletions only in buzz mode and restores notes after", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setLivePlan("buzz", false);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    expect(mainReqs(ws)).toHaveLength(1);
+    expect(mainReqs(ws)[0][2]).toMatchObject({ kinds: [5] });
+    expect(mainReqs(ws)[0][2]).not.toHaveProperty("authors");
+    expect(pool.acceptsNote(PK_A)).toBe(false);
+    pool.setLivePlan("buzz", false);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(mainReqs(ws)).toHaveLength(1);
+    pool.setLivePlan("public", false);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(mainReqs(ws)).toHaveLength(2);
+    expect(mainReqs(ws)[1][2]).toMatchObject({ kinds: [1, 5] });
+    expect(pool.acceptsNote(PK_A)).toBe(true);
+  });
+
+  it("drops live notes before verification in buzz mode but keeps deletes, profiles and reactions", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const seen: string[] = [];
+    pool.onEvent = (ev) => seen.push(`note:${ev.id}`);
+    pool.onDelete = (id, pubkey) => seen.push(`delete:${id}:${pubkey}`);
+    pool.onProfile = (ev) => seen.push(`profile:${ev.id}`);
+    pool.onReaction = (ev) => seen.push(`reaction:${ev.id}`);
+    pool.setLivePlan("buzz", false);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const sk = generateSecretKey();
+    const now = Math.floor(Date.now() / 1000);
+    const note = finalizeEvent({ kind: 1, created_at: now, tags: [], content: "live" }, sk);
+    const del = finalizeEvent(
+      { kind: 5, created_at: now, tags: [["e", note.id]], content: "" },
+      sk,
+    );
+    const profile = finalizeEvent({ kind: 0, created_at: now, tags: [], content: "{}" }, sk);
+    const reaction = finalizeEvent(
+      { kind: 7, created_at: now, tags: [["e", note.id]], content: "+" },
+      sk,
+    );
+    const push = (ev: unknown) =>
+      ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", ev]) });
+    push(note);
+    push(del);
+    push(profile);
+    push(reaction);
+    expect(seen).toEqual([
+      `delete:${note.id}:${del.pubkey}`,
+      `profile:${profile.id}`,
+      `reaction:${reaction.id}`,
+    ]);
+    pool.setLivePlan("public", false);
+    push({ ...note, sig: "0".repeat(128) });
+    expect(seen).not.toContain(`note:${note.id}`);
+    push(note);
+    expect(seen).toContain(`note:${note.id}`);
+  });
+
+  it("gates the reaction subscription by data saver in buzz mode", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setLivePlan("buzz", true);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.setReactionTargets(["id-a"]);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(reactReqs(ws)).toHaveLength(0);
+    expect(mainReqs(ws)[0][2]).toMatchObject({ kinds: [5] });
+    pool.setLivePlan("buzz", false);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(reactReqs(ws)).toHaveLength(1);
+    expect(reactReqs(ws)[0][2]).toMatchObject({ kinds: [7], "#e": ["id-a"] });
+    pool.setLivePlan("buzz", true);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(ws.sent.some((m) => m[0] === "CLOSE" && m[1] === "tentacle-react")).toBe(true);
+    expect(mainReqs(ws)).toHaveLength(1);
+    const reactions: string[] = [];
+    pool.onReaction = (ev) => reactions.push(ev.id);
+    const reaction = finalizeEvent(
+      {
+        kind: 7,
+        created_at: Math.floor(Date.now() / 1000),
+        tags: [["e", "id-a"]],
+        content: "+",
+      },
+      generateSecretKey(),
+    );
+    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-react", reaction]) });
+    expect(reactions).toEqual([]);
+    pool.setLivePlan("buzz", false);
+    ws.onmessage?.({
+      data: JSON.stringify(["EVENT", "tentacle-react", { ...reaction, sig: "0".repeat(128) }]),
+    });
+    expect(reactions).toEqual([]);
+    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-react", reaction]) });
+    expect(reactions).toEqual([reaction.id]);
+  });
+
+  it("re-issues the main req when any one connection is open", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
+    const [ws1, ws2] = FakeWS.instances;
+    open(ws1);
+    pool.setLivePlan("buzz", false);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(mainReqs(ws1)).toHaveLength(2);
+    expect(mainReqs(ws1)[1][2]).toMatchObject({ kinds: [5] });
+    expect(mainReqs(ws2)).toHaveLength(0);
+    open(ws2);
+    expect(mainReqs(ws2)).toHaveLength(1);
+    expect(mainReqs(ws2)[0][2]).toMatchObject({ kinds: [5] });
+  });
+
+  it("keeps follow authors on the main req and gates reactions by data saver", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.setFeedAuthors([PK_A]);
+    pool.setLivePlan("follow", true);
+    pool.setReactionTargets(["id-a"]);
+    await vi.advanceTimersByTimeAsync(400);
+    const reqs = mainReqs(ws);
+    expect(reqs[reqs.length - 1][1]).toBe("tentacle-main-0");
+    expect(reqs[reqs.length - 1][2]).toMatchObject({ kinds: [1, 5], authors: [PK_A] });
+    expect(pool.acceptsNote(PK_A)).toBe(true);
+    expect(pool.acceptsNote(PK_B)).toBe(false);
+    expect(reactReqs(ws)).toHaveLength(0);
   });
 });

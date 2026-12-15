@@ -1,6 +1,13 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { finalizeEvent, generateSecretKey, getPublicKey } from "nostr-tools/pure";
-import { fetchContactsViaLookup, fetchProfilesViaOutbox, fetchRelayListViaLookup } from "./query";
+import {
+  fetchContactsViaLookup,
+  fetchProfilesViaOutbox,
+  fetchRelayListViaLookup,
+  oneShotQuery,
+  oneShotQueryResult,
+  runLimited,
+} from "./query";
 import { flush, sleep } from "../test-helpers";
 
 class FakeWS {
@@ -660,5 +667,223 @@ describe("fetchProfilesViaOutbox", () => {
     ws2.push(["EOSE", "tentacle-oneshot"]);
     const result = await promise;
     expect(result.profiles).toBe(1);
+  });
+});
+
+describe("oneShotQuery maxEvents", () => {
+  const notes = (count: number) => {
+    const sk = generateSecretKey();
+    return Array.from({ length: count }, (_, i) =>
+      finalizeEvent({ kind: 1, created_at: 1000 + i, tags: [], content: `n${i}` }, sk),
+    );
+  };
+
+  it("finishes at the cap and closes the socket without waiting for EOSE", async () => {
+    FakeWS.instances = [];
+    const [a, b, c] = notes(3);
+    const promise = oneShotQuery("wss://r.example.com", { kinds: [1] }, 60000, 2);
+    const state = tracked(promise);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["EVENT", "tentacle-oneshot", a]);
+    await flush();
+    expect(state.done).toBe(false);
+    expect(ws.closes).toBe(0);
+    ws.push(["EVENT", "tentacle-oneshot", b]);
+    await flush();
+    expect(state.done).toBe(true);
+    expect(ws.closes).toBe(1);
+    ws.push(["EVENT", "tentacle-oneshot", c]);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    await expect(promise).resolves.toEqual([a, b]);
+    expect(ws.closes).toBe(1);
+  });
+
+  it("does not count events whose signature does not verify toward the cap", async () => {
+    FakeWS.instances = [];
+    const [a, b] = notes(2);
+    const promise = oneShotQuery("wss://r.example.com", { kinds: [1] }, 60000, 2);
+    const state = tracked(promise);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push([
+      "EVENT",
+      "tentacle-oneshot",
+      {
+        id: "0".repeat(64),
+        pubkey: "c".repeat(64),
+        kind: 1,
+        created_at: 100,
+        tags: [],
+        content: "",
+        sig: "0".repeat(128),
+      },
+    ]);
+    ws.push(["EVENT", "tentacle-oneshot", a]);
+    await flush();
+    expect(state.done).toBe(false);
+    ws.push(["EVENT", "tentacle-oneshot", b]);
+    await expect(promise).resolves.toEqual([a, b]);
+    expect(ws.closes).toBe(1);
+  });
+
+  it("resolves empty without opening a socket when the cap is zero", async () => {
+    FakeWS.instances = [];
+    await expect(oneShotQuery("wss://r.example.com", { kinds: [1] }, 60000, 0)).resolves.toEqual(
+      [],
+    );
+    expect(FakeWS.instances).toHaveLength(0);
+  });
+
+  it("collects past any small count when no cap is given", async () => {
+    FakeWS.instances = [];
+    const evs = notes(3);
+    const promise = oneShotQuery("wss://r.example.com", { kinds: [1] }, 60000);
+    const state = tracked(promise);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    evs.forEach((ev) => ws.push(["EVENT", "tentacle-oneshot", ev]));
+    await flush();
+    expect(state.done).toBe(false);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    await expect(promise).resolves.toEqual(evs);
+  });
+
+  it("still finishes on EOSE when fewer events than the cap arrive", async () => {
+    FakeWS.instances = [];
+    const [a] = notes(1);
+    const promise = oneShotQuery("wss://r.example.com", { kinds: [1] }, 60000, 5);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["EVENT", "tentacle-oneshot", a]);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    await expect(promise).resolves.toEqual([a]);
+    expect(ws.closes).toBe(1);
+  });
+});
+
+describe("oneShotQueryResult", () => {
+  it("reports an EOSE with no events as a successful empty result", async () => {
+    FakeWS.instances = [];
+    const promise = oneShotQueryResult("wss://r.example.com", { kinds: [7] }, 60000);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    await expect(promise).resolves.toEqual({ events: [], ok: true });
+  });
+
+  it("reports an auth-required CLOSED as an auth failure, not empty", async () => {
+    FakeWS.instances = [];
+    const promise = oneShotQueryResult("wss://r.example.com", { kinds: [7] }, 60000);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["AUTH", "challenge"]);
+    ws.push(["CLOSED", "tentacle-oneshot", "auth-required: sign in"]);
+    await expect(promise).resolves.toEqual({ events: [], ok: false, failure: "auth" });
+  });
+
+  it("reports other CLOSED reasons and socket errors as failures", async () => {
+    FakeWS.instances = [];
+    const closed = oneShotQueryResult("wss://r.example.com", { kinds: [7] }, 60000);
+    FakeWS.instances[0].open();
+    FakeWS.instances[0].push(["CLOSED", "tentacle-oneshot", "rate-limited: slow down"]);
+    await expect(closed).resolves.toEqual({ events: [], ok: false, failure: "closed" });
+    const errored = oneShotQueryResult("wss://r.example.com", { kinds: [7] }, 60000);
+    FakeWS.instances[1].onerror?.();
+    await expect(errored).resolves.toEqual({ events: [], ok: false, failure: "error" });
+  });
+
+  it("reports a timeout after an AUTH challenge as an auth failure", async () => {
+    FakeWS.instances = [];
+    const promise = oneShotQueryResult("wss://r.example.com", { kinds: [7] }, 20);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["AUTH", "challenge"]);
+    await expect(promise).resolves.toEqual({ events: [], ok: false, failure: "auth" });
+  });
+
+  it("closes the socket and reports aborted when the signal fires", async () => {
+    FakeWS.instances = [];
+    const controller = new AbortController();
+    const promise = oneShotQueryResult(
+      "wss://r.example.com",
+      { kinds: [7] },
+      60000,
+      undefined,
+      controller.signal,
+    );
+    const ws = FakeWS.instances[0];
+    ws.open();
+    controller.abort();
+    await expect(promise).resolves.toEqual({ events: [], ok: false, failure: "aborted" });
+    expect(ws.closes).toBe(1);
+  });
+
+  it("does not open a socket when already aborted", async () => {
+    FakeWS.instances = [];
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      oneShotQueryResult(
+        "wss://r.example.com",
+        { kinds: [7] },
+        60000,
+        undefined,
+        controller.signal,
+      ),
+    ).resolves.toEqual({ events: [], ok: false, failure: "aborted" });
+    expect(FakeWS.instances).toHaveLength(0);
+  });
+});
+
+describe("runLimited", () => {
+  it("runs every item with at most the given number in flight", async () => {
+    const gates: (() => void)[] = [];
+    const started: number[] = [];
+    const state = { active: 0, maxActive: 0 };
+    const promise = runLimited([1, 2, 3, 4, 5], 2, async (item) => {
+      started.push(item);
+      state.active++;
+      state.maxActive = Math.max(state.maxActive, state.active);
+      await new Promise<void>((resolve) => gates.push(resolve));
+      state.active--;
+    });
+    await flush();
+    expect(started).toEqual([1, 2]);
+    gates[0]();
+    await flush();
+    expect(started).toEqual([1, 2, 3]);
+    gates[1]();
+    gates[2]();
+    await flush();
+    expect(started).toEqual([1, 2, 3, 4, 5]);
+    gates[3]();
+    gates[4]();
+    await promise;
+    expect(state.maxActive).toBe(2);
+    expect(state.active).toBe(0);
+  });
+
+  it("resolves without calling fn for no items", async () => {
+    const seen: number[] = [];
+    await runLimited([] as number[], 3, async (item) => {
+      seen.push(item);
+    });
+    expect(seen).toEqual([]);
+  });
+
+  it("stops picking up new items after abort", async () => {
+    const controller = new AbortController();
+    const seen: number[] = [];
+    await runLimited(
+      [1, 2, 3],
+      1,
+      async (item) => {
+        seen.push(item);
+        controller.abort();
+      },
+      controller.signal,
+    );
+    expect(seen).toEqual([1]);
   });
 });

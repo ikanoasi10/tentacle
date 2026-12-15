@@ -57,7 +57,12 @@ export function loadSettings(): Settings {
           relays: relayEntries(p.relays),
           positions: validPositions(p.positions),
           pubkey: isPubkeyHex(p.pubkey) ? p.pubkey : undefined,
-          feed: p.feed === "follow" ? "follow" : undefined,
+          feed:
+            p.feed === "follow" || p.feed === "buzz"
+              ? p.feed
+              : p.feed === "recommend"
+                ? "buzz"
+                : undefined,
           followees: Array.isArray(p.followees)
             ? [...new Set(p.followees.filter(isPubkeyHex))]
             : undefined,

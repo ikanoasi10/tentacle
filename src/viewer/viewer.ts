@@ -8,9 +8,21 @@ import "@ui-sdk/web/segmented-control";
 import "@ui-sdk/web/switch";
 import "@ui-sdk/web/tooltip";
 import { Aggregator } from "../core/aggregator";
+import { oneShotQueryResult, runLimited } from "../core/query";
+import {
+  buildCandidates,
+  deletedCandidates,
+  dropDeletedCandidates,
+  buzzBackoffMs,
+  buzzWindowStep,
+  BuzzBudget,
+  BuzzQueue,
+  type BuzzCandidate,
+} from "../core/buzz";
 import { reactionTargetId } from "../core/reactions";
+import type { NostrEvent } from "../types";
 import { locale, resolveLocale, setLocale, t } from "../core/i18n";
-import type { PoolLike } from "../core/pool";
+import type { LiveFeedMode, PoolLike } from "../core/pool";
 import { AboutControl } from "./about/about";
 import { CardStage } from "./cards/cards";
 import { NodeControl } from "./nodes/nodes";
@@ -36,7 +48,22 @@ import { IdentityControl } from "./identity";
 import { ProfileControl } from "./profiles/profiles";
 import { ThemeControl } from "./theme/theme";
 
-import { AGGREGATION_WINDOW_MS, MAX_CARDS, RESUME_DROP_AFTER_MS, SETTINGS_KEY } from "../constants";
+import {
+  AGGREGATION_WINDOW_MS,
+  MAX_CARDS,
+  BUZZ_BACKFILL_BELOW,
+  BUZZ_DELETIONS_PER_NOTE,
+  BUZZ_DRIP_MS,
+  BUZZ_FETCH_CONCURRENCY,
+  BUZZ_MAX_CARDS,
+  BUZZ_MAX_WINDOW_SEC,
+  BUZZ_NOTE_CHUNK,
+  BUZZ_QUERY_TIMEOUT_MS,
+  BUZZ_REFETCH_AFTER_MS,
+  BUZZ_REFETCH_AFTER_SAVER_MS,
+  RESUME_DROP_AFTER_MS,
+  SETTINGS_KEY,
+} from "../constants";
 
 const activeViewer: { current: TentacleViewer | null } = { current: null };
 
@@ -88,6 +115,7 @@ export class TentacleViewer extends HTMLElement {
       this.cardStage.ownRelaysChanged();
       this.pool.setRelays(urls);
       this.empty.update();
+      this.syncBuzz();
     },
     onRemoved: (url, urls) => {
       this.panel.renderChips();
@@ -96,6 +124,7 @@ export class TentacleViewer extends HTMLElement {
       this.aggregator.removeRelay(url);
       this.cardStage.removeRelay(url);
       this.empty.update();
+      this.syncBuzz();
     },
   });
   private empty = new EmptyControl({
@@ -127,6 +156,32 @@ export class TentacleViewer extends HTMLElement {
   private langObs: MutationObserver | null = null;
   private boot: BootScreen | null = null;
   private bootShown = false;
+  private buzz: {
+    queue: BuzzQueue;
+    windowSec: number;
+    relayKey: string;
+    timer: number;
+    fetching: boolean;
+    lastFetchAt: number;
+    lastDripAt: number;
+    generation: number;
+    abort: AbortController | null;
+    failures: number;
+    retryAt: number;
+  } = {
+    queue: new BuzzQueue(),
+    windowSec: 0,
+    relayKey: "",
+    timer: 0,
+    fetching: false,
+    lastFetchAt: 0,
+    lastDripAt: 0,
+    generation: 0,
+    abort: null,
+    failures: 0,
+    retryAt: 0,
+  };
+  private saverSeen = !!this.settings.dataSaver;
 
   constructor(flavor: ViewerFlavor = browserFlavor) {
     super();
@@ -195,6 +250,7 @@ export class TentacleViewer extends HTMLElement {
     );
     this.startObservers();
     this.live = true;
+    this.syncBuzz();
   }
 
   private readAttributes() {
@@ -233,8 +289,10 @@ export class TentacleViewer extends HTMLElement {
       save: () => this.save(),
       onChange: () => {
         this.identity.applyFeed();
+        this.syncBuzz();
         this.empty.update();
       },
+      buzzEnabled: () => !this.flavor.hosted,
       loginEnabled: () => this.loginEnabled,
       onLogin: () => this.panel.launchLogin(),
       onLogout: () => {
@@ -242,6 +300,7 @@ export class TentacleViewer extends HTMLElement {
         this.settings.feed = undefined;
         this.save();
         this.identity.applyFeed();
+        this.syncBuzz();
         this.feed?.refresh();
         this.empty.update();
       },
@@ -293,6 +352,7 @@ export class TentacleViewer extends HTMLElement {
     this.loginEnabled = false;
     this.langObs?.disconnect();
     this.langObs = null;
+    this.leaveBuzz();
     this.loader.stop();
     this.boot?.stop();
     this.boot = null;
@@ -323,21 +383,33 @@ export class TentacleViewer extends HTMLElement {
   };
 
   private save() {
+    const saver = !!this.settings.dataSaver;
+    if (saver !== this.saverSeen) {
+      this.saverSeen = saver;
+      this.cancelBuzzFetch();
+      if (this.live) this.syncBuzz();
+    }
     const persisted = persistedSettings(this.settings, this.host, this.stored);
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(persisted));
       this.stored = persisted;
     } catch {}
+    this.syncLivePlan();
     this.updateReactionTargets();
+  }
+
+  private syncLivePlan() {
+    const mode: LiveFeedMode =
+      this.settings.feed === "follow" ? "follow" : this.buzzActive() ? "buzz" : "public";
+    this.pool.setLivePlan(mode, !!this.settings.dataSaver);
   }
 
   private updateReactionTargets() {
     if (!this.wired || !this.pool) return;
-    this.pool.setReactionTargets(
-      this.settings.dataSaver
-        ? []
-        : [...this.cardStage.displayedIds(), ...this.aggregator.queuedIds()],
-    );
+    this.pool.setReactionTargets([
+      ...this.cardStage.displayedIds(),
+      ...this.aggregator.queuedIds(),
+    ]);
   }
 
   private render() {
@@ -461,9 +533,11 @@ export class TentacleViewer extends HTMLElement {
     const bag = this.settings as unknown as Record<string, unknown>;
     Object.keys(bag).forEach((k) => delete bag[k]);
     Object.assign(this.settings, fresh);
+    this.resetBuzz("", 0);
     this.identity.reset();
     this.cardStage.retainAuthors(new Set());
     this.identity.applyFeed();
+    this.syncBuzz();
     this.theme?.resolve();
     this.theme?.refresh();
     this.feed?.refresh();
@@ -502,11 +576,18 @@ export class TentacleViewer extends HTMLElement {
     this.pool.onContacts = (ev) => this.identity.applyContacts(ev);
     this.profiles.onUpdate = (pubkey, p) => this.cardStage.fillAuthor(pubkey, p.name, p.picture);
     this.pool.onEvent = (ev, relay) => {
+      if (this.buzzActive()) return;
       this.aggregator.push(ev, relay);
       void this.profileControl.ensure(ev.pubkey);
     };
     this.pool.onDelete = (id, pubkey) => {
+      const wasReserved = this.buzz.queue.forgetId(id, pubkey);
       if (this.aggregator.retract(id, pubkey)) this.cardStage.splat(id, pubkey);
+      if (wasReserved && this.buzzActive()) {
+        window.clearTimeout(this.buzz.timer);
+        this.buzz.timer = 0;
+        this.scheduleBuzz(1000);
+      }
     };
     this.pool.onReaction = (ev) => {
       const target = reactionTargetId(ev);
@@ -515,13 +596,368 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private wireAggregator() {
-    this.aggregator.canShow = () => this.cardStage.activeCount() < MAX_CARDS;
+    this.aggregator.canShow = () =>
+      this.cardStage.activeCount() < (this.buzzActive() ? BUZZ_MAX_CARDS : MAX_CARDS);
     this.aggregator.onShow = (item) => {
-      this.cardStage.show(item);
+      const queue = this.buzz.queue;
+      const pending = queue.pending();
+      const reserved = pending?.event.id === item.event.id ? pending : null;
+      this.cardStage.show(item, (shown) => {
+        if (!reserved || this.buzz.queue !== queue) return;
+        if (shown) {
+          queue.confirm(reserved.event.id);
+          if (!this.settings.dataSaver)
+            this.cardStage.scheduleReactions(item.event.id, reserved.reactionEvents);
+        } else if (queue.reject(reserved.event.id) && this.buzzActive()) {
+          window.clearTimeout(this.buzz.timer);
+          this.buzz.timer = 0;
+          this.scheduleBuzz(1000);
+        }
+      });
       this.updateReactionTargets();
+    };
+    this.aggregator.onDrop = (id) => {
+      if (!this.buzz.queue.reject(id)) return;
+      if (this.buzzActive()) {
+        window.clearTimeout(this.buzz.timer);
+        this.buzz.timer = 0;
+        this.scheduleBuzz(1000);
+      }
     };
     this.aggregator.onExtraCopy = (id, relay) => this.cardStage.extraCopy(id, relay);
     this.aggregator.onQueueChanged = () => this.updateReactionTargets();
+  }
+
+  private buzzActive(): boolean {
+    return this.live && !this.flavor.hosted && this.settings.feed === "buzz";
+  }
+
+  private cancelBuzzFetch() {
+    this.buzz.abort?.abort();
+    this.buzz.abort = null;
+    this.buzz.generation += 1;
+    this.buzz.failures = 0;
+    this.buzz.retryAt = 0;
+  }
+
+  private resetBuzz(relayKey: string, lastDripAt = this.buzz.lastDripAt) {
+    if (this.buzz.queue.pending()) this.aggregator.dropBacklog();
+    window.clearTimeout(this.buzz.timer);
+    this.buzz.abort?.abort();
+    this.buzz = {
+      queue: new BuzzQueue(),
+      windowSec: 0,
+      relayKey,
+      timer: 0,
+      fetching: this.buzz.fetching,
+      lastFetchAt: 0,
+      lastDripAt,
+      generation: this.buzz.generation + 1,
+      abort: null,
+      failures: 0,
+      retryAt: 0,
+    };
+  }
+
+  private leaveBuzz() {
+    this.cancelBuzzFetch();
+    const pending = this.buzz.queue.pending();
+    if (pending) this.aggregator.dropBacklog();
+    window.clearTimeout(this.buzz.timer);
+    this.buzz.timer = 0;
+    if (pending) this.buzz.queue.reject(pending.event.id);
+  }
+
+  private buzzRefetchAfterMs(): number {
+    return this.settings.dataSaver ? BUZZ_REFETCH_AFTER_SAVER_MS : BUZZ_REFETCH_AFTER_MS;
+  }
+
+  private syncBuzz() {
+    this.syncLivePlan();
+    const relayKey = [...onRelays(this.settings)].sort().join("\n");
+    if (relayKey !== this.buzz.relayKey) this.resetBuzz(relayKey);
+    this.aggregator.allowStale = this.buzzActive();
+    if (!this.buzzActive()) {
+      this.leaveBuzz();
+      return;
+    }
+    this.maybeFetchBuzz();
+    this.scheduleBuzz(
+      this.buzz.lastDripAt ? Math.max(BUZZ_DRIP_MS - (Date.now() - this.buzz.lastDripAt), 0) : 0,
+    );
+  }
+
+  private scheduleBuzz(delayMs: number) {
+    if (!this.buzzActive() || this.buzz.timer) return;
+    this.buzz.timer = window.setTimeout(() => {
+      this.buzz.timer = 0;
+      this.dripBuzz();
+    }, delayMs);
+  }
+
+  private rescheduleBuzz() {
+    window.clearTimeout(this.buzz.timer);
+    this.buzz.timer = 0;
+    this.scheduleBuzz(
+      this.buzz.lastDripAt ? Math.max(BUZZ_DRIP_MS - (Date.now() - this.buzz.lastDripAt), 0) : 0,
+    );
+  }
+
+  private dripBuzz() {
+    if (!this.buzzActive()) return;
+    this.maybeFetchBuzz();
+    if (!onRelays(this.settings).length) {
+      this.scheduleBuzz(5000);
+      return;
+    }
+    if (
+      this.cardStage.activeCount() >= BUZZ_MAX_CARDS ||
+      this.aggregator.queuedIds().length > 0 ||
+      this.buzz.queue.pending()
+    ) {
+      this.scheduleBuzz(1000);
+      return;
+    }
+    const nowSec = Math.floor(Date.now() / 1000);
+    this.buzz.queue.prune(nowSec);
+    const exclude = new Set([...this.cardStage.displayedIds(), ...this.aggregator.queuedIds()]);
+    const item = this.buzz.queue.next(nowSec, exclude);
+    if (!item) {
+      this.maybeFetchBuzz();
+      this.scheduleBuzz(
+        this.buzz.queue.total(nowSec) > 0
+          ? 1000
+          : this.buzz.fetching
+            ? 5000
+            : Math.max(
+                this.buzz.failures > 0
+                  ? 0
+                  : this.buzz.lastFetchAt + this.buzzRefetchAfterMs() - Date.now(),
+                this.buzz.retryAt - Date.now(),
+                1000,
+              ),
+      );
+      return;
+    }
+    const relays = item.deliveredBy.filter((url) => onRelays(this.settings).includes(url));
+    if (!relays.length || item.event.created_at < nowSec - BUZZ_MAX_WINDOW_SEC) {
+      this.buzz.queue.forget(item.event.id);
+      this.dripBuzz();
+      return;
+    }
+    if (!this.aggregator.replay(item.event, relays)) {
+      this.buzz.queue.forget(item.event.id);
+      this.dripBuzz();
+      return;
+    }
+    void this.profileControl.ensure(item.event.pubkey);
+    this.buzz.lastDripAt = Date.now();
+    this.maybeFetchBuzz();
+    this.scheduleBuzz(BUZZ_DRIP_MS);
+  }
+
+  private maybeFetchBuzz(): boolean {
+    if (!this.buzzActive() || this.buzz.fetching) return false;
+    if (Date.now() < this.buzz.retryAt) return false;
+    const relays = onRelays(this.settings);
+    if (!relays.length) return false;
+    const nowSec = Math.floor(Date.now() / 1000);
+    this.buzz.queue.prune(nowSec);
+    if (this.buzz.queue.remaining(nowSec) >= BUZZ_BACKFILL_BELOW) return false;
+    if (
+      this.buzz.failures === 0 &&
+      this.buzz.windowSec >= BUZZ_MAX_WINDOW_SEC &&
+      Date.now() - this.buzz.lastFetchAt < this.buzzRefetchAfterMs()
+    )
+      return false;
+    void this.fetchBuzz(relays);
+    return true;
+  }
+
+  private async fetchBuzz(relays: string[]) {
+    const generation = this.buzz.generation;
+    const controller = new AbortController();
+    const nowSec = Math.floor(Date.now() / 1000);
+    this.buzz.abort = controller;
+    this.buzz.fetching = true;
+    const state = { outcome: "failed" as "ok" | "partial" | "failed" | "stale" };
+    try {
+      const budget = new BuzzBudget(!!this.settings.dataSaver);
+      state.outcome = await this.digBuzz(relays, generation, nowSec, budget, controller.signal);
+    } catch {
+      state.outcome = controller.signal.aborted ? "stale" : "failed";
+    } finally {
+      if (this.buzz.abort === controller) this.buzz.abort = null;
+      this.buzz.fetching = false;
+      if (generation !== this.buzz.generation || state.outcome === "stale") {
+        if (this.buzzActive()) this.maybeFetchBuzz();
+      } else if (state.outcome === "ok") {
+        this.buzz.failures = 0;
+        this.buzz.retryAt = 0;
+        if (this.buzzActive()) this.rescheduleBuzz();
+      } else if (this.buzzActive()) {
+        this.buzz.failures += 1;
+        this.buzz.retryAt = Date.now() + buzzBackoffMs(this.buzz.failures);
+        this.rescheduleBuzz();
+      }
+    }
+  }
+
+  private async digBuzz(
+    relays: string[],
+    generation: number,
+    nowSec: number,
+    budget: BuzzBudget,
+    signal: AbortSignal,
+  ): Promise<"ok" | "partial" | "failed" | "stale"> {
+    const step = buzzWindowStep(this.buzz.windowSec, nowSec);
+    const slice = await this.fetchBuzzSlice(
+      relays,
+      step.sinceSec,
+      step.untilSec,
+      nowSec,
+      budget,
+      signal,
+    );
+    if (signal.aborted || generation !== this.buzz.generation) return "stale";
+    const wasReserved = slice.deleted
+      .map((candidate) => {
+        const reserved = this.buzz.queue.forgetId(candidate.event.id, candidate.event.pubkey);
+        if (this.aggregator.retract(candidate.event.id, candidate.event.pubkey))
+          this.cardStage.splat(candidate.event.id, candidate.event.pubkey);
+        return reserved;
+      })
+      .some(Boolean);
+    if (slice.status === "failed") return "failed";
+    this.buzz.queue.merge(slice.candidates, nowSec);
+    this.buzz.windowSec = step.nextWindowSec;
+    this.buzz.lastFetchAt = Date.now();
+    this.buzz.queue.prune(nowSec);
+    if (this.buzzActive()) this.rescheduleBuzz();
+    if (wasReserved && this.buzzActive()) {
+      window.clearTimeout(this.buzz.timer);
+      this.buzz.timer = 0;
+      this.scheduleBuzz(1000);
+    }
+    if (slice.status === "partial") return "partial";
+    if (
+      this.buzz.windowSec < BUZZ_MAX_WINDOW_SEC &&
+      this.buzz.queue.remaining(nowSec) < BUZZ_BACKFILL_BELOW
+    )
+      return this.digBuzz(relays, generation, nowSec, budget, signal);
+    return "ok";
+  }
+
+  private async fetchBuzzSlice(
+    relays: string[],
+    since: number,
+    until: number | undefined,
+    nowSec: number,
+    budget: BuzzBudget,
+    signal: AbortSignal,
+  ): Promise<{
+    candidates: BuzzCandidate[];
+    deleted: BuzzCandidate[];
+    status: "ok" | "partial" | "failed";
+  }> {
+    const limits = budget.sliceLimits(relays.length);
+    const reactions: { event: NostrEvent; relay: string }[] = [];
+    const notes: { event: NostrEvent; relay: string }[] = [];
+    const counts = { reactions: 0, noteIds: 0, succeeded: 0 };
+    const targets = relays.map((url, index) => ({ url, index }));
+    await runLimited(
+      targets,
+      BUZZ_FETCH_CONCURRENCY,
+      async ({ url, index }) => {
+        const limit = limits.reactions[index];
+        const found = await oneShotQueryResult(
+          url,
+          { kinds: [7], since, ...(until === undefined ? {} : { until }), limit },
+          BUZZ_QUERY_TIMEOUT_MS,
+          limit,
+          signal,
+        );
+        counts.reactions += found.events.length;
+        if (!found.ok) return;
+        const ids = [
+          ...new Set(
+            found.events
+              .filter((ev) => ev.kind === 7)
+              .map((ev) => reactionTargetId(ev))
+              .filter((id): id is string => !!id && /^[0-9a-f]{64}$/.test(id)),
+          ),
+        ].slice(0, limits.noteIds[index]);
+        counts.noteIds += ids.length;
+        const chunks = Array.from({ length: Math.ceil(ids.length / BUZZ_NOTE_CHUNK) }, (_, i) =>
+          ids.slice(i * BUZZ_NOTE_CHUNK, (i + 1) * BUZZ_NOTE_CHUNK),
+        );
+        const fetched = await chunks.reduce<Promise<NostrEvent[] | null>>(async (acc, chunk) => {
+          const held = await acc;
+          if (held === null) return null;
+          const result = await oneShotQueryResult(
+            url,
+            { kinds: [1], ids: chunk },
+            BUZZ_QUERY_TIMEOUT_MS,
+            chunk.length,
+            signal,
+          );
+          return result.ok ? [...held, ...result.events] : null;
+        }, Promise.resolve([]));
+        if (fetched === null) return;
+        counts.succeeded += 1;
+        reactions.push(
+          ...found.events.filter((ev) => ev.kind === 7).map((event) => ({ event, relay: url })),
+        );
+        notes.push(...fetched.map((event) => ({ event, relay: url })));
+      },
+      signal,
+    );
+    budget.consume(counts.reactions, counts.noteIds);
+    if (signal.aborted || counts.succeeded === 0)
+      return { candidates: [], deleted: [], status: "failed" };
+    const candidates = buildCandidates(reactions, notes, nowSec, BUZZ_MAX_WINDOW_SEC);
+    const partial = counts.succeeded < relays.length;
+    if (!candidates.length) return { candidates, deleted: [], status: partial ? "partial" : "ok" };
+    const deletions: NostrEvent[] = [];
+    const verified = new Set<string>();
+    const deleteTargets = relays
+      .map((url) => ({
+        url,
+        own: candidates.filter((candidate) => candidate.deliveredBy.includes(url)),
+      }))
+      .filter((target) => target.own.length > 0);
+    await runLimited(
+      deleteTargets,
+      BUZZ_FETCH_CONCURRENCY,
+      async ({ url, own }) => {
+        const chunks = Array.from({ length: Math.ceil(own.length / BUZZ_NOTE_CHUNK) }, (_, i) =>
+          own.slice(i * BUZZ_NOTE_CHUNK, (i + 1) * BUZZ_NOTE_CHUNK),
+        );
+        const relayOk = await chunks.reduce<Promise<boolean>>(async (acc, chunk) => {
+          if (!(await acc)) return false;
+          const ids = chunk.map((candidate) => candidate.event.id);
+          const authors = [...new Set(chunk.map((candidate) => candidate.event.pubkey))];
+          const result = await oneShotQueryResult(
+            url,
+            { kinds: [5], authors, "#e": ids, limit: ids.length * BUZZ_DELETIONS_PER_NOTE },
+            BUZZ_QUERY_TIMEOUT_MS,
+            ids.length * BUZZ_DELETIONS_PER_NOTE,
+            signal,
+          );
+          deletions.push(...result.events);
+          return result.ok;
+        }, Promise.resolve(true));
+        if (relayOk) verified.add(url);
+      },
+      signal,
+    );
+    const deleted = deletedCandidates(candidates, deletions);
+    if (signal.aborted || verified.size === 0) return { candidates: [], deleted, status: "failed" };
+    return {
+      candidates: dropDeletedCandidates(candidates, deletions, verified),
+      deleted,
+      status: partial || verified.size < deleteTargets.length ? "partial" : "ok",
+    };
   }
 }
 

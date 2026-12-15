@@ -9,6 +9,7 @@ import {
   localCenter,
   pixelShiftOffset,
   relaxNodes,
+  showAttempt,
 } from "./stage";
 
 function parse(d: string) {
@@ -248,4 +249,21 @@ describe("relaxNodes exact distance", () => {
     const result = relaxNodes(pts, 52);
     expect(result[0]).toBe(pts[0]);
   });
+});
+
+describe("showAttempt", () => {
+  it.each([
+    { width: 960, height: 540, retry: 0, expected: "show" },
+    { width: 1, height: 1, retry: 8, expected: "show" },
+    { width: 0, height: 540, retry: 0, expected: "retry" },
+    { width: 960, height: 0, retry: 7, expected: "retry" },
+    { width: 0, height: 0, retry: 7, expected: "retry" },
+    { width: 0, height: 540, retry: 8, expected: "give-up" },
+    { width: 960, height: 0, retry: 9, expected: "give-up" },
+  ])(
+    "decides $expected for $width x $height at retry $retry",
+    ({ width, height, retry, expected }) => {
+      expect(showAttempt(width, height, retry)).toBe(expected);
+    },
+  );
 });

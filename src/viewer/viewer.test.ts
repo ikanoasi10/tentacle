@@ -20,7 +20,9 @@ class FakeWS {
   send(data: string) {
     this.sent.push(JSON.parse(data) as unknown[]);
   }
+  closes = 0;
   close() {
+    this.closes++;
     this.readyState = 3;
   }
   open() {
@@ -821,4 +823,337 @@ describe("TentacleViewer node separation", () => {
     expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(59);
     el.remove();
   });
+});
+
+describe("TentacleViewer buzz feed", () => {
+  const mountBuzz = async (dataSaver = false): Promise<ViewerEl> => {
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({
+        relays: [{ url: "wss://r0.example.com", on: true }],
+        positions: {},
+        feed: "buzz",
+        ...(dataSaver ? { dataSaver: true } : {}),
+      }),
+    );
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
+    return el;
+  };
+
+  const oneshotFilter = (ws: FakeWS) => {
+    ws.open();
+    const req = ws.sent.find((m) => m[1] === "tentacle-oneshot");
+    return req![2] as { kinds: number[]; ids?: string[]; limit?: number };
+  };
+
+  const answerEmpty = (ws: FakeWS) => {
+    oneshotFilter(ws);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+  };
+
+  const feedCandidate = async (deleted = false) => {
+    const author = makeAuthor();
+    const reactor = makeAuthor();
+    const nowSec = Math.floor(Date.now() / 1000);
+    const note = finalizeEvent(
+      { kind: 1, created_at: nowSec - 3600, tags: [], content: "buzz loop" },
+      author.sk,
+    );
+    const reaction = finalizeEvent(
+      {
+        kind: 7,
+        created_at: nowSec - 1800,
+        tags: [
+          ["e", note.id],
+          ["p", author.pk],
+        ],
+        content: "+",
+      },
+      reactor.sk,
+    );
+    const reactionWs = FakeWS.instances[1];
+    oneshotFilter(reactionWs);
+    reactionWs.push(["EVENT", "tentacle-oneshot", reaction]);
+    reactionWs.push(["EOSE", "tentacle-oneshot"]);
+    await waitFor(() => FakeWS.instances.length >= 3);
+    const noteWs = FakeWS.instances[2];
+    expect(oneshotFilter(noteWs).ids).toEqual([note.id]);
+    noteWs.push(["EVENT", "tentacle-oneshot", note]);
+    noteWs.push(["EOSE", "tentacle-oneshot"]);
+    await waitFor(() => FakeWS.instances.length >= 4);
+    const deleteWs = FakeWS.instances[3];
+    expect(oneshotFilter(deleteWs).kinds).toEqual([5]);
+    if (deleted) {
+      const deletion = finalizeEvent(
+        { kind: 5, created_at: nowSec - 900, tags: [["e", note.id]], content: "" },
+        author.sk,
+      );
+      deleteWs.push(["EVENT", "tentacle-oneshot", deletion]);
+    }
+    deleteWs.push(["EOSE", "tentacle-oneshot"]);
+  };
+
+  it("loops a single candidate, replaying its past reaction on each show", async () => {
+    const el = await mountBuzz();
+    await feedCandidate();
+    await waitFor(() => FakeWS.instances.length >= 5);
+    answerEmpty(FakeWS.instances[4]);
+    await waitFor(() => FakeWS.instances.length >= 6);
+    answerEmpty(FakeWS.instances[5]);
+    const particles = () => el.shadowRoot?.querySelectorAll(".reaction-particle").length ?? 0;
+    await waitFor(() => cards(el).length === 1);
+    expect(cards(el)[0].textContent).toContain("buzz loop");
+    await waitFor(() => particles() > 0);
+    await waitFor(() => cards(el).length === 0, 15000);
+    await waitFor(() => cards(el).length === 1, 15000);
+    expect(cards(el)[0].textContent).toContain("buzz loop");
+    await waitFor(() => particles() > 0);
+    el.remove();
+  }, 30000);
+
+  it("cancels the in-flight fetch on a bulk relay add, then refetches within budget", async () => {
+    const el = await mountBuzz();
+    const reactionWs = FakeWS.instances[1];
+    expect(oneshotFilter(reactionWs).limit).toBe(1000);
+    el.addRelays([
+      "wss://r1.example.com",
+      "wss://r2.example.com",
+      "wss://r3.example.com",
+      "wss://r4.example.com",
+      "wss://r5.example.com",
+      "wss://r6.example.com",
+    ]);
+    await sleep(300);
+    expect(reactionWs.closes).toBe(1);
+    expect(FakeWS.instances).toHaveLength(11);
+    const limits: number[] = [];
+    for (let i = 0; i < 21; i++) {
+      await waitFor(() => FakeWS.instances.length > 8 + i);
+      const filter = oneshotFilter(FakeWS.instances[8 + i]);
+      expect(filter.kinds).toEqual([7]);
+      if (i < 7) limits.push(filter.limit ?? 0);
+      FakeWS.instances[8 + i].push(["EOSE", "tentacle-oneshot"]);
+    }
+    expect([...limits].sort((a, b) => b - a)).toEqual([858, 857, 857, 857, 857, 857, 857]);
+    expect(limits.reduce((sum, n) => sum + n, 0)).toBe(6000);
+    el.remove();
+  }, 30000);
+
+  it("drops a pending buzz item when the relay set changes", async () => {
+    const el = await mountBuzz();
+    await feedCandidate();
+    await sleep(50);
+    expect(FakeWS.instances.length).toBeGreaterThanOrEqual(5);
+    expect(cards(el).length).toBe(0);
+    el.addRelays(["wss://r1.example.com"]);
+    for (let i = 0; i < 6; i++) {
+      await waitFor(() => FakeWS.instances.length > 6 + i);
+      answerEmpty(FakeWS.instances[6 + i]);
+    }
+    await sleep(1000);
+    expect(cards(el).length).toBe(0);
+    el.remove();
+  }, 30000);
+
+  it("fetches reacted notes, shows one without recording seen, and discards live notes", async () => {
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({
+        relays: [{ url: "wss://r0.example.com", on: true }],
+        positions: {},
+        feed: "buzz",
+      }),
+    );
+    const author = makeAuthor();
+    const reactor = makeAuthor();
+    const nowSec = Math.floor(Date.now() / 1000);
+    const note = finalizeEvent(
+      { kind: 1, created_at: nowSec - 3 * 3600, tags: [], content: "x".repeat(120) },
+      author.sk,
+    );
+    const reaction = finalizeEvent(
+      {
+        kind: 7,
+        created_at: nowSec - 3600,
+        tags: [
+          ["e", note.id],
+          ["p", author.pk],
+        ],
+        content: "+",
+      },
+      reactor.sk,
+    );
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
+    const poolWs = FakeWS.instances[0];
+    const reactionWs = FakeWS.instances[1];
+    expect(reactionWs.url).toBe("wss://r0.example.com");
+    reactionWs.open();
+    const reactionReq = reactionWs.sent.find((m) => m[1] === "tentacle-oneshot");
+    const reactionFilter = reactionReq![2] as {
+      kinds: number[];
+      since: number;
+      until?: number;
+      limit: number;
+    };
+    expect(reactionFilter.kinds).toEqual([7]);
+    expect(reactionFilter.limit).toBe(1000);
+    expect(reactionFilter.until).toBeUndefined();
+    expect(reactionFilter.since).toBeGreaterThanOrEqual(nowSec - 6 * 3600 - 5);
+    expect(reactionFilter.since).toBeLessThanOrEqual(nowSec - 6 * 3600 + 5);
+    reactionWs.push(["EVENT", "tentacle-oneshot", reaction]);
+    reactionWs.push(["EOSE", "tentacle-oneshot"]);
+    await waitFor(() => FakeWS.instances.length >= 3);
+    const noteWs = FakeWS.instances[2];
+    noteWs.open();
+    const noteReq = noteWs.sent.find((m) => m[1] === "tentacle-oneshot");
+    expect((noteReq![2] as { kinds: number[]; ids: string[] }).kinds).toEqual([1]);
+    expect((noteReq![2] as { kinds: number[]; ids: string[] }).ids).toEqual([note.id]);
+    noteWs.push(["EVENT", "tentacle-oneshot", note]);
+    noteWs.push(["EOSE", "tentacle-oneshot"]);
+    await waitFor(() => FakeWS.instances.length >= 4);
+    answerEmpty(FakeWS.instances[3]);
+    await waitFor(() => cards(el).length === 1);
+    const saved = JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}") as {
+      recommendSeen?: string[];
+    };
+    expect(saved.recommendSeen).toBeUndefined();
+    poolWs.open();
+    const mainReq = poolWs.sent.find((m) => m[1] === "tentacle-main");
+    expect((mainReq![2] as { kinds: number[] }).kinds).toEqual([5]);
+    poolWs.push(["EVENT", "tentacle-main", signed(author, 1, "y".repeat(120))]);
+    await sleep(700);
+    expect(cards(el).length).toBe(1);
+    el.remove();
+  }, 20000);
+
+  it("does not resurrect a note its author already deleted", async () => {
+    const el = await mountBuzz();
+    await feedCandidate(true);
+    await waitFor(() => FakeWS.instances.length >= 5);
+    answerEmpty(FakeWS.instances[4]);
+    await waitFor(() => FakeWS.instances.length >= 6);
+    answerEmpty(FakeWS.instances[5]);
+    await sleep(1000);
+    expect(cards(el).length).toBe(0);
+    el.remove();
+  }, 30000);
+
+  it("treats an auth failure as failure, not as an empty window", async () => {
+    const el = await mountBuzz();
+    const reactionWs = FakeWS.instances[1];
+    oneshotFilter(reactionWs);
+    reactionWs.push(["AUTH", "challenge"]);
+    reactionWs.push(["CLOSED", "tentacle-oneshot", "auth-required: sign in"]);
+    await sleep(800);
+    expect(FakeWS.instances).toHaveLength(2);
+    expect(cards(el).length).toBe(0);
+    el.remove();
+  }, 30000);
+
+  it("advances the window on a partial success while one relay fails auth", async () => {
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({
+        relays: [
+          { url: "wss://r0.example.com", on: true },
+          { url: "wss://r1.example.com", on: true },
+        ],
+        positions: {},
+        feed: "buzz",
+      }),
+    );
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
+    await waitFor(() => FakeWS.instances.length >= 4);
+    const authWs = FakeWS.instances[2];
+    oneshotFilter(authWs);
+    authWs.push(["CLOSED", "tentacle-oneshot", "auth-required: sign in"]);
+    answerEmpty(FakeWS.instances[3]);
+    await waitFor(() => FakeWS.instances.length >= 6, 20000);
+    expect(oneshotFilter(FakeWS.instances[4]).kinds).toEqual([7]);
+    el.remove();
+  }, 30000);
+
+  it("shows a partial-slice candidate without waiting out the fetch backoff", async () => {
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({
+        relays: [
+          { url: "wss://r0.example.com", on: true },
+          { url: "wss://r1.example.com", on: true },
+        ],
+        positions: {},
+        feed: "buzz",
+      }),
+    );
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
+    await waitFor(() => FakeWS.instances.length >= 4);
+    const authWs = FakeWS.instances[2];
+    oneshotFilter(authWs);
+    authWs.push(["CLOSED", "tentacle-oneshot", "auth-required: sign in"]);
+    const author = makeAuthor();
+    const reactor = makeAuthor();
+    const nowSec = Math.floor(Date.now() / 1000);
+    const note = finalizeEvent(
+      { kind: 1, created_at: nowSec - 3600, tags: [], content: "partial buzz" },
+      author.sk,
+    );
+    const reaction = finalizeEvent(
+      {
+        kind: 7,
+        created_at: nowSec - 1800,
+        tags: [
+          ["e", note.id],
+          ["p", author.pk],
+        ],
+        content: "+",
+      },
+      reactor.sk,
+    );
+    const reactionWs = FakeWS.instances[3];
+    oneshotFilter(reactionWs);
+    reactionWs.push(["EVENT", "tentacle-oneshot", reaction]);
+    reactionWs.push(["EOSE", "tentacle-oneshot"]);
+    await waitFor(() => FakeWS.instances.length >= 5);
+    const noteWs = FakeWS.instances[4];
+    expect(oneshotFilter(noteWs).ids).toEqual([note.id]);
+    noteWs.push(["EVENT", "tentacle-oneshot", note]);
+    noteWs.push(["EOSE", "tentacle-oneshot"]);
+    await waitFor(() => FakeWS.instances.length >= 6);
+    answerEmpty(FakeWS.instances[5]);
+    await waitFor(() => cards(el).length === 1, 3000);
+    expect(cards(el)[0].textContent).toContain("partial buzz");
+    el.remove();
+  }, 30000);
+
+  it("cancels the in-flight fetch when the viewer disconnects", async () => {
+    const el = await mountBuzz();
+    const reactionWs = FakeWS.instances[1];
+    oneshotFilter(reactionWs);
+    el.remove();
+    expect(reactionWs.closes).toBe(1);
+    await sleep(300);
+    expect(FakeWS.instances).toHaveLength(2);
+  }, 30000);
+
+  it("shows buzz with data saver while the live subscription stays deletions-only", async () => {
+    const el = await mountBuzz(true);
+    await feedCandidate();
+    await waitFor(() => cards(el).length === 1);
+    const poolWs = FakeWS.instances[0];
+    poolWs.open();
+    const mainReq = poolWs.sent.find((m) => m[1] === "tentacle-main");
+    expect((mainReq![2] as { kinds: number[] }).kinds).toEqual([5]);
+    await sleep(500);
+    expect(poolWs.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-react")).toBe(false);
+    expect(cards(el).length).toBe(1);
+    el.remove();
+  }, 20000);
 });

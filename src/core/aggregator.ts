@@ -31,7 +31,9 @@ export class Aggregator {
   onShow: (item: ShowItem) => void = () => {};
   onExtraCopy: (eventId: string, relay: string) => void = () => {};
   onQueueChanged: () => void = () => {};
+  onDrop: (id: string) => void = () => {};
   canShow: () => boolean = () => true;
+  allowStale = false;
 
   queuedIds(): string[] {
     return this.queue.map((item) => item.event.id);
@@ -67,6 +69,15 @@ export class Aggregator {
     this.pending.set(ev.id, entry);
   }
 
+  replay(ev: NostrEvent, relays: string[]): boolean {
+    if (relays.length === 0) return false;
+    if (this.tombstones.get(ev.id) === ev.pubkey) return false;
+    if (this.pending.has(ev.id) || this.queued.has(ev.id)) return false;
+    this.released.delete(ev.id);
+    relays.forEach((relay) => this.push(ev, relay));
+    return true;
+  }
+
   private release(id: string) {
     const entry = this.pending.get(id);
     if (!entry) return;
@@ -80,7 +91,10 @@ export class Aggregator {
     this.queued.set(id, item);
     if (this.queue.length > QUEUE_MAX) {
       const dropped = this.queue.splice(0, this.queue.length - QUEUE_MAX);
-      dropped.forEach((d) => this.queued.delete(d.event.id));
+      dropped.forEach((d) => {
+        this.queued.delete(d.event.id);
+        this.onDrop(d.event.id);
+      });
     }
     this.onQueueChanged();
     this.drain();
@@ -92,8 +106,12 @@ export class Aggregator {
     this.queue.shift();
     this.queued.delete(item.event.id);
     this.onQueueChanged();
-    if (Date.now() - item.event.created_at * 1000 <= staleLimitMs(item, this.windowMs))
+    if (
+      this.allowStale ||
+      Date.now() - item.event.created_at * 1000 <= staleLimitMs(item, this.windowMs)
+    )
       this.onShow(item);
+    else this.onDrop(item.event.id);
     this.drain();
   }
 
@@ -104,6 +122,7 @@ export class Aggregator {
       window.clearTimeout(entry.timer);
       this.pending.delete(id);
       this.addTombstone(id, pubkey);
+      this.onDrop(id);
       return false;
     }
     const waiting = this.queued.get(id);
@@ -112,6 +131,7 @@ export class Aggregator {
       this.queue = this.queue.filter((i) => i.event.id !== id);
       this.queued.delete(id);
       this.addTombstone(id, pubkey);
+      this.onDrop(id);
       return false;
     }
     this.addTombstone(id, pubkey);
@@ -131,25 +151,33 @@ export class Aggregator {
   }
 
   removeRelay(url: string) {
+    const dropped: string[] = [];
     this.pending.forEach((entry, id) => {
       entry.deliveredBy.delete(url);
       if (entry.deliveredBy.size === 0) {
         window.clearTimeout(entry.timer);
         this.pending.delete(id);
+        dropped.push(id);
       }
     });
     this.queue = this.queue.filter((item) => {
       item.deliveredBy = item.deliveredBy.filter((r) => r !== url);
       if (item.deliveredBy.length > 0) return true;
       this.queued.delete(item.event.id);
+      dropped.push(item.event.id);
       return false;
     });
+    dropped.forEach((id) => this.onDrop(id));
   }
 
   dropBacklog() {
+    const dropped = [
+      ...new Set([...this.pending.keys(), ...this.queue.map((item) => item.event.id)]),
+    ];
     this.pending.forEach((entry) => window.clearTimeout(entry.timer));
     this.pending.clear();
     this.queue = [];
     this.queued.clear();
+    dropped.forEach((id) => this.onDrop(id));
   }
 }

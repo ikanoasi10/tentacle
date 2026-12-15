@@ -118,3 +118,37 @@ describe("loadSettings pubkey and positions", () => {
     localStorage.removeItem(SETTINGS_KEY);
   });
 });
+
+describe("loadSettings feed", () => {
+  it("keeps follow and buzz, migrates the legacy recommend value, drops anything else", () => {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], feed: "buzz" }));
+    expect(loadSettings().feed).toBe("buzz");
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({
+        relays: [{ url: "wss://relay.example.com", on: true }],
+        feed: "recommend",
+      }),
+    );
+    expect(loadSettings().feed).toBe("buzz");
+    expect(loadSettings().relays).toEqual([{ url: "wss://relay.example.com", on: true }]);
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], feed: "follow" }));
+    expect(loadSettings().feed).toBe("follow");
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], feed: "public" }));
+    expect(loadSettings().feed).toBeUndefined();
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], feed: 42 }));
+    expect(loadSettings().feed).toBeUndefined();
+    localStorage.removeItem(SETTINGS_KEY);
+  });
+});
+
+describe("loadSettings recommendSeen", () => {
+  it("ignores a legacy recommendSeen field instead of saving it back", () => {
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({ relays: [], recommendSeen: ["a".repeat(64)] }),
+    );
+    expect(loadSettings()).not.toHaveProperty("recommendSeen");
+    localStorage.removeItem(SETTINGS_KEY);
+  });
+});

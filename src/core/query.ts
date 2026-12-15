@@ -64,52 +64,94 @@ export function fetchContactsViaLookup(
   return fetchLatestViaLookup(3, pubkey, relays);
 }
 
-function oneShotQuery(
+export type OneShotFailure = "auth" | "closed" | "error" | "timeout" | "aborted" | "invalid";
+
+export interface OneShotResult {
+  events: NostrEvent[];
+  ok: boolean;
+  failure?: OneShotFailure;
+}
+
+export function oneShotQueryResult(
   url: string,
   filter: Record<string, unknown>,
   timeoutMs: number,
-): Promise<NostrEvent[]> {
+  maxEvents?: number,
+  signal?: AbortSignal,
+): Promise<OneShotResult> {
+  if (maxEvents !== undefined && maxEvents <= 0) return Promise.resolve({ events: [], ok: true });
+  if (signal?.aborted) return Promise.resolve({ events: [], ok: false, failure: "aborted" });
   const ws = openSocket(url);
-  if (!ws) return Promise.resolve([]);
+  if (!ws) return Promise.resolve({ events: [], ok: false, failure: "invalid" });
   return new Promise((resolve) => {
     const events: NostrEvent[] = [];
-    const state = { done: false, timer: 0 };
-    const finish = () => {
+    const state = { done: false, timer: 0, auth: false };
+    const finish = (ok: boolean, failure?: OneShotFailure) => {
       if (state.done) return;
       state.done = true;
       window.clearTimeout(state.timer);
+      signal?.removeEventListener("abort", onAbort);
       try {
         ws.close();
       } catch {}
-      resolve(events);
+      resolve(failure === undefined ? { events, ok } : { events, ok, failure });
     };
-    state.timer = window.setTimeout(finish, timeoutMs);
-    ws.onopen = () => ws.send(JSON.stringify(["REQ", "tentacle-oneshot", filter]));
+    const onAbort = () => finish(false, "aborted");
+    signal?.addEventListener("abort", onAbort);
+    state.timer = window.setTimeout(
+      () => finish(false, state.auth ? "auth" : "timeout"),
+      timeoutMs,
+    );
+    ws.onopen = () => {
+      try {
+        ws.send(JSON.stringify(["REQ", "tentacle-oneshot", filter]));
+      } catch {
+        finish(false, "error");
+      }
+    };
     ws.onmessage = (msg) => {
+      if (state.done) return;
       const parsed: unknown = parseJson(String(msg.data));
       if (!Array.isArray(parsed)) return;
       if (parsed[0] === "EVENT" && parsed[2] && typeof parsed[2] === "object") {
         const ev = parsed[2] as NostrEvent;
         try {
-          if (verifyEvent(ev)) events.push(ev);
+          if (verifyEvent(ev)) {
+            events.push(ev);
+            if (maxEvents !== undefined && events.length >= maxEvents) finish(true);
+          }
         } catch {}
-      } else if (parsed[0] === "EOSE" || parsed[0] === "CLOSED") {
-        finish();
+      } else if (parsed[0] === "EOSE") {
+        finish(true);
+      } else if (parsed[0] === "AUTH") {
+        state.auth = true;
+      } else if (parsed[0] === "CLOSED") {
+        finish(false, String(parsed[2] ?? "").includes("auth-required") ? "auth" : "closed");
       }
     };
-    ws.onerror = () => finish();
-    ws.onclose = () => finish();
+    ws.onerror = () => finish(false, state.auth ? "auth" : "error");
+    ws.onclose = () => finish(false, state.auth ? "auth" : "error");
   });
 }
 
-async function runLimited<T>(
+export async function oneShotQuery(
+  url: string,
+  filter: Record<string, unknown>,
+  timeoutMs: number,
+  maxEvents?: number,
+): Promise<NostrEvent[]> {
+  return (await oneShotQueryResult(url, filter, timeoutMs, maxEvents)).events;
+}
+
+export async function runLimited<T>(
   items: T[],
   limit: number,
   fn: (item: T) => Promise<void>,
+  signal?: AbortSignal,
 ): Promise<void> {
   const state = { i: 0 };
   const worker = async (): Promise<void> => {
-    if (state.i >= items.length) return;
+    if (signal?.aborted || state.i >= items.length) return;
     const item = items[state.i++];
     await fn(item);
     await worker();

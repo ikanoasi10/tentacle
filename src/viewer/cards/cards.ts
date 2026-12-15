@@ -21,7 +21,6 @@ import {
   REACTION_SILHOUETTE_CACHE_CAP,
   REACTION_STAGGER_MS,
   REVEAL_MS,
-  SHOW_RETRY_MAX,
   TAP_EXTEND_MS,
   SHOW_RETRY_MS,
   SINGLE_RELAY_LEAN,
@@ -53,7 +52,14 @@ import {
 import { t } from "../../core/i18n";
 import { type NostrEvent, type ShowItem } from "../types";
 import { emojiImage, imageBlock } from "../image-block";
-import { arcPath, arcPathFrom, arcPathTo, clampCardCenter, localCenter } from "../stage";
+import {
+  arcPath,
+  arcPathFrom,
+  arcPathTo,
+  clampCardCenter,
+  localCenter,
+  showAttempt,
+} from "../stage";
 import {
   createCardElement,
   createEdgePath,
@@ -443,18 +449,22 @@ export class CardStage {
     });
   }
 
-  show(item: ShowItem, retry = 0) {
+  show(item: ShowItem, onShown?: (shown: boolean) => void, retry = 0) {
     const layer = this.root.querySelector(".cards") as HTMLElement;
     const r = this.stage.getBoundingClientRect();
-    if ((r.width === 0 || r.height === 0) && retry < SHOW_RETRY_MAX) {
+    const attempt = showAttempt(r.width, r.height, retry);
+    if (attempt === "retry") {
       const timer = window.setTimeout(() => {
         this.stageTimers.delete(timer);
-        this.show(item, retry + 1);
+        this.show(item, onShown, retry + 1);
       }, SHOW_RETRY_MS);
       this.stageTimers.add(timer);
       return;
     }
-    if (r.width === 0 || r.height === 0) return;
+    if (attempt === "give-up") {
+      onShown?.(false);
+      return;
+    }
     const { cx, cy } = this.cardPosition(item, r);
     const view = createCardElement(foundText(new Set(item.deliveredBy)));
     const el = view.el;
@@ -524,6 +534,7 @@ export class CardStage {
         if (p) this.applyAuthor(card, p.name, p.picture);
       });
     this.wireCardLifecycle(card);
+    onShown?.(true);
   }
 
   private cardPosition(item: ShowItem, r: DOMRect) {

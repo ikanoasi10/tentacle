@@ -11,6 +11,7 @@ interface FeedDeps {
   onLogin: () => void;
   onLogout: () => void;
   loginEnabled: () => boolean;
+  buzzEnabled: () => boolean;
 }
 
 export class FeedControl {
@@ -24,7 +25,9 @@ export class FeedControl {
   constructor(private deps: FeedDeps) {}
 
   private current(): string {
-    return this.deps.settings.feed === "follow" ? "follow" : "public";
+    if (this.deps.settings.feed === "follow") return "follow";
+    if (this.deps.settings.feed === "buzz" && this.deps.buzzEnabled()) return "buzz";
+    return "public";
   }
 
   showLogin() {
@@ -49,8 +52,9 @@ export class FeedControl {
   }
 
   private setSetting(v: string) {
+    if (v === "buzz" && !this.deps.buzzEnabled()) return;
     const changed = v !== this.current();
-    this.deps.settings.feed = v === "follow" ? "follow" : undefined;
+    this.deps.settings.feed = v === "public" ? undefined : v;
     this.deps.save();
     this.refresh();
     if (changed) this.deps.onChange();
@@ -59,7 +63,9 @@ export class FeedControl {
   wire() {
     const bar = this.deps.root.querySelector(".feedbar");
     if (!bar) return;
-    const { pop, btn, seg, account, accountName, accountBtn, accountWrap } = createFeedControl();
+    const { pop, btn, seg, account, accountName, accountBtn, accountWrap } = createFeedControl(
+      this.deps.buzzEnabled(),
+    );
     this.account = account;
     this.accountName = accountName;
     this.accountBtn = accountBtn;
@@ -69,7 +75,7 @@ export class FeedControl {
     this.btn = btn;
     const sync = () => {
       const v = (seg as unknown as { value?: string }).value;
-      if (v === "public" || v === "follow") this.setSetting(v);
+      if (v === "public" || v === "follow" || v === "buzz") this.setSetting(v);
     };
     pop.addEventListener("openchange", (e) => {
       this.open = (e as CustomEvent).detail.value as boolean;

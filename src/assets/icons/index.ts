@@ -2,6 +2,7 @@ import aboutIcon from "./about.svg?raw";
 import avatarIcon from "./avatar.svg?raw";
 import bombIcon from "./bomb.svg?raw";
 import burstIcon from "./burst.svg?raw";
+import buzzIcon from "./buzz.svg?raw";
 import dropletIcon from "./droplet.svg?raw";
 import easyAddIcon from "./easy-add.svg?raw";
 import globeIcon from "./globe.svg?raw";
@@ -24,6 +25,7 @@ export {
   avatarIcon,
   bombIcon,
   burstIcon,
+  buzzIcon,
   dropletIcon,
   easyAddIcon,
   globeIcon,
