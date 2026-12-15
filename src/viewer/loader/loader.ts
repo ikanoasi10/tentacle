@@ -1,8 +1,10 @@
 import { BOOT_MAX_MS } from "../../constants";
+import { t } from "../../core/i18n";
 
 export class LoaderControl {
   private timers = new Map<string, number>();
   private loader: HTMLElement | null = null;
+  private status: HTMLElement | null = null;
 
   constructor(private root: () => ShadowRoot) {}
 
@@ -25,13 +27,19 @@ export class LoaderControl {
   }
 
   private render() {
+    const busy = this.timers.size > 0;
     const loader = (this.loader ??= this.root().querySelector<HTMLElement>(".loader"));
-    if (loader) loader.hidden = this.timers.size === 0;
+    if (loader) loader.hidden = !busy;
+    const status = (this.status ??= this.root().querySelector<HTMLElement>(".loaderstatus"));
+    const text = busy ? t().pubkeyFetching : "";
+    if (status && status.textContent !== text) status.textContent = text;
   }
 
   stop() {
     this.timers.forEach((timer) => window.clearTimeout(timer));
     this.timers.clear();
+    this.render();
     this.loader = null;
+    this.status = null;
   }
 }

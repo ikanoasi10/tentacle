@@ -133,6 +133,7 @@ export const css = `
   --sz-note-line:14px;
   --sz-boot-msg:20px;
   --sz-rise:5px;
+  --sz-sr:1px;
 }
 :is(button, a, input, select, textarea, label, summary, [data-slot]) { touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
 :is(a, button, input, select, summary, textarea, [data-slot]):focus-visible { outline:var(--bw-2) solid var(--t-accent); outline-offset:var(--sp-2); }
@@ -277,6 +278,8 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
     border-top-color:var(--t-accent); border-radius:50%; animation:spin .7s linear infinite; } }
 @keyframes loader-in { from { opacity:0; } }
 .loadermsg { color:var(--t-hint); font-size:var(--fs-13); letter-spacing:.08em; }
+.loaderstatus { position:absolute; width:var(--sz-sr); height:var(--sz-sr); overflow:hidden;
+  clip-path:inset(50%); white-space:nowrap; }
 .bootmsg { color:var(--t-hint); font-size:var(--fs-13); letter-spacing:.08em; height:var(--sz-boot-msg); opacity:0;
   transition:opacity .45s ease;
   &.on { opacity:1; } }
