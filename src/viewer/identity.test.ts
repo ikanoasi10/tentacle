@@ -41,7 +41,12 @@ function listEv(id: string, createdAt: number, urls: string[]): NostrEvent {
   };
 }
 
-function harness(relays: string[], withBusy = true, hosted?: boolean, relaysFixed?: boolean) {
+function harness(
+  relays: string[],
+  withBusy = true,
+  hosted?: boolean | (() => boolean),
+  relaysFixed?: boolean | (() => boolean),
+) {
   const settings = {
     relays: relays.map((url) => ({ url, on: true })),
     positions: {},
@@ -75,8 +80,12 @@ function harness(relays: string[], withBusy = true, hosted?: boolean, relaysFixe
     retainAuthors: (authors: Set<string>) => retains.push([...authors].sort()),
     dropBacklog: () => drops.push(1),
     followAvailable: () => followState.available,
-    ...(hosted === undefined ? {} : { hosted: () => hosted }),
-    ...(relaysFixed === undefined ? {} : { relaysFixed: () => relaysFixed }),
+    ...(hosted === undefined
+      ? {}
+      : { hosted: typeof hosted === "function" ? hosted : () => hosted }),
+    ...(relaysFixed === undefined
+      ? {}
+      : { relaysFixed: typeof relaysFixed === "function" ? relaysFixed : () => relaysFixed }),
     ...(withBusy ? { onImportBusy: (b: boolean) => busy.push(b) } : {}),
   });
   return {
@@ -1617,6 +1626,64 @@ describe("IdentityControl import cancellation and timeout", () => {
     expect(lookups.relayList).toBe(0);
     expect(busy.at(-1)).toBe(false);
     await identity.whenImportSettled();
+  });
+
+  it("does not schedule the contacts fallback while hosted, even if hosted lifts later", async () => {
+    vi.useFakeTimers();
+    const state = { hosted: true };
+    const { identity, settings } = harness(
+      ["wss://own.example.com"],
+      true,
+      () => state.hosted,
+      false,
+    );
+    settings.feed = "follow";
+    settings.pubkey = PK;
+    identity.applyFeed();
+    state.hosted = false;
+    await vi.advanceTimersByTimeAsync(CONTACTS_FALLBACK_MS);
+    expect(lookups.contacts).toBe(0);
+    vi.useRealTimers();
+  });
+
+  it("does not run the contacts fallback lookup if hosted starts before it fires", async () => {
+    vi.useFakeTimers();
+    const state = { hosted: false };
+    const { identity, settings } = harness(
+      ["wss://own.example.com"],
+      true,
+      () => state.hosted,
+      false,
+    );
+    settings.feed = "follow";
+    settings.pubkey = PK;
+    identity.applyFeed();
+    state.hosted = true;
+    await vi.advanceTimersByTimeAsync(CONTACTS_FALLBACK_MS);
+    expect(lookups.contacts).toBe(0);
+    vi.useRealTimers();
+  });
+
+  it("an armed import timeout before any bootstrap does not consume the bootstrap", async () => {
+    vi.useFakeTimers();
+    lookups.relayList = 0;
+    const { identity } = harness([]);
+    identity.beginImport();
+    await vi.advanceTimersByTimeAsync(ARMED_IMPORT_TIMEOUT_MS);
+    await identity.bootstrapFromLookup(PK);
+    expect(lookups.relayList).toBe(1);
+    vi.useRealTimers();
+  });
+
+  it("cancelling an armed import clears its timeout", async () => {
+    vi.useFakeTimers();
+    const { identity, busy } = harness(["wss://own.example.com"]);
+    identity.beginImport();
+    identity.cancelImport();
+    const busyCount = busy.length;
+    await vi.advanceTimersByTimeAsync(ARMED_IMPORT_TIMEOUT_MS + 1000);
+    expect(busy.length).toBe(busyCount);
+    vi.useRealTimers();
   });
 
   it("drops a contacts lookup that finishes after reset", async () => {

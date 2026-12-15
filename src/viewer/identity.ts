@@ -100,7 +100,6 @@ export class IdentityControl {
     this.clearImportTimer();
     this.importTimer = setTimeout(() => {
       this.importTimer = undefined;
-      if (!this.manualArmed) return;
       this.relayListGeneration++;
       if (this.bootstrap === "running") this.bootstrap = "tried";
       this.importPhase = "idle";
