@@ -167,6 +167,21 @@ describe("buildCandidates", () => {
     expect(replayIds.c).toEqual(["c-r2", "a-first"]);
   });
 
+  it("returns only reacted notes, with exactly their replay reactions", () => {
+    const built = build(
+      [
+        reaction("a", "r2", { id: "a-r2", createdAt: NOW - 20 }),
+        reaction("a", "r1", { id: "a-r1", createdAt: NOW - 40 }),
+        reaction("c", "author", { id: "c-self", createdAt: NOW - 10 }),
+      ],
+      [note("a"), note("b"), note("c")],
+    );
+    expect(ids(built)).toEqual(["a"]);
+    expect(built[0].reactions).toBe(2);
+    expect(built[0].reactors).toEqual(["r1", "r2"]);
+    expect(built[0].reactionEvents.map((e) => e.id)).toEqual(["a-r1", "a-r2"]);
+  });
+
   it("breaks replay ties by id and caps replay at the card reaction cap", () => {
     const tied = build(
       [
@@ -765,6 +780,52 @@ describe("RecommendQueue", () => {
     expect(queue.next()?.deliveredBy).toEqual([RELAY, relay2]);
   });
 
+  it("leaves other candidates untouched when merging a duplicate", () => {
+    const relay2 = "wss://other.example.com";
+    const relay3 = "wss://third.example.com";
+    const queue = queueWith([
+      cand("a1", "A", {
+        reactors: ["r1", "r2"],
+        deliveredBy: [RELAY],
+        reactionEvents: [
+          reaction("a1", "r1", { id: "a-r1", createdAt: NOW - 40 }),
+          reaction("a1", "r2", { id: "a-r2", createdAt: NOW - 30 }),
+        ],
+      }),
+      cand("b1", "B", {
+        discovery: true,
+        reactors: ["r9"],
+        deliveredBy: [relay3],
+        reactionEvents: [reaction("b1", "r9", { id: "b-r9", createdAt: NOW - 25 })],
+      }),
+    ]);
+    queue.merge([
+      cand("a1", "A", {
+        reactors: ["r3"],
+        deliveredBy: [relay2],
+        discoveryEligible: true,
+        reactionEvents: [reaction("a1", "r3", { id: "a-r3", createdAt: NOW - 20 })],
+      }),
+    ]);
+    expect(queue.total()).toBe(2);
+    const other = queue.next(new Set(["a1"]));
+    expect(other?.event.id).toBe("b1");
+    expect(other?.reactions).toBe(1);
+    expect(other?.reactors).toEqual(["r9"]);
+    expect(other?.deliveredBy).toEqual([relay3]);
+    expect(other?.reactionEvents.map((e) => e.id)).toEqual(["b-r9"]);
+    expect(other?.discovery).toBe(true);
+    expect(other?.discoveryEligible).toBe(true);
+    if (other) queue.reject(other);
+    const merged = queue.next(new Set(["b1"]));
+    expect(merged?.event.id).toBe("a1");
+    expect(merged?.reactions).toBe(3);
+    expect(merged?.reactors).toEqual(["r1", "r2", "r3"]);
+    expect(merged?.deliveredBy).toEqual([RELAY, relay2]);
+    expect(merged?.reactionEvents.map((e) => e.id)).toEqual(["a-r1", "a-r2", "a-r3"]);
+    expect(merged?.discovery).toBe(false);
+  });
+
   it("preserves shown state, last author, and served count across merge", () => {
     const shown = queueWith([cand("a1", "A"), cand("b1", "B")]);
     expect(take(shown, 2)).toEqual(["a1", "b1"]);
@@ -928,6 +989,37 @@ describe("RecommendQueue cross-slice promotion", () => {
     expect(item?.reactions).toBe(1);
     expect(item?.reactors).toEqual(["r1"]);
     expect(item?.discovery).toBe(true);
+  });
+
+  it("keeps the earliest reaction per reactor when merging slices", () => {
+    const queue = new RecommendQueue();
+    queue.merge(build([reaction("a", "r1", { id: "early", createdAt: NOW - 40 })], [note("a")]));
+    queue.merge(
+      build(
+        [
+          reaction("a", "r1", { id: "late", createdAt: NOW - 10 }),
+          reaction("a", "r2", { id: "r2", createdAt: NOW - 20 }),
+        ],
+        [note("a")],
+      ),
+    );
+    const item = queue.next();
+    expect(item?.reactions).toBe(2);
+    expect(item?.reactors).toEqual(["r1", "r2"]);
+    expect(item?.reactionEvents.map((e) => e.id)).toEqual(["early", "r2"]);
+
+    const tied = new RecommendQueue();
+    tied.merge(build([reaction("a", "r1", { id: "a-first", createdAt: NOW - 30 })], [note("a")]));
+    tied.merge(
+      build(
+        [
+          reaction("a", "r1", { id: "b-second", createdAt: NOW - 30 }),
+          reaction("a", "r2", { id: "r2", createdAt: NOW - 20 }),
+        ],
+        [note("a")],
+      ),
+    );
+    expect(tied.next()?.reactionEvents.map((e) => e.id)).toEqual(["a-first", "r2"]);
   });
 
   it("unions reactors instead of keeping the larger count when merging", () => {
