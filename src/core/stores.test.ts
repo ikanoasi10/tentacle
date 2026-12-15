@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ProfileStore,
   RelayListStore,
+  cacheKeysToPrune,
   isNewerReplaceable,
   normalizedRelayUrls,
   profileFromEvent,
@@ -754,5 +755,130 @@ describe("stores mutation-gap coverage", () => {
     });
     await expect(new RelayListStore().clear()).resolves.toBeUndefined();
     await expect(new ProfileStore().clear()).resolves.toBeUndefined();
+  });
+});
+
+describe("cacheKeysToPrune", () => {
+  const entries = [
+    { pubkey: "c", at: 30 },
+    { pubkey: "a", at: 10 },
+    { pubkey: "b", at: 20 },
+    { pubkey: "d", at: 40 },
+  ];
+
+  it("prunes nothing when under the cap and nothing is expired", () => {
+    expect(cacheKeysToPrune(entries, 4, 0)).toEqual([]);
+    expect(cacheKeysToPrune(entries, 10, 10)).toEqual([]);
+  });
+
+  it("prunes entries older than the cutoff, keeping the boundary", () => {
+    expect(cacheKeysToPrune(entries, 10, 20)).toEqual(["a"]);
+    expect(cacheKeysToPrune(entries, 10, 41)).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("prunes the oldest beyond the cap", () => {
+    expect(cacheKeysToPrune(entries, 2, 0)).toEqual(["a", "b"]);
+    expect(cacheKeysToPrune(entries, 1, 0)).toEqual(["a", "b", "c"]);
+  });
+
+  it("counts expired entries before applying the cap to the rest", () => {
+    expect(cacheKeysToPrune(entries, 2, 25)).toEqual(["a", "b"]);
+    expect(cacheKeysToPrune(entries, 1, 25)).toEqual(["a", "b", "c"]);
+  });
+
+  it("breaks timestamp ties by pubkey", () => {
+    const tied = [
+      { pubkey: "b", at: 10 },
+      { pubkey: "a", at: 10 },
+      { pubkey: "c", at: 10 },
+    ];
+    expect(cacheKeysToPrune(tied, 1, 0)).toEqual(["a", "b"]);
+  });
+});
+
+describe("store cache pruning on ready", () => {
+  const seed = (storeName: string, records: object[]) =>
+    new Promise<void>((resolve) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(storeName, "readwrite");
+        records.forEach((r) => tx.objectStore(storeName).put(r));
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+      };
+    });
+
+  const count = (storeName: string) =>
+    new Promise<number>((resolve) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onsuccess = () => {
+        const db = req.result;
+        const get = db.transaction(storeName).objectStore(storeName).getAll();
+        get.onsuccess = () => {
+          db.close();
+          resolve(get.result.length);
+        };
+      };
+    });
+
+  it("deletes expired profiles, misses, and relay lists, keeping fresh ones", async () => {
+    const now = Date.now();
+    const day = 24 * 3600 * 1000;
+    await seed("profiles", [
+      { pubkey: "prune-old", name: "old", createdAt: 1, eventId: "e1", fetchedAt: now - 31 * day },
+      { pubkey: "prune-week", name: "week", createdAt: 1, eventId: "e2", fetchedAt: now - 7 * day },
+    ]);
+    await seed("misses", [
+      { pubkey: "prune-miss-old", at: now - 7 * 3600 * 1000 },
+      { pubkey: "prune-miss-new", at: now - 3600 * 1000 },
+    ]);
+    await seed("lists", [
+      {
+        pubkey: "prune-list-old",
+        relays: [],
+        createdAt: 1,
+        eventId: "e3",
+        fetchedAt: now - 31 * day,
+      },
+      {
+        pubkey: "prune-list-week",
+        relays: [],
+        createdAt: 1,
+        eventId: "e4",
+        fetchedAt: now - 7 * day,
+      },
+    ]);
+    const profiles = new ProfileStore();
+    await profiles.ready();
+    expect(await profiles.load("prune-old")).toBeUndefined();
+    expect((await profiles.load("prune-week"))?.name).toBe("week");
+    expect(await profiles.missAt("prune-miss-old")).toBeUndefined();
+    expect(await profiles.missAt("prune-miss-new")).toBe(now - 3600 * 1000);
+    const lists = new RelayListStore();
+    await lists.ready();
+    expect(await lists.load("prune-list-old")).toBeUndefined();
+    expect(await lists.load("prune-list-week")).toBeDefined();
+  });
+
+  it("caps the stored profiles at 1000, dropping the oldest", async () => {
+    const base = Date.now() - 3600 * 1000;
+    await seed(
+      "profiles",
+      Array.from({ length: 1005 }, (_, i) => ({
+        pubkey: `prune-cap-${i}`,
+        name: `n${i}`,
+        createdAt: 1,
+        eventId: `e${i}`,
+        fetchedAt: base + i * 10,
+      })),
+    );
+    const profiles = new ProfileStore();
+    await profiles.ready();
+    expect(await count("profiles")).toBe(1000);
+    expect(await profiles.load("prune-cap-0")).toBeUndefined();
+    expect((await profiles.load("prune-cap-1004"))?.name).toBe("n1004");
   });
 });

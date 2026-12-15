@@ -1,4 +1,10 @@
-import { DB_NAME, DB_VERSION } from "../constants";
+import {
+  CACHE_RETENTION_MS,
+  DB_NAME,
+  DB_VERSION,
+  MISS_TTL_MS,
+  STORE_CACHE_CAP,
+} from "../constants";
 import { isHttpUrl, normalizeRelayUrl, sanitizeName, writeRelaysOf } from "./text";
 import { type NostrEvent } from "../types";
 
@@ -45,6 +51,27 @@ export interface StoredRelayList {
   fetchedAt: number;
 }
 
+export function cacheKeysToPrune(
+  entries: ReadonlyArray<{ pubkey: string; at: number }>,
+  cap: number,
+  cutoff: number,
+): string[] {
+  const sorted = [...entries].sort((a, b) => a.at - b.at || (a.pubkey < b.pubkey ? -1 : 1));
+  const expired = sorted.filter((e) => e.at < cutoff);
+  const fresh = sorted.filter((e) => e.at >= cutoff);
+  const overflow = fresh.slice(0, Math.max(0, fresh.length - cap));
+  return [...expired, ...overflow].map((e) => e.pubkey);
+}
+
+function trimMem<T>(mem: Map<string, T>, atOf: (rec: T) => number): boolean {
+  if (mem.size <= STORE_CACHE_CAP) return false;
+  const entries = [...mem].map(([pubkey, rec]) => ({ pubkey, at: atOf(rec) }));
+  cacheKeysToPrune(entries, STORE_CACHE_CAP, Number.NEGATIVE_INFINITY).forEach((k) =>
+    mem.delete(k),
+  );
+  return true;
+}
+
 function clearStores(db: IDBDatabase, names: string[]): Promise<void> {
   return new Promise((resolve) => {
     try {
@@ -64,6 +91,40 @@ abstract class BaseStore {
 
   async ready(): Promise<void> {
     await this.open();
+    await this.prune();
+  }
+
+  protected abstract prune(): Promise<void>;
+
+  protected async pruneStore<T extends { pubkey: string }>(
+    name: string,
+    atOf: (rec: T) => number,
+    retentionMs: number,
+  ): Promise<void> {
+    const db = await this.open();
+    if (!db) return;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(name, "readwrite");
+        const store = tx.objectStore(name);
+        const req = store.getAll();
+        req.onsuccess = () => {
+          const records = req.result as T[];
+          const keys = cacheKeysToPrune(
+            records.map((r) => ({ pubkey: r.pubkey, at: atOf(r) })),
+            STORE_CACHE_CAP,
+            Date.now() - retentionMs,
+          );
+          keys.forEach((k) => store.delete(k));
+        };
+        req.onerror = () => resolve();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+        tx.onabort = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
   }
 
   protected open(): Promise<IDBDatabase | null> {
@@ -106,6 +167,7 @@ export class RelayListStore extends BaseStore {
     if (!isNewerReplaceable(ev, this.mem.get(ev.pubkey))) return;
     const rec = relayListFromEvent(ev, Date.now());
     this.mem.set(ev.pubkey, rec);
+    if (trimMem(this.mem, (r) => r.fetchedAt)) void this.prune();
     void this.open().then((db) => {
       if (!db || this.mem.get(ev.pubkey) !== rec) return;
       try {
@@ -125,6 +187,10 @@ export class RelayListStore extends BaseStore {
     const db = await this.open();
     if (!db) return;
     await clearStores(db, ["lists"]);
+  }
+
+  protected async prune(): Promise<void> {
+    await this.pruneStore<StoredRelayList>("lists", (r) => r.fetchedAt ?? 0, CACHE_RETENTION_MS);
   }
 }
 
@@ -220,6 +286,7 @@ export class ProfileStore extends BaseStore {
     if (!rec) return;
     if (!isNewerReplaceable(ev, this.mem.get(ev.pubkey))) return;
     this.mem.set(ev.pubkey, rec);
+    if (trimMem(this.mem, (r) => r.fetchedAt)) void this.prune();
     this.missMem.delete(ev.pubkey);
     this.onUpdate(ev.pubkey, rec);
     void this.open().then((db) => {
@@ -263,6 +330,7 @@ export class ProfileStore extends BaseStore {
   async putMiss(pubkey: string) {
     const at = Date.now();
     this.missMem.set(pubkey, at);
+    if (trimMem(this.missMem, (v) => v)) void this.prune();
     const db = await this.open();
     if (!db) return;
     try {
@@ -276,5 +344,12 @@ export class ProfileStore extends BaseStore {
     const db = await this.open();
     if (!db) return;
     await clearStores(db, ["profiles", "misses"]);
+  }
+
+  protected async prune(): Promise<void> {
+    await Promise.all([
+      this.pruneStore<StoredProfile>("profiles", (r) => r.fetchedAt ?? 0, CACHE_RETENTION_MS),
+      this.pruneStore<{ pubkey: string; at: number }>("misses", (r) => r.at ?? 0, MISS_TTL_MS),
+    ]);
   }
 }

@@ -84,6 +84,7 @@ function signed(a: Author, kind: number, content: string, tags: string[][] = [])
 
 type ViewerEl = HTMLElement & {
   addRelays: (urls: string[]) => void;
+  clearLocalData: () => Promise<void>;
   relayControl: { remove: (url: string) => void };
 };
 
@@ -534,6 +535,43 @@ describe("TentacleViewer cache clear", () => {
   it("shows no bomb in the embedded element", async () => {
     const { el } = await mount(0);
     expect(el.shadowRoot?.querySelector(".bombbtn")).toBeNull();
+  });
+
+  it("lets the host clear local data through the public API", async () => {
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({
+        relays: [{ url: "wss://mine.example.com", on: true }],
+        positions: {},
+        theme: "dark",
+      }),
+    );
+    localStorage.setItem("host-app-key", "keep-me");
+    const { el } = await mount(0);
+    const root = el.shadowRoot as ShadowRoot;
+    expect(root.querySelectorAll(".node")).toHaveLength(1);
+    await el.clearLocalData();
+    expect(localStorage.getItem("tentacle-settings")).toBeNull();
+    expect(localStorage.getItem("host-app-key")).toBe("keep-me");
+    expect(root.querySelectorAll(".node")).toHaveLength(0);
+    expect(root.querySelectorAll(".chip")).toHaveLength(0);
+  });
+
+  it("throws for clearLocalData before connection", () => {
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    expect(() => el.clearLocalData()).toThrow(/not connected/);
+  });
+
+  it("does nothing for clearLocalData on an inert element", async () => {
+    const { el } = await mount(0);
+    const second = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(second);
+    await flush();
+    localStorage.setItem("tentacle-settings", "{}");
+    await second.clearLocalData();
+    expect(localStorage.getItem("tentacle-settings")).toBe("{}");
+    second.remove();
+    el.remove();
   });
 
   it("clears all of Tentacle's own storage, once the guard delay has passed", async () => {
