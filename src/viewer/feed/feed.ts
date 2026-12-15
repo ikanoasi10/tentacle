@@ -16,6 +16,7 @@ interface FeedDeps {
 
 export class FeedControl {
   private seg: HTMLElement | null = null;
+  private pop: HTMLElement | null = null;
   private followItem: HTMLElement | null = null;
   private btn: HTMLButtonElement | null = null;
   private open = false;
@@ -55,6 +56,8 @@ export class FeedControl {
         this.seg.insertBefore(this.followItem, this.seg.querySelector('[value="buzz"]'));
       if (!this.followEnabled()) this.followItem.remove();
     }
+    if (this.pop)
+      this.pop.hidden = this.seg.querySelectorAll("ui-segmented-control-item").length <= 1;
     const seg = this.seg as unknown as { value?: string };
     if (seg.value !== this.current()) seg.value = this.current();
   }
@@ -75,6 +78,8 @@ export class FeedControl {
     const { pop, btn, seg, followItem, account, accountName, accountBtn, accountWrap } =
       createFeedControl(this.deps.buzzEnabled(), this.followEnabled());
     this.followItem = followItem;
+    this.pop = pop;
+    pop.hidden = seg.querySelectorAll("ui-segmented-control-item").length <= 1;
     this.account = account;
     this.accountName = accountName;
     this.accountBtn = accountBtn;

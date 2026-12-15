@@ -177,7 +177,8 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
 .stage.egg svg.edges path.aboutlink { stroke:var(--t-muted); }
 .toolbar { position:absolute; top:max(var(--sp-8), env(safe-area-inset-top)); right:max(calc(var(--ctl) + var(--sp-8) + var(--sp-12)), env(safe-area-inset-right)); display:flex; gap:var(--sp-8); z-index:40; }
 .themebar { position:absolute; top:max(var(--sp-8), env(safe-area-inset-top)); right:max(var(--sp-12), env(safe-area-inset-right)); display:flex; gap:var(--sp-8); z-index:40; }
-.feedbar { position:absolute; top:max(var(--sp-8), env(safe-area-inset-top)); left:max(var(--sp-12), env(safe-area-inset-left)); z-index:40; }
+.feedbar { position:absolute; top:max(var(--sp-8), env(safe-area-inset-top)); left:max(var(--sp-12), env(safe-area-inset-left)); z-index:40;
+  ui-popover[hidden] { display:none; } }
 .toolbtn { width:var(--ctl); height:var(--ctl); border-radius:50%; background:var(--t-toolbtn-bg);
   border:var(--bw-1) solid var(--t-border); color:var(--t-accent-text); font-size:var(--fs-16); cursor:pointer; opacity:.55;
   display:flex; align-items:center; justify-content:center; padding:0;
