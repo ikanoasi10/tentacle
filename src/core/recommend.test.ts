@@ -461,6 +461,11 @@ describe("RecommendQueue", () => {
     expect(take(queue, 4)).toEqual(["m1", "s1", "s2", "m1"]);
   });
 
+  it("repeats main and discovery candidates in their own frames", () => {
+    const queue = new RecommendQueue([cand("a1", "A"), cand("b1", "B")], [cand("d1", "D", true)]);
+    expect(take(queue, 10)).toEqual(["a1", "b1", "a1", "b1", "d1", "a1", "b1", "a1", "b1", "d1"]);
+  });
+
   it("forgets a candidate so it is not repeated", () => {
     const a = cand("a1", "A");
     const queue = new RecommendQueue([a, cand("b1", "B")], []);
