@@ -8,9 +8,11 @@ import "@ui-sdk/web/segmented-control";
 import "@ui-sdk/web/switch";
 import "@ui-sdk/web/tooltip";
 import { Aggregator } from "../core/aggregator";
-import { oneShotQuery, runLimited } from "../core/query";
+import { oneShotQueryResult, runLimited } from "../core/query";
 import {
   buildCandidates,
+  dropDeletedCandidates,
+  recommendBackoffMs,
   recommendWindowStep,
   RecommendBudget,
   RecommendQueue,
@@ -49,6 +51,7 @@ import {
   AGGREGATION_WINDOW_MS,
   MAX_CARDS,
   RECOMMEND_BACKFILL_BELOW,
+  RECOMMEND_DELETIONS_PER_NOTE,
   RECOMMEND_DRIP_MS,
   RECOMMEND_FETCH_CONCURRENCY,
   RECOMMEND_MAX_CARDS,
@@ -161,6 +164,9 @@ export class TentacleViewer extends HTMLElement {
     lastFetchAt: number;
     lastDripAt: number;
     generation: number;
+    abort: AbortController | null;
+    failures: number;
+    retryAt: number;
   } = {
     queue: new RecommendQueue(),
     windowSec: 0,
@@ -170,7 +176,11 @@ export class TentacleViewer extends HTMLElement {
     lastFetchAt: 0,
     lastDripAt: 0,
     generation: 0,
+    abort: null,
+    failures: 0,
+    retryAt: 0,
   };
+  private saverSeen = !!this.settings.dataSaver;
 
   constructor(flavor: ViewerFlavor = browserFlavor) {
     super();
@@ -372,6 +382,12 @@ export class TentacleViewer extends HTMLElement {
   };
 
   private save() {
+    const saver = !!this.settings.dataSaver;
+    if (saver !== this.saverSeen) {
+      this.saverSeen = saver;
+      this.cancelRecommendFetch();
+      if (this.live) this.syncRecommend();
+    }
     const persisted = persistedSettings(this.settings, this.host, this.stored);
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(persisted));
@@ -558,6 +574,7 @@ export class TentacleViewer extends HTMLElement {
       void this.profileControl.ensure(ev.pubkey);
     };
     this.pool.onDelete = (id, pubkey) => {
+      this.recommend.queue.forgetId(id, pubkey);
       if (this.aggregator.retract(id, pubkey)) this.cardStage.splat(id, pubkey);
     };
     this.pool.onReaction = (ev) => {
@@ -603,9 +620,18 @@ export class TentacleViewer extends HTMLElement {
     return this.live && !this.flavor.hosted && this.settings.feed === "recommend";
   }
 
+  private cancelRecommendFetch() {
+    this.recommend.abort?.abort();
+    this.recommend.abort = null;
+    this.recommend.generation += 1;
+    this.recommend.failures = 0;
+    this.recommend.retryAt = 0;
+  }
+
   private resetRecommend(relayKey: string, lastDripAt = this.recommend.lastDripAt) {
     if (this.recommend.queue.pending()) this.aggregator.dropBacklog();
     window.clearTimeout(this.recommend.timer);
+    this.recommend.abort?.abort();
     this.recommend = {
       queue: new RecommendQueue(),
       windowSec: 0,
@@ -615,10 +641,14 @@ export class TentacleViewer extends HTMLElement {
       lastFetchAt: 0,
       lastDripAt,
       generation: this.recommend.generation + 1,
+      abort: null,
+      failures: 0,
+      retryAt: 0,
     };
   }
 
   private leaveRecommend() {
+    this.cancelRecommendFetch();
     const pending = this.recommend.queue.pending();
     if (pending) this.aggregator.dropBacklog();
     window.clearTimeout(this.recommend.timer);
@@ -692,6 +722,7 @@ export class TentacleViewer extends HTMLElement {
             ? 5000
             : Math.max(
                 this.recommend.lastFetchAt + this.recommendRefetchAfterMs() - Date.now(),
+                this.recommend.retryAt - Date.now(),
                 1000,
               ),
       );
@@ -716,12 +747,14 @@ export class TentacleViewer extends HTMLElement {
 
   private maybeFetchRecommend(): boolean {
     if (!this.recommendActive() || this.recommend.fetching) return false;
+    if (Date.now() < this.recommend.retryAt) return false;
     const relays = onRelays(this.settings);
     if (!relays.length) return false;
     const nowSec = Math.floor(Date.now() / 1000);
     this.recommend.queue.prune(nowSec);
     if (this.recommend.queue.remaining(nowSec) >= RECOMMEND_BACKFILL_BELOW) return false;
     if (
+      this.recommend.failures === 0 &&
       this.recommend.windowSec >= RECOMMEND_MAX_WINDOW_SEC &&
       Date.now() - this.recommend.lastFetchAt < this.recommendRefetchAfterMs()
     )
@@ -732,31 +765,46 @@ export class TentacleViewer extends HTMLElement {
 
   private async fetchRecommend(relays: string[]) {
     const generation = this.recommend.generation;
+    const controller = new AbortController();
     const nowSec = Math.floor(Date.now() / 1000);
+    this.recommend.abort = controller;
     this.recommend.fetching = true;
-    this.recommend.lastFetchAt = Date.now();
-    const state = { failed: false };
+    const state = { outcome: "failed" as "ok" | "partial" | "failed" | "stale" };
     try {
       const budget = new RecommendBudget(!!this.settings.dataSaver);
-      await this.digRecommend(relays, generation, nowSec, budget);
+      state.outcome = await this.digRecommend(
+        relays,
+        generation,
+        nowSec,
+        budget,
+        controller.signal,
+      );
     } catch {
-      state.failed = true;
+      state.outcome = controller.signal.aborted ? "stale" : "failed";
     } finally {
+      if (this.recommend.abort === controller) this.recommend.abort = null;
       this.recommend.fetching = false;
-      if (generation !== this.recommend.generation) {
+      if (generation !== this.recommend.generation || state.outcome === "stale") {
         if (this.recommendActive()) this.maybeFetchRecommend();
-      } else if (this.recommendActive() && state.failed) {
+      } else if (state.outcome === "ok") {
+        this.recommend.failures = 0;
+        this.recommend.retryAt = 0;
+        if (this.recommendActive()) this.rescheduleRecommend();
+      } else if (this.recommendActive()) {
+        this.recommend.failures += 1;
+        const backoff = recommendBackoffMs(this.recommend.failures);
+        this.recommend.retryAt = Date.now() + backoff;
         window.clearTimeout(this.recommend.timer);
         this.recommend.timer = 0;
         this.scheduleRecommend(
           Math.max(
-            5000,
+            backoff,
             this.recommend.lastDripAt
               ? RECOMMEND_DRIP_MS - (Date.now() - this.recommend.lastDripAt)
               : 0,
           ),
         );
-      } else if (this.recommendActive()) this.rescheduleRecommend();
+      }
     }
   }
 
@@ -765,25 +813,31 @@ export class TentacleViewer extends HTMLElement {
     generation: number,
     nowSec: number,
     budget: RecommendBudget,
-  ) {
+    signal: AbortSignal,
+  ): Promise<"ok" | "partial" | "failed" | "stale"> {
     const step = recommendWindowStep(this.recommend.windowSec, nowSec);
-    const candidates = await this.fetchRecommendSlice(
+    const slice = await this.fetchRecommendSlice(
       relays,
       step.sinceSec,
       step.untilSec,
       nowSec,
       budget,
+      signal,
     );
-    if (generation !== this.recommend.generation) return;
-    this.recommend.queue.merge(candidates, nowSec);
+    if (signal.aborted || generation !== this.recommend.generation) return "stale";
+    if (slice.status === "failed") return "failed";
+    this.recommend.queue.merge(slice.candidates, nowSec);
     this.recommend.windowSec = step.nextWindowSec;
+    this.recommend.lastFetchAt = Date.now();
     this.recommend.queue.prune(nowSec);
     if (this.recommendActive()) this.rescheduleRecommend();
+    if (slice.status === "partial") return "partial";
     if (
       this.recommend.windowSec < RECOMMEND_MAX_WINDOW_SEC &&
       this.recommend.queue.remaining(nowSec) < RECOMMEND_BACKFILL_BELOW
     )
-      await this.digRecommend(relays, generation, nowSec, budget);
+      return this.digRecommend(relays, generation, nowSec, budget, signal);
+    return "ok";
   }
 
   private async fetchRecommendSlice(
@@ -792,53 +846,105 @@ export class TentacleViewer extends HTMLElement {
     until: number | undefined,
     nowSec: number,
     budget: RecommendBudget,
-  ): Promise<RecommendCandidate[]> {
+    signal: AbortSignal,
+  ): Promise<{ candidates: RecommendCandidate[]; status: "ok" | "partial" | "failed" }> {
     const limits = budget.sliceLimits(relays.length);
     const reactions: { event: NostrEvent; relay: string }[] = [];
     const notes: { event: NostrEvent; relay: string }[] = [];
-    const noteIdCounts: number[] = [];
+    const counts = { reactions: 0, noteIds: 0, succeeded: 0 };
     const targets = relays.map((url, index) => ({ url, index }));
-    await runLimited(targets, RECOMMEND_FETCH_CONCURRENCY, async ({ url, index }) => {
-      const limit = limits.reactions[index];
-      const found = (
-        await oneShotQuery(
+    await runLimited(
+      targets,
+      RECOMMEND_FETCH_CONCURRENCY,
+      async ({ url, index }) => {
+        const limit = limits.reactions[index];
+        const found = await oneShotQueryResult(
           url,
           { kinds: [7], since, ...(until === undefined ? {} : { until }), limit },
           RECOMMEND_QUERY_TIMEOUT_MS,
           limit,
-        )
-      ).filter((ev) => ev.kind === 7);
-      reactions.push(...found.map((event) => ({ event, relay: url })));
-      const ids = [
-        ...new Set(
-          found
-            .map((ev) => reactionTargetId(ev))
-            .filter((id): id is string => !!id && /^[0-9a-f]{64}$/.test(id)),
-        ),
-      ].slice(0, limits.noteIds[index]);
-      noteIdCounts.push(ids.length);
-      const chunks = Array.from({ length: Math.ceil(ids.length / RECOMMEND_NOTE_CHUNK) }, (_, i) =>
-        ids.slice(i * RECOMMEND_NOTE_CHUNK, (i + 1) * RECOMMEND_NOTE_CHUNK),
-      );
-      const fetched = await chunks.reduce<Promise<NostrEvent[]>>(
-        async (acc, chunk) => [
-          ...(await acc),
-          ...(await oneShotQuery(
+          signal,
+        );
+        counts.reactions += found.events.length;
+        if (!found.ok) return;
+        const ids = [
+          ...new Set(
+            found.events
+              .filter((ev) => ev.kind === 7)
+              .map((ev) => reactionTargetId(ev))
+              .filter((id): id is string => !!id && /^[0-9a-f]{64}$/.test(id)),
+          ),
+        ].slice(0, limits.noteIds[index]);
+        counts.noteIds += ids.length;
+        const chunks = Array.from(
+          { length: Math.ceil(ids.length / RECOMMEND_NOTE_CHUNK) },
+          (_, i) => ids.slice(i * RECOMMEND_NOTE_CHUNK, (i + 1) * RECOMMEND_NOTE_CHUNK),
+        );
+        const fetched = await chunks.reduce<Promise<NostrEvent[] | null>>(async (acc, chunk) => {
+          const held = await acc;
+          if (held === null) return null;
+          const result = await oneShotQueryResult(
             url,
             { kinds: [1], ids: chunk },
             RECOMMEND_QUERY_TIMEOUT_MS,
             chunk.length,
-          )),
-        ],
-        Promise.resolve([]),
-      );
-      notes.push(...fetched.map((event) => ({ event, relay: url })));
-    });
-    budget.consume(
-      reactions.length,
-      noteIdCounts.reduce((sum, count) => sum + count, 0),
+            signal,
+          );
+          return result.ok ? [...held, ...result.events] : null;
+        }, Promise.resolve([]));
+        if (fetched === null) return;
+        counts.succeeded += 1;
+        reactions.push(
+          ...found.events.filter((ev) => ev.kind === 7).map((event) => ({ event, relay: url })),
+        );
+        notes.push(...fetched.map((event) => ({ event, relay: url })));
+      },
+      signal,
     );
-    return buildCandidates(reactions, notes, nowSec, RECOMMEND_MAX_WINDOW_SEC);
+    budget.consume(counts.reactions, counts.noteIds);
+    if (signal.aborted || counts.succeeded === 0) return { candidates: [], status: "failed" };
+    const candidates = buildCandidates(reactions, notes, nowSec, RECOMMEND_MAX_WINDOW_SEC);
+    const partial = counts.succeeded < relays.length;
+    if (!candidates.length) return { candidates, status: partial ? "partial" : "ok" };
+    const deletions: NostrEvent[] = [];
+    const verified = new Set<string>();
+    const deleteTargets = relays
+      .map((url) => ({
+        url,
+        own: candidates.filter((candidate) => candidate.deliveredBy.includes(url)),
+      }))
+      .filter((target) => target.own.length > 0);
+    await runLimited(
+      deleteTargets,
+      RECOMMEND_FETCH_CONCURRENCY,
+      async ({ url, own }) => {
+        const chunks = Array.from(
+          { length: Math.ceil(own.length / RECOMMEND_NOTE_CHUNK) },
+          (_, i) => own.slice(i * RECOMMEND_NOTE_CHUNK, (i + 1) * RECOMMEND_NOTE_CHUNK),
+        );
+        const relayOk = await chunks.reduce<Promise<boolean>>(async (acc, chunk) => {
+          if (!(await acc)) return false;
+          const ids = chunk.map((candidate) => candidate.event.id);
+          const authors = [...new Set(chunk.map((candidate) => candidate.event.pubkey))];
+          const result = await oneShotQueryResult(
+            url,
+            { kinds: [5], authors, "#e": ids, limit: ids.length * RECOMMEND_DELETIONS_PER_NOTE },
+            RECOMMEND_QUERY_TIMEOUT_MS,
+            ids.length * RECOMMEND_DELETIONS_PER_NOTE,
+            signal,
+          );
+          deletions.push(...result.events);
+          return result.ok;
+        }, Promise.resolve(true));
+        if (relayOk) verified.add(url);
+      },
+      signal,
+    );
+    if (signal.aborted || verified.size === 0) return { candidates: [], status: "failed" };
+    return {
+      candidates: dropDeletedCandidates(candidates, deletions, verified),
+      status: partial || verified.size < deleteTargets.length ? "partial" : "ok",
+    };
   }
 }
 

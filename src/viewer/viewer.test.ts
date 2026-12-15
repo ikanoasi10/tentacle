@@ -20,7 +20,9 @@ class FakeWS {
   send(data: string) {
     this.sent.push(JSON.parse(data) as unknown[]);
   }
+  closes = 0;
   close() {
+    this.closes++;
     this.readyState = 3;
   }
   open() {
@@ -850,7 +852,7 @@ describe("TentacleViewer recommend feed", () => {
     ws.push(["EOSE", "tentacle-oneshot"]);
   };
 
-  const feedCandidate = async () => {
+  const feedCandidate = async (deleted = false) => {
     const author = makeAuthor();
     const reactor = makeAuthor();
     const nowSec = Math.floor(Date.now() / 1000);
@@ -879,15 +881,26 @@ describe("TentacleViewer recommend feed", () => {
     expect(oneshotFilter(noteWs).ids).toEqual([note.id]);
     noteWs.push(["EVENT", "tentacle-oneshot", note]);
     noteWs.push(["EOSE", "tentacle-oneshot"]);
+    await waitFor(() => FakeWS.instances.length >= 4);
+    const deleteWs = FakeWS.instances[3];
+    expect(oneshotFilter(deleteWs).kinds).toEqual([5]);
+    if (deleted) {
+      const deletion = finalizeEvent(
+        { kind: 5, created_at: nowSec - 900, tags: [["e", note.id]], content: "" },
+        author.sk,
+      );
+      deleteWs.push(["EVENT", "tentacle-oneshot", deletion]);
+    }
+    deleteWs.push(["EOSE", "tentacle-oneshot"]);
   };
 
   it("loops a single candidate, replaying its past reaction on each show", async () => {
     const el = await mountRecommend();
     await feedCandidate();
-    await waitFor(() => FakeWS.instances.length >= 4);
-    answerEmpty(FakeWS.instances[3]);
     await waitFor(() => FakeWS.instances.length >= 5);
     answerEmpty(FakeWS.instances[4]);
+    await waitFor(() => FakeWS.instances.length >= 6);
+    answerEmpty(FakeWS.instances[5]);
     const particles = () => el.shadowRoot?.querySelectorAll(".reaction-particle").length ?? 0;
     await waitFor(() => cards(el).length === 1);
     expect(cards(el)[0].textContent).toContain("buzz loop");
@@ -899,7 +912,7 @@ describe("TentacleViewer recommend feed", () => {
     el.remove();
   }, 30000);
 
-  it("keeps one fetch in flight across a bulk relay add, then refetches within budget", async () => {
+  it("cancels the in-flight fetch on a bulk relay add, then refetches within budget", async () => {
     const el = await mountRecommend();
     const reactionWs = FakeWS.instances[1];
     expect(oneshotFilter(reactionWs).limit).toBe(1000);
@@ -912,8 +925,8 @@ describe("TentacleViewer recommend feed", () => {
       "wss://r6.example.com",
     ]);
     await sleep(300);
-    expect(FakeWS.instances).toHaveLength(8);
-    reactionWs.push(["EOSE", "tentacle-oneshot"]);
+    expect(reactionWs.closes).toBe(1);
+    expect(FakeWS.instances).toHaveLength(11);
     const limits: number[] = [];
     for (let i = 0; i < 21; i++) {
       await waitFor(() => FakeWS.instances.length > 8 + i);
@@ -931,13 +944,12 @@ describe("TentacleViewer recommend feed", () => {
     const el = await mountRecommend();
     await feedCandidate();
     await sleep(50);
-    expect(FakeWS.instances.length).toBeGreaterThanOrEqual(4);
+    expect(FakeWS.instances.length).toBeGreaterThanOrEqual(5);
     expect(cards(el).length).toBe(0);
     el.addRelays(["wss://r1.example.com"]);
-    answerEmpty(FakeWS.instances[3]);
     for (let i = 0; i < 6; i++) {
-      await waitFor(() => FakeWS.instances.length > 5 + i);
-      answerEmpty(FakeWS.instances[5 + i]);
+      await waitFor(() => FakeWS.instances.length > 6 + i);
+      answerEmpty(FakeWS.instances[6 + i]);
     }
     await sleep(1000);
     expect(cards(el).length).toBe(0);
@@ -1001,6 +1013,8 @@ describe("TentacleViewer recommend feed", () => {
     expect((noteReq![2] as { kinds: number[]; ids: string[] }).ids).toEqual([note.id]);
     noteWs.push(["EVENT", "tentacle-oneshot", note]);
     noteWs.push(["EOSE", "tentacle-oneshot"]);
+    await waitFor(() => FakeWS.instances.length >= 4);
+    answerEmpty(FakeWS.instances[3]);
     await waitFor(() => cards(el).length === 1);
     const saved = JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}") as {
       recommendSeen?: string[];
@@ -1012,4 +1026,63 @@ describe("TentacleViewer recommend feed", () => {
     expect(cards(el).length).toBe(1);
     el.remove();
   }, 20000);
+
+  it("does not resurrect a note its author already deleted", async () => {
+    const el = await mountRecommend();
+    await feedCandidate(true);
+    await waitFor(() => FakeWS.instances.length >= 5);
+    answerEmpty(FakeWS.instances[4]);
+    await waitFor(() => FakeWS.instances.length >= 6);
+    answerEmpty(FakeWS.instances[5]);
+    await sleep(1000);
+    expect(cards(el).length).toBe(0);
+    el.remove();
+  }, 30000);
+
+  it("treats an auth failure as failure, not as an empty window", async () => {
+    const el = await mountRecommend();
+    const reactionWs = FakeWS.instances[1];
+    oneshotFilter(reactionWs);
+    reactionWs.push(["AUTH", "challenge"]);
+    reactionWs.push(["CLOSED", "tentacle-oneshot", "auth-required: sign in"]);
+    await sleep(800);
+    expect(FakeWS.instances).toHaveLength(2);
+    expect(cards(el).length).toBe(0);
+    el.remove();
+  }, 30000);
+
+  it("advances the window on a partial success while one relay fails auth", async () => {
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({
+        relays: [
+          { url: "wss://r0.example.com", on: true },
+          { url: "wss://r1.example.com", on: true },
+        ],
+        positions: {},
+        feed: "recommend",
+      }),
+    );
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
+    await waitFor(() => FakeWS.instances.length >= 4);
+    const authWs = FakeWS.instances[2];
+    oneshotFilter(authWs);
+    authWs.push(["CLOSED", "tentacle-oneshot", "auth-required: sign in"]);
+    answerEmpty(FakeWS.instances[3]);
+    await waitFor(() => FakeWS.instances.length >= 6, 20000);
+    expect(oneshotFilter(FakeWS.instances[4]).kinds).toEqual([7]);
+    el.remove();
+  }, 30000);
+
+  it("cancels the in-flight fetch when the viewer disconnects", async () => {
+    const el = await mountRecommend();
+    const reactionWs = FakeWS.instances[1];
+    oneshotFilter(reactionWs);
+    el.remove();
+    expect(reactionWs.closes).toBe(1);
+    await sleep(300);
+    expect(FakeWS.instances).toHaveLength(2);
+  }, 30000);
 });

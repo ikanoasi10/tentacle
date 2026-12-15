@@ -2,6 +2,8 @@ import {
   RECOMMEND_DISCOVERY_EVERY,
   RECOMMEND_DISCOVERY_REACTIONS,
   RECOMMEND_DISCOVERY_WINDOW_SEC,
+  RECOMMEND_FETCH_BACKOFF_BASE_MS,
+  RECOMMEND_FETCH_BACKOFF_MAX_MS,
   RECOMMEND_FRESH_BUCKET_SEC,
   RECOMMEND_FUTURE_SKEW_SEC,
   RECOMMEND_MAIN_MIN_REACTIONS,
@@ -187,6 +189,32 @@ export function recommendWindowStep(windowSec: number, nowSec: number): Recommen
   };
 }
 
+export function recommendBackoffMs(failures: number): number {
+  return Math.min(
+    RECOMMEND_FETCH_BACKOFF_BASE_MS * 2 ** Math.max(0, failures - 1),
+    RECOMMEND_FETCH_BACKOFF_MAX_MS,
+  );
+}
+
+export function dropDeletedCandidates(
+  candidates: RecommendCandidate[],
+  deletions: NostrEvent[],
+  verifiedRelays: ReadonlySet<string>,
+): RecommendCandidate[] {
+  const deletedBy = deletions.reduce((map, ev) => {
+    if (ev.kind !== 5) return map;
+    ev.tags.forEach((tag) => {
+      if (tag[0] === "e" && tag[1]) map.set(tag[1], [...(map.get(tag[1]) ?? []), ev.pubkey]);
+    });
+    return map;
+  }, new Map<string, string[]>());
+  return candidates.filter(
+    (candidate) =>
+      !(deletedBy.get(candidate.event.id) ?? []).includes(candidate.event.pubkey) &&
+      candidate.deliveredBy.some((relay) => verifiedRelays.has(relay)),
+  );
+}
+
 function normalize(candidate: RecommendCandidate): RecommendCandidate {
   return {
     event: candidate.event,
@@ -359,6 +387,12 @@ export class RecommendQueue {
   forget(id: string): void {
     this.pool.delete(id);
     if (this.reservedId === id) this.reservedId = null;
+  }
+
+  forgetId(id: string, pubkey: string): void {
+    const entry = this.pool.get(id);
+    if (!entry || entry.candidate.event.pubkey !== pubkey) return;
+    this.forget(id);
   }
 
   prune(nowSec: number): void {

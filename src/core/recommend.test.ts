@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   buildCandidates,
   candidateFrame,
+  dropDeletedCandidates,
   evictRecommendEntries,
   mergeRecommendEntries,
   pickRecommendEntry,
   pruneRecommendEntries,
+  recommendBackoffMs,
   recommendWindowStep,
   RecommendBudget,
   RecommendQueue,
@@ -1305,5 +1307,76 @@ describe("RecommendBudget", () => {
     expect(budget.sliceLimits(1)).toEqual({ reactions: [1000], noteIds: [990] });
     budget.consume(999999, 999999);
     expect(budget.sliceLimits(2)).toEqual({ reactions: [0, 0], noteIds: [0, 0] });
+  });
+});
+
+describe("dropDeletedCandidates", () => {
+  const candidate = (id: string, author: string, deliveredBy: string[]): RecommendCandidate => ({
+    event: note(id, { author }),
+    deliveredBy,
+    reactors: ["r1", "r2"],
+    reactionEvents: [],
+  });
+  const deletion = (target: string, author: string): NostrEvent =>
+    note(`del-${target}-${author}`, { author, kind: 5, tags: [["e", target]] });
+
+  it("drops a candidate deleted by its own author", () => {
+    const kept = dropDeletedCandidates(
+      [candidate("a", "alice", [RELAY]), candidate("b", "bob", [RELAY])],
+      [deletion("a", "alice")],
+      new Set([RELAY]),
+    );
+    expect(ids(kept)).toEqual(["b"]);
+  });
+
+  it("still drops when a stranger's deletion arrives after the author's", () => {
+    const kept = dropDeletedCandidates(
+      [candidate("a", "alice", [RELAY])],
+      [deletion("a", "alice"), deletion("a", "mallory")],
+      new Set([RELAY]),
+    );
+    expect(ids(kept)).toEqual([]);
+  });
+
+  it("ignores a deletion signed by someone else", () => {
+    const kept = dropDeletedCandidates(
+      [candidate("a", "alice", [RELAY])],
+      [deletion("a", "mallory")],
+      new Set([RELAY]),
+    );
+    expect(ids(kept)).toEqual(["a"]);
+  });
+
+  it("drops a candidate no delivering relay could verify", () => {
+    const kept = dropDeletedCandidates(
+      [
+        candidate("a", "alice", ["wss://down.example.com"]),
+        candidate("b", "bob", ["wss://down.example.com", RELAY]),
+      ],
+      [],
+      new Set([RELAY]),
+    );
+    expect(ids(kept)).toEqual(["b"]);
+  });
+});
+
+describe("recommendBackoffMs", () => {
+  it("doubles from the base and caps", () => {
+    expect(recommendBackoffMs(1)).toBe(5000);
+    expect(recommendBackoffMs(2)).toBe(10000);
+    expect(recommendBackoffMs(3)).toBe(20000);
+    expect(recommendBackoffMs(20)).toBe(60000);
+  });
+});
+
+describe("RecommendQueue forgetId", () => {
+  it("removes only the author's own candidate", () => {
+    const queue = new RecommendQueue();
+    const [built] = build(reactionsFor("a", 2), [note("a")]);
+    queue.merge([built], NOW);
+    queue.forgetId("a", "mallory");
+    expect(queue.total(NOW)).toBe(1);
+    queue.forgetId("a", "author");
+    expect(queue.total(NOW)).toBe(0);
   });
 });
