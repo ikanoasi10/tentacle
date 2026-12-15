@@ -76,13 +76,12 @@ export class SettingsPanel {
   }
 
   showLogin() {
-    const el = this.importEl();
-    if (el) el.hidden = false;
+    this.syncImport();
   }
 
   syncImport() {
     const el = this.importEl();
-    if (el && this.deps.loginEnabled()) el.hidden = false;
+    if (el) el.hidden = !(this.deps.loginEnabled() || this.settings.pubkey);
   }
 
   wireImport() {

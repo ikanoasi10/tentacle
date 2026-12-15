@@ -11,18 +11,14 @@ Object.defineProperty(window, "indexedDB", {
   configurable: true,
 });
 
+try {
+  const pk = await Promise.race([
+    window.napplet?.identity?.getPublicKey(),
+    new Promise<undefined>((resolve) => window.setTimeout(() => resolve(undefined), 3000)),
+  ]);
+  if (pk) document.querySelector("tentacle-viewer")?.setAttribute("pubkey", pk);
+} catch {}
+
 const { defineViewer } = await import("../viewer/viewer");
 defineViewer(nappletFlavor());
 document.getElementById("boot")?.remove();
-
-interface NappletViewerEl extends HTMLElement {
-  setPubkey?: (v: string) => boolean;
-}
-
-try {
-  const pk = await window.napplet?.identity?.getPublicKey();
-  if (pk) {
-    const el = document.querySelector("tentacle-viewer") as NappletViewerEl | null;
-    el?.setPubkey?.(pk);
-  }
-} catch {}

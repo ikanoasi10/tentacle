@@ -95,7 +95,7 @@ export function loadSettings(): Settings {
 export interface HostConfig {
   relays?: RelayEntry[];
   addedRelays?: string[];
-  pubkey?: string;
+  externalKey?: boolean;
   theme?: string;
 }
 
@@ -110,8 +110,8 @@ export function persistedSettings(
     relays: host.relays
       ? stored.relays
       : settings.relays.filter((r) => storedUrls.has(r.url) || !host.addedRelays?.includes(r.url)),
-    pubkey: host.pubkey ? stored.pubkey : settings.pubkey,
-    followees: host.pubkey ? stored.followees : settings.followees,
+    pubkey: host.externalKey ? stored.pubkey : settings.pubkey,
+    followees: host.externalKey ? stored.followees : settings.followees,
     theme: host.theme ? stored.theme : settings.theme,
   };
 }

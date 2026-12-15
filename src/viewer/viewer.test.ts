@@ -479,8 +479,8 @@ describe("TentacleViewer follow feed", () => {
       pubkey?: string;
       followees?: string[];
     };
-    expect(saved.pubkey).toBeUndefined();
-    expect(saved.followees).toBeUndefined();
+    expect(saved.pubkey).toBe(me.pk);
+    expect(saved.followees).toEqual([other.pk]);
   });
 
   it("defers the card sweep on the first switch until kind:3 arrives", async () => {
@@ -1220,7 +1220,7 @@ describe("TentacleViewer auto-login", () => {
     el.remove();
   });
 
-  it("applies the host key without saving it, and nlAuth logout restores the stored key", async () => {
+  it("applies the host key without saving it, and nlAuth logout returns to guest", async () => {
     const stored = makeAuthor();
     const host = makeAuthor();
     seedStored(stored.pk);
@@ -1231,7 +1231,7 @@ describe("TentacleViewer auto-login", () => {
     await waitFor(() => keyColor(el) === rgbOf(host.pk));
     expect(savedPubkey()).toBe(stored.pk);
     nlAuth("logout");
-    await waitFor(() => keyColor(el) === rgbOf(stored.pk));
+    await waitFor(() => accountHidden(el));
     expect(savedPubkey()).toBe(stored.pk);
     expect(nlLogout).not.toHaveBeenCalled();
     document.removeEventListener("nlLogout", nlLogout);
@@ -1269,31 +1269,42 @@ describe("TentacleViewer auto-login", () => {
     el.remove();
   });
 
-  it("lets a pubkey attribute win over auto-login", async () => {
+  it("rejects combining pubkey and auto-login", async () => {
+    seedStored(makeAuthor().pk);
     const fixed = makeAuthor();
-    const host = makeAuthor();
-    setNostr(async () => host.pk);
-    const el = await mountAuto({ "auto-login": "", pubkey: fixed.pk });
-    await sleep(50);
-    expect(keyColor(el)).toBe(rgbOf(fixed.pk));
-    nlAuth("logout");
-    await sleep(50);
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    el.setAttribute("auto-login", "");
+    el.setAttribute("pubkey", fixed.pk);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    document.body.appendChild(el);
+    expect(error).toHaveBeenCalledWith(expect.stringMatching(/cannot be combined/));
+    expect(el.shadowRoot?.querySelector(".stage")).toBeNull();
+    expect(() =>
+      (el as unknown as { setPubkey: (v: string) => boolean }).setPubkey(fixed.pk),
+    ).toThrow(/not connected/);
+    error.mockRestore();
+    el.remove();
+    el.removeAttribute("auto-login");
+    document.body.appendChild(el);
+    await flush();
     expect(keyColor(el)).toBe(rgbOf(fixed.pk));
     el.remove();
   });
 
-  it("lets setPubkey win over auto-login and ignores nlAuth logout for it", async () => {
+  it("rejects key methods in auto-login mode", async () => {
     const host = makeAuthor();
     const fixed = makeAuthor();
     setNostr(async () => host.pk);
-    const el = await mountAuto({ "auto-login": "" });
+    const el = (await mountAuto({ "auto-login": "" })) as ViewerEl & {
+      setPubkey: (v: string) => boolean;
+      clearPubkey: () => void;
+      enableLogin: () => void;
+    };
     await waitFor(() => keyColor(el) === rgbOf(host.pk));
-    (el as unknown as { setPubkey: (v: string) => boolean }).setPubkey(fixed.pk);
-    expect(keyColor(el)).toBe(rgbOf(fixed.pk));
-    nlAuth("logout");
-    await sleep(50);
-    expect(keyColor(el)).toBe(rgbOf(fixed.pk));
-    expect(savedPubkey()).toBeUndefined();
+    expect(() => el.setPubkey(fixed.pk)).toThrow(/auto-login/);
+    expect(() => el.clearPubkey()).toThrow(/auto-login/);
+    expect(() => el.enableLogin()).toThrow(/auto-login/);
+    expect(keyColor(el)).toBe(rgbOf(host.pk));
     el.remove();
   });
 
@@ -1316,24 +1327,35 @@ describe("TentacleViewer auto-login", () => {
     el.remove();
   });
 
-  it("starts when the attribute is added and clears its key when removed", async () => {
+  it("ignores auto-login added after connection in self mode", async () => {
     const host = makeAuthor();
     const nostr = setNostr(async () => host.pk);
     const el = await mountAuto();
     await sleep(50);
-    expect(nostr.getPublicKey).not.toHaveBeenCalled();
     el.setAttribute("auto-login", "");
+    await sleep(50);
+    expect(nostr.getPublicKey).not.toHaveBeenCalled();
+    expect(accountHidden(el)).toBe(true);
+    el.remove();
+  });
+
+  it("clears its key when auto-login is removed and restarts when re-added", async () => {
+    const host = makeAuthor();
+    setNostr(async () => host.pk);
+    const el = await mountAuto({ "auto-login": "" });
     await waitFor(() => keyColor(el) === rgbOf(host.pk));
     el.removeAttribute("auto-login");
     await waitFor(() => accountHidden(el));
     expect(savedPubkey()).toBeUndefined();
+    el.setAttribute("auto-login", "");
+    await waitFor(() => keyColor(el) === rgbOf(host.pk));
     el.remove();
   });
 });
 
-describe("TentacleViewer pubkey attribute, queue and events", () => {
+describe("TentacleViewer key modes and events", () => {
   type KeyEl = ViewerEl & {
-    setPubkey: (v: string, options?: { persist?: boolean }) => boolean;
+    setPubkey: (v: string) => boolean;
     clearPubkey: () => void;
     enableLogin: () => void;
   };
@@ -1400,14 +1422,19 @@ describe("TentacleViewer pubkey attribute, queue and events", () => {
     expect(savedPubkey()).toBe(stored.pk);
     el.setAttribute("pubkey", "not-a-key");
     await flush();
+    expect(accountHidden(el)).toBe(true);
+    el.setAttribute("pubkey", second.pk);
+    await flush();
     expect(keyColor(el)).toBe(rgbOf(second.pk));
     el.removeAttribute("pubkey");
     await flush();
-    expect(keyColor(el)).toBe(rgbOf(stored.pk));
+    expect(accountHidden(el)).toBe(true);
     expect(savedPubkey()).toBe(stored.pk);
     expect(changes.seen.map((c) => (c.detail as { pubkey: string | null }).pubkey)).toEqual([
       second.pk,
-      stored.pk,
+      null,
+      second.pk,
+      null,
     ]);
     changes.stop();
     el.remove();
@@ -1423,89 +1450,40 @@ describe("TentacleViewer pubkey attribute, queue and events", () => {
     el.removeAttribute("pubkey");
     document.body.appendChild(el);
     await flush();
-    expect(keyColor(el)).toBe(rgbOf(stored.pk));
+    expect(accountHidden(el)).toBe(true);
     expect(savedPubkey()).toBe(stored.pk);
     el.remove();
   });
 
-  it("removing the attribute does not clear a key set later with setPubkey", async () => {
+  it("rejects key methods in pubkey attribute mode", async () => {
     const attr = makeAuthor();
     const fixed = makeAuthor();
     const el = await mountKey({ pubkey: attr.pk });
-    expect(el.setPubkey(fixed.pk)).toBe(true);
-    el.removeAttribute("pubkey");
+    expect(() => el.setPubkey(fixed.pk)).toThrow(/pubkey/);
+    expect(() => el.clearPubkey()).toThrow(/pubkey/);
+    expect(() => el.enableLogin()).toThrow(/pubkey/);
+    el.setAttribute("auto-login", "");
     await flush();
-    expect(keyColor(el)).toBe(rgbOf(fixed.pk));
+    expect(keyColor(el)).toBe(rgbOf(attr.pk));
     el.remove();
   });
 
-  it("queues setPubkey before connection and applies it without saving", async () => {
-    const stored = makeAuthor();
-    const queued = makeAuthor();
-    seedStored(stored.pk);
+  it("throws for every method before connection", () => {
     const el = document.createElement("tentacle-viewer") as KeyEl;
-    expect(el.setPubkey("not-a-key")).toBe(false);
-    expect(el.setPubkey(npubEncode(queued.pk))).toBe(true);
-    const changes: (string | null)[] = [];
-    el.addEventListener("tentacle-pubkey-change", (e) =>
-      changes.push((e as CustomEvent<{ pubkey: string | null }>).detail.pubkey),
-    );
-    document.body.appendChild(el);
-    await flush();
-    expect(keyColor(el)).toBe(rgbOf(queued.pk));
-    expect(savedPubkey()).toBe(stored.pk);
-    expect(changes).toEqual([queued.pk]);
-    el.remove();
+    const me = makeAuthor();
+    expect(() => el.setPubkey(me.pk)).toThrow(/not connected/);
+    expect(() => el.clearPubkey()).toThrow(/not connected/);
+    expect(() => el.enableLogin()).toThrow(/not connected/);
+    expect(() => el.addRelays(["wss://relay.example.com"])).toThrow(/not connected/);
   });
 
-  it("queued setPubkey wins over the pubkey attribute", async () => {
+  it("ignores a pubkey attribute added after connection in self mode", async () => {
     const attr = makeAuthor();
-    const queued = makeAuthor();
-    const el = document.createElement("tentacle-viewer") as KeyEl;
+    const el = await mountKey();
     el.setAttribute("pubkey", attr.pk);
-    expect(el.setPubkey(queued.pk)).toBe(true);
-    document.body.appendChild(el);
-    await flush();
-    expect(keyColor(el)).toBe(rgbOf(queued.pk));
-    el.remove();
-  });
-
-  it("queues clearPubkey before connection, cancelling a queued set and the saved key", async () => {
-    const stored = makeAuthor();
-    const queued = makeAuthor();
-    seedStored(stored.pk);
-    const el = document.createElement("tentacle-viewer") as KeyEl;
-    expect(el.setPubkey(queued.pk)).toBe(true);
-    el.clearPubkey();
-    document.body.appendChild(el);
     await flush();
     expect(accountHidden(el)).toBe(true);
     expect(savedPubkey()).toBeUndefined();
-    el.remove();
-  });
-
-  it("a queued set after a queued clear applies on connection", async () => {
-    const queued = makeAuthor();
-    const el = document.createElement("tentacle-viewer") as KeyEl;
-    el.clearPubkey();
-    expect(el.setPubkey(queued.pk)).toBe(true);
-    document.body.appendChild(el);
-    await flush();
-    expect(keyColor(el)).toBe(rgbOf(queued.pk));
-    expect(savedPubkey()).toBeUndefined();
-    el.remove();
-  });
-
-  it("queues setPubkey while disconnected for the next connection", async () => {
-    const first = makeAuthor();
-    const second = makeAuthor();
-    const el = await mountKey();
-    expect(el.setPubkey(first.pk)).toBe(true);
-    el.remove();
-    expect(el.setPubkey(second.pk)).toBe(true);
-    document.body.appendChild(el);
-    await flush();
-    expect(keyColor(el)).toBe(rgbOf(second.pk));
     el.remove();
   });
 
@@ -1533,68 +1511,29 @@ describe("TentacleViewer pubkey attribute, queue and events", () => {
     }
   });
 
-  it("still throws for enableLogin and addRelays before connection", () => {
-    const el = document.createElement("tentacle-viewer") as KeyEl;
-    expect(() => el.enableLogin()).toThrow();
-    expect(() => el.addRelays(["wss://relay.example.com"])).toThrow();
-  });
-
-  it("saves a setPubkey key only with persist:true, regardless of enableLogin", async () => {
+  it("saves the key set with setPubkey in self mode and clears it with clearPubkey", async () => {
     const stored = makeAuthor();
-    const host = makeAuthor();
-    const official = makeAuthor();
-    const later = makeAuthor();
+    const next = makeAuthor();
     seedStored(stored.pk);
     const el = await mountKey();
-    el.enableLogin();
-    expect(el.setPubkey(host.pk)).toBe(true);
-    expect(keyColor(el)).toBe(rgbOf(host.pk));
+    expect(keyColor(el)).toBe(rgbOf(stored.pk));
+    expect(el.setPubkey("not-a-key")).toBe(false);
+    expect(el.setPubkey(stored.pk)).toBe(true);
     expect(savedPubkey()).toBe(stored.pk);
-    expect(el.setPubkey(official.pk, { persist: true })).toBe(true);
-    expect(keyColor(el)).toBe(rgbOf(official.pk));
-    expect(savedPubkey()).toBe(official.pk);
-    expect(el.setPubkey(later.pk, { persist: false })).toBe(true);
-    expect(keyColor(el)).toBe(rgbOf(later.pk));
-    expect(savedPubkey()).toBe(official.pk);
+    expect(el.setPubkey(npubEncode(next.pk))).toBe(true);
+    expect(keyColor(el)).toBe(rgbOf(next.pk));
+    expect(savedPubkey()).toBe(next.pk);
     el.clearPubkey();
     expect(accountHidden(el)).toBe(true);
     expect(savedPubkey()).toBeUndefined();
     el.remove();
   });
 
-  it("queues a persist:true setPubkey before connection and saves it without enableLogin", async () => {
+  it("logging out from the feed clears the saved key in self mode", async () => {
     const stored = makeAuthor();
-    const queued = makeAuthor();
-    seedStored(stored.pk);
-    const el = document.createElement("tentacle-viewer") as KeyEl;
-    expect(el.setPubkey(queued.pk, { persist: true })).toBe(true);
-    document.body.appendChild(el);
-    await flush();
-    expect(keyColor(el)).toBe(rgbOf(queued.pk));
-    expect(savedPubkey()).toBe(queued.pk);
-    el.remove();
-  });
-
-  it("clearPubkey clears the saved key under a host key instead of restoring it", async () => {
-    const stored = makeAuthor();
-    const attr = makeAuthor();
-    seedStored(stored.pk);
-    const el = await mountKey({ pubkey: attr.pk });
-    expect(keyColor(el)).toBe(rgbOf(attr.pk));
-    el.clearPubkey();
-    expect(accountHidden(el)).toBe(true);
-    expect(savedPubkey()).toBeUndefined();
-    el.remove();
-  });
-
-  it("logging out from the feed clears the saved key under a host key", async () => {
-    const stored = makeAuthor();
-    const host = makeAuthor();
     seedStored(stored.pk);
     const el = await mountKey();
     el.enableLogin();
-    expect(el.setPubkey(host.pk)).toBe(true);
-    expect(savedPubkey()).toBe(stored.pk);
     const wrap = el.shadowRoot?.querySelector(".feedaccount ui-button") as HTMLElement | null;
     expect(wrap).not.toBeNull();
     wrap?.dispatchEvent(new Event("action"));
@@ -1617,7 +1556,7 @@ describe("TentacleViewer pubkey attribute, queue and events", () => {
     document.body.removeEventListener("tentacle-ready", fn);
     expect(seen).toEqual([
       {
-        detail: { pubkey: attr.pk, relays: ["wss://relay.example.com"] },
+        detail: { pubkey: attr.pk, keyMode: "host", relays: ["wss://relay.example.com"] },
         bubbles: true,
         composed: true,
       },
@@ -1635,8 +1574,8 @@ describe("TentacleViewer pubkey attribute, queue and events", () => {
     await flush();
     document.body.removeEventListener("tentacle-ready", fn);
     expect(details).toEqual([
-      { pubkey: null, relays: [] },
-      { pubkey: null, relays: [] },
+      { pubkey: null, keyMode: "self", relays: [] },
+      { pubkey: null, keyMode: "self", relays: [] },
     ]);
     el.remove();
   });
@@ -1656,6 +1595,8 @@ describe("TentacleViewer pubkey attribute, queue and events", () => {
       { detail: { pubkey: null }, bubbles: true, composed: true },
     ]);
     expect(savedPubkey()).toBeUndefined();
+    expect(el.setPubkey(me.pk)).toBe(true);
+    expect(savedPubkey()).toBe(me.pk);
     changes.stop();
     el.remove();
   });
