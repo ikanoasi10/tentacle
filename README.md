@@ -30,25 +30,35 @@ The element needs an explicit height.
 
 ### Attributes
 
-- `relays`: comma-separated relay URLs. When set, they are the relay set and cannot be changed in the UI. When omitted, the settings saved on the same origin (what was added or removed in the UI) are used
-- `pubkey`: hex or npub. Fixes whose follow feed is shown; no login UI is shown. Changing it switches the follow feed, and removing it clears that key (back to a saved key, if any). Invalid values are ignored. The key is host-owned and is not saved
-- `auto-login`: when present, the viewer reads the host page's `window.nostr` (NIP-07 / nostr-login) with `getPublicKey()` only — it never signs — and uses that public key for the follow feed. The key is host-owned and is not saved; an `nlAuth` logout clears it again. Without this attribute nothing is read. If a `pubkey` attribute or `setPubkey()` fixes the key, that wins
-- `theme`: fixes the theme to `light` / `dark` (the theme switch button is not shown)
+All attributes are optional.
+
+- `relays`: comma-separated relay URLs. When set, they are the relay set and cannot be changed in the UI. When omitted, viewers can change relays in the UI (the settings saved on the same origin are used)
+- `pubkey`: hex or npub. Fixes the key source to this attribute (see "Key source" below). When omitted, no key is taken from this attribute
+- `auto-login`: when present, fixes the key source to the host page's login session (see "Key source" below). When omitted, `window.nostr` is not read
+- `theme`: fixes the theme to `light` / `dark` (the theme switch button is not shown). When omitted, the saved theme setting is used
 - `lang`: UI language (`ja` / `en`). When omitted, it follows the page's `<html lang>`, and falls back to Japanese if that is absent too. Unsupported languages fall back to English
 
-Even without attributes, viewers can change relays in the UI. The login button is not shown by default (the live site loads nostr-login and enables it with `enableLogin()`). When embedding, use the `pubkey` attribute or `setPubkey()`.
+### Key source
+
+The key has exactly one source, decided when the element is first connected and fixed from then on:
+
+1. With a `pubkey` attribute: that key is used. Changing the attribute switches the key; removing it or giving an invalid value returns to guest. The key is not saved and never overwrites a saved key
+2. With an `auto-login` attribute: the host page's `window.nostr` (NIP-07 / nostr-login) is read with `getPublicKey()` only — it never signs — and that key is used. An `nlAuth` logout or removing the attribute returns to guest. The key is not saved and never overwrites a saved key
+3. With neither: the saved key (if any) is used. A key set with `setPubkey()` is saved, and `clearPubkey()` deletes it. The login UI is shown only after `enableLogin()` is called
+
+`pubkey` and `auto-login` cannot be combined: with both present at first connection the element stays inert and an error is logged to the console (remove one and reconnect to recover). Presence is what counts, so `pubkey=""` and `auto-login="false"` still fix that source. A `pubkey` / `auto-login` attribute added after connection only takes effect when it matches the source (changing `pubkey` in case 1, toggling `auto-login` in case 2).
 
 ### Methods
 
-`setPubkey()` / `clearPubkey()` may be called before the element is connected; the last call is queued and applied on connection (`setPubkey()` returns whether the value is a valid key). Other methods throw if called before connection. A key set with `setPubkey()` is host-owned and is not saved, whether or not `enableLogin()` was called; only `setPubkey(pubkey, { persist: true })` saves it. Removing the `pubkey` attribute or logging out of auto-login clears that host-owned key and returns to a saved key, if any, while `clearPubkey()` clears the saved key too and returns to a guest.
+Call methods after the element is connected; calling them before connection throws.
 
-- `setPubkey(pubkey, { persist }?)` / `clearPubkey()`: set and clear the public key (hex or npub); `persist: true` saves the key, otherwise it is host-owned and not saved
-- `enableLogin()`: show the login UI. The host page loads nostr-login; pressing a login button dispatches the standard `nlLaunch` event (`detail: "welcome-login"`) on `document`
+- `setPubkey(pubkey)` / `clearPubkey()`: set and clear the public key (hex or npub). Only available in case 3, and the key is saved. An invalid value makes `setPubkey()` return `false` and leaves the key unchanged. In cases 1 and 2 they throw
+- `enableLogin()`: show the login UI. Only available in case 3. The host page loads nostr-login; pressing a login button dispatches the standard `nlLaunch` event (`detail: "welcome-login"`) on `document`. Applying the result is also the host's job: on `nlAuth` login / signup, pass `window.nostr.getPublicKey()` to `setPubkey()`, and call `clearPubkey()` on logout
 - `addRelays(urls)`: add relays
 
 ### Events
 
-- `tentacle-ready`: fired once the element is connected, with `detail: { pubkey, relays }` (`pubkey` is `null` for a guest)
+- `tentacle-ready`: fired each time the element is connected, with `detail: { pubkey, keyMode, relays }` (`pubkey` is `null` for a guest; `keyMode` is `"host"`, `"auto"`, or `"self"`. In case 2 `pubkey` stays `null` until the key is fetched, then `tentacle-pubkey-change` fires)
 - `tentacle-pubkey-change`: fired when the effective public key changes, with `detail: { pubkey }` (`null` for a guest)
 
 Both events bubble and are composed.

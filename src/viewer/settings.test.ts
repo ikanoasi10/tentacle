@@ -71,7 +71,7 @@ describe("persistedSettings", () => {
     };
     const out = persistedSettings(
       settings,
-      { relays: settings.relays, pubkey: settings.pubkey, theme: settings.theme },
+      { relays: settings.relays, externalKey: true, theme: settings.theme },
       stored,
     );
     expect(out.relays).toEqual(stored.relays);

@@ -16,7 +16,7 @@ interface Nip07 {
 }
 
 interface TentacleViewerEl extends HTMLElement {
-  setPubkey?: (v: string, options?: { persist?: boolean }) => boolean;
+  setPubkey?: (v: string) => boolean;
   clearPubkey?: () => void;
   addRelays?: (urls: string[]) => void;
   enableLogin?: () => void;
@@ -34,14 +34,14 @@ const authState = { selfLogout: false, timer: 0 };
 document.addEventListener("nlAuth", async (e) => {
   const detail = (e as CustomEvent).detail as { type?: string } | undefined;
   const viewer = document.querySelector("tentacle-viewer") as TentacleViewerEl | null;
-  if (!viewer) return;
+  if (!viewer?.isConnected) return;
   if (detail?.type === "login" || detail?.type === "signup") {
     const nostr = (window as unknown as { nostr?: Nip07 }).nostr;
     if (!nostr) return;
     try {
       const pk = await nostr.getPublicKey();
       if (pk) {
-        viewer.setPubkey?.(pk, { persist: true });
+        viewer.setPubkey?.(pk);
         authState.selfLogout = true;
         window.clearTimeout(authState.timer);
         authState.timer = window.setTimeout(() => {
