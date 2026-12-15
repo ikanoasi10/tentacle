@@ -26,7 +26,7 @@ import { shellHtml } from "./shell.view";
 
 import { feedMode, loadSettings, onRelays, persistedSettings, type HostConfig } from "./settings";
 import { ProfileStore, RelayListStore } from "../core/stores";
-import { normalizeRelayUrl, pubkeyFromBech32 } from "../core/text";
+import { normalizeRelayUrl, parsePubkey } from "../core/text";
 import { BombControl } from "./bomb/bomb";
 import { browserFlavor } from "./browser-flavor";
 import type { ViewerFlavor } from "./flavor";
@@ -129,6 +129,9 @@ export class TentacleViewer extends HTMLElement {
   private live = false;
   private loginEnabled = false;
   private keySource: "stored" | "host" | "auto" | null = this.settings.pubkey ? "stored" : null;
+  private attrPubkey: string | null = null;
+  private pendingKey: { kind: "set"; value: string } | { kind: "clear" } | null = null;
+  private localeRefreshing = false;
   private autoLogin = new AutoLoginControl({
     nostr: () => (window as unknown as { nostr?: Nip07Like }).nostr,
     apply: (pubkey) => this.applyAutoPubkey(pubkey),
@@ -212,6 +215,7 @@ export class TentacleViewer extends HTMLElement {
     this.pool.setRelays(onRelays(this.settings));
     this.identity.applyFeed();
     this.empty.update();
+    this.applyPendingKey();
     this.cardStage.start();
     this.boot?.finish(
       Promise.all([
@@ -225,6 +229,14 @@ export class TentacleViewer extends HTMLElement {
     this.buzz.sync();
     if (this.hasAttribute("auto-login")) this.autoLogin.start();
     else this.clearAutoPubkey();
+    if (!this.localeRefreshing)
+      this.dispatchEvent(
+        new CustomEvent("tentacle-ready", {
+          detail: { pubkey: this.settings.pubkey ?? null, relays: onRelays(this.settings) },
+          bubbles: true,
+          composed: true,
+        }),
+      );
   }
 
   private readAttributes() {
@@ -239,17 +251,24 @@ export class TentacleViewer extends HTMLElement {
       this.host.relays = [...new Set(urls)].map((url) => ({ url, on: true }));
       this.settings.relays = this.host.relays.map((r) => ({ ...r }));
     }
-    const pkAttr = this.getAttribute("pubkey")?.trim();
+    const pkAttr = this.getAttribute("pubkey");
     if (pkAttr) {
-      const pk = /^[0-9a-f]{64}$/.test(pkAttr) ? pkAttr : pubkeyFromBech32(pkAttr);
+      const pk = parsePubkey(pkAttr);
       if (pk) {
         this.host.pubkey = pk;
+        this.attrPubkey = pk;
         this.keySource = "host";
         if (pk !== this.settings.pubkey) {
           this.settings.pubkey = pk;
           delete this.settings.followees;
         }
       }
+    } else if (this.keySource === "host" && this.settings.pubkey === this.attrPubkey) {
+      this.attrPubkey = null;
+      this.host.pubkey = undefined;
+      this.settings.pubkey = this.stored.pubkey;
+      this.settings.followees = this.stored.followees;
+      this.keySource = this.settings.pubkey ? "stored" : null;
     }
   }
 
@@ -305,9 +324,28 @@ export class TentacleViewer extends HTMLElement {
     });
   }
 
-  static observedAttributes = ["lang", "auto-login"];
+  static observedAttributes = ["lang", "auto-login", "pubkey"];
 
-  attributeChangedCallback(name: string) {
+  attributeChangedCallback(name: string, _oldValue: string | null, newValue: string | null) {
+    if (name === "pubkey") {
+      if (!this.live || this.inert) return;
+      if (newValue === null) {
+        const wasAttrKey = this.keySource === "host" && this.settings.pubkey === this.attrPubkey;
+        this.attrPubkey = null;
+        if (wasAttrKey) this.clearAppliedPubkey();
+        return;
+      }
+      const pk = parsePubkey(newValue);
+      if (!pk) return;
+      this.attrPubkey = pk;
+      if (this.settings.pubkey === pk) {
+        this.host.pubkey = pk;
+        this.keySource = "host";
+        return;
+      }
+      this.applySetPubkey(pk, false);
+      return;
+    }
     if (name === "auto-login") {
       if (!this.live || this.inert) return;
       if (this.hasAttribute("auto-login")) this.autoLogin.start();
@@ -325,8 +363,13 @@ export class TentacleViewer extends HTMLElement {
     const next = resolveLocale(this);
     if (next === locale()) return;
     setLocale(next);
-    this.disconnectedCallback();
-    this.connectedCallback();
+    this.localeRefreshing = true;
+    try {
+      this.disconnectedCallback();
+      this.connectedCallback();
+    } finally {
+      this.localeRefreshing = false;
+    }
   }
 
   disconnectedCallback() {
@@ -476,22 +519,58 @@ export class TentacleViewer extends HTMLElement {
 
   setPubkey(value: string): boolean {
     if (this.inert) return false;
-    if (!this.live) throw new Error("tentacle-viewer: not connected yet");
-    const v = value.trim();
-    const pk = /^[0-9a-f]{64}$/.test(v) ? v : pubkeyFromBech32(v);
-    const prevHostPubkey = this.host.pubkey;
-    if (pk && !this.loginEnabled) this.host.pubkey = pk;
-    const ok = this.identity.setPubkey(value);
-    if (!ok && !this.loginEnabled) this.host.pubkey = prevHostPubkey;
-    if (ok) this.keySource = this.loginEnabled ? "stored" : "host";
-    this.refreshIdentityUi();
-    return ok;
+    if (!parsePubkey(value)) return false;
+    if (!this.live) {
+      this.pendingKey = { kind: "set", value };
+      return true;
+    }
+    return this.applySetPubkey(value, this.loginEnabled);
   }
 
   clearPubkey() {
     if (this.inert) return;
-    if (!this.live) throw new Error("tentacle-viewer: not connected yet");
+    if (!this.live) {
+      this.pendingKey = { kind: "clear" };
+      return;
+    }
     this.clearAppliedPubkey();
+  }
+
+  private applyPendingKey() {
+    const pending = this.pendingKey;
+    this.pendingKey = null;
+    if (!pending) return;
+    if (pending.kind === "set") this.applySetPubkey(pending.value, false);
+    else this.clearAppliedPubkey();
+  }
+
+  private applySetPubkey(value: string, persist: boolean): boolean {
+    const pk = parsePubkey(value);
+    if (!pk) return false;
+    const prev = this.settings.pubkey;
+    const prevHostPubkey = this.host.pubkey;
+    if (!persist) this.host.pubkey = pk;
+    else this.host.pubkey = undefined;
+    const ok = this.identity.setPubkey(pk);
+    if (!ok) {
+      this.host.pubkey = prevHostPubkey;
+      return false;
+    }
+    this.keySource = persist ? "stored" : "host";
+    this.refreshIdentityUi();
+    this.emitPubkeyChange(prev);
+    return true;
+  }
+
+  private emitPubkeyChange(prev: string | undefined) {
+    if (this.settings.pubkey === prev) return;
+    this.dispatchEvent(
+      new CustomEvent("tentacle-pubkey-change", {
+        detail: { pubkey: this.settings.pubkey ?? null },
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
 
   private refreshIdentityUi() {
@@ -502,13 +581,13 @@ export class TentacleViewer extends HTMLElement {
 
   private applyAutoPubkey(value: string) {
     if (this.keySource === "host") return;
-    const v = value.trim();
-    const pk = /^[0-9a-f]{64}$/.test(v) ? v : pubkeyFromBech32(v);
+    const pk = parsePubkey(value);
     if (!pk) {
       this.clearAutoPubkey();
       return;
     }
     if (this.keySource === "auto" && this.settings.pubkey === pk) return;
+    const prev = this.settings.pubkey;
     const prevHostPubkey = this.host.pubkey;
     this.host.pubkey = pk;
     if (!this.identity.setPubkey(pk)) {
@@ -517,6 +596,7 @@ export class TentacleViewer extends HTMLElement {
     }
     this.keySource = "auto";
     this.refreshIdentityUi();
+    this.emitPubkeyChange(prev);
   }
 
   private clearAutoPubkey() {
@@ -525,6 +605,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private clearAppliedPubkey() {
+    const prev = this.settings.pubkey;
     const hostOwned = !!this.host.pubkey;
     this.identity.clearPubkey();
     if (hostOwned) {
@@ -536,9 +617,11 @@ export class TentacleViewer extends HTMLElement {
     }
     this.keySource = this.settings.pubkey ? "stored" : null;
     this.refreshIdentityUi();
+    this.emitPubkeyChange(prev);
   }
 
   private async clearLocalData() {
+    const prevPubkey = this.settings.pubkey;
     onRelays(this.settings).forEach((url) => this.relayControl.remove(url));
     await this.profiles.clear();
     await this.relayLists.clear();
@@ -553,6 +636,8 @@ export class TentacleViewer extends HTMLElement {
     Object.assign(this.settings, fresh);
     this.buzz.reset("", 0);
     this.identity.reset();
+    this.host.pubkey = undefined;
+    this.keySource = this.settings.pubkey ? "stored" : null;
     this.cardStage.retainAuthors(new Set());
     this.identity.applyFeed();
     this.buzz.sync();
@@ -561,6 +646,7 @@ export class TentacleViewer extends HTMLElement {
     this.feed?.refresh();
     this.panel.renderChips();
     this.empty.update();
+    this.emitPubkeyChange(prevPubkey);
   }
 
   private wire() {

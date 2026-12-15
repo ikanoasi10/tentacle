@@ -2,7 +2,7 @@ import { CONTACTS_FALLBACK_MS } from "../constants";
 import type { PoolLike } from "../core/pool";
 import { fetchContactsViaLookup, fetchRelayListViaLookup } from "../core/query";
 import { isNewerReplaceable, type RelayListStore } from "../core/stores";
-import { followeesOf, pubkeyFromBech32, readRelaysOf } from "../core/text";
+import { followeesOf, parsePubkey, readRelaysOf } from "../core/text";
 import type { NostrEvent } from "../types";
 import { isFollowFeed, onRelays, type Settings } from "./settings";
 
@@ -96,8 +96,7 @@ export class IdentityControl {
   }
 
   setPubkey(value: string): boolean {
-    const v = value.trim();
-    const pk = /^[0-9a-f]{64}$/.test(v) ? v : pubkeyFromBech32(v);
+    const pk = parsePubkey(value);
     if (!pk) return false;
     this.applyPubkey(pk);
     return true;

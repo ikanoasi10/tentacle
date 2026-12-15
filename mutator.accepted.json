@@ -49,7 +49,7 @@
   },
   "161hzi17v3j": {
     "reason": "the fallthrough after the catch returns null as well",
-    "where": "src/core/text.ts:215:11 { return null; } -> {}"
+    "where": "src/core/text.ts:220:11 { return null; } -> {}"
   },
   "16b5b2mpmei": {
     "reason": "the watermark id is only compared when created_at equals -1, which no real event has",
@@ -449,7 +449,7 @@
   },
   "armdcwx1if": {
     "reason": "with an empty emoji map every lookup misses and yields no hit, so entering the branch adds nothing",
-    "where": "src/core/text.ts:248:9 emojis.size -> true"
+    "where": "src/core/text.ts:253:9 emojis.size -> true"
   },
   "asju3nuse6": {
     "reason": "only buzz narrows the main kinds, so an empty initial mode derives the same plan as public until setLivePlan runs",
@@ -589,6 +589,6 @@
   },
   "yhqcljqpf6": {
     "reason": "a token cannot start exactly at a URL span's end because the URL pattern consumes every non-space character, so the boundary is unreachable and < and <= coincide",
-    "where": "src/core/text.ts:225:69 s < b -> s <= b"
+    "where": "src/core/text.ts:230:69 s < b -> s <= b"
   }
 }

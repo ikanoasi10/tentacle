@@ -719,3 +719,30 @@ describe("text mutation-gap coverage (image set and imeta precedence)", () => {
     expect(map.has("https://a.example/2.png")).toBe(true);
   });
 });
+
+import { parsePubkey } from "./text";
+
+describe("parsePubkey", () => {
+  const pk = hex64("a");
+
+  it("accepts a hex pubkey, trimming whitespace", () => {
+    expect(parsePubkey(pk)).toBe(pk);
+    expect(parsePubkey(`  ${pk}\n`)).toBe(pk);
+  });
+
+  it("accepts npub and nprofile", () => {
+    expect(parsePubkey(npubEncode(pk))).toBe(pk);
+    expect(parsePubkey(nprofileEncode({ pubkey: pk, relays: [] }))).toBe(pk);
+    expect(parsePubkey(` ${npubEncode(pk)} `)).toBe(pk);
+  });
+
+  it("rejects other values", () => {
+    expect(parsePubkey("")).toBeNull();
+    expect(parsePubkey("   ")).toBeNull();
+    expect(parsePubkey("not-a-key")).toBeNull();
+    expect(parsePubkey(pk.toUpperCase())).toBeNull();
+    expect(parsePubkey(pk.slice(1))).toBeNull();
+    expect(parsePubkey(`${pk}0`)).toBeNull();
+    expect(parsePubkey(noteEncode(pk))).toBeNull();
+  });
+});
