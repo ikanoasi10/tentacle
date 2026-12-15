@@ -13,12 +13,12 @@ import {
   buildCandidates,
   deletedCandidates,
   dropDeletedCandidates,
-  recommendBackoffMs,
-  recommendWindowStep,
-  RecommendBudget,
-  RecommendQueue,
-  type RecommendCandidate,
-} from "../core/recommend";
+  buzzBackoffMs,
+  buzzWindowStep,
+  BuzzBudget,
+  BuzzQueue,
+  type BuzzCandidate,
+} from "../core/buzz";
 import { reactionTargetId } from "../core/reactions";
 import type { NostrEvent } from "../types";
 import { locale, resolveLocale, setLocale, t } from "../core/i18n";
@@ -51,16 +51,16 @@ import { ThemeControl } from "./theme/theme";
 import {
   AGGREGATION_WINDOW_MS,
   MAX_CARDS,
-  RECOMMEND_BACKFILL_BELOW,
-  RECOMMEND_DELETIONS_PER_NOTE,
-  RECOMMEND_DRIP_MS,
-  RECOMMEND_FETCH_CONCURRENCY,
-  RECOMMEND_MAX_CARDS,
-  RECOMMEND_MAX_WINDOW_SEC,
-  RECOMMEND_NOTE_CHUNK,
-  RECOMMEND_QUERY_TIMEOUT_MS,
-  RECOMMEND_REFETCH_AFTER_MS,
-  RECOMMEND_REFETCH_AFTER_SAVER_MS,
+  BUZZ_BACKFILL_BELOW,
+  BUZZ_DELETIONS_PER_NOTE,
+  BUZZ_DRIP_MS,
+  BUZZ_FETCH_CONCURRENCY,
+  BUZZ_MAX_CARDS,
+  BUZZ_MAX_WINDOW_SEC,
+  BUZZ_NOTE_CHUNK,
+  BUZZ_QUERY_TIMEOUT_MS,
+  BUZZ_REFETCH_AFTER_MS,
+  BUZZ_REFETCH_AFTER_SAVER_MS,
   RESUME_DROP_AFTER_MS,
   SETTINGS_KEY,
 } from "../constants";
@@ -115,7 +115,7 @@ export class TentacleViewer extends HTMLElement {
       this.cardStage.ownRelaysChanged();
       this.pool.setRelays(urls);
       this.empty.update();
-      this.syncRecommend();
+      this.syncBuzz();
     },
     onRemoved: (url, urls) => {
       this.panel.renderChips();
@@ -124,7 +124,7 @@ export class TentacleViewer extends HTMLElement {
       this.aggregator.removeRelay(url);
       this.cardStage.removeRelay(url);
       this.empty.update();
-      this.syncRecommend();
+      this.syncBuzz();
     },
   });
   private empty = new EmptyControl({
@@ -156,8 +156,8 @@ export class TentacleViewer extends HTMLElement {
   private langObs: MutationObserver | null = null;
   private boot: BootScreen | null = null;
   private bootShown = false;
-  private recommend: {
-    queue: RecommendQueue;
+  private buzz: {
+    queue: BuzzQueue;
     windowSec: number;
     relayKey: string;
     timer: number;
@@ -169,7 +169,7 @@ export class TentacleViewer extends HTMLElement {
     failures: number;
     retryAt: number;
   } = {
-    queue: new RecommendQueue(),
+    queue: new BuzzQueue(),
     windowSec: 0,
     relayKey: "",
     timer: 0,
@@ -250,7 +250,7 @@ export class TentacleViewer extends HTMLElement {
     );
     this.startObservers();
     this.live = true;
-    this.syncRecommend();
+    this.syncBuzz();
   }
 
   private readAttributes() {
@@ -289,10 +289,10 @@ export class TentacleViewer extends HTMLElement {
       save: () => this.save(),
       onChange: () => {
         this.identity.applyFeed();
-        this.syncRecommend();
+        this.syncBuzz();
         this.empty.update();
       },
-      recommendEnabled: () => !this.flavor.hosted,
+      buzzEnabled: () => !this.flavor.hosted,
       loginEnabled: () => this.loginEnabled,
       onLogin: () => this.panel.launchLogin(),
       onLogout: () => {
@@ -300,7 +300,7 @@ export class TentacleViewer extends HTMLElement {
         this.settings.feed = undefined;
         this.save();
         this.identity.applyFeed();
-        this.syncRecommend();
+        this.syncBuzz();
         this.feed?.refresh();
         this.empty.update();
       },
@@ -352,7 +352,7 @@ export class TentacleViewer extends HTMLElement {
     this.loginEnabled = false;
     this.langObs?.disconnect();
     this.langObs = null;
-    this.leaveRecommend();
+    this.leaveBuzz();
     this.loader.stop();
     this.boot?.stop();
     this.boot = null;
@@ -386,8 +386,8 @@ export class TentacleViewer extends HTMLElement {
     const saver = !!this.settings.dataSaver;
     if (saver !== this.saverSeen) {
       this.saverSeen = saver;
-      this.cancelRecommendFetch();
-      if (this.live) this.syncRecommend();
+      this.cancelBuzzFetch();
+      if (this.live) this.syncBuzz();
     }
     const persisted = persistedSettings(this.settings, this.host, this.stored);
     try {
@@ -400,7 +400,7 @@ export class TentacleViewer extends HTMLElement {
 
   private syncLivePlan() {
     const mode: LiveFeedMode =
-      this.settings.feed === "follow" ? "follow" : this.recommendActive() ? "recommend" : "public";
+      this.settings.feed === "follow" ? "follow" : this.buzzActive() ? "buzz" : "public";
     this.pool.setLivePlan(mode, !!this.settings.dataSaver);
   }
 
@@ -533,11 +533,11 @@ export class TentacleViewer extends HTMLElement {
     const bag = this.settings as unknown as Record<string, unknown>;
     Object.keys(bag).forEach((k) => delete bag[k]);
     Object.assign(this.settings, fresh);
-    this.resetRecommend("", 0);
+    this.resetBuzz("", 0);
     this.identity.reset();
     this.cardStage.retainAuthors(new Set());
     this.identity.applyFeed();
-    this.syncRecommend();
+    this.syncBuzz();
     this.theme?.resolve();
     this.theme?.refresh();
     this.feed?.refresh();
@@ -576,17 +576,17 @@ export class TentacleViewer extends HTMLElement {
     this.pool.onContacts = (ev) => this.identity.applyContacts(ev);
     this.profiles.onUpdate = (pubkey, p) => this.cardStage.fillAuthor(pubkey, p.name, p.picture);
     this.pool.onEvent = (ev, relay) => {
-      if (this.recommendActive()) return;
+      if (this.buzzActive()) return;
       this.aggregator.push(ev, relay);
       void this.profileControl.ensure(ev.pubkey);
     };
     this.pool.onDelete = (id, pubkey) => {
-      const wasReserved = this.recommend.queue.forgetId(id, pubkey);
+      const wasReserved = this.buzz.queue.forgetId(id, pubkey);
       if (this.aggregator.retract(id, pubkey)) this.cardStage.splat(id, pubkey);
-      if (wasReserved && this.recommendActive()) {
-        window.clearTimeout(this.recommend.timer);
-        this.recommend.timer = 0;
-        this.scheduleRecommend(1000);
+      if (wasReserved && this.buzzActive()) {
+        window.clearTimeout(this.buzz.timer);
+        this.buzz.timer = 0;
+        this.scheduleBuzz(1000);
       }
     };
     this.pool.onReaction = (ev) => {
@@ -597,231 +597,221 @@ export class TentacleViewer extends HTMLElement {
 
   private wireAggregator() {
     this.aggregator.canShow = () =>
-      this.cardStage.activeCount() < (this.recommendActive() ? RECOMMEND_MAX_CARDS : MAX_CARDS);
+      this.cardStage.activeCount() < (this.buzzActive() ? BUZZ_MAX_CARDS : MAX_CARDS);
     this.aggregator.onShow = (item) => {
-      const queue = this.recommend.queue;
+      const queue = this.buzz.queue;
       const pending = queue.pending();
       const reserved = pending?.event.id === item.event.id ? pending : null;
       this.cardStage.show(item, (shown) => {
-        if (!reserved || this.recommend.queue !== queue) return;
+        if (!reserved || this.buzz.queue !== queue) return;
         if (shown) {
           queue.confirm(reserved.event.id);
           if (!this.settings.dataSaver)
             this.cardStage.scheduleReactions(item.event.id, reserved.reactionEvents);
-        } else if (queue.reject(reserved.event.id) && this.recommendActive()) {
-          window.clearTimeout(this.recommend.timer);
-          this.recommend.timer = 0;
-          this.scheduleRecommend(1000);
+        } else if (queue.reject(reserved.event.id) && this.buzzActive()) {
+          window.clearTimeout(this.buzz.timer);
+          this.buzz.timer = 0;
+          this.scheduleBuzz(1000);
         }
       });
       this.updateReactionTargets();
     };
     this.aggregator.onDrop = (id) => {
-      if (!this.recommend.queue.reject(id)) return;
-      if (this.recommendActive()) {
-        window.clearTimeout(this.recommend.timer);
-        this.recommend.timer = 0;
-        this.scheduleRecommend(1000);
+      if (!this.buzz.queue.reject(id)) return;
+      if (this.buzzActive()) {
+        window.clearTimeout(this.buzz.timer);
+        this.buzz.timer = 0;
+        this.scheduleBuzz(1000);
       }
     };
     this.aggregator.onExtraCopy = (id, relay) => this.cardStage.extraCopy(id, relay);
     this.aggregator.onQueueChanged = () => this.updateReactionTargets();
   }
 
-  private recommendActive(): boolean {
-    return this.live && !this.flavor.hosted && this.settings.feed === "recommend";
+  private buzzActive(): boolean {
+    return this.live && !this.flavor.hosted && this.settings.feed === "buzz";
   }
 
-  private cancelRecommendFetch() {
-    this.recommend.abort?.abort();
-    this.recommend.abort = null;
-    this.recommend.generation += 1;
-    this.recommend.failures = 0;
-    this.recommend.retryAt = 0;
+  private cancelBuzzFetch() {
+    this.buzz.abort?.abort();
+    this.buzz.abort = null;
+    this.buzz.generation += 1;
+    this.buzz.failures = 0;
+    this.buzz.retryAt = 0;
   }
 
-  private resetRecommend(relayKey: string, lastDripAt = this.recommend.lastDripAt) {
-    if (this.recommend.queue.pending()) this.aggregator.dropBacklog();
-    window.clearTimeout(this.recommend.timer);
-    this.recommend.abort?.abort();
-    this.recommend = {
-      queue: new RecommendQueue(),
+  private resetBuzz(relayKey: string, lastDripAt = this.buzz.lastDripAt) {
+    if (this.buzz.queue.pending()) this.aggregator.dropBacklog();
+    window.clearTimeout(this.buzz.timer);
+    this.buzz.abort?.abort();
+    this.buzz = {
+      queue: new BuzzQueue(),
       windowSec: 0,
       relayKey,
       timer: 0,
-      fetching: this.recommend.fetching,
+      fetching: this.buzz.fetching,
       lastFetchAt: 0,
       lastDripAt,
-      generation: this.recommend.generation + 1,
+      generation: this.buzz.generation + 1,
       abort: null,
       failures: 0,
       retryAt: 0,
     };
   }
 
-  private leaveRecommend() {
-    this.cancelRecommendFetch();
-    const pending = this.recommend.queue.pending();
+  private leaveBuzz() {
+    this.cancelBuzzFetch();
+    const pending = this.buzz.queue.pending();
     if (pending) this.aggregator.dropBacklog();
-    window.clearTimeout(this.recommend.timer);
-    this.recommend.timer = 0;
-    if (pending) this.recommend.queue.reject(pending.event.id);
+    window.clearTimeout(this.buzz.timer);
+    this.buzz.timer = 0;
+    if (pending) this.buzz.queue.reject(pending.event.id);
   }
 
-  private recommendRefetchAfterMs(): number {
-    return this.settings.dataSaver ? RECOMMEND_REFETCH_AFTER_SAVER_MS : RECOMMEND_REFETCH_AFTER_MS;
+  private buzzRefetchAfterMs(): number {
+    return this.settings.dataSaver ? BUZZ_REFETCH_AFTER_SAVER_MS : BUZZ_REFETCH_AFTER_MS;
   }
 
-  private syncRecommend() {
+  private syncBuzz() {
     this.syncLivePlan();
     const relayKey = [...onRelays(this.settings)].sort().join("\n");
-    if (relayKey !== this.recommend.relayKey) this.resetRecommend(relayKey);
-    this.aggregator.allowStale = this.recommendActive();
-    if (!this.recommendActive()) {
-      this.leaveRecommend();
+    if (relayKey !== this.buzz.relayKey) this.resetBuzz(relayKey);
+    this.aggregator.allowStale = this.buzzActive();
+    if (!this.buzzActive()) {
+      this.leaveBuzz();
       return;
     }
-    this.maybeFetchRecommend();
-    this.scheduleRecommend(
-      this.recommend.lastDripAt
-        ? Math.max(RECOMMEND_DRIP_MS - (Date.now() - this.recommend.lastDripAt), 0)
-        : 0,
+    this.maybeFetchBuzz();
+    this.scheduleBuzz(
+      this.buzz.lastDripAt ? Math.max(BUZZ_DRIP_MS - (Date.now() - this.buzz.lastDripAt), 0) : 0,
     );
   }
 
-  private scheduleRecommend(delayMs: number) {
-    if (!this.recommendActive() || this.recommend.timer) return;
-    this.recommend.timer = window.setTimeout(() => {
-      this.recommend.timer = 0;
-      this.dripRecommend();
+  private scheduleBuzz(delayMs: number) {
+    if (!this.buzzActive() || this.buzz.timer) return;
+    this.buzz.timer = window.setTimeout(() => {
+      this.buzz.timer = 0;
+      this.dripBuzz();
     }, delayMs);
   }
 
-  private rescheduleRecommend() {
-    window.clearTimeout(this.recommend.timer);
-    this.recommend.timer = 0;
-    this.scheduleRecommend(
-      this.recommend.lastDripAt
-        ? Math.max(RECOMMEND_DRIP_MS - (Date.now() - this.recommend.lastDripAt), 0)
-        : 0,
+  private rescheduleBuzz() {
+    window.clearTimeout(this.buzz.timer);
+    this.buzz.timer = 0;
+    this.scheduleBuzz(
+      this.buzz.lastDripAt ? Math.max(BUZZ_DRIP_MS - (Date.now() - this.buzz.lastDripAt), 0) : 0,
     );
   }
 
-  private dripRecommend() {
-    if (!this.recommendActive()) return;
-    this.maybeFetchRecommend();
+  private dripBuzz() {
+    if (!this.buzzActive()) return;
+    this.maybeFetchBuzz();
     if (!onRelays(this.settings).length) {
-      this.scheduleRecommend(5000);
+      this.scheduleBuzz(5000);
       return;
     }
     if (
-      this.cardStage.activeCount() >= RECOMMEND_MAX_CARDS ||
+      this.cardStage.activeCount() >= BUZZ_MAX_CARDS ||
       this.aggregator.queuedIds().length > 0 ||
-      this.recommend.queue.pending()
+      this.buzz.queue.pending()
     ) {
-      this.scheduleRecommend(1000);
+      this.scheduleBuzz(1000);
       return;
     }
     const nowSec = Math.floor(Date.now() / 1000);
-    this.recommend.queue.prune(nowSec);
+    this.buzz.queue.prune(nowSec);
     const exclude = new Set([...this.cardStage.displayedIds(), ...this.aggregator.queuedIds()]);
-    const item = this.recommend.queue.next(nowSec, exclude);
+    const item = this.buzz.queue.next(nowSec, exclude);
     if (!item) {
-      this.maybeFetchRecommend();
-      this.scheduleRecommend(
-        this.recommend.queue.total(nowSec) > 0
+      this.maybeFetchBuzz();
+      this.scheduleBuzz(
+        this.buzz.queue.total(nowSec) > 0
           ? 1000
-          : this.recommend.fetching
+          : this.buzz.fetching
             ? 5000
             : Math.max(
-                this.recommend.failures > 0
+                this.buzz.failures > 0
                   ? 0
-                  : this.recommend.lastFetchAt + this.recommendRefetchAfterMs() - Date.now(),
-                this.recommend.retryAt - Date.now(),
+                  : this.buzz.lastFetchAt + this.buzzRefetchAfterMs() - Date.now(),
+                this.buzz.retryAt - Date.now(),
                 1000,
               ),
       );
       return;
     }
     const relays = item.deliveredBy.filter((url) => onRelays(this.settings).includes(url));
-    if (!relays.length || item.event.created_at < nowSec - RECOMMEND_MAX_WINDOW_SEC) {
-      this.recommend.queue.forget(item.event.id);
-      this.dripRecommend();
+    if (!relays.length || item.event.created_at < nowSec - BUZZ_MAX_WINDOW_SEC) {
+      this.buzz.queue.forget(item.event.id);
+      this.dripBuzz();
       return;
     }
     if (!this.aggregator.replay(item.event, relays)) {
-      this.recommend.queue.forget(item.event.id);
-      this.dripRecommend();
+      this.buzz.queue.forget(item.event.id);
+      this.dripBuzz();
       return;
     }
     void this.profileControl.ensure(item.event.pubkey);
-    this.recommend.lastDripAt = Date.now();
-    this.maybeFetchRecommend();
-    this.scheduleRecommend(RECOMMEND_DRIP_MS);
+    this.buzz.lastDripAt = Date.now();
+    this.maybeFetchBuzz();
+    this.scheduleBuzz(BUZZ_DRIP_MS);
   }
 
-  private maybeFetchRecommend(): boolean {
-    if (!this.recommendActive() || this.recommend.fetching) return false;
-    if (Date.now() < this.recommend.retryAt) return false;
+  private maybeFetchBuzz(): boolean {
+    if (!this.buzzActive() || this.buzz.fetching) return false;
+    if (Date.now() < this.buzz.retryAt) return false;
     const relays = onRelays(this.settings);
     if (!relays.length) return false;
     const nowSec = Math.floor(Date.now() / 1000);
-    this.recommend.queue.prune(nowSec);
-    if (this.recommend.queue.remaining(nowSec) >= RECOMMEND_BACKFILL_BELOW) return false;
+    this.buzz.queue.prune(nowSec);
+    if (this.buzz.queue.remaining(nowSec) >= BUZZ_BACKFILL_BELOW) return false;
     if (
-      this.recommend.failures === 0 &&
-      this.recommend.windowSec >= RECOMMEND_MAX_WINDOW_SEC &&
-      Date.now() - this.recommend.lastFetchAt < this.recommendRefetchAfterMs()
+      this.buzz.failures === 0 &&
+      this.buzz.windowSec >= BUZZ_MAX_WINDOW_SEC &&
+      Date.now() - this.buzz.lastFetchAt < this.buzzRefetchAfterMs()
     )
       return false;
-    void this.fetchRecommend(relays);
+    void this.fetchBuzz(relays);
     return true;
   }
 
-  private async fetchRecommend(relays: string[]) {
-    const generation = this.recommend.generation;
+  private async fetchBuzz(relays: string[]) {
+    const generation = this.buzz.generation;
     const controller = new AbortController();
     const nowSec = Math.floor(Date.now() / 1000);
-    this.recommend.abort = controller;
-    this.recommend.fetching = true;
+    this.buzz.abort = controller;
+    this.buzz.fetching = true;
     const state = { outcome: "failed" as "ok" | "partial" | "failed" | "stale" };
     try {
-      const budget = new RecommendBudget(!!this.settings.dataSaver);
-      state.outcome = await this.digRecommend(
-        relays,
-        generation,
-        nowSec,
-        budget,
-        controller.signal,
-      );
+      const budget = new BuzzBudget(!!this.settings.dataSaver);
+      state.outcome = await this.digBuzz(relays, generation, nowSec, budget, controller.signal);
     } catch {
       state.outcome = controller.signal.aborted ? "stale" : "failed";
     } finally {
-      if (this.recommend.abort === controller) this.recommend.abort = null;
-      this.recommend.fetching = false;
-      if (generation !== this.recommend.generation || state.outcome === "stale") {
-        if (this.recommendActive()) this.maybeFetchRecommend();
+      if (this.buzz.abort === controller) this.buzz.abort = null;
+      this.buzz.fetching = false;
+      if (generation !== this.buzz.generation || state.outcome === "stale") {
+        if (this.buzzActive()) this.maybeFetchBuzz();
       } else if (state.outcome === "ok") {
-        this.recommend.failures = 0;
-        this.recommend.retryAt = 0;
-        if (this.recommendActive()) this.rescheduleRecommend();
-      } else if (this.recommendActive()) {
-        this.recommend.failures += 1;
-        this.recommend.retryAt = Date.now() + recommendBackoffMs(this.recommend.failures);
-        this.rescheduleRecommend();
+        this.buzz.failures = 0;
+        this.buzz.retryAt = 0;
+        if (this.buzzActive()) this.rescheduleBuzz();
+      } else if (this.buzzActive()) {
+        this.buzz.failures += 1;
+        this.buzz.retryAt = Date.now() + buzzBackoffMs(this.buzz.failures);
+        this.rescheduleBuzz();
       }
     }
   }
 
-  private async digRecommend(
+  private async digBuzz(
     relays: string[],
     generation: number,
     nowSec: number,
-    budget: RecommendBudget,
+    budget: BuzzBudget,
     signal: AbortSignal,
   ): Promise<"ok" | "partial" | "failed" | "stale"> {
-    const step = recommendWindowStep(this.recommend.windowSec, nowSec);
-    const slice = await this.fetchRecommendSlice(
+    const step = buzzWindowStep(this.buzz.windowSec, nowSec);
+    const slice = await this.fetchBuzzSlice(
       relays,
       step.sinceSec,
       step.untilSec,
@@ -829,45 +819,45 @@ export class TentacleViewer extends HTMLElement {
       budget,
       signal,
     );
-    if (signal.aborted || generation !== this.recommend.generation) return "stale";
+    if (signal.aborted || generation !== this.buzz.generation) return "stale";
     const wasReserved = slice.deleted
       .map((candidate) => {
-        const reserved = this.recommend.queue.forgetId(candidate.event.id, candidate.event.pubkey);
+        const reserved = this.buzz.queue.forgetId(candidate.event.id, candidate.event.pubkey);
         if (this.aggregator.retract(candidate.event.id, candidate.event.pubkey))
           this.cardStage.splat(candidate.event.id, candidate.event.pubkey);
         return reserved;
       })
       .some(Boolean);
     if (slice.status === "failed") return "failed";
-    this.recommend.queue.merge(slice.candidates, nowSec);
-    this.recommend.windowSec = step.nextWindowSec;
-    this.recommend.lastFetchAt = Date.now();
-    this.recommend.queue.prune(nowSec);
-    if (this.recommendActive()) this.rescheduleRecommend();
-    if (wasReserved && this.recommendActive()) {
-      window.clearTimeout(this.recommend.timer);
-      this.recommend.timer = 0;
-      this.scheduleRecommend(1000);
+    this.buzz.queue.merge(slice.candidates, nowSec);
+    this.buzz.windowSec = step.nextWindowSec;
+    this.buzz.lastFetchAt = Date.now();
+    this.buzz.queue.prune(nowSec);
+    if (this.buzzActive()) this.rescheduleBuzz();
+    if (wasReserved && this.buzzActive()) {
+      window.clearTimeout(this.buzz.timer);
+      this.buzz.timer = 0;
+      this.scheduleBuzz(1000);
     }
     if (slice.status === "partial") return "partial";
     if (
-      this.recommend.windowSec < RECOMMEND_MAX_WINDOW_SEC &&
-      this.recommend.queue.remaining(nowSec) < RECOMMEND_BACKFILL_BELOW
+      this.buzz.windowSec < BUZZ_MAX_WINDOW_SEC &&
+      this.buzz.queue.remaining(nowSec) < BUZZ_BACKFILL_BELOW
     )
-      return this.digRecommend(relays, generation, nowSec, budget, signal);
+      return this.digBuzz(relays, generation, nowSec, budget, signal);
     return "ok";
   }
 
-  private async fetchRecommendSlice(
+  private async fetchBuzzSlice(
     relays: string[],
     since: number,
     until: number | undefined,
     nowSec: number,
-    budget: RecommendBudget,
+    budget: BuzzBudget,
     signal: AbortSignal,
   ): Promise<{
-    candidates: RecommendCandidate[];
-    deleted: RecommendCandidate[];
+    candidates: BuzzCandidate[];
+    deleted: BuzzCandidate[];
     status: "ok" | "partial" | "failed";
   }> {
     const limits = budget.sliceLimits(relays.length);
@@ -877,13 +867,13 @@ export class TentacleViewer extends HTMLElement {
     const targets = relays.map((url, index) => ({ url, index }));
     await runLimited(
       targets,
-      RECOMMEND_FETCH_CONCURRENCY,
+      BUZZ_FETCH_CONCURRENCY,
       async ({ url, index }) => {
         const limit = limits.reactions[index];
         const found = await oneShotQueryResult(
           url,
           { kinds: [7], since, ...(until === undefined ? {} : { until }), limit },
-          RECOMMEND_QUERY_TIMEOUT_MS,
+          BUZZ_QUERY_TIMEOUT_MS,
           limit,
           signal,
         );
@@ -898,9 +888,8 @@ export class TentacleViewer extends HTMLElement {
           ),
         ].slice(0, limits.noteIds[index]);
         counts.noteIds += ids.length;
-        const chunks = Array.from(
-          { length: Math.ceil(ids.length / RECOMMEND_NOTE_CHUNK) },
-          (_, i) => ids.slice(i * RECOMMEND_NOTE_CHUNK, (i + 1) * RECOMMEND_NOTE_CHUNK),
+        const chunks = Array.from({ length: Math.ceil(ids.length / BUZZ_NOTE_CHUNK) }, (_, i) =>
+          ids.slice(i * BUZZ_NOTE_CHUNK, (i + 1) * BUZZ_NOTE_CHUNK),
         );
         const fetched = await chunks.reduce<Promise<NostrEvent[] | null>>(async (acc, chunk) => {
           const held = await acc;
@@ -908,7 +897,7 @@ export class TentacleViewer extends HTMLElement {
           const result = await oneShotQueryResult(
             url,
             { kinds: [1], ids: chunk },
-            RECOMMEND_QUERY_TIMEOUT_MS,
+            BUZZ_QUERY_TIMEOUT_MS,
             chunk.length,
             signal,
           );
@@ -926,7 +915,7 @@ export class TentacleViewer extends HTMLElement {
     budget.consume(counts.reactions, counts.noteIds);
     if (signal.aborted || counts.succeeded === 0)
       return { candidates: [], deleted: [], status: "failed" };
-    const candidates = buildCandidates(reactions, notes, nowSec, RECOMMEND_MAX_WINDOW_SEC);
+    const candidates = buildCandidates(reactions, notes, nowSec, BUZZ_MAX_WINDOW_SEC);
     const partial = counts.succeeded < relays.length;
     if (!candidates.length) return { candidates, deleted: [], status: partial ? "partial" : "ok" };
     const deletions: NostrEvent[] = [];
@@ -939,11 +928,10 @@ export class TentacleViewer extends HTMLElement {
       .filter((target) => target.own.length > 0);
     await runLimited(
       deleteTargets,
-      RECOMMEND_FETCH_CONCURRENCY,
+      BUZZ_FETCH_CONCURRENCY,
       async ({ url, own }) => {
-        const chunks = Array.from(
-          { length: Math.ceil(own.length / RECOMMEND_NOTE_CHUNK) },
-          (_, i) => own.slice(i * RECOMMEND_NOTE_CHUNK, (i + 1) * RECOMMEND_NOTE_CHUNK),
+        const chunks = Array.from({ length: Math.ceil(own.length / BUZZ_NOTE_CHUNK) }, (_, i) =>
+          own.slice(i * BUZZ_NOTE_CHUNK, (i + 1) * BUZZ_NOTE_CHUNK),
         );
         const relayOk = await chunks.reduce<Promise<boolean>>(async (acc, chunk) => {
           if (!(await acc)) return false;
@@ -951,9 +939,9 @@ export class TentacleViewer extends HTMLElement {
           const authors = [...new Set(chunk.map((candidate) => candidate.event.pubkey))];
           const result = await oneShotQueryResult(
             url,
-            { kinds: [5], authors, "#e": ids, limit: ids.length * RECOMMEND_DELETIONS_PER_NOTE },
-            RECOMMEND_QUERY_TIMEOUT_MS,
-            ids.length * RECOMMEND_DELETIONS_PER_NOTE,
+            { kinds: [5], authors, "#e": ids, limit: ids.length * BUZZ_DELETIONS_PER_NOTE },
+            BUZZ_QUERY_TIMEOUT_MS,
+            ids.length * BUZZ_DELETIONS_PER_NOTE,
             signal,
           );
           deletions.push(...result.events);

@@ -2241,11 +2241,11 @@ describe("liveSubscriptionPlan", () => {
     expect(liveSubscriptionPlan("public", true)).toEqual({ mainKinds: [1, 5], reactions: false });
     expect(liveSubscriptionPlan("follow", false)).toEqual({ mainKinds: [1, 5], reactions: true });
     expect(liveSubscriptionPlan("follow", true)).toEqual({ mainKinds: [1, 5], reactions: false });
-    expect(liveSubscriptionPlan("recommend", false)).toEqual({
+    expect(liveSubscriptionPlan("buzz", false)).toEqual({
       mainKinds: [5],
       reactions: true,
     });
-    expect(liveSubscriptionPlan("recommend", true)).toEqual({ mainKinds: [5], reactions: false });
+    expect(liveSubscriptionPlan("buzz", true)).toEqual({ mainKinds: [5], reactions: false });
   });
 
   it("keeps a deletions-only main req unfiltered by author", () => {
@@ -2267,10 +2267,10 @@ describe("RelayPool live plan", () => {
   const reactReqs = (ws: FakeWS) =>
     ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react");
 
-  it("subscribes to deletions only in recommend mode and restores notes after", async () => {
+  it("subscribes to deletions only in buzz mode and restores notes after", async () => {
     FakeWS.instances = [];
     const pool = new RelayPool();
-    pool.setLivePlan("recommend", false);
+    pool.setLivePlan("buzz", false);
     pool.setRelays(["wss://r1.example.com"]);
     const ws = FakeWS.instances[0];
     open(ws);
@@ -2278,7 +2278,7 @@ describe("RelayPool live plan", () => {
     expect(mainReqs(ws)[0][2]).toMatchObject({ kinds: [5] });
     expect(mainReqs(ws)[0][2]).not.toHaveProperty("authors");
     expect(pool.acceptsNote(PK_A)).toBe(false);
-    pool.setLivePlan("recommend", false);
+    pool.setLivePlan("buzz", false);
     await vi.advanceTimersByTimeAsync(400);
     expect(mainReqs(ws)).toHaveLength(1);
     pool.setLivePlan("public", false);
@@ -2288,7 +2288,7 @@ describe("RelayPool live plan", () => {
     expect(pool.acceptsNote(PK_A)).toBe(true);
   });
 
-  it("drops live notes before verification in recommend mode but keeps deletes, profiles and reactions", () => {
+  it("drops live notes before verification in buzz mode but keeps deletes, profiles and reactions", () => {
     FakeWS.instances = [];
     const pool = new RelayPool();
     const seen: string[] = [];
@@ -2296,7 +2296,7 @@ describe("RelayPool live plan", () => {
     pool.onDelete = (id, pubkey) => seen.push(`delete:${id}:${pubkey}`);
     pool.onProfile = (ev) => seen.push(`profile:${ev.id}`);
     pool.onReaction = (ev) => seen.push(`reaction:${ev.id}`);
-    pool.setLivePlan("recommend", false);
+    pool.setLivePlan("buzz", false);
     pool.setRelays(["wss://r1.example.com"]);
     const ws = FakeWS.instances[0];
     open(ws);
@@ -2330,10 +2330,10 @@ describe("RelayPool live plan", () => {
     expect(seen).toContain(`note:${note.id}`);
   });
 
-  it("gates the reaction subscription by data saver in recommend mode", async () => {
+  it("gates the reaction subscription by data saver in buzz mode", async () => {
     FakeWS.instances = [];
     const pool = new RelayPool();
-    pool.setLivePlan("recommend", true);
+    pool.setLivePlan("buzz", true);
     pool.setRelays(["wss://r1.example.com"]);
     const ws = FakeWS.instances[0];
     open(ws);
@@ -2341,11 +2341,11 @@ describe("RelayPool live plan", () => {
     await vi.advanceTimersByTimeAsync(400);
     expect(reactReqs(ws)).toHaveLength(0);
     expect(mainReqs(ws)[0][2]).toMatchObject({ kinds: [5] });
-    pool.setLivePlan("recommend", false);
+    pool.setLivePlan("buzz", false);
     await vi.advanceTimersByTimeAsync(400);
     expect(reactReqs(ws)).toHaveLength(1);
     expect(reactReqs(ws)[0][2]).toMatchObject({ kinds: [7], "#e": ["id-a"] });
-    pool.setLivePlan("recommend", true);
+    pool.setLivePlan("buzz", true);
     await vi.advanceTimersByTimeAsync(400);
     expect(ws.sent.some((m) => m[0] === "CLOSE" && m[1] === "tentacle-react")).toBe(true);
     expect(mainReqs(ws)).toHaveLength(1);
@@ -2362,7 +2362,7 @@ describe("RelayPool live plan", () => {
     );
     ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-react", reaction]) });
     expect(reactions).toEqual([]);
-    pool.setLivePlan("recommend", false);
+    pool.setLivePlan("buzz", false);
     ws.onmessage?.({
       data: JSON.stringify(["EVENT", "tentacle-react", { ...reaction, sig: "0".repeat(128) }]),
     });
@@ -2377,7 +2377,7 @@ describe("RelayPool live plan", () => {
     pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
     const [ws1, ws2] = FakeWS.instances;
     open(ws1);
-    pool.setLivePlan("recommend", false);
+    pool.setLivePlan("buzz", false);
     await vi.advanceTimersByTimeAsync(400);
     expect(mainReqs(ws1)).toHaveLength(2);
     expect(mainReqs(ws1)[1][2]).toMatchObject({ kinds: [5] });

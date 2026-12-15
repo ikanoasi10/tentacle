@@ -266,7 +266,7 @@ export interface MainReq {
   filter: Record<string, unknown>;
 }
 
-export type LiveFeedMode = "public" | "follow" | "recommend";
+export type LiveFeedMode = "public" | "follow" | "buzz";
 
 export interface LiveSubscriptionPlan {
   mainKinds: number[];
@@ -283,7 +283,7 @@ export interface LiveSubscriptionPlan {
 // relay lists stay want-driven (named authors only) in every mode.
 export function liveSubscriptionPlan(mode: LiveFeedMode, dataSaver: boolean): LiveSubscriptionPlan {
   return {
-    mainKinds: mode === "recommend" ? [KIND_DELETE] : [KIND_NOTE, KIND_DELETE],
+    mainKinds: mode === "buzz" ? [KIND_DELETE] : [KIND_NOTE, KIND_DELETE],
     reactions: !dataSaver,
   };
 }

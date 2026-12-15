@@ -1,69 +1,66 @@
 import {
-  RECOMMEND_DISCOVERY_EVERY,
-  RECOMMEND_DISCOVERY_REACTIONS,
-  RECOMMEND_DISCOVERY_WINDOW_SEC,
-  RECOMMEND_FETCH_BACKOFF_BASE_MS,
-  RECOMMEND_FETCH_BACKOFF_MAX_MS,
-  RECOMMEND_FRESH_BUCKET_SEC,
-  RECOMMEND_FUTURE_SKEW_SEC,
-  RECOMMEND_MAIN_MIN_REACTIONS,
-  RECOMMEND_MAX_WINDOW_SEC,
-  RECOMMEND_NOTE_ID_BUDGET,
-  RECOMMEND_NOTE_ID_LIMIT,
-  RECOMMEND_POOL_CAP,
-  RECOMMEND_REACTION_BUDGET,
-  RECOMMEND_REACTION_BUDGET_SAVER,
-  RECOMMEND_REACTION_LIMIT,
-  RECOMMEND_REACTION_LIMIT_SAVER,
-  RECOMMEND_RECENT_BUCKET_SEC,
-  RECOMMEND_REPLAY_CAP,
-  RECOMMEND_WINDOW_SEC,
+  BUZZ_DISCOVERY_EVERY,
+  BUZZ_DISCOVERY_REACTIONS,
+  BUZZ_DISCOVERY_WINDOW_SEC,
+  BUZZ_FETCH_BACKOFF_BASE_MS,
+  BUZZ_FETCH_BACKOFF_MAX_MS,
+  BUZZ_FRESH_BUCKET_SEC,
+  BUZZ_FUTURE_SKEW_SEC,
+  BUZZ_MAIN_MIN_REACTIONS,
+  BUZZ_MAX_WINDOW_SEC,
+  BUZZ_NOTE_ID_BUDGET,
+  BUZZ_NOTE_ID_LIMIT,
+  BUZZ_POOL_CAP,
+  BUZZ_REACTION_BUDGET,
+  BUZZ_REACTION_BUDGET_SAVER,
+  BUZZ_REACTION_LIMIT,
+  BUZZ_REACTION_LIMIT_SAVER,
+  BUZZ_RECENT_BUCKET_SEC,
+  BUZZ_REPLAY_CAP,
+  BUZZ_WINDOW_SEC,
 } from "../constants";
 import { reactionTargetId } from "./reactions";
 import { contentWarning } from "./text";
 import { type NostrEvent } from "../types";
 
-export interface RecommendCandidate {
+export interface BuzzCandidate {
   event: NostrEvent;
   deliveredBy: string[];
   reactors: string[];
   reactionEvents: NostrEvent[];
 }
 
-export type RecommendFrame = "main" | "discovery";
+export type BuzzFrame = "main" | "discovery";
 
-export interface RecommendEntry {
-  candidate: RecommendCandidate;
+export interface BuzzEntry {
+  candidate: BuzzCandidate;
   servedSeq: number;
 }
 
 function inWindow(createdAt: number, nowSec: number, windowSec: number): boolean {
-  return createdAt >= nowSec - windowSec && createdAt <= nowSec + RECOMMEND_FUTURE_SKEW_SEC;
+  return createdAt >= nowSec - windowSec && createdAt <= nowSec + BUZZ_FUTURE_SKEW_SEC;
 }
 
 function isReply(ev: NostrEvent): boolean {
   return ev.tags.some((t) => t[0] === "e" && !!t[1]);
 }
 
-export function candidateFrame(
-  candidate: RecommendCandidate,
-  nowSec: number,
-): RecommendFrame | null {
-  if (candidate.reactors.length >= RECOMMEND_MAIN_MIN_REACTIONS) return "main";
+export function candidateFrame(candidate: BuzzCandidate, nowSec: number): BuzzFrame | null {
+  if (candidate.reactors.length >= BUZZ_MAIN_MIN_REACTIONS) return "main";
   const discovery =
-    candidate.reactors.length === RECOMMEND_DISCOVERY_REACTIONS &&
+    candidate.reactors.length === BUZZ_DISCOVERY_REACTIONS &&
     !isReply(candidate.event) &&
     contentWarning(candidate.event) === null &&
-    nowSec - candidate.event.created_at <= RECOMMEND_DISCOVERY_WINDOW_SEC;
+    nowSec - candidate.event.created_at <= BUZZ_DISCOVERY_WINDOW_SEC;
   return discovery ? "discovery" : null;
 }
 
 function freshnessBucket(createdAt: number, nowSec: number): number {
   const age = nowSec - createdAt;
-  return age <= RECOMMEND_FRESH_BUCKET_SEC ? 0 : age <= RECOMMEND_RECENT_BUCKET_SEC ? 1 : 2;
+  return age <= BUZZ_FRESH_BUCKET_SEC ? 0 : age <= BUZZ_RECENT_BUCKET_SEC ? 1 : 2;
 }
 
-function byRank(nowSec: number): (a: RecommendCandidate, b: RecommendCandidate) => number {
+function byRank(nowSec: number): (a: BuzzCandidate, b: BuzzCandidate) => number {
   return (a, b) =>
     freshnessBucket(a.event.created_at, nowSec) - freshnessBucket(b.event.created_at, nowSec) ||
     b.reactors.length - a.reactors.length ||
@@ -86,7 +83,7 @@ function mergeReactionEvents(a: NostrEvent[], b: NostrEvent[]): NostrEvent[] {
   }, new Map<string, NostrEvent>());
   return [...byReactor.values()]
     .sort((x, y) => x.created_at - y.created_at || x.id.localeCompare(y.id))
-    .slice(0, RECOMMEND_REPLAY_CAP);
+    .slice(0, BUZZ_REPLAY_CAP);
 }
 
 function sortedUnique(values: string[]): string[] {
@@ -97,8 +94,8 @@ export function buildCandidates(
   reactionEvents: { event: NostrEvent; relay: string }[],
   notes: { event: NostrEvent; relay: string }[],
   nowSec: number,
-  windowSec: number = RECOMMEND_MAX_WINDOW_SEC,
-): RecommendCandidate[] {
+  windowSec: number = BUZZ_MAX_WINDOW_SEC,
+): BuzzCandidate[] {
   const notesById = notes.reduce((map, { event, relay }) => {
     if (event.kind !== 1 || !inWindow(event.created_at, nowSec, windowSec)) return map;
     const cur = map.get(event.id);
@@ -131,9 +128,9 @@ export function buildCandidates(
         reactionEvents: mergeReactionEvents([...(byReactor?.values() ?? [])], []),
       };
     })
-    .filter((c) => c.reactors.length >= RECOMMEND_DISCOVERY_REACTIONS)
+    .filter((c) => c.reactors.length >= BUZZ_DISCOVERY_REACTIONS)
     .sort(byRank(nowSec))
-    .slice(0, RECOMMEND_POOL_CAP);
+    .slice(0, BUZZ_POOL_CAP);
 }
 
 function distributeBudget(total: number, count: number, cap: number): number[] {
@@ -143,21 +140,21 @@ function distributeBudget(total: number, count: number, cap: number): number[] {
   return Array.from({ length: count }, (_, i) => Math.min(cap, base + (i < extra ? 1 : 0)));
 }
 
-export class RecommendBudget {
+export class BuzzBudget {
   private reactionsLeft: number;
   private noteIdsLeft: number;
   private reactionLimit: number;
 
   constructor(dataSaver: boolean) {
-    this.reactionsLeft = dataSaver ? RECOMMEND_REACTION_BUDGET_SAVER : RECOMMEND_REACTION_BUDGET;
-    this.noteIdsLeft = RECOMMEND_NOTE_ID_BUDGET;
-    this.reactionLimit = dataSaver ? RECOMMEND_REACTION_LIMIT_SAVER : RECOMMEND_REACTION_LIMIT;
+    this.reactionsLeft = dataSaver ? BUZZ_REACTION_BUDGET_SAVER : BUZZ_REACTION_BUDGET;
+    this.noteIdsLeft = BUZZ_NOTE_ID_BUDGET;
+    this.reactionLimit = dataSaver ? BUZZ_REACTION_LIMIT_SAVER : BUZZ_REACTION_LIMIT;
   }
 
   sliceLimits(relayCount: number): { reactions: number[]; noteIds: number[] } {
     return {
       reactions: distributeBudget(this.reactionsLeft, relayCount, this.reactionLimit),
-      noteIds: distributeBudget(this.noteIdsLeft, relayCount, RECOMMEND_NOTE_ID_LIMIT),
+      noteIds: distributeBudget(this.noteIdsLeft, relayCount, BUZZ_NOTE_ID_LIMIT),
     };
   }
 
@@ -167,32 +164,32 @@ export class RecommendBudget {
   }
 }
 
-export interface RecommendWindowStep {
+export interface BuzzWindowStep {
   nextWindowSec: number;
   sinceSec: number;
   untilSec: number | undefined;
 }
 
-export function recommendWindowStep(windowSec: number, nowSec: number): RecommendWindowStep {
-  const expanding = windowSec < RECOMMEND_MAX_WINDOW_SEC;
+export function buzzWindowStep(windowSec: number, nowSec: number): BuzzWindowStep {
+  const expanding = windowSec < BUZZ_MAX_WINDOW_SEC;
   const nextWindowSec = !expanding
-    ? RECOMMEND_MAX_WINDOW_SEC
-    : windowSec < RECOMMEND_WINDOW_SEC
-      ? RECOMMEND_WINDOW_SEC
-      : windowSec < RECOMMEND_DISCOVERY_WINDOW_SEC
-        ? RECOMMEND_DISCOVERY_WINDOW_SEC
-        : RECOMMEND_MAX_WINDOW_SEC;
+    ? BUZZ_MAX_WINDOW_SEC
+    : windowSec < BUZZ_WINDOW_SEC
+      ? BUZZ_WINDOW_SEC
+      : windowSec < BUZZ_DISCOVERY_WINDOW_SEC
+        ? BUZZ_DISCOVERY_WINDOW_SEC
+        : BUZZ_MAX_WINDOW_SEC;
   return {
     nextWindowSec,
-    sinceSec: expanding ? nowSec - nextWindowSec : nowSec - RECOMMEND_WINDOW_SEC,
+    sinceSec: expanding ? nowSec - nextWindowSec : nowSec - BUZZ_WINDOW_SEC,
     untilSec: expanding && windowSec > 0 ? nowSec - windowSec : undefined,
   };
 }
 
-export function recommendBackoffMs(failures: number): number {
+export function buzzBackoffMs(failures: number): number {
   return Math.min(
-    RECOMMEND_FETCH_BACKOFF_BASE_MS * 2 ** Math.max(0, failures - 1),
-    RECOMMEND_FETCH_BACKOFF_MAX_MS,
+    BUZZ_FETCH_BACKOFF_BASE_MS * 2 ** Math.max(0, failures - 1),
+    BUZZ_FETCH_BACKOFF_MAX_MS,
   );
 }
 
@@ -207,9 +204,9 @@ function deletedByAuthor(deletions: NostrEvent[]): Map<string, string[]> {
 }
 
 export function deletedCandidates(
-  candidates: RecommendCandidate[],
+  candidates: BuzzCandidate[],
   deletions: NostrEvent[],
-): RecommendCandidate[] {
+): BuzzCandidate[] {
   const deletedBy = deletedByAuthor(deletions);
   return candidates.filter((candidate) =>
     (deletedBy.get(candidate.event.id) ?? []).includes(candidate.event.pubkey),
@@ -217,10 +214,10 @@ export function deletedCandidates(
 }
 
 export function dropDeletedCandidates(
-  candidates: RecommendCandidate[],
+  candidates: BuzzCandidate[],
   deletions: NostrEvent[],
   verifiedRelays: ReadonlySet<string>,
-): RecommendCandidate[] {
+): BuzzCandidate[] {
   const deleted = new Set(deletedCandidates(candidates, deletions).map((c) => c.event.id));
   return candidates.filter(
     (candidate) =>
@@ -229,7 +226,7 @@ export function dropDeletedCandidates(
   );
 }
 
-function normalize(candidate: RecommendCandidate): RecommendCandidate {
+function normalize(candidate: BuzzCandidate): BuzzCandidate {
   return {
     event: candidate.event,
     deliveredBy: [...new Set(candidate.deliveredBy)],
@@ -238,10 +235,7 @@ function normalize(candidate: RecommendCandidate): RecommendCandidate {
   };
 }
 
-function mergeCandidate(
-  held: RecommendCandidate,
-  incoming: RecommendCandidate,
-): RecommendCandidate {
+function mergeCandidate(held: BuzzCandidate, incoming: BuzzCandidate): BuzzCandidate {
   return {
     event: held.event,
     deliveredBy: [...new Set([...held.deliveredBy, ...incoming.deliveredBy])],
@@ -250,11 +244,11 @@ function mergeCandidate(
   };
 }
 
-export function evictRecommendEntries(
-  entries: readonly RecommendEntry[],
+export function evictBuzzEntries(
+  entries: readonly BuzzEntry[],
   opts: { reservedId: string | null; nowSec: number; cap?: number },
-): RecommendEntry[] {
-  const cap = opts.cap ?? RECOMMEND_POOL_CAP;
+): BuzzEntry[] {
+  const cap = opts.cap ?? BUZZ_POOL_CAP;
   const excess = entries.length - cap;
   if (excess <= 0) return [...entries];
   const shown = entries
@@ -269,12 +263,12 @@ export function evictRecommendEntries(
   return entries.filter((entry) => !victims.has(entry.candidate.event.id));
 }
 
-export function mergeRecommendEntries(
-  entries: readonly RecommendEntry[],
-  candidates: readonly RecommendCandidate[],
+export function mergeBuzzEntries(
+  entries: readonly BuzzEntry[],
+  candidates: readonly BuzzCandidate[],
   opts: { reservedId: string | null; nowSec: number; cap?: number },
-): RecommendEntry[] {
-  const merged = candidates.reduce<RecommendEntry[]>(
+): BuzzEntry[] {
+  const merged = candidates.reduce<BuzzEntry[]>(
     (pool, candidate) => {
       const held = pool.find((entry) => entry.candidate.event.id === candidate.event.id);
       return held
@@ -287,29 +281,29 @@ export function mergeRecommendEntries(
     },
     [...entries],
   );
-  return evictRecommendEntries(merged, opts);
+  return evictBuzzEntries(merged, opts);
 }
 
-export function pruneRecommendEntries(
-  entries: readonly RecommendEntry[],
+export function pruneBuzzEntries(
+  entries: readonly BuzzEntry[],
   opts: { reservedId: string | null; nowSec: number },
-): RecommendEntry[] {
+): BuzzEntry[] {
   return entries.filter(
     (entry) =>
       entry.candidate.event.id === opts.reservedId ||
-      entry.candidate.event.created_at >= opts.nowSec - RECOMMEND_MAX_WINDOW_SEC,
+      entry.candidate.event.created_at >= opts.nowSec - BUZZ_MAX_WINDOW_SEC,
   );
 }
 
-export function pickRecommendEntry(
-  entries: readonly RecommendEntry[],
+export function pickBuzzEntry(
+  entries: readonly BuzzEntry[],
   opts: {
     exclude: ReadonlySet<string>;
     lastAuthor: string | null;
     served: number;
     nowSec: number;
   },
-): RecommendEntry | null {
+): BuzzEntry | null {
   const eligible = entries.filter(
     (entry) =>
       candidateFrame(entry.candidate, opts.nowSec) !== null &&
@@ -321,12 +315,12 @@ export function pickRecommendEntry(
   const shown = eligible
     .filter((entry) => entry.servedSeq > 0)
     .sort((a, b) => a.servedSeq - b.servedSeq);
-  const different = (list: RecommendEntry[]) =>
+  const different = (list: BuzzEntry[]) =>
     list.filter((entry) => entry.candidate.event.pubkey !== opts.lastAuthor);
-  const same = (list: RecommendEntry[]) =>
+  const same = (list: BuzzEntry[]) =>
     list.filter((entry) => entry.candidate.event.pubkey === opts.lastAuthor);
-  const preferDiscovery = (opts.served + 1) % RECOMMEND_DISCOVERY_EVERY === 0;
-  const pick = (list: RecommendEntry[]): RecommendEntry | null =>
+  const preferDiscovery = (opts.served + 1) % BUZZ_DISCOVERY_EVERY === 0;
+  const pick = (list: BuzzEntry[]): BuzzEntry | null =>
     list.find(
       (entry) => (candidateFrame(entry.candidate, opts.nowSec) === "discovery") === preferDiscovery,
     ) ??
@@ -337,21 +331,21 @@ export function pickRecommendEntry(
   );
 }
 
-export class RecommendQueue {
-  private pool = new Map<string, RecommendEntry>();
+export class BuzzQueue {
+  private pool = new Map<string, BuzzEntry>();
   private reservedId: string | null = null;
   private served = 0;
   private lastAuthor: string | null = null;
 
-  merge(candidates: RecommendCandidate[], nowSec: number): void {
-    const entries = mergeRecommendEntries([...this.pool.values()], candidates, {
+  merge(candidates: BuzzCandidate[], nowSec: number): void {
+    const entries = mergeBuzzEntries([...this.pool.values()], candidates, {
       reservedId: this.reservedId,
       nowSec,
     });
     this.pool = new Map(entries.map((entry) => [entry.candidate.event.id, entry]));
   }
 
-  pending(): RecommendCandidate | null {
+  pending(): BuzzCandidate | null {
     return this.reservedId === null ? null : this.pool.get(this.reservedId)!.candidate;
   }
 
@@ -367,11 +361,11 @@ export class RecommendQueue {
     ).length;
   }
 
-  next(nowSec: number, exclude: ReadonlySet<string> = new Set()): RecommendCandidate | null {
+  next(nowSec: number, exclude: ReadonlySet<string> = new Set()): BuzzCandidate | null {
     const held = this.pending();
     if (held) return held;
     this.reservedId = null;
-    const picked = pickRecommendEntry([...this.pool.values()], {
+    const picked = pickBuzzEntry([...this.pool.values()], {
       exclude,
       lastAuthor: this.lastAuthor,
       served: this.served,
@@ -412,7 +406,7 @@ export class RecommendQueue {
   }
 
   prune(nowSec: number): void {
-    const entries = pruneRecommendEntries([...this.pool.values()], {
+    const entries = pruneBuzzEntries([...this.pool.values()], {
       reservedId: this.reservedId,
       nowSec,
     });

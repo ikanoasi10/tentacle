@@ -120,9 +120,18 @@ describe("loadSettings pubkey and positions", () => {
 });
 
 describe("loadSettings feed", () => {
-  it("keeps follow and recommend, drops anything else", () => {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], feed: "recommend" }));
-    expect(loadSettings().feed).toBe("recommend");
+  it("keeps follow and buzz, migrates the legacy recommend value, drops anything else", () => {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], feed: "buzz" }));
+    expect(loadSettings().feed).toBe("buzz");
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({
+        relays: [{ url: "wss://relay.example.com", on: true }],
+        feed: "recommend",
+      }),
+    );
+    expect(loadSettings().feed).toBe("buzz");
+    expect(loadSettings().relays).toEqual([{ url: "wss://relay.example.com", on: true }]);
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], feed: "follow" }));
     expect(loadSettings().feed).toBe("follow");
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], feed: "public" }));

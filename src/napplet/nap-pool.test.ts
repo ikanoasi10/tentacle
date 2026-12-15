@@ -698,11 +698,11 @@ describe("NapPool generation", () => {
 });
 
 describe("NapPool live plan", () => {
-  it("does not narrow the main subscription for a recommend plan", () => {
+  it("does not narrow the main subscription for a buzz plan", () => {
     const outbox = new FakeOutbox();
     const pool = new NapPool(outbox);
     pool.setRelays([]);
-    pool.setLivePlan("recommend", false);
+    pool.setLivePlan("buzz", false);
     pool.setFeedAuthors(["b".repeat(64)]);
     const sub = outbox.subs[outbox.subs.length - 1];
     expect(sub.filters[0]).toMatchObject({ kinds: [1, 5], authors: ["b".repeat(64)] });
@@ -730,15 +730,15 @@ describe("NapPool live plan", () => {
       await vi.advanceTimersByTimeAsync(400);
       expect(react.closed).toBe(true);
       expect(outbox.subs).toHaveLength(2);
-      pool.setLivePlan("recommend", true);
+      pool.setLivePlan("buzz", true);
       await vi.advanceTimersByTimeAsync(400);
       expect(outbox.subs).toHaveLength(2);
-      pool.setLivePlan("recommend", false);
+      pool.setLivePlan("buzz", false);
       await vi.advanceTimersByTimeAsync(400);
       expect(outbox.subs).toHaveLength(3);
       expect(outbox.subs[2].filters[0].kinds).toEqual([7]);
       expect(outbox.subs[2].closed).toBe(false);
-      pool.setLivePlan("recommend", false);
+      pool.setLivePlan("buzz", false);
       await vi.advanceTimersByTimeAsync(400);
       expect(outbox.subs).toHaveLength(3);
     } finally {

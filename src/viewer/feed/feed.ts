@@ -11,7 +11,7 @@ interface FeedDeps {
   onLogin: () => void;
   onLogout: () => void;
   loginEnabled: () => boolean;
-  recommendEnabled: () => boolean;
+  buzzEnabled: () => boolean;
 }
 
 export class FeedControl {
@@ -26,7 +26,7 @@ export class FeedControl {
 
   private current(): string {
     if (this.deps.settings.feed === "follow") return "follow";
-    if (this.deps.settings.feed === "recommend" && this.deps.recommendEnabled()) return "recommend";
+    if (this.deps.settings.feed === "buzz" && this.deps.buzzEnabled()) return "buzz";
     return "public";
   }
 
@@ -52,7 +52,7 @@ export class FeedControl {
   }
 
   private setSetting(v: string) {
-    if (v === "recommend" && !this.deps.recommendEnabled()) return;
+    if (v === "buzz" && !this.deps.buzzEnabled()) return;
     const changed = v !== this.current();
     this.deps.settings.feed = v === "public" ? undefined : v;
     this.deps.save();
@@ -64,7 +64,7 @@ export class FeedControl {
     const bar = this.deps.root.querySelector(".feedbar");
     if (!bar) return;
     const { pop, btn, seg, account, accountName, accountBtn, accountWrap } = createFeedControl(
-      this.deps.recommendEnabled(),
+      this.deps.buzzEnabled(),
     );
     this.account = account;
     this.accountName = accountName;
@@ -75,7 +75,7 @@ export class FeedControl {
     this.btn = btn;
     const sync = () => {
       const v = (seg as unknown as { value?: string }).value;
-      if (v === "public" || v === "follow" || v === "recommend") this.setSetting(v);
+      if (v === "public" || v === "follow" || v === "buzz") this.setSetting(v);
     };
     pop.addEventListener("openchange", (e) => {
       this.open = (e as CustomEvent).detail.value as boolean;

@@ -56,9 +56,9 @@ export class NapPool implements PoolLike {
 
   setLivePlan(mode: LiveFeedMode, dataSaver: boolean): void {
     // allow-comment
-    // Buzz is not shown in the napplet, so a recommend plan must not
+    // Buzz is not shown in the napplet, so a buzz plan must not
     // narrow the main subscription here: live notes are the only feed.
-    const nextMode = mode === "recommend" ? "public" : mode;
+    const nextMode = mode === "buzz" ? "public" : mode;
     if (nextMode === this.liveMode && dataSaver === this.liveDataSaver) return;
     const prevReactions = this.plan.reactions;
     this.liveMode = nextMode;

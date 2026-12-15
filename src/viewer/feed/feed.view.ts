@@ -6,18 +6,16 @@ import { globeIcon, iconElement, keyIcon, peopleIcon, feedBuzzIcon } from "../..
 import { withTooltip } from "../tooltip.view";
 
 export function feedButtonIcon(feed: string): SVGElement {
-  return iconElement(
-    feed === "follow" ? peopleIcon : feed === "recommend" ? feedBuzzIcon : globeIcon,
-  );
+  return iconElement(feed === "follow" ? peopleIcon : feed === "buzz" ? feedBuzzIcon : globeIcon);
 }
 
 const SEGMENT_ITEMS = [
   ["public", "feedPublic", globeIcon],
   ["follow", "feedFollow", peopleIcon],
-  ["recommend", "feedBuzz", feedBuzzIcon],
+  ["buzz", "feedBuzz", feedBuzzIcon],
 ] as const;
 
-export function createFeedControl(recommendEnabled = true): {
+export function createFeedControl(buzzEnabled = true): {
   pop: HTMLElement;
   btn: HTMLButtonElement;
   seg: HTMLElement;
@@ -30,7 +28,7 @@ export function createFeedControl(recommendEnabled = true): {
   trigger.appendChild(wrap);
   const seg = createSegmented(
     t().feed,
-    SEGMENT_ITEMS.filter(([value]) => recommendEnabled || value !== "recommend"),
+    SEGMENT_ITEMS.filter(([value]) => buzzEnabled || value !== "buzz"),
   );
   const account = document.createElement("div");
   account.className = "feedaccount";

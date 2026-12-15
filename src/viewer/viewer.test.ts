@@ -825,14 +825,14 @@ describe("TentacleViewer node separation", () => {
   });
 });
 
-describe("TentacleViewer recommend feed", () => {
-  const mountRecommend = async (dataSaver = false): Promise<ViewerEl> => {
+describe("TentacleViewer buzz feed", () => {
+  const mountBuzz = async (dataSaver = false): Promise<ViewerEl> => {
     localStorage.setItem(
       "tentacle-settings",
       JSON.stringify({
         relays: [{ url: "wss://r0.example.com", on: true }],
         positions: {},
-        feed: "recommend",
+        feed: "buzz",
         ...(dataSaver ? { dataSaver: true } : {}),
       }),
     );
@@ -896,7 +896,7 @@ describe("TentacleViewer recommend feed", () => {
   };
 
   it("loops a single candidate, replaying its past reaction on each show", async () => {
-    const el = await mountRecommend();
+    const el = await mountBuzz();
     await feedCandidate();
     await waitFor(() => FakeWS.instances.length >= 5);
     answerEmpty(FakeWS.instances[4]);
@@ -914,7 +914,7 @@ describe("TentacleViewer recommend feed", () => {
   }, 30000);
 
   it("cancels the in-flight fetch on a bulk relay add, then refetches within budget", async () => {
-    const el = await mountRecommend();
+    const el = await mountBuzz();
     const reactionWs = FakeWS.instances[1];
     expect(oneshotFilter(reactionWs).limit).toBe(1000);
     el.addRelays([
@@ -942,7 +942,7 @@ describe("TentacleViewer recommend feed", () => {
   }, 30000);
 
   it("drops a pending buzz item when the relay set changes", async () => {
-    const el = await mountRecommend();
+    const el = await mountBuzz();
     await feedCandidate();
     await sleep(50);
     expect(FakeWS.instances.length).toBeGreaterThanOrEqual(5);
@@ -963,7 +963,7 @@ describe("TentacleViewer recommend feed", () => {
       JSON.stringify({
         relays: [{ url: "wss://r0.example.com", on: true }],
         positions: {},
-        feed: "recommend",
+        feed: "buzz",
       }),
     );
     const author = makeAuthor();
@@ -1031,7 +1031,7 @@ describe("TentacleViewer recommend feed", () => {
   }, 20000);
 
   it("does not resurrect a note its author already deleted", async () => {
-    const el = await mountRecommend();
+    const el = await mountBuzz();
     await feedCandidate(true);
     await waitFor(() => FakeWS.instances.length >= 5);
     answerEmpty(FakeWS.instances[4]);
@@ -1043,7 +1043,7 @@ describe("TentacleViewer recommend feed", () => {
   }, 30000);
 
   it("treats an auth failure as failure, not as an empty window", async () => {
-    const el = await mountRecommend();
+    const el = await mountBuzz();
     const reactionWs = FakeWS.instances[1];
     oneshotFilter(reactionWs);
     reactionWs.push(["AUTH", "challenge"]);
@@ -1063,7 +1063,7 @@ describe("TentacleViewer recommend feed", () => {
           { url: "wss://r1.example.com", on: true },
         ],
         positions: {},
-        feed: "recommend",
+        feed: "buzz",
       }),
     );
     const el = document.createElement("tentacle-viewer") as ViewerEl;
@@ -1088,7 +1088,7 @@ describe("TentacleViewer recommend feed", () => {
           { url: "wss://r1.example.com", on: true },
         ],
         positions: {},
-        feed: "recommend",
+        feed: "buzz",
       }),
     );
     const el = document.createElement("tentacle-viewer") as ViewerEl;
@@ -1134,7 +1134,7 @@ describe("TentacleViewer recommend feed", () => {
   }, 30000);
 
   it("cancels the in-flight fetch when the viewer disconnects", async () => {
-    const el = await mountRecommend();
+    const el = await mountBuzz();
     const reactionWs = FakeWS.instances[1];
     oneshotFilter(reactionWs);
     el.remove();
@@ -1144,7 +1144,7 @@ describe("TentacleViewer recommend feed", () => {
   }, 30000);
 
   it("shows buzz with data saver while the live subscription stays deletions-only", async () => {
-    const el = await mountRecommend(true);
+    const el = await mountBuzz(true);
     await feedCandidate();
     await waitFor(() => cards(el).length === 1);
     const poolWs = FakeWS.instances[0];

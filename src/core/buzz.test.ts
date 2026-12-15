@@ -5,17 +5,17 @@ import {
   candidateFrame,
   deletedCandidates,
   dropDeletedCandidates,
-  evictRecommendEntries,
-  mergeRecommendEntries,
-  pickRecommendEntry,
-  pruneRecommendEntries,
-  recommendBackoffMs,
-  recommendWindowStep,
-  RecommendBudget,
-  RecommendQueue,
-  type RecommendCandidate,
-  type RecommendEntry,
-} from "./recommend";
+  evictBuzzEntries,
+  mergeBuzzEntries,
+  pickBuzzEntry,
+  pruneBuzzEntries,
+  buzzBackoffMs,
+  buzzWindowStep,
+  BuzzBudget,
+  BuzzQueue,
+  type BuzzCandidate,
+  type BuzzEntry,
+} from "./buzz";
 import { type NostrEvent } from "../types";
 
 const NOW = 1_700_000_000;
@@ -73,7 +73,7 @@ const build = (reactions: NostrEvent[], notes: NostrEvent[], windowSec?: number)
     windowSec,
   );
 
-const ids = (candidates: RecommendCandidate[]): string[] => candidates.map((c) => c.event.id);
+const ids = (candidates: BuzzCandidate[]): string[] => candidates.map((c) => c.event.id);
 
 describe("buildCandidates", () => {
   it("returns a flat ranked array of main and discovery candidates", () => {
@@ -426,7 +426,7 @@ interface CandOpts {
   tags?: string[][];
 }
 
-const cand = (id: string, author: string = id, opts: CandOpts = {}): RecommendCandidate => {
+const cand = (id: string, author: string = id, opts: CandOpts = {}): BuzzCandidate => {
   const reactions = opts.reactions ?? (opts.discovery ? 1 : 2);
   return {
     event: note(id, { author, createdAt: opts.createdAt ?? NOW - 60, tags: opts.tags }),
@@ -436,28 +436,28 @@ const cand = (id: string, author: string = id, opts: CandOpts = {}): RecommendCa
   };
 };
 
-const queueWith = (candidates: RecommendCandidate[]): RecommendQueue => {
-  const queue = new RecommendQueue();
+const queueWith = (candidates: BuzzCandidate[]): BuzzQueue => {
+  const queue = new BuzzQueue();
   queue.merge(candidates, NOW);
   return queue;
 };
 
-const serve = (queue: RecommendQueue, exclude?: ReadonlySet<string>): string | null => {
+const serve = (queue: BuzzQueue, exclude?: ReadonlySet<string>): string | null => {
   const item = queue.next(NOW, exclude);
   if (item) queue.confirm(item.event.id);
   return item?.event.id ?? null;
 };
 
-const take = (queue: RecommendQueue, count: number): (string | null)[] =>
+const take = (queue: BuzzQueue, count: number): (string | null)[] =>
   Array.from({ length: count }, () => serve(queue));
 
-const onlyCandidate = (queue: RecommendQueue, allIds: string[], id: string): string | null => {
+const onlyCandidate = (queue: BuzzQueue, allIds: string[], id: string): string | null => {
   const item = queue.next(NOW, new Set(allIds.filter((other) => other !== id)));
   if (item) queue.reject(item.event.id);
   return item?.event.id ?? null;
 };
 
-describe("RecommendQueue", () => {
+describe("BuzzQueue", () => {
   it("serves one discovery candidate in every five, then repeats least recently served", () => {
     const queue = queueWith([
       ...Array.from({ length: 8 }, (_, i) => cand(`m${i + 1}`)),
@@ -982,9 +982,9 @@ describe("RecommendQueue", () => {
   });
 });
 
-describe("RecommendQueue cross-slice promotion", () => {
+describe("BuzzQueue cross-slice promotion", () => {
   it("promotes a discovery candidate when a later slice adds another reactor", () => {
-    const queue = new RecommendQueue();
+    const queue = new BuzzQueue();
     queue.merge(build([reaction("a", "r1")], [note("a")]), NOW);
     expect(queue.total(NOW)).toBe(1);
     expect(queue.remaining(NOW)).toBe(1);
@@ -1006,7 +1006,7 @@ describe("RecommendQueue cross-slice promotion", () => {
     { name: "a content warning", noteOpts: { tags: [["content-warning", "spoiler"]] } },
     { name: "a note older than 12 hours", noteOpts: { createdAt: NOW - 20 * HOUR } },
   ])("holds $name at one reaction until a later slice promotes it", ({ noteOpts }) => {
-    const queue = new RecommendQueue();
+    const queue = new BuzzQueue();
     queue.merge(build([reaction("a", "r1")], [note("a", noteOpts)]), NOW);
     expect(queue.total(NOW)).toBe(0);
     expect(queue.remaining(NOW)).toBe(0);
@@ -1022,7 +1022,7 @@ describe("RecommendQueue cross-slice promotion", () => {
   });
 
   it("does not double count the same reactor across slices", () => {
-    const queue = new RecommendQueue();
+    const queue = new BuzzQueue();
     queue.merge(build([reaction("a", "r1", { id: "first" })], [note("a")]), NOW);
     queue.merge(build([reaction("a", "r1", { id: "second" })], [note("a")]), NOW);
     expect(queue.total(NOW)).toBe(1);
@@ -1033,7 +1033,7 @@ describe("RecommendQueue cross-slice promotion", () => {
   });
 
   it("keeps the earliest reaction per reactor when merging slices", () => {
-    const queue = new RecommendQueue();
+    const queue = new BuzzQueue();
     queue.merge(
       build([reaction("a", "r1", { id: "early", createdAt: NOW - 40 })], [note("a")]),
       NOW,
@@ -1053,7 +1053,7 @@ describe("RecommendQueue cross-slice promotion", () => {
     expect(item?.reactors).toEqual(["r1", "r2"]);
     expect(item?.reactionEvents.map((e) => e.id)).toEqual(["early", "r2"]);
 
-    const tied = new RecommendQueue();
+    const tied = new BuzzQueue();
     tied.merge(
       build([reaction("a", "r1", { id: "a-first", createdAt: NOW - 30 })], [note("a")]),
       NOW,
@@ -1103,14 +1103,13 @@ describe("RecommendQueue cross-slice promotion", () => {
   });
 });
 
-describe("recommend decision functions", () => {
+describe("buzz decision functions", () => {
   const entry = (
     id: string,
     servedSeq: number,
     opts: CandOpts & { author?: string } = {},
-  ): RecommendEntry => ({ candidate: cand(id, opts.author ?? id, opts), servedSeq });
-  const entryIds = (entries: RecommendEntry[]): string[] =>
-    entries.map((e) => e.candidate.event.id);
+  ): BuzzEntry => ({ candidate: cand(id, opts.author ?? id, opts), servedSeq });
+  const entryIds = (entries: BuzzEntry[]): string[] => entries.map((e) => e.candidate.event.id);
 
   it.each([
     { name: "no reactors", candidate: cand("a", "A", { reactors: [] }), frame: null },
@@ -1148,18 +1147,18 @@ describe("recommend decision functions", () => {
       entry("unseen-high", 0, { reactions: 9 }),
     ];
     expect(
-      entryIds(evictRecommendEntries(entries, { reservedId: "reserved", nowSec: NOW, cap: 5 })),
+      entryIds(evictBuzzEntries(entries, { reservedId: "reserved", nowSec: NOW, cap: 5 })),
     ).toEqual(entryIds(entries));
     expect(
-      entryIds(evictRecommendEntries(entries, { reservedId: "reserved", nowSec: NOW, cap: 4 })),
+      entryIds(evictBuzzEntries(entries, { reservedId: "reserved", nowSec: NOW, cap: 4 })),
     ).toEqual(["shown-new", "unseen-low", "reserved", "unseen-high"]);
     expect(
-      entryIds(evictRecommendEntries(entries, { reservedId: "reserved", nowSec: NOW, cap: 2 })),
+      entryIds(evictBuzzEntries(entries, { reservedId: "reserved", nowSec: NOW, cap: 2 })),
     ).toEqual(["reserved", "unseen-high"]);
-    expect(
-      entryIds(evictRecommendEntries(entries, { reservedId: null, nowSec: NOW, cap: 1 })),
-    ).toEqual(["unseen-high"]);
-    expect(evictRecommendEntries([], { reservedId: null, nowSec: NOW, cap: 0 })).toEqual([]);
+    expect(entryIds(evictBuzzEntries(entries, { reservedId: null, nowSec: NOW, cap: 1 }))).toEqual([
+      "unseen-high",
+    ]);
+    expect(evictBuzzEntries([], { reservedId: null, nowSec: NOW, cap: 0 })).toEqual([]);
   });
 
   it("picks by ladder rung, then the discovery slot, then rank", () => {
@@ -1170,8 +1169,7 @@ describe("recommend decision functions", () => {
       entry("unseen-diff-main", 0, { author: "D", reactions: 3 }),
     ];
     const pick = (served: number, exclude = new Set<string>()) =>
-      pickRecommendEntry(entries, { exclude, lastAuthor: "A", served, nowSec: NOW })?.candidate
-        .event.id;
+      pickBuzzEntry(entries, { exclude, lastAuthor: "A", served, nowSec: NOW })?.candidate.event.id;
     expect(pick(3)).toBe("unseen-diff-main");
     expect(pick(4)).toBe("unseen-diff-disc");
     expect(pick(5)).toBe("unseen-diff-main");
@@ -1181,10 +1179,10 @@ describe("recommend decision functions", () => {
       "unseen-same",
     );
     expect(
-      pickRecommendEntry([], { exclude: new Set(), lastAuthor: null, served: 0, nowSec: NOW }),
+      pickBuzzEntry([], { exclude: new Set(), lastAuthor: null, served: 0, nowSec: NOW }),
     ).toBeNull();
     expect(
-      pickRecommendEntry([entry("reply", 0, { discovery: true, tags: [["e", "parent"]] })], {
+      pickBuzzEntry([entry("reply", 0, { discovery: true, tags: [["e", "parent"]] })], {
         exclude: new Set(),
         lastAuthor: null,
         served: 0,
@@ -1195,13 +1193,13 @@ describe("recommend decision functions", () => {
 
   it("merges entries purely, preserving served order and evicting shown first", () => {
     const entries = [entry("a1", 1, { author: "A" }), entry("b1", 0, { author: "B" })];
-    const merged = mergeRecommendEntries(
+    const merged = mergeBuzzEntries(
       entries,
       [cand("a1", "A", { reactors: ["r3"] }), cand("c1", "C")],
       { reservedId: null, nowSec: NOW, cap: 2 },
     );
     expect(entryIds(merged)).toEqual(["b1", "c1"]);
-    const kept = mergeRecommendEntries(entries, [cand("a1", "A", { reactors: ["r3"] })], {
+    const kept = mergeBuzzEntries(entries, [cand("a1", "A", { reactors: ["r3"] })], {
       reservedId: null,
       nowSec: NOW,
     });
@@ -1217,9 +1215,9 @@ describe("recommend decision functions", () => {
       entry("reserved-old", 0, { createdAt: NOW - 30 * HOUR }),
     ];
     expect(
-      entryIds(pruneRecommendEntries(entries, { reservedId: "reserved-old", nowSec: NOW })),
+      entryIds(pruneBuzzEntries(entries, { reservedId: "reserved-old", nowSec: NOW })),
     ).toEqual(["edge", "reserved-old"]);
-    expect(entryIds(pruneRecommendEntries(entries, { reservedId: null, nowSec: NOW }))).toEqual([
+    expect(entryIds(pruneBuzzEntries(entries, { reservedId: null, nowSec: NOW }))).toEqual([
       "edge",
     ]);
   });
@@ -1244,7 +1242,7 @@ describe("recommend decision functions", () => {
     { windowSec: 24 * HOUR, next: 24 * HOUR, since: NOW - 6 * HOUR, until: undefined },
     { windowSec: 25 * HOUR, next: 24 * HOUR, since: NOW - 6 * HOUR, until: undefined },
   ])("steps the fetch window from $windowSec", ({ windowSec, next, since, until }) => {
-    expect(recommendWindowStep(windowSec, NOW)).toEqual({
+    expect(buzzWindowStep(windowSec, NOW)).toEqual({
       nextWindowSec: next,
       sinceSec: since,
       untilSec: until,
@@ -1252,9 +1250,9 @@ describe("recommend decision functions", () => {
   });
 });
 
-describe("RecommendBudget", () => {
+describe("BuzzBudget", () => {
   it("distributes the reaction budget across relays without exceeding it", () => {
-    const budget = new RecommendBudget(false);
+    const budget = new BuzzBudget(false);
     const limits = budget.sliceLimits(7);
     expect(limits.reactions).toEqual([858, 857, 857, 857, 857, 857, 857]);
     expect(limits.reactions.reduce((sum, n) => sum + n, 0)).toBe(6000);
@@ -1263,21 +1261,21 @@ describe("RecommendBudget", () => {
   });
 
   it("caps each relay and uses the saver budget and limit", () => {
-    expect(new RecommendBudget(false).sliceLimits(1)).toEqual({
+    expect(new BuzzBudget(false).sliceLimits(1)).toEqual({
       reactions: [1000],
       noteIds: [1000],
     });
-    expect(new RecommendBudget(true).sliceLimits(1)).toEqual({
+    expect(new BuzzBudget(true).sliceLimits(1)).toEqual({
       reactions: [300],
       noteIds: [1000],
     });
-    const saver = new RecommendBudget(true).sliceLimits(4);
+    const saver = new BuzzBudget(true).sliceLimits(4);
     expect(saver.reactions).toEqual([225, 225, 225, 225]);
     expect(saver.noteIds).toEqual([250, 250, 250, 250]);
   });
 
   it("gives no limit to relays past the remaining budget", () => {
-    const budget = new RecommendBudget(true);
+    const budget = new BuzzBudget(true);
     budget.consume(898, 998);
     expect(budget.sliceLimits(5)).toEqual({
       reactions: [1, 1, 0, 0, 0],
@@ -1287,7 +1285,7 @@ describe("RecommendBudget", () => {
   });
 
   it("carries the remaining budget across slices of one dig", () => {
-    const budget = new RecommendBudget(false);
+    const budget = new BuzzBudget(false);
     const first = budget.sliceLimits(1);
     expect(first).toEqual({ reactions: [1000], noteIds: [1000] });
     budget.consume(1000, 400);
@@ -1302,7 +1300,7 @@ describe("RecommendBudget", () => {
   });
 
   it("keeps unused allocation for later slices and never goes below zero", () => {
-    const budget = new RecommendBudget(false);
+    const budget = new BuzzBudget(false);
     budget.sliceLimits(2);
     budget.consume(10, 10);
     expect(budget.sliceLimits(1)).toEqual({ reactions: [1000], noteIds: [990] });
@@ -1312,7 +1310,7 @@ describe("RecommendBudget", () => {
 });
 
 describe("dropDeletedCandidates", () => {
-  const candidate = (id: string, author: string, deliveredBy: string[]): RecommendCandidate => ({
+  const candidate = (id: string, author: string, deliveredBy: string[]): BuzzCandidate => ({
     event: note(id, { author }),
     deliveredBy,
     reactors: ["r1", "r2"],
@@ -1361,18 +1359,18 @@ describe("dropDeletedCandidates", () => {
   });
 });
 
-describe("recommendBackoffMs", () => {
+describe("buzzBackoffMs", () => {
   it("doubles from the base and caps", () => {
-    expect(recommendBackoffMs(1)).toBe(5000);
-    expect(recommendBackoffMs(2)).toBe(10000);
-    expect(recommendBackoffMs(3)).toBe(20000);
-    expect(recommendBackoffMs(20)).toBe(60000);
+    expect(buzzBackoffMs(1)).toBe(5000);
+    expect(buzzBackoffMs(2)).toBe(10000);
+    expect(buzzBackoffMs(3)).toBe(20000);
+    expect(buzzBackoffMs(20)).toBe(60000);
   });
 });
 
 describe("deletedCandidates", () => {
   it("returns only candidates deleted by their own author", () => {
-    const candidate = (id: string, author: string): RecommendCandidate => ({
+    const candidate = (id: string, author: string): BuzzCandidate => ({
       event: note(id, { author }),
       deliveredBy: [RELAY],
       reactors: ["r1", "r2"],
@@ -1391,9 +1389,9 @@ describe("deletedCandidates", () => {
   });
 });
 
-describe("RecommendQueue forgetId", () => {
+describe("BuzzQueue forgetId", () => {
   it("removes only the author's own candidate", () => {
-    const queue = new RecommendQueue();
+    const queue = new BuzzQueue();
     const [built] = build(reactionsFor("a", 2), [note("a")]);
     queue.merge([built], NOW);
     expect(queue.forgetId("a", "mallory")).toBe(false);
@@ -1403,7 +1401,7 @@ describe("RecommendQueue forgetId", () => {
   });
 
   it("reports when the removed candidate was the reserved one", () => {
-    const queue = new RecommendQueue();
+    const queue = new BuzzQueue();
     const built = build([...reactionsFor("a", 2), ...reactionsFor("b", 2)], [note("a"), note("b")]);
     queue.merge(built, NOW);
     const reserved = queue.next(NOW);
