@@ -1169,6 +1169,17 @@ describe("buzz decision functions", () => {
     expect(evictBuzzEntries([], { reservedId: null, nowSec: NOW, cap: 0 })).toEqual([]);
   });
 
+  it("evicts the worst-ranked unseen entry even when it is listed last", () => {
+    const entries = [
+      entry("shown-lowest", 1, { reactions: 2, createdAt: NOW - 20 * HOUR }),
+      entry("unseen-high", 0, { reactions: 9 }),
+      entry("unseen-low", 0, { reactions: 3, createdAt: NOW - 20 * HOUR }),
+    ];
+    expect(entryIds(evictBuzzEntries(entries, { reservedId: null, nowSec: NOW, cap: 1 }))).toEqual([
+      "unseen-high",
+    ]);
+  });
+
   it("picks by ladder rung, then the discovery slot, then rank", () => {
     const entries = [
       entry("shown-diff", 1, { author: "B" }),
@@ -1407,6 +1418,27 @@ describe("deletedCandidates", () => {
         ),
       ),
     ).toEqual(["a"]);
+  });
+});
+
+describe("deletedCandidates tag and kind checks", () => {
+  const candidate = (id: string, author: string): BuzzCandidate => ({
+    event: note(id, { author }),
+    deliveredBy: [RELAY],
+    reactors: ["r1", "r2"],
+    reactionEvents: [],
+  });
+
+  it("ignores a non-kind-5 event carrying an e tag from the author", () => {
+    const notDeletion = note("x1", { author: "alice", kind: 1, tags: [["e", "a"]] });
+    expect(ids(deletedCandidates([candidate("a", "alice")], [notDeletion]))).toEqual([]);
+  });
+
+  it("ignores kind-5 tags that are not e tags naming the candidate", () => {
+    const pTag = note("x2", { author: "alice", kind: 5, tags: [["p", "a"]] });
+    const bareE = note("x3", { author: "alice", kind: 5, tags: [["e"]] });
+    const emptyE = note("x4", { author: "alice", kind: 5, tags: [["e", ""]] });
+    expect(ids(deletedCandidates([candidate("a", "alice")], [pTag, bareE, emptyE]))).toEqual([]);
   });
 });
 
