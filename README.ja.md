@@ -42,7 +42,7 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 メソッドは接続後に呼んでください。接続前に呼ぶとエラーになります。
 
 - `addRelays(urls)`：リレーの追加
-- `clearLocalData()`：このコンポーネントが保存した設定とキャッシュ（プロフィール・リレーリスト）を全部消します。保存先は同一オリジンの localStorage（`tentacle-settings`）と IndexedDB（`tentacle`）で、同じオリジンの埋め込み同士で共有されます。`pubkey` 属性のアカウントはそのままです。消去が終わると解決する Promise を返します
+- `clearLocalData()`：このコンポーネントが保存した設定とキャッシュ（プロフィール・リレーリスト）を全部消します。保存先は同一オリジンの localStorage（`tentacle-settings`）と IndexedDB（`tentacle`）で、同じオリジンの埋め込み同士で共有されます。`pubkey` 属性のアカウントと `relays` 属性のリレーはそのままです。消去が終わると解決する Promise を返します
 
 ### イベント
 

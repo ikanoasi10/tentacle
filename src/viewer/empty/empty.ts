@@ -11,6 +11,7 @@ interface EmptyState {
   relayPopOpen: boolean;
   totalCount: number;
   showLogin: boolean;
+  relaysFixed: boolean;
 }
 
 interface EmptyDeps {
@@ -53,7 +54,7 @@ export class EmptyControl {
     const hasRelays = onRelays(settings).length > 0;
     const followGuide = isFollowFeed(settings) && !settings.pubkey && state.showLogin;
     if (hint) {
-      hint.hidden = eggOn ? false : hasRelays && !followGuide;
+      hint.hidden = eggOn ? false : (hasRelays || state.relaysFixed) && !followGuide;
       if (!eggOn && followGuide) {
         const [before, after] = t().followGuide.split("{login}");
         const link = document.createElement("button");
@@ -67,7 +68,7 @@ export class EmptyControl {
     }
     (this.relayButton ??= root.querySelector(".toolbar .toolbtn"))?.classList.toggle(
       "attention",
-      !state.hosted && !state.relayPopOpen && !hasRelays,
+      !state.hosted && !state.relayPopOpen && !hasRelays && !state.relaysFixed,
     );
   }
 }

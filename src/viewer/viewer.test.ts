@@ -557,6 +557,32 @@ describe("TentacleViewer cache clear", () => {
     expect(root.querySelectorAll(".chip")).toHaveLength(0);
   });
 
+  it("keeps attribute relays and shows no add guidance after clearLocalData", async () => {
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({
+        relays: [{ url: "wss://mine.example.com", on: true }],
+        positions: {},
+        theme: "dark",
+      }),
+    );
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    el.setAttribute("relays", "wss://host.example.com");
+    document.body.appendChild(el);
+    await flush();
+    const root = el.shadowRoot as ShadowRoot;
+    expect(root.querySelectorAll(".node")).toHaveLength(1);
+    await el.clearLocalData();
+    expect(localStorage.getItem("tentacle-settings")).toBeNull();
+    expect(root.querySelectorAll(".node")).toHaveLength(1);
+    expect(root.querySelectorAll(".chip")).toHaveLength(1);
+    expect(root.querySelector(".chip")?.textContent).toContain("host.example.com");
+    expect(root.querySelector(".addbox")).toBeNull();
+    expect((root.querySelector(".hint") as HTMLElement).hidden).toBe(true);
+    expect(root.querySelector(".toolbar .toolbtn")?.classList.contains("attention")).toBe(false);
+    el.remove();
+  });
+
   it("throws for clearLocalData before connection", () => {
     const el = document.createElement("tentacle-viewer") as ViewerEl;
     expect(() => el.clearLocalData()).toThrow(/not connected/);
