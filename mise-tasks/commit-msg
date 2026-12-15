@@ -2,7 +2,7 @@
 # Validate the commit message: Conventional Commits, as used by jdx/mise.
 #   type(scope)?: description   — subject <= 72 chars
 set -euo pipefail
-file="${1:-.git/COMMIT_EDITMSG}"
+file="${1:-$(git rev-parse --absolute-git-dir)/COMMIT_EDITMSG}"
 subject="$(head -n1 "$file" || true)"
 
 # Git-generated merge commits are exempt.
