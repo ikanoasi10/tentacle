@@ -2,7 +2,7 @@
 import "fake-indexeddb/auto";
 import { finalizeEvent, generateSecretKey, getPublicKey } from "nostr-tools/pure";
 import { npubEncode } from "nostr-tools/nip19";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flush, sleep } from "../test-helpers";
 
 class FakeWS {
@@ -1156,4 +1156,177 @@ describe("TentacleViewer buzz feed", () => {
     expect(cards(el).length).toBe(1);
     el.remove();
   }, 20000);
+});
+
+describe("TentacleViewer auto-login", () => {
+  type NostrMock = { getPublicKey: ReturnType<typeof vi.fn> };
+
+  function setNostr(impl: () => Promise<string>): NostrMock {
+    const mock = { getPublicKey: vi.fn(impl) };
+    (window as unknown as { nostr?: unknown }).nostr = mock;
+    return mock;
+  }
+
+  function keyColor(el: ViewerEl): string {
+    const svg = el.shadowRoot?.querySelector(".feedaccount-name svg") as SVGElement | null;
+    return svg?.style.color ?? "";
+  }
+
+  function rgbOf(pk: string): string {
+    const n = parseInt(pk.slice(0, 6), 16);
+    return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+  }
+
+  function accountHidden(el: ViewerEl): boolean {
+    const name = el.shadowRoot?.querySelector(".feedaccount-name") as HTMLElement | null;
+    return !!name?.hidden;
+  }
+
+  async function mountAuto(attrs: Record<string, string> = {}): Promise<ViewerEl> {
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    document.body.appendChild(el);
+    await flush();
+    return el;
+  }
+
+  function seedStored(pk: string) {
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({ relays: [], positions: {}, pubkey: pk, feed: "follow" }),
+    );
+  }
+
+  function savedPubkey(): string | undefined {
+    return (JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}") as { pubkey?: string })
+      .pubkey;
+  }
+
+  function nlAuth(type: string) {
+    document.dispatchEvent(new CustomEvent("nlAuth", { detail: { type } }));
+  }
+
+  afterEach(() => {
+    delete (window as unknown as { nostr?: unknown }).nostr;
+  });
+
+  it("does not read window.nostr without the auto-login attribute", async () => {
+    const me = makeAuthor();
+    const nostr = setNostr(async () => me.pk);
+    const el = await mountAuto();
+    await sleep(50);
+    expect(nostr.getPublicKey).not.toHaveBeenCalled();
+    expect(accountHidden(el)).toBe(true);
+    el.remove();
+  });
+
+  it("applies the host key without saving it, and nlAuth logout restores the stored key", async () => {
+    const stored = makeAuthor();
+    const host = makeAuthor();
+    seedStored(stored.pk);
+    setNostr(async () => host.pk);
+    const nlLogout = vi.fn();
+    document.addEventListener("nlLogout", nlLogout);
+    const el = await mountAuto({ "auto-login": "" });
+    await waitFor(() => keyColor(el) === rgbOf(host.pk));
+    expect(savedPubkey()).toBe(stored.pk);
+    nlAuth("logout");
+    await waitFor(() => keyColor(el) === rgbOf(stored.pk));
+    expect(savedPubkey()).toBe(stored.pk);
+    expect(nlLogout).not.toHaveBeenCalled();
+    document.removeEventListener("nlLogout", nlLogout);
+    el.remove();
+  });
+
+  it("stays guest when getPublicKey rejects, then applies on nlAuth login and signup", async () => {
+    const first = makeAuthor();
+    const second = makeAuthor();
+    const state = { pk: "", fail: true };
+    setNostr(async () => {
+      if (state.fail) throw new Error("denied");
+      return state.pk;
+    });
+    const el = await mountAuto({ "auto-login": "" });
+    await sleep(50);
+    expect(accountHidden(el)).toBe(true);
+    state.fail = false;
+    state.pk = first.pk;
+    nlAuth("login");
+    await waitFor(() => keyColor(el) === rgbOf(first.pk));
+    expect(savedPubkey()).toBeUndefined();
+    state.pk = second.pk;
+    nlAuth("signup");
+    await waitFor(() => keyColor(el) === rgbOf(second.pk));
+    el.remove();
+  });
+
+  it("stays guest when getPublicKey returns an invalid key", async () => {
+    setNostr(async () => "not-a-key");
+    const el = await mountAuto({ "auto-login": "" });
+    await sleep(50);
+    expect(accountHidden(el)).toBe(true);
+    expect(savedPubkey()).toBeUndefined();
+    el.remove();
+  });
+
+  it("lets a pubkey attribute win over auto-login", async () => {
+    const fixed = makeAuthor();
+    const host = makeAuthor();
+    setNostr(async () => host.pk);
+    const el = await mountAuto({ "auto-login": "", pubkey: fixed.pk });
+    await sleep(50);
+    expect(keyColor(el)).toBe(rgbOf(fixed.pk));
+    nlAuth("logout");
+    await sleep(50);
+    expect(keyColor(el)).toBe(rgbOf(fixed.pk));
+    el.remove();
+  });
+
+  it("lets setPubkey win over auto-login and ignores nlAuth logout for it", async () => {
+    const host = makeAuthor();
+    const fixed = makeAuthor();
+    setNostr(async () => host.pk);
+    const el = await mountAuto({ "auto-login": "" });
+    await waitFor(() => keyColor(el) === rgbOf(host.pk));
+    (el as unknown as { setPubkey: (v: string) => boolean }).setPubkey(fixed.pk);
+    expect(keyColor(el)).toBe(rgbOf(fixed.pk));
+    nlAuth("logout");
+    await sleep(50);
+    expect(keyColor(el)).toBe(rgbOf(fixed.pk));
+    expect(savedPubkey()).toBeUndefined();
+    el.remove();
+  });
+
+  it("stops listening on disconnect and retries on reconnect", async () => {
+    const first = makeAuthor();
+    const second = makeAuthor();
+    const state = { pk: first.pk };
+    const nostr = setNostr(async () => state.pk);
+    const el = await mountAuto({ "auto-login": "" });
+    await waitFor(() => keyColor(el) === rgbOf(first.pk));
+    const calls = nostr.getPublicKey.mock.calls.length;
+    el.remove();
+    nlAuth("login");
+    await sleep(50);
+    expect(nostr.getPublicKey.mock.calls.length).toBe(calls);
+    state.pk = second.pk;
+    document.body.appendChild(el);
+    await waitFor(() => keyColor(el) === rgbOf(second.pk));
+    expect(nostr.getPublicKey.mock.calls.length).toBeGreaterThan(calls);
+    el.remove();
+  });
+
+  it("starts when the attribute is added and clears its key when removed", async () => {
+    const host = makeAuthor();
+    const nostr = setNostr(async () => host.pk);
+    const el = await mountAuto();
+    await sleep(50);
+    expect(nostr.getPublicKey).not.toHaveBeenCalled();
+    el.setAttribute("auto-login", "");
+    await waitFor(() => keyColor(el) === rgbOf(host.pk));
+    el.removeAttribute("auto-login");
+    await waitFor(() => accountHidden(el));
+    expect(savedPubkey()).toBeUndefined();
+    el.remove();
+  });
 });

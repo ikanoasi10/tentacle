@@ -34,6 +34,7 @@ import { licenses } from "./licenses.generated";
 import { FeedControl } from "./feed/feed";
 import { BuzzControl } from "./buzz/buzz";
 import { IdentityControl } from "./identity";
+import { AutoLoginControl, type Nip07Like } from "./auto-login";
 import { ProfileControl } from "./profiles/profiles";
 import { ThemeControl } from "./theme/theme";
 
@@ -127,6 +128,18 @@ export class TentacleViewer extends HTMLElement {
   private resizeObs: ResizeObserver | null = null;
   private live = false;
   private loginEnabled = false;
+  private keySource: "stored" | "host" | "auto" | null = this.settings.pubkey ? "stored" : null;
+  private autoLogin = new AutoLoginControl({
+    nostr: () => (window as unknown as { nostr?: Nip07Like }).nostr,
+    apply: (pubkey) => this.applyAutoPubkey(pubkey),
+    clearOwn: () => this.clearAutoPubkey(),
+    miss: () => this.clearAutoPubkey(),
+    listen: (handler) => {
+      const fn = (e: Event) => handler((e as CustomEvent<{ type?: string }>).detail?.type);
+      document.addEventListener("nlAuth", fn);
+      return () => document.removeEventListener("nlAuth", fn);
+    },
+  });
   private langObs: MutationObserver | null = null;
   private boot: BootScreen | null = null;
   private bootShown = false;
@@ -210,6 +223,8 @@ export class TentacleViewer extends HTMLElement {
     this.startObservers();
     this.live = true;
     this.buzz.sync();
+    if (this.hasAttribute("auto-login")) this.autoLogin.start();
+    else this.clearAutoPubkey();
   }
 
   private readAttributes() {
@@ -229,6 +244,7 @@ export class TentacleViewer extends HTMLElement {
       const pk = /^[0-9a-f]{64}$/.test(pkAttr) ? pkAttr : pubkeyFromBech32(pkAttr);
       if (pk) {
         this.host.pubkey = pk;
+        this.keySource = "host";
         if (pk !== this.settings.pubkey) {
           this.settings.pubkey = pk;
           delete this.settings.followees;
@@ -255,7 +271,7 @@ export class TentacleViewer extends HTMLElement {
       loginEnabled: () => this.loginEnabled,
       onLogin: () => this.panel.launchLogin(),
       onLogout: () => {
-        this.identity.clearPubkey();
+        this.clearAppliedPubkey();
         this.settings.feed = undefined;
         this.save();
         this.identity.applyFeed();
@@ -289,9 +305,18 @@ export class TentacleViewer extends HTMLElement {
     });
   }
 
-  static observedAttributes = ["lang"];
+  static observedAttributes = ["lang", "auto-login"];
 
-  attributeChangedCallback() {
+  attributeChangedCallback(name: string) {
+    if (name === "auto-login") {
+      if (!this.live || this.inert) return;
+      if (this.hasAttribute("auto-login")) this.autoLogin.start();
+      else {
+        this.autoLogin.stop();
+        this.clearAutoPubkey();
+      }
+      return;
+    }
     this.refreshLocale();
   }
 
@@ -307,6 +332,7 @@ export class TentacleViewer extends HTMLElement {
   disconnectedCallback() {
     if (this.inert) return;
     if (activeViewer.current === this) activeViewer.current = null;
+    this.autoLogin.stop();
     this.live = false;
     this.loginEnabled = false;
     this.langObs?.disconnect();
@@ -457,25 +483,59 @@ export class TentacleViewer extends HTMLElement {
     if (pk && !this.loginEnabled) this.host.pubkey = pk;
     const ok = this.identity.setPubkey(value);
     if (!ok && !this.loginEnabled) this.host.pubkey = prevHostPubkey;
-    this.panel.syncImport();
-    this.feed?.refresh();
-    this.empty.update();
+    if (ok) this.keySource = this.loginEnabled ? "stored" : "host";
+    this.refreshIdentityUi();
     return ok;
   }
 
   clearPubkey() {
     if (this.inert) return;
     if (!this.live) throw new Error("tentacle-viewer: not connected yet");
+    this.clearAppliedPubkey();
+  }
+
+  private refreshIdentityUi() {
+    this.panel.syncImport();
+    this.feed?.refresh();
+    this.empty.update();
+  }
+
+  private applyAutoPubkey(value: string) {
+    if (this.keySource === "host") return;
+    const v = value.trim();
+    const pk = /^[0-9a-f]{64}$/.test(v) ? v : pubkeyFromBech32(v);
+    if (!pk) {
+      this.clearAutoPubkey();
+      return;
+    }
+    if (this.keySource === "auto" && this.settings.pubkey === pk) return;
+    const prevHostPubkey = this.host.pubkey;
+    this.host.pubkey = pk;
+    if (!this.identity.setPubkey(pk)) {
+      this.host.pubkey = prevHostPubkey;
+      return;
+    }
+    this.keySource = "auto";
+    this.refreshIdentityUi();
+  }
+
+  private clearAutoPubkey() {
+    if (this.keySource !== "auto") return;
+    this.clearAppliedPubkey();
+  }
+
+  private clearAppliedPubkey() {
+    const hostOwned = !!this.host.pubkey;
     this.identity.clearPubkey();
-    if (this.host.pubkey) {
+    if (hostOwned) {
       this.host.pubkey = undefined;
       this.settings.pubkey = this.stored.pubkey;
       this.settings.followees = this.stored.followees;
       this.save();
       this.identity.applyFeed();
-      this.feed?.refresh();
-      this.empty.update();
     }
+    this.keySource = this.settings.pubkey ? "stored" : null;
+    this.refreshIdentityUi();
   }
 
   private async clearLocalData() {
