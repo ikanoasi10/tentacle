@@ -1485,12 +1485,12 @@ describe("IdentityControl import cancellation and timeout", () => {
     await vi.advanceTimersByTimeAsync(RELAY_LIST_TIMEOUT_MS);
     expect(busy.at(-1)).toBe(false);
     release(listEv("ev1", 100, ["wss://listed.example.com"]));
-    await flush();
+    await vi.advanceTimersByTimeAsync(0);
     expect(adds).toEqual([]);
     lookups.relayListGate = null;
     lookups.relayListEv = null;
     identity.importRelays();
-    await flush();
+    await vi.advanceTimersByTimeAsync(0);
     expect(lookups.relayList).toBe(2);
     vi.useRealTimers();
   });
