@@ -34,7 +34,7 @@ All attributes are optional.
 
 - `relays`: comma-separated relay URLs. When set, they are the relay set and cannot be changed in the UI. When omitted, viewers can change relays in the UI (the settings saved on the same origin are used)
 - `pubkey`: hex or npub. Fixes the key source to this attribute (see "Key source" below). When omitted, no key is taken from this attribute
-- `auto-login`: when present, fixes the key source to the host page's login session (see "Key source" below). When omitted, `window.nostr` is not read
+- `auto-login`: when present, fixes the key source to the host page's `window.nostr` (see "Key source" below). When omitted, `window.nostr` is not read
 - `theme`: fixes the theme to `light` / `dark` (the theme switch button is not shown). When omitted, the saved theme setting is used
 - `lang`: UI language (`ja` / `en`). When omitted, it follows the page's `<html lang>`, and falls back to Japanese if that is absent too. Unsupported languages fall back to English
 
@@ -43,7 +43,7 @@ All attributes are optional.
 The key has exactly one source, decided when the element is first connected and fixed from then on:
 
 1. With a `pubkey` attribute: that key is used. Changing the attribute switches the key; removing it or giving an invalid value returns to guest. The key is not saved and never overwrites a saved key
-2. With an `auto-login` attribute: the host page's `window.nostr` (NIP-07 / nostr-login) is read with `getPublicKey()` only — it never signs — and that key is used. An `nlAuth` logout or removing the attribute returns to guest. The key is not saved and never overwrites a saved key
+2. With an `auto-login` attribute: the host page's `window.nostr` (NIP-07) is read once when the element connects, with `getPublicKey()` only — it never signs — and that key is used. Later host login or logout is not followed (reconnect, or remove and re-add the attribute, to read it again); removing the attribute returns to guest. The key is not saved and never overwrites a saved key
 3. With neither: the saved key (if any) is used. A key set with `setPubkey()` is saved, and `clearPubkey()` deletes it. The embedded element shows no login UI
 
 `pubkey` and `auto-login` cannot be combined: with both present at first connection the element stays inert and an error is logged to the console (remove one and reconnect to recover). Presence is what counts, so `pubkey=""` and `auto-login="false"` still fix that source. A `pubkey` / `auto-login` attribute added after connection only takes effect when it matches the source (changing `pubkey` in case 1, toggling `auto-login` in case 2).
