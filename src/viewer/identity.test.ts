@@ -183,6 +183,50 @@ describe("IdentityControl relay list import", () => {
   });
 });
 
+describe("IdentityControl pubkey change and reset", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", globalThis);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("accepts the new pubkey's older relay list after a pubkey change", () => {
+    const { identity, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev2", 200, ["wss://listed.example.com"]));
+    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
+    const other = "b".repeat(64);
+    identity.setPubkey(other);
+    identity.applyRelayList({
+      id: "ev1",
+      pubkey: other,
+      created_at: 100,
+      kind: 10002,
+      tags: [["r", "wss://other.example.com"]],
+      content: "",
+      sig: "s",
+    });
+    expect(adds.at(-1)).toEqual({ url: "wss://other.example.com", manual: false });
+  });
+
+  it("releases import waiters on reset", async () => {
+    const { identity } = harness(["wss://own.example.com"]);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    let settled = false;
+    const waiting = identity.whenImportSettled().then(() => {
+      settled = true;
+    });
+    await flush();
+    expect(settled).toBe(false);
+    identity.reset();
+    await waiting;
+    expect(settled).toBe(true);
+  });
+});
+
 describe("IdentityControl pubkey bootstrap", () => {
   it("searches lookup relays when no relay is on, fetches via relays otherwise", () => {
     const none = harness([]);

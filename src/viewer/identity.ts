@@ -258,10 +258,10 @@ export class IdentityControl {
   reset() {
     this.relayListGeneration++;
     this.bootstrap = "not-tried";
-    this.notifyImportWaiters();
     this.resetContacts();
     this.rlistSeen = NO_EVENT;
     this.importPhase = this.manualArmed ? "armed" : "idle";
+    this.notifyImportWaiters();
     window.clearTimeout(this.contacts.timer);
   }
 
