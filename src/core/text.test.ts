@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { hex64 } from "../test-helpers";
 
 import { neventEncode, noteEncode } from "nostr-tools/nip19";
 
@@ -68,7 +69,7 @@ describe("parseMentions", () => {
     expect(parseMentions("hey #[0]", [["p", "admin"]])).toEqual([
       { type: "text", text: "hey #[0]" },
     ]);
-    expect(parseMentions("hey #[0]", [["p", "A".repeat(64)]])).toEqual([
+    expect(parseMentions("hey #[0]", [["p", hex64("A")]])).toEqual([
       { type: "text", text: "hey #[0]" },
     ]);
     expect(parseMentions("hey #[0]", [["p", "1".repeat(63)]])).toEqual([
@@ -312,7 +313,7 @@ describe("writeRelaysOf (NIP-65)", () => {
 
 describe("shortNpub", () => {
   it("shows the first 12 and last 4 characters of the npub", () => {
-    const pk = "a".repeat(64);
+    const pk = hex64("a");
     const npub = npubEncode(pk);
     expect(shortNpub(pk)).toBe(`${npub.slice(0, 12)}…${npub.slice(-4)}`);
   });
@@ -326,8 +327,8 @@ import { followeesOf } from "./text";
 
 describe("followeesOf (NIP-02)", () => {
   const ev3 = (tags: string[][]): NostrEvent => ({ ...ev(tags), kind: 3 });
-  const A = "a".repeat(64);
-  const B = "b".repeat(64);
+  const A = hex64("a");
+  const B = hex64("b");
 
   it("collects p tags in order, deduped", () => {
     expect(
@@ -386,7 +387,7 @@ describe("custom emoji (NIP-30)", () => {
   });
 
   it("skips a mention overlapping an earlier emoji segment", () => {
-    const code = npubEncode("a".repeat(64));
+    const code = npubEncode(hex64("a"));
     const segs = parseMentions(`:${code}:`, [["emoji", code, "https://example.com/n.png"]]);
     expect(segs).toEqual([{ type: "emoji", shortcode: code, url: "https://example.com/n.png" }]);
   });
@@ -532,8 +533,8 @@ describe("parseImeta (NIP-92)", () => {
 });
 
 describe("quotes", () => {
-  const note = noteEncode("a".repeat(64));
-  const nevent = neventEncode({ id: "b".repeat(64) });
+  const note = noteEncode(hex64("a"));
+  const nevent = neventEncode({ id: hex64("b") });
 
   it("turns a nostr:note URI into a quote segment and strips it from the text", () => {
     const segs = parseMentions(`look nostr:${note} this`, []);
@@ -692,7 +693,7 @@ describe("text mutation-gap coverage", () => {
   });
 
   it("returns null for a note URI", () => {
-    expect(pubkeyFromBech32(noteEncode("a".repeat(64)))).toBeNull();
+    expect(pubkeyFromBech32(noteEncode(hex64("a")))).toBeNull();
   });
 
   it("truncates a long invalid pubkey to the hex prefix", () => {
