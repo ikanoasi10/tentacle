@@ -8,7 +8,6 @@ import {
   KIND_RELAY_LIST,
   MAIN_AUTHORS_CHUNK,
   PROFILE_AUTHOR_CAP,
-  VERIFIED_ID_CAP,
   PROFILE_CHUNK,
   PROFILE_DEBOUNCE_MS,
   PROFILE_FLUSH_MAX_WAIT_MS,
@@ -20,14 +19,9 @@ import {
   RESUB_MAX_ATTEMPTS,
   RESUB_MAX_MS,
 } from "../constants";
-import {
-  finalizeEvent,
-  generateSecretKey,
-  getEventHash,
-  getPublicKey,
-  verifyEvent,
-} from "nostr-tools/pure";
+import { finalizeEvent, generateSecretKey, getPublicKey } from "nostr-tools/pure";
 import { fetchMaxSubscriptions, subAllowances, type SubNeeds } from "./relay-info";
+import { sharedVerified } from "./verified";
 import { type NostrEvent } from "../types";
 
 export type RelayStatus = "connecting" | "open" | "closed" | "error";
@@ -341,27 +335,9 @@ export class RelayPool implements PoolLike {
   private profileAuthors: string[] = [];
   private profileAuthorSet = new Set<string>();
   private authorSources = new Map<string, Set<string>>();
-  private verifiedIds = new Set<string>();
 
   verifyOnce(ev: NostrEvent): boolean {
-    if (this.verifiedIds.has(ev.id)) {
-      try {
-        return getEventHash(ev) === ev.id;
-      } catch {
-        return false;
-      }
-    }
-    try {
-      if (!verifyEvent(ev)) return false;
-    } catch {
-      return false;
-    }
-    this.verifiedIds.add(ev.id);
-    if (this.verifiedIds.size > VERIFIED_ID_CAP) {
-      const oldest = this.verifiedIds.values().next().value;
-      if (oldest !== undefined) this.verifiedIds.delete(oldest);
-    }
-    return true;
+    return sharedVerified.verify(ev);
   }
 
   noteAuthorSource(pubkey: string, url: string) {

@@ -1250,6 +1250,19 @@ describe("buzz decision functions", () => {
   });
 });
 
+describe("buzzWindowStep incremental refetch", () => {
+  it("only digs since the last fetch (with overlap) once the window is full", () => {
+    const step = buzzWindowStep(24 * HOUR, NOW, NOW - HOUR);
+    expect(step.sinceSec).toBe(NOW - HOUR - 300);
+    expect(step.untilSec).toBeUndefined();
+  });
+
+  it("never goes back further than the recent window", () => {
+    expect(buzzWindowStep(24 * HOUR, NOW, NOW - 100 * HOUR).sinceSec).toBe(NOW - 6 * HOUR);
+    expect(buzzWindowStep(24 * HOUR, NOW).sinceSec).toBe(NOW - 6 * HOUR);
+  });
+});
+
 describe("BuzzBudget", () => {
   it("distributes the reaction budget across relays without exceeding it", () => {
     const budget = new BuzzBudget(false);

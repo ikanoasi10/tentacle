@@ -23,6 +23,7 @@ import { feedMode, onRelays, type Settings } from "../settings";
 import {
   BUZZ_BACKFILL_BELOW,
   BUZZ_BUSY_RETRY_MS,
+  BUZZ_CHUNK_CONCURRENCY,
   BUZZ_DELETIONS_PER_NOTE,
   BUZZ_DRIP_MS,
   BUZZ_EMPTY_MIN_WAIT_MS,
@@ -270,7 +271,11 @@ export class BuzzControl {
     budget: BuzzBudget,
     signal: AbortSignal,
   ): Promise<"ok" | "partial" | "failed" | "stale"> {
-    const step = buzzWindowStep(this.session.windowSec, nowSec);
+    const step = buzzWindowStep(
+      this.session.windowSec,
+      nowSec,
+      Math.floor(this.session.lastFetchAt / 1000),
+    );
     const slice = await this.fetchSlice(
       relays,
       step.sinceSec,
@@ -352,18 +357,25 @@ export class BuzzControl {
         const chunks = Array.from({ length: Math.ceil(ids.length / BUZZ_NOTE_CHUNK) }, (_, i) =>
           ids.slice(i * BUZZ_NOTE_CHUNK, (i + 1) * BUZZ_NOTE_CHUNK),
         );
-        const fetched = await chunks.reduce<Promise<NostrEvent[] | null>>(async (acc, chunk) => {
-          const held = await acc;
-          if (held === null) return null;
-          const result = await oneShotQueryResult(
-            url,
-            { kinds: [1], ids: chunk },
-            BUZZ_QUERY_TIMEOUT_MS,
-            chunk.length,
-            signal,
-          );
-          return result.ok ? [...held, ...result.events] : null;
-        }, Promise.resolve([]));
+        const fetchedParts: (NostrEvent[] | null)[] = chunks.map(() => null);
+        await runLimited(
+          chunks.map((chunk, chunkIndex) => ({ chunk, chunkIndex })),
+          BUZZ_CHUNK_CONCURRENCY,
+          async ({ chunk, chunkIndex }) => {
+            const result = await oneShotQueryResult(
+              url,
+              { kinds: [1], ids: chunk },
+              BUZZ_QUERY_TIMEOUT_MS,
+              chunk.length,
+              signal,
+            );
+            fetchedParts[chunkIndex] = result.ok ? result.events : null;
+          },
+          signal,
+        );
+        const fetched = fetchedParts.some((part) => part === null)
+          ? null
+          : fetchedParts.flatMap((part) => part ?? []);
         if (fetched === null) return;
         counts.succeeded += 1;
         reactions.push(
@@ -394,20 +406,26 @@ export class BuzzControl {
         const chunks = Array.from({ length: Math.ceil(own.length / BUZZ_NOTE_CHUNK) }, (_, i) =>
           own.slice(i * BUZZ_NOTE_CHUNK, (i + 1) * BUZZ_NOTE_CHUNK),
         );
-        const relayOk = await chunks.reduce<Promise<boolean>>(async (acc, chunk) => {
-          if (!(await acc)) return false;
-          const ids = chunk.map((candidate) => candidate.event.id);
-          const authors = [...new Set(chunk.map((candidate) => candidate.event.pubkey))];
-          const result = await oneShotQueryResult(
-            url,
-            { kinds: [5], authors, "#e": ids, limit: ids.length * BUZZ_DELETIONS_PER_NOTE },
-            BUZZ_QUERY_TIMEOUT_MS,
-            ids.length * BUZZ_DELETIONS_PER_NOTE,
-            signal,
-          );
-          deletions.push(...result.events);
-          return result.ok;
-        }, Promise.resolve(true));
+        const chunkOk: boolean[] = chunks.map(() => false);
+        await runLimited(
+          chunks.map((chunk, chunkIndex) => ({ chunk, chunkIndex })),
+          BUZZ_CHUNK_CONCURRENCY,
+          async ({ chunk, chunkIndex }) => {
+            const ids = chunk.map((candidate) => candidate.event.id);
+            const authors = [...new Set(chunk.map((candidate) => candidate.event.pubkey))];
+            const result = await oneShotQueryResult(
+              url,
+              { kinds: [5], authors, "#e": ids, limit: ids.length * BUZZ_DELETIONS_PER_NOTE },
+              BUZZ_QUERY_TIMEOUT_MS,
+              ids.length * BUZZ_DELETIONS_PER_NOTE,
+              signal,
+            );
+            deletions.push(...result.events);
+            chunkOk[chunkIndex] = result.ok;
+          },
+          signal,
+        );
+        const relayOk = chunkOk.every(Boolean);
         if (relayOk) verified.add(url);
       },
       signal,

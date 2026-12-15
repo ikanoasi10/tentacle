@@ -16,6 +16,7 @@ import {
   BUZZ_REACTION_LIMIT,
   BUZZ_REACTION_LIMIT_SAVER,
   BUZZ_RECENT_BUCKET_SEC,
+  BUZZ_REFETCH_OVERLAP_SEC,
   BUZZ_REPLAY_CAP,
   BUZZ_WINDOW_SEC,
 } from "../constants";
@@ -170,7 +171,11 @@ export interface BuzzWindowStep {
   untilSec: number | undefined;
 }
 
-export function buzzWindowStep(windowSec: number, nowSec: number): BuzzWindowStep {
+export function buzzWindowStep(
+  windowSec: number,
+  nowSec: number,
+  lastFetchSec = 0,
+): BuzzWindowStep {
   const expanding = windowSec < BUZZ_MAX_WINDOW_SEC;
   const nextWindowSec = !expanding
     ? BUZZ_MAX_WINDOW_SEC
@@ -181,7 +186,9 @@ export function buzzWindowStep(windowSec: number, nowSec: number): BuzzWindowSte
         : BUZZ_MAX_WINDOW_SEC;
   return {
     nextWindowSec,
-    sinceSec: expanding ? nowSec - nextWindowSec : nowSec - BUZZ_WINDOW_SEC,
+    sinceSec: expanding
+      ? nowSec - nextWindowSec
+      : Math.max(nowSec - BUZZ_WINDOW_SEC, lastFetchSec - BUZZ_REFETCH_OVERLAP_SEC),
     untilSec: expanding && windowSec > 0 ? nowSec - windowSec : undefined,
   };
 }

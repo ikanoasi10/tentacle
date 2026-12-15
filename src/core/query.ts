@@ -7,7 +7,7 @@ import {
   PROFILE_TIMEOUT_MS,
   RELAY_LIST_TIMEOUT_MS,
 } from "../constants";
-import { verifyEvent } from "nostr-tools/pure";
+import { sharedVerified } from "./verified";
 import { isNewerReplaceable, normalizedRelayUrls } from "./stores";
 import { writeRelaysOf } from "./text";
 import { type NostrEvent } from "../types";
@@ -116,7 +116,7 @@ export function oneShotQueryResult(
       if (parsed[0] === "EVENT" && parsed[2] && typeof parsed[2] === "object") {
         const ev = parsed[2] as NostrEvent;
         try {
-          if (verifyEvent(ev)) {
+          if (sharedVerified.verify(ev)) {
             events.push(ev);
             if (maxEvents !== undefined && events.length >= maxEvents) finish(true);
           }
