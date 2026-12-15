@@ -31,6 +31,7 @@ export class Aggregator {
   onShow: (item: ShowItem) => void = () => {};
   onExtraCopy: (eventId: string, relay: string) => void = () => {};
   onQueueChanged: () => void = () => {};
+  onDrop: (id: string) => void = () => {};
   canShow: () => boolean = () => true;
   allowStale = false;
 
@@ -68,6 +69,15 @@ export class Aggregator {
     this.pending.set(ev.id, entry);
   }
 
+  replay(ev: NostrEvent, relays: string[]): boolean {
+    if (relays.length === 0) return false;
+    if (this.tombstones.get(ev.id) === ev.pubkey) return false;
+    if (this.pending.has(ev.id) || this.queued.has(ev.id)) return false;
+    this.released.delete(ev.id);
+    relays.forEach((relay) => this.push(ev, relay));
+    return true;
+  }
+
   private release(id: string) {
     const entry = this.pending.get(id);
     if (!entry) return;
@@ -81,7 +91,10 @@ export class Aggregator {
     this.queued.set(id, item);
     if (this.queue.length > QUEUE_MAX) {
       const dropped = this.queue.splice(0, this.queue.length - QUEUE_MAX);
-      dropped.forEach((d) => this.queued.delete(d.event.id));
+      dropped.forEach((d) => {
+        this.queued.delete(d.event.id);
+        this.onDrop(d.event.id);
+      });
     }
     this.onQueueChanged();
     this.drain();
@@ -98,6 +111,7 @@ export class Aggregator {
       Date.now() - item.event.created_at * 1000 <= staleLimitMs(item, this.windowMs)
     )
       this.onShow(item);
+    else this.onDrop(item.event.id);
     this.drain();
   }
 

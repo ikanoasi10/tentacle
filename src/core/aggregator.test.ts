@@ -669,3 +669,193 @@ describe("Aggregator allowStale", () => {
     expect(shownItems).toHaveLength(0);
   });
 });
+
+describe("Aggregator replay", () => {
+  const A = "wss://r1.example.com";
+  const B = "wss://r2.example.com";
+
+  it("shows a released item again through replay, repeatedly", async () => {
+    const agg = new Aggregator(10);
+    const shown: ShowItem[] = [];
+    agg.onShow = (item) => shown.push(item);
+    agg.push(noteEv("a"), A);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shown).toHaveLength(1);
+    expect(agg.replay(noteEv("a"), [A, B])).toBe(true);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shown).toHaveLength(2);
+    expect(shown[1].deliveredBy).toEqual([A, B]);
+    expect(agg.replay(noteEv("a"), [B])).toBe(true);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shown).toHaveLength(3);
+    expect(shown[2].deliveredBy).toEqual([B]);
+  });
+
+  it("shows an item through replay even if it was never released", async () => {
+    const agg = new Aggregator(10);
+    const shown: ShowItem[] = [];
+    agg.onShow = (item) => shown.push(item);
+    expect(agg.replay(noteEv("a"), [A])).toBe(true);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shown.map((i) => i.event.id)).toEqual(["a"]);
+  });
+
+  it("rejects replay with no relays and keeps the released record", async () => {
+    const agg = new Aggregator(10);
+    const shown: ShowItem[] = [];
+    const extra: string[] = [];
+    agg.onShow = (item) => shown.push(item);
+    agg.onExtraCopy = (id) => extra.push(id);
+    agg.push(noteEv("a"), A);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(agg.replay(noteEv("a"), [])).toBe(false);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shown).toHaveLength(1);
+    agg.push(noteEv("a"), B);
+    expect(extra).toEqual(["a"]);
+  });
+
+  it("does not resurrect an item deleted by its author", async () => {
+    const agg = new Aggregator(10);
+    const shown: ShowItem[] = [];
+    agg.onShow = (item) => shown.push(item);
+    agg.push(noteEv("a"), A);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(agg.retract("a", "pk-a")).toBe(true);
+    expect(agg.replay(noteEv("a"), [A])).toBe(false);
+    expect(agg.retract("b", "pk-b")).toBe(false);
+    expect(agg.replay(noteEv("b"), [A])).toBe(false);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shown.map((i) => i.event.id)).toEqual(["a"]);
+  });
+
+  it("replays past a tombstone left by someone other than the author", async () => {
+    const agg = new Aggregator(10);
+    const shown: ShowItem[] = [];
+    agg.onShow = (item) => shown.push(item);
+    expect(agg.retract("a", "pk-other")).toBe(false);
+    expect(agg.replay(noteEv("a"), [A])).toBe(true);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shown.map((i) => i.event.id)).toEqual(["a"]);
+  });
+
+  it("rejects replay while the item is still aggregating", async () => {
+    const agg = new Aggregator(10);
+    const shown: ShowItem[] = [];
+    agg.onShow = (item) => shown.push(item);
+    agg.push(noteEv("a"), A);
+    expect(agg.replay(noteEv("a"), [B])).toBe(false);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shown).toHaveLength(1);
+    expect(shown[0].deliveredBy).toEqual([A]);
+  });
+
+  it("rejects replay while the item waits in the queue", async () => {
+    const agg = new Aggregator(10);
+    const shown: ShowItem[] = [];
+    agg.onShow = (item) => shown.push(item);
+    agg.canShow = () => false;
+    agg.push(noteEv("a"), A);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(agg.replay(noteEv("a"), [B])).toBe(false);
+    agg.canShow = () => true;
+    agg.drain();
+    expect(shown).toHaveLength(1);
+    expect(shown[0].deliveredBy).toEqual([A]);
+  });
+
+  it("keeps live dedup unchanged around replay", async () => {
+    const agg = new Aggregator(10);
+    const shown: ShowItem[] = [];
+    const extra: [string, string][] = [];
+    agg.onShow = (item) => shown.push(item);
+    agg.onExtraCopy = (id, relay) => extra.push([id, relay]);
+    agg.push(noteEv("a"), A);
+    await vi.advanceTimersByTimeAsync(40);
+    agg.push(noteEv("a"), B);
+    expect(shown).toHaveLength(1);
+    expect(extra).toEqual([["a", B]]);
+    expect(agg.replay(noteEv("a"), [A])).toBe(true);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shown).toHaveLength(2);
+    agg.push(noteEv("a"), B);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shown).toHaveLength(2);
+    expect(extra).toEqual([
+      ["a", B],
+      ["a", B],
+    ]);
+  });
+});
+
+describe("Aggregator onDrop", () => {
+  const A = "wss://r1.example.com";
+
+  it("reports each item dropped from a full queue exactly once", async () => {
+    const agg = new Aggregator(10);
+    const shown: ShowItem[] = [];
+    const dropped: string[] = [];
+    agg.onShow = (item) => shown.push(item);
+    agg.onDrop = (id) => dropped.push(id);
+    agg.canShow = () => false;
+    for (let i = 0; i < QUEUE_MAX + 2; i++) agg.push(noteEv(`q${i}`), A);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(dropped).toEqual(["q0", "q1"]);
+    agg.canShow = () => true;
+    agg.drain();
+    expect(shown).toHaveLength(QUEUE_MAX);
+    expect(dropped).toEqual(["q0", "q1"]);
+  });
+
+  it("reports a stale item dropped in drain exactly once", async () => {
+    const agg = new Aggregator(10);
+    const shown: ShowItem[] = [];
+    const dropped: string[] = [];
+    agg.onShow = (item) => shown.push(item);
+    agg.onDrop = (id) => dropped.push(id);
+    const stale = noteEv("stale");
+    stale.created_at =
+      Math.floor(Date.now() / 1000) -
+      Math.ceil(staleLimitMs({ event: stale, deliveredBy: [] }, 10) / 1000) -
+      60;
+    agg.push(stale, A);
+    await vi.advanceTimersByTimeAsync(40);
+    agg.drain();
+    expect(shown).toHaveLength(0);
+    expect(dropped).toEqual(["stale"]);
+  });
+
+  it("does not report shown items, even stale ones allowed through", async () => {
+    const agg = new Aggregator(10);
+    const shown: ShowItem[] = [];
+    const dropped: string[] = [];
+    agg.onShow = (item) => shown.push(item);
+    agg.onDrop = (id) => dropped.push(id);
+    agg.allowStale = true;
+    const stale = noteEv("stale");
+    stale.created_at = Math.floor(Date.now() / 1000) - 86400;
+    agg.push(noteEv("fresh"), A);
+    agg.push(stale, A);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shown.map((i) => i.event.id)).toEqual(["fresh", "stale"]);
+    expect(dropped).toEqual([]);
+  });
+
+  it("does not report retracted items", async () => {
+    const agg = new Aggregator(10);
+    const dropped: string[] = [];
+    agg.onDrop = (id) => dropped.push(id);
+    agg.push(noteEv("pending"), A);
+    agg.retract("pending", "pk-pending");
+    agg.canShow = () => false;
+    agg.push(noteEv("queued"), A);
+    await vi.advanceTimersByTimeAsync(40);
+    agg.retract("queued", "pk-queued");
+    agg.canShow = () => true;
+    agg.push(noteEv("shown"), A);
+    await vi.advanceTimersByTimeAsync(40);
+    agg.retract("shown", "pk-shown");
+    agg.drain();
+    expect(dropped).toEqual([]);
+  });
+});

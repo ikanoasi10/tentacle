@@ -68,7 +68,9 @@ export function oneShotQuery(
   url: string,
   filter: Record<string, unknown>,
   timeoutMs: number,
+  maxEvents?: number,
 ): Promise<NostrEvent[]> {
+  if (maxEvents !== undefined && maxEvents <= 0) return Promise.resolve([]);
   const ws = openSocket(url);
   if (!ws) return Promise.resolve([]);
   return new Promise((resolve) => {
@@ -86,12 +88,16 @@ export function oneShotQuery(
     state.timer = window.setTimeout(finish, timeoutMs);
     ws.onopen = () => ws.send(JSON.stringify(["REQ", "tentacle-oneshot", filter]));
     ws.onmessage = (msg) => {
+      if (state.done) return;
       const parsed: unknown = parseJson(String(msg.data));
       if (!Array.isArray(parsed)) return;
       if (parsed[0] === "EVENT" && parsed[2] && typeof parsed[2] === "object") {
         const ev = parsed[2] as NostrEvent;
         try {
-          if (verifyEvent(ev)) events.push(ev);
+          if (verifyEvent(ev)) {
+            events.push(ev);
+            if (maxEvents !== undefined && events.length >= maxEvents) finish();
+          }
         } catch {}
       } else if (parsed[0] === "EOSE" || parsed[0] === "CLOSED") {
         finish();
@@ -102,7 +108,7 @@ export function oneShotQuery(
   });
 }
 
-async function runLimited<T>(
+export async function runLimited<T>(
   items: T[],
   limit: number,
   fn: (item: T) => Promise<void>,
