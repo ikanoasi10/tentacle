@@ -558,8 +558,11 @@ export class TentacleViewer extends HTMLElement {
 
   private async clearLocalData() {
     const prevPubkey = this.settings.pubkey;
+    const keptRelays = this.settings.relays.map((r) => ({ ...r }));
+    const keptPositions = Object.fromEntries(
+      Object.entries(this.settings.positions).map(([url, pos]) => [url, { ...pos }]),
+    );
     this.flavor.onClearLocalData?.();
-    onRelays(this.settings).forEach((url) => this.relayControl.remove(url));
     await this.profiles.clear();
     await this.relayLists.clear();
     this.pool.clearWants();
@@ -573,6 +576,8 @@ export class TentacleViewer extends HTMLElement {
     const bag = this.settings as unknown as Record<string, unknown>;
     Object.keys(bag).forEach((k) => delete bag[k]);
     Object.assign(this.settings, fresh);
+    this.settings.relays = keptRelays;
+    this.settings.positions = keptPositions;
     this.buzz.reset("", 0);
     this.identity.reset();
     if (currentPubkey) this.settings.pubkey = currentPubkey;
@@ -585,6 +590,8 @@ export class TentacleViewer extends HTMLElement {
     this.feed?.refresh();
     this.panel.renderChips();
     this.empty.update();
+    this.pool.setRelays(onRelays(this.settings));
+    this.save();
     this.emitPubkeyChange(prevPubkey);
   }
 

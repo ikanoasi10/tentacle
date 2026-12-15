@@ -541,10 +541,43 @@ describe("TentacleViewer cache clear", () => {
     expect(root.querySelectorAll(".node")).toHaveLength(1);
     await waitFor(() => !armBtn.disabled);
     armBtn.click();
-    await waitFor(() => localStorage.getItem("tentacle-settings") === null);
+    await waitFor(() => {
+      const saved = JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}") as {
+        theme?: string;
+      };
+      return saved.theme === undefined;
+    });
     expect(localStorage.getItem("host-app-key")).toBe("keep-me");
-    await waitFor(() => root.querySelectorAll(".node").length === 0);
-    expect(root.querySelectorAll(".chip")).toHaveLength(0);
+    expect(root.querySelectorAll(".node")).toHaveLength(1);
+    expect(root.querySelectorAll(".chip")).toHaveLength(1);
+  }, 20000);
+
+  it("keeps the user's relays across a cache clear so the viewer is not stranded", async () => {
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({
+        relays: [{ url: "wss://mine.example.com", on: true }],
+        positions: {},
+        theme: "dark",
+      }),
+    );
+    const { el } = await mount(0);
+    const root = el.shadowRoot as ShadowRoot;
+    expect(root.querySelectorAll(".node")).toHaveLength(1);
+    const pop = root.querySelector(".bombbar ui-popover") as HTMLElement;
+    const armBtn = root.querySelector(".armbtn") as HTMLButtonElement;
+    pop.dispatchEvent(new CustomEvent("openchange", { detail: { value: true } }));
+    await waitFor(() => !armBtn.disabled);
+    armBtn.click();
+    await waitFor(() => {
+      const saved = JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}") as {
+        theme?: string;
+        relays?: { url: string; on: boolean }[];
+      };
+      return saved.theme === undefined && saved.relays?.[0]?.url === "wss://mine.example.com";
+    });
+    expect(root.querySelectorAll(".node")).toHaveLength(1);
+    expect(root.querySelectorAll(".chip")).toHaveLength(1);
   }, 20000);
 });
 
