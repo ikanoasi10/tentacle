@@ -91,9 +91,17 @@
     "reason": "neither the empty default nor the placeholder contains auth-required, so a reasonless CLOSED is a closed failure either way",
     "where": "src/core/query.ts:129:43 \"\" -> \"Stryker was here!\""
   },
+  "1ahbbipwjwj": {
+    "reason": "every pubkey change or clearing increments contactsGeneration, so a lookup finishing for a different pubkey already fails the generation check",
+    "where": "src/viewer/identity.ts:260:51 this.settings.pubkey !== pk -> false"
+  },
   "1akffrum6ym": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
     "where": "src/viewer/identity.ts:136:56 \"tried\" -> \"\""
+  },
+  "1b8np77spj3": {
+    "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
+    "where": "src/viewer/identity.ts:104:58 \"tried\" -> \"\""
   },
   "1dofbiaja2e": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does",
@@ -139,6 +147,10 @@
     "reason": "with no open connection the timer only re-issues to sockets whose send drops frames while closed, and the next open sends the current plan anyway",
     "where": "src/core/pool.ts:558:56 conn.status === \"open\" -> true"
   },
+  "1iaw0ev03wi": {
+    "reason": "armImportTimeout clears the previous timer itself when the import stays armed, and an idle import has no pending timer, so clearing in reset changes nothing",
+    "where": "src/viewer/identity.ts:316:5 this.clearImportTimer(); -> ;"
+  },
   "1ig6yfdrxzh": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does",
     "where": "src/viewer/identity.ts:134:5 this.relayListGeneration++ -> this.relayListGeneration--"
@@ -162,6 +174,10 @@
   "1ldeiv5jti7": {
     "reason": "the pending entry is deleted on the next line, so if the timer still fires, release finds no entry and returns at once",
     "where": "src/core/aggregator.ts:131:7 window.clearTimeout(entry.timer); -> ;"
+  },
+  "1lnjejadxem": {
+    "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey increments it again before a stale result can apply",
+    "where": "src/viewer/identity.ts:312:5 this.contactsGeneration++ -> this.contactsGeneration--"
   },
   "1lvqi33627b": {
     "reason": "the set holds at least the id just added whenever its size exceeds the cap, so the oldest entry always exists",
@@ -222,6 +238,10 @@
   "1r30d7v4r0x": {
     "reason": "the call sits in a try with an empty catch, so dereferencing a null socket lands in the same empty catch",
     "where": "src/core/pool.ts:98:14 this.ws?.close() -> this.ws.close()"
+  },
+  "1r4fyfbqzuv": {
+    "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey increments it again before a stale result can apply",
+    "where": "src/viewer/identity.ts:293:7 this.contactsGeneration++ -> this.contactsGeneration--"
   },
   "1rdnt5havci": {
     "reason": "reapplying the same plan recomputes identical kinds and reactions, so neither reschedule fires and only the plan cache is invalidated",
@@ -418,6 +438,10 @@
   "4ehqlo3sk6": {
     "reason": "when exactly one of reactions-off or no-targets holds the reaction allowance is zero, so the allowance check closes the subscription either way",
     "where": "src/core/pool.ts:675:7 !this.plan.reactions || !this.reactionTargets.length -> (!this.plan.reactions && !this.reactionTargets.length)"
+  },
+  "5d23vdcna5": {
+    "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey increments it again before a stale result can apply",
+    "where": "src/viewer/identity.ts:134:5 this.contactsGeneration++ -> this.contactsGeneration--"
   },
   "5heegq36i0": {
     "reason": "after close() the socket is null and the connection is not reused, so a late timer cannot send anything",
