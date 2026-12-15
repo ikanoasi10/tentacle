@@ -149,6 +149,8 @@ export class NodeControl {
 
   stop() {
     [...this.dragCleanups].forEach((cleanup) => cleanup());
+    this.nodes.clear();
+    this.nodeFrac.clear();
   }
 
   center(url: string): { x: number; y: number } | null {

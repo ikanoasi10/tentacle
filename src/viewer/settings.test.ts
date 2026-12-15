@@ -86,19 +86,6 @@ describe("persistedSettings", () => {
     expect(out.theme).toBe(stored.theme);
   });
 
-  it("does not save host-added relays", () => {
-    const settings = {
-      relays: [
-        { url: "wss://user.example.com", on: true },
-        { url: "wss://host.example.com", on: true },
-      ],
-      positions: {},
-    };
-    const stored = { relays: [{ url: "wss://user.example.com", on: true }], positions: {} };
-    const out = persistedSettings(settings, { addedRelays: ["wss://host.example.com"] }, stored);
-    expect(out.relays).toEqual(stored.relays);
-  });
-
   it("saves current values without host config", () => {
     const settings = { relays: [{ url: "wss://user.example.com", on: true }], positions: {} };
     expect(persistedSettings(settings, {}, { relays: [], positions: {} }).relays).toEqual(

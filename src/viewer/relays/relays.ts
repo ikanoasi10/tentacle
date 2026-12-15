@@ -14,9 +14,7 @@ export class RelayControl {
 
   add(raw: string, manual = false) {
     const url = normalizeRelayUrl(raw);
-    if (!url) return;
-    const host = this.deps.host();
-    if (manual && host.addedRelays) host.addedRelays = host.addedRelays.filter((u) => u !== url);
+    if (!url || this.deps.host().relays) return;
     const settings = this.deps.settings();
     const entry = settings.relays.find((r) => r.url === url);
     if (entry?.on) return;
@@ -28,6 +26,7 @@ export class RelayControl {
   }
 
   remove(url: string) {
+    if (this.deps.host().relays) return;
     const settings = this.deps.settings();
     const entry = settings.relays.find((r) => r.url === url);
     if (entry) entry.on = false;

@@ -7,10 +7,11 @@ interface ThemeDeps {
   root: ShadowRoot;
   settings: Settings;
   save: () => void;
-  override: string | undefined;
+  override: () => string | undefined;
 }
 
 export class ThemeControl {
+  private bar: HTMLElement | null = null;
   private seg: HTMLElement | null = null;
   private customBox: HTMLElement | null = null;
   private colorInputs: {
@@ -34,7 +35,7 @@ export class ThemeControl {
   }
 
   resolve() {
-    const want = this.deps.override ?? this.deps.settings.theme;
+    const want = this.deps.override() ?? this.deps.settings.theme;
     if (want === "custom") {
       this.applyCustom();
     } else {
@@ -71,6 +72,7 @@ export class ThemeControl {
   }
 
   refresh() {
+    if (this.bar) this.bar.hidden = !!this.deps.override();
     if (this.customBox) {
       const want = this.deps.settings.theme ?? "default";
       this.customBox.hidden = want !== "custom";
@@ -88,12 +90,9 @@ export class ThemeControl {
   }
 
   wire() {
-    const bar = this.deps.root.querySelector(".themebar");
+    const bar = this.deps.root.querySelector(".themebar") as HTMLElement | null;
     if (!bar) return;
-    if (this.deps.override) {
-      bar.remove();
-      return;
-    }
+    this.bar = bar;
     const { pop, btn, seg, customBox, inputs } = createThemeControl();
     this.customBox = customBox;
     this.colorInputs = inputs;
@@ -120,6 +119,7 @@ export class ThemeControl {
     seg.addEventListener("click", () => queueMicrotask(sync));
     bar.appendChild(pop);
     this.seg = seg;
+    this.refresh();
     queueMicrotask(() => this.refresh());
   }
 }

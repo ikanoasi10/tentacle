@@ -31,6 +31,7 @@ import {
   onRelays,
   persistedSettings,
   type HostConfig,
+  type RelayEntry,
 } from "./settings";
 import { ProfileStore, RelayListStore } from "../core/stores";
 import { normalizeRelayUrl, parsePubkey } from "../core/text";
@@ -48,6 +49,26 @@ import { ThemeControl } from "./theme/theme";
 import { AGGREGATION_WINDOW_MS, RESUME_DROP_AFTER_MS, SETTINGS_KEY } from "../constants";
 
 const activeViewer: { current: TentacleViewer | null } = { current: null };
+
+function parseThemeAttribute(value: string | null): "light" | "dark" | undefined | null {
+  if (value === null) return undefined;
+  return value === "light" || value === "dark" ? value : null;
+}
+
+function parseRelaysAttribute(value: string | null): RelayEntry[] | undefined | null {
+  if (value === null || value.trim() === "") return undefined;
+  const urls = value.split(",").map((s) => normalizeRelayUrl(s));
+  if (urls.some((u) => !u)) return null;
+  return [...new Set(urls as string[])].map((url) => ({ url, on: true }));
+}
+
+function sameUrls(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((url) => b.includes(url));
+}
+
+function cloneRelays(relays: RelayEntry[]): RelayEntry[] {
+  return relays.map((r) => ({ ...r }));
+}
 
 export class TentacleViewer extends HTMLElement {
   private root = this.attachShadow({ mode: "open" });
@@ -69,6 +90,7 @@ export class TentacleViewer extends HTMLElement {
   private panel: SettingsPanel;
   private identity: IdentityControl;
   private inert = false;
+  private invalid = false;
   private theme: ThemeControl | null = null;
   private feed: FeedControl | null = null;
   private bomb: BombControl | null = null;
@@ -194,9 +216,15 @@ export class TentacleViewer extends HTMLElement {
       console.warn("tentacle-viewer: only one viewer per page; this element stays inert");
       return;
     }
-    this.syncKeyModeOnConnect();
     activeViewer.current = this;
     this.inert = false;
+    const invalid = this.invalidAttributes();
+    if (invalid.length) {
+      this.enterInvalid(invalid);
+      return;
+    }
+    this.invalid = false;
+    this.syncKeyModeOnConnect();
     setLocale(resolveLocale(this));
     this.readAttributes();
     this.startControls();
@@ -244,18 +272,91 @@ export class TentacleViewer extends HTMLElement {
       );
   }
 
+  private invalidAttributes(): string[] {
+    const invalid: string[] = [];
+    if (parseRelaysAttribute(this.getAttribute("relays")) === null) invalid.push("relays");
+    if (parseThemeAttribute(this.getAttribute("theme")) === null) invalid.push("theme");
+    return invalid;
+  }
+
+  private enterInvalid(invalid: string[]) {
+    console.error(
+      `tentacle-viewer: invalid ${invalid.join(", ")} attribute value; viewer is not displayed`,
+    );
+    if (this.live) this.disconnectedCallback();
+    this.invalid = true;
+    this.root.innerHTML = "";
+    activeViewer.current = this;
+  }
+
   private readAttributes() {
-    const themeAttr = this.getAttribute("theme");
-    if (themeAttr) this.host.theme = themeAttr;
-    const attr = this.getAttribute("relays");
-    if (attr) {
-      const urls = attr
-        .split(",")
-        .map((s) => normalizeRelayUrl(s))
-        .filter((u): u is string => !!u);
-      this.host.relays = [...new Set(urls)].map((url) => ({ url, on: true }));
-      this.settings.relays = this.host.relays.map((r) => ({ ...r }));
+    const theme = parseThemeAttribute(this.getAttribute("theme"));
+    if (theme) this.host.theme = theme;
+    else delete this.host.theme;
+    const relays = parseRelaysAttribute(this.getAttribute("relays"));
+    if (relays) {
+      this.host.relays = cloneRelays(relays);
+      this.settings.relays = cloneRelays(relays);
+    } else if (this.host.relays) {
+      delete this.host.relays;
+      this.settings.relays = cloneRelays(this.stored.relays);
     }
+  }
+
+  private applyThemeAttribute(value: string | null) {
+    const theme = parseThemeAttribute(value);
+    if (theme === null || this.host.theme === theme) return;
+    if (theme) this.host.theme = theme;
+    else delete this.host.theme;
+    this.theme?.resolve();
+  }
+
+  private applyRelaysAttribute(value: string | null) {
+    const relays = parseRelaysAttribute(value);
+    if (relays === null) return;
+    if (!relays) {
+      if (!this.host.relays) return;
+      delete this.host.relays;
+      this.replaceRelaySet(this.stored.relays);
+      return;
+    }
+    if (
+      this.host.relays &&
+      sameUrls(
+        this.host.relays.map((r) => r.url),
+        relays.map((r) => r.url),
+      )
+    )
+      return;
+    if (!this.host.relays)
+      this.stored = { ...this.stored, relays: cloneRelays(this.settings.relays) };
+    this.host.relays = cloneRelays(relays);
+    this.replaceRelaySet(relays);
+  }
+
+  private replaceRelaySet(relays: RelayEntry[]) {
+    const before = onRelays(this.settings);
+    this.settings.relays = cloneRelays(relays);
+    const next = onRelays(this.settings);
+    this.stage.classList.toggle("relays-fixed", !!this.host.relays);
+    this.panel.renderChips();
+    this.panel.syncImport();
+    if (sameUrls(before, next)) {
+      this.empty.update();
+      return;
+    }
+    before
+      .filter((url) => !next.includes(url))
+      .forEach((url) => {
+        this.nodeControl.remove(url);
+        this.aggregator.removeRelay(url);
+        this.cardStage.removeRelay(url);
+      });
+    next.filter((url) => !before.includes(url)).forEach((url) => this.nodeControl.mount(url));
+    this.cardStage.ownRelaysChanged();
+    this.pool.setRelays(next);
+    this.empty.update();
+    this.buzz.sync();
   }
 
   private syncKeyModeOnConnect() {
@@ -319,7 +420,7 @@ export class TentacleViewer extends HTMLElement {
       root: this.root,
       settings: this.settings,
       save: () => this.save(),
-      override: this.host.theme,
+      override: () => this.host.theme,
     });
     this.theme.start();
     document.addEventListener("visibilitychange", this.onVisibility);
@@ -339,10 +440,35 @@ export class TentacleViewer extends HTMLElement {
     });
   }
 
-  static observedAttributes = ["lang", "pubkey"];
+  static observedAttributes = ["lang", "pubkey", "relays", "theme"];
 
   attributeChangedCallback(name: string, _oldValue: string | null, newValue: string | null) {
-    if (!this.live || this.inert) return;
+    if (this.inert) return;
+    if (this.invalid) {
+      if (!this.isConnected) return;
+      const invalid = this.invalidAttributes();
+      if (invalid.length) {
+        if (name === "relays" || name === "theme") this.enterInvalid(invalid);
+        return;
+      }
+      this.invalid = false;
+      this.connectedCallback();
+      return;
+    }
+    if (!this.live) return;
+    const invalid = this.invalidAttributes();
+    if (invalid.length) {
+      this.enterInvalid(invalid);
+      return;
+    }
+    if (name === "relays") {
+      this.applyRelaysAttribute(newValue);
+      return;
+    }
+    if (name === "theme") {
+      this.applyThemeAttribute(newValue);
+      return;
+    }
     if (name === "pubkey") {
       if (newValue === "session") {
         if (this.keyMode === "session") return;
@@ -380,6 +506,10 @@ export class TentacleViewer extends HTMLElement {
 
   disconnectedCallback() {
     if (this.inert) return;
+    if (this.invalid && !this.live) {
+      if (activeViewer.current === this) activeViewer.current = null;
+      return;
+    }
     if (activeViewer.current === this) activeViewer.current = null;
     if (!this.localeRefreshing) this.session.stop();
     this.live = false;
@@ -454,10 +584,7 @@ export class TentacleViewer extends HTMLElement {
     const stage = this.root.querySelector(".stage") as HTMLElement;
     if (this.flavor.hosted) stage.classList.add("hosted");
     if (this.flavor.hasStorage) stage.classList.add("stored");
-    if (this.host.relays) {
-      stage.classList.add("relays-fixed");
-      this.root.querySelector(".import")?.remove();
-    }
+    stage.classList.toggle("relays-fixed", !!this.host.relays);
     const svg = this.root.querySelector("svg.edges") as unknown as SVGSVGElement;
     this.wired = { stage, svg, cardStage: this.createCardStage(stage, svg) };
     this.about = new AboutControl(
@@ -513,14 +640,6 @@ export class TentacleViewer extends HTMLElement {
 
   private get showLogin(): boolean {
     return !!this.flavor.login && this.keyMode === "pubkey";
-  }
-
-  addRelays(urls: string[]) {
-    if (this.inert) return;
-    if (!this.live) throw new Error("tentacle-viewer: not connected yet");
-    const added = urls.map((u) => normalizeRelayUrl(u)).filter((u): u is string => !!u);
-    this.host.addedRelays = [...new Set([...(this.host.addedRelays ?? []), ...added])];
-    urls.forEach((u) => this.relayControl.add(u));
   }
 
   private emitPubkeyChange(prev: string | undefined) {

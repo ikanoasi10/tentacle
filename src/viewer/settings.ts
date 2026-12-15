@@ -94,7 +94,6 @@ export function loadSettings(): Settings {
 
 export interface HostConfig {
   relays?: RelayEntry[];
-  addedRelays?: string[];
   theme?: string;
 }
 
@@ -103,12 +102,9 @@ export function persistedSettings(
   host: HostConfig,
   stored: Settings,
 ): Settings {
-  const storedUrls = new Set(stored.relays.map((r) => r.url));
   return {
     ...settings,
-    relays: host.relays
-      ? stored.relays
-      : settings.relays.filter((r) => storedUrls.has(r.url) || !host.addedRelays?.includes(r.url)),
+    relays: host.relays ? stored.relays : settings.relays,
     pubkey: undefined,
     followees: undefined,
     theme: host.theme ? stored.theme : settings.theme,
