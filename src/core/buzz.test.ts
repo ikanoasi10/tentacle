@@ -343,10 +343,18 @@ describe("buildCandidates", () => {
       expected: ["a", "b"],
     },
     {
+      name: "the 1 hour bucket boundary",
+      notes: [
+        { id: "b", age: HOUR + 1, count: 9 },
+        { id: "a", age: HOUR, count: 2 },
+      ],
+      expected: ["a", "b"],
+    },
+    {
       name: "reaction count inside a bucket",
       notes: [
-        { id: "a", age: HOUR, count: 2 },
-        { id: "b", age: 2 * HOUR, count: 5 },
+        { id: "a", age: 2 * HOUR, count: 2 },
+        { id: "b", age: 3 * HOUR, count: 5 },
       ],
       expected: ["b", "a"],
     },

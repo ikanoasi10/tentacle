@@ -17,7 +17,7 @@ export function shellHtml(hint: string, relayListOnly = false): string {
         <div class="bombbar"></div>
         <div class="portal-anchor"></div>
         <div class="boot"><img src="${iconUrl}" alt="" /><div class="bootmsg"></div></div>
-        <div class="loader" hidden><ui-progress class="spin" aria-label="${t().pubkeyFetching}"><ui-progress-track><ui-progress-indicator></ui-progress-indicator></ui-progress-track></ui-progress><div class="loadermsg">${t().pubkeyFetching}</div></div>
+        <div class="loader" hidden role="status" aria-live="polite"><ui-progress class="spin" aria-label="${t().pubkeyFetching}"><ui-progress-track><ui-progress-indicator></ui-progress-indicator></ui-progress-track></ui-progress><div class="loadermsg">${t().pubkeyFetching}</div></div>
         <div class="feedbar"></div>
         <div class="themebar"></div>
         <div class="toolbar">

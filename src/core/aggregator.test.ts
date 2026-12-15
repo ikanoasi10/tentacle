@@ -628,7 +628,7 @@ describe("Aggregator queued ids", () => {
   });
 });
 
-describe("Aggregator allowStale", () => {
+describe("Aggregator stale items", () => {
   const staleEv = (id: string): NostrEvent => {
     const ev = noteEv(id);
     ev.created_at =
@@ -638,30 +638,91 @@ describe("Aggregator allowStale", () => {
     return ev;
   };
 
-  it("shows stale items while allowStale is on", async () => {
+  it("shows stale items that arrive through replay", async () => {
     const agg = new Aggregator(10);
     const shownItems: ShowItem[] = [];
     agg.onShow = (item) => shownItems.push(item);
-    agg.allowStale = true;
-    agg.push(staleEv("old"), "wss://r1.example.com");
+    agg.replay(staleEv("old"), ["wss://r1.example.com"]);
     await vi.advanceTimersByTimeAsync(40);
     expect(shownItems.map((i) => i.event.id)).toEqual(["old"]);
   });
 
-  it("drops stale items again once allowStale is turned back off", async () => {
+  it("drops stale live items even after a stale replay was shown", async () => {
     const agg = new Aggregator(10);
     const shownItems: ShowItem[] = [];
     agg.onShow = (item) => shownItems.push(item);
-    agg.allowStale = true;
-    agg.allowStale = false;
+    agg.replay(staleEv("replayed"), ["wss://r1.example.com"]);
     agg.push(staleEv("old"), "wss://r1.example.com");
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shownItems.map((i) => i.event.id)).toEqual(["replayed"]);
+  });
+
+  it("keeps stale allowance when a live copy arrives after replay", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    const ev = staleEv("old");
+    agg.replay(ev, ["wss://r1.example.com"]);
+    agg.push(ev, "wss://r2.example.com");
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shownItems.map((i) => i.event.id)).toEqual(["old"]);
+    expect(shownItems[0].deliveredBy).toEqual(["wss://r1.example.com", "wss://r2.example.com"]);
+  });
+
+  it("grants stale allowance when replay follows a live copy still aggregating", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    const ev = staleEv("old");
+    agg.push(ev, "wss://r1.example.com");
+    expect(agg.replay(ev, ["wss://r2.example.com"])).toBe(true);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shownItems.map((i) => i.event.id)).toEqual(["old"]);
+    expect(shownItems[0].deliveredBy).toEqual(["wss://r1.example.com", "wss://r2.example.com"]);
+  });
+
+  it("grants stale allowance when replay follows a live copy already queued", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    agg.canShow = () => false;
+    const ev = staleEv("old");
+    agg.push(ev, "wss://r1.example.com");
+    await vi.advanceTimersByTimeAsync(40);
+    expect(agg.replay(ev, ["wss://r1.example.com", "wss://r2.example.com"])).toBe(true);
+    agg.canShow = () => true;
+    agg.drain();
+    expect(shownItems.map((i) => i.event.id)).toEqual(["old"]);
+    expect(shownItems[0].deliveredBy).toEqual(["wss://r1.example.com", "wss://r2.example.com"]);
+  });
+
+  it("replay of another item does not promote the queued live item", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    agg.canShow = () => false;
+    agg.push(staleEv("live"), "wss://r1.example.com");
+    await vi.advanceTimersByTimeAsync(40);
+    expect(agg.replay(staleEv("buzz"), ["wss://r1.example.com"])).toBe(true);
+    await vi.advanceTimersByTimeAsync(40);
+    agg.canShow = () => true;
+    agg.drain();
+    expect(shownItems.map((i) => i.event.id)).toEqual(["buzz"]);
+  });
+
+  it("does not grant stale allowance from a second live copy", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    const ev = staleEv("old");
+    agg.push(ev, "wss://r1.example.com");
+    agg.push(ev, "wss://r2.example.com");
     await vi.advanceTimersByTimeAsync(40);
     expect(shownItems).toHaveLength(0);
   });
 
   it("defaults to dropping stale items", async () => {
     const agg = new Aggregator(10);
-    expect(agg.allowStale).toBe(false);
     const shownItems: ShowItem[] = [];
     agg.onShow = (item) => shownItems.push(item);
     agg.push(staleEv("old"), "wss://r1.example.com");
@@ -739,29 +800,29 @@ describe("Aggregator replay", () => {
     expect(shown.map((i) => i.event.id)).toEqual(["a"]);
   });
 
-  it("rejects replay while the item is still aggregating", async () => {
+  it("merges replay into the item still aggregating", async () => {
     const agg = new Aggregator(10);
     const shown: ShowItem[] = [];
     agg.onShow = (item) => shown.push(item);
     agg.push(noteEv("a"), A);
-    expect(agg.replay(noteEv("a"), [B])).toBe(false);
+    expect(agg.replay(noteEv("a"), [B])).toBe(true);
     await vi.advanceTimersByTimeAsync(40);
     expect(shown).toHaveLength(1);
-    expect(shown[0].deliveredBy).toEqual([A]);
+    expect(shown[0].deliveredBy).toEqual([A, B]);
   });
 
-  it("rejects replay while the item waits in the queue", async () => {
+  it("merges replay into the item waiting in the queue", async () => {
     const agg = new Aggregator(10);
     const shown: ShowItem[] = [];
     agg.onShow = (item) => shown.push(item);
     agg.canShow = () => false;
     agg.push(noteEv("a"), A);
     await vi.advanceTimersByTimeAsync(40);
-    expect(agg.replay(noteEv("a"), [B])).toBe(false);
+    expect(agg.replay(noteEv("a"), [B])).toBe(true);
     agg.canShow = () => true;
     agg.drain();
     expect(shown).toHaveLength(1);
-    expect(shown[0].deliveredBy).toEqual([A]);
+    expect(shown[0].deliveredBy).toEqual([A, B]);
   });
 
   it("keeps live dedup unchanged around replay", async () => {
@@ -831,11 +892,10 @@ describe("Aggregator onDrop", () => {
     const dropped: string[] = [];
     agg.onShow = (item) => shown.push(item);
     agg.onDrop = (id) => dropped.push(id);
-    agg.allowStale = true;
     const stale = noteEv("stale");
     stale.created_at = Math.floor(Date.now() / 1000) - 86400;
     agg.push(noteEv("fresh"), A);
-    agg.push(stale, A);
+    agg.replay(stale, [A]);
     await vi.advanceTimersByTimeAsync(40);
     expect(shown.map((i) => i.event.id)).toEqual(["fresh", "stale"]);
     expect(dropped).toEqual([]);

@@ -21,9 +21,9 @@ export function staleLimitMs(item: ShowItem, windowMs: number): number {
 export class Aggregator {
   private pending = new Map<
     string,
-    { event: NostrEvent; deliveredBy: Set<string>; timer: number }
+    { event: NostrEvent; deliveredBy: Set<string>; timer: number; staleOk: boolean }
   >();
-  private queue: ShowItem[] = [];
+  private queue: { item: ShowItem; staleOk: boolean }[] = [];
   private queued = new Map<string, ShowItem>();
   private released = new Set<string>();
   private tombstones = new Map<string, string>();
@@ -33,15 +33,14 @@ export class Aggregator {
   onQueueChanged: () => void = () => {};
   onDrop: (id: string) => void = () => {};
   canShow: () => boolean = () => true;
-  allowStale = false;
 
   queuedIds(): string[] {
-    return this.queue.map((item) => item.event.id);
+    return this.queue.map((entry) => entry.item.event.id);
   }
 
   constructor(private windowMs = AGGREGATION_WINDOW_MS) {}
 
-  push(ev: NostrEvent, relay: string) {
+  push(ev: NostrEvent, relay: string, staleOk = false) {
     const tomb = this.tombstones.get(ev.id);
     if (tomb !== undefined) {
       if (tomb === ev.pubkey) return;
@@ -59,12 +58,14 @@ export class Aggregator {
     const cur = this.pending.get(ev.id);
     if (cur) {
       cur.deliveredBy.add(relay);
+      cur.staleOk = cur.staleOk || staleOk;
       return;
     }
     const entry = {
       event: ev,
       deliveredBy: new Set<string>([relay]),
       timer: window.setTimeout(() => this.release(ev.id), this.windowMs),
+      staleOk,
     };
     this.pending.set(ev.id, entry);
   }
@@ -72,9 +73,16 @@ export class Aggregator {
   replay(ev: NostrEvent, relays: string[]): boolean {
     if (relays.length === 0) return false;
     if (this.tombstones.get(ev.id) === ev.pubkey) return false;
-    if (this.pending.has(ev.id) || this.queued.has(ev.id)) return false;
+    const queued = this.queue.find((entry) => entry.item.event.id === ev.id);
+    if (queued) {
+      queued.staleOk = true;
+      relays.forEach((relay) => {
+        if (!queued.item.deliveredBy.includes(relay)) queued.item.deliveredBy.push(relay);
+      });
+      return true;
+    }
     this.released.delete(ev.id);
-    relays.forEach((relay) => this.push(ev, relay));
+    relays.forEach((relay) => this.push(ev, relay, true));
     return true;
   }
 
@@ -87,13 +95,13 @@ export class Aggregator {
       [...this.released].slice(0, RELEASED_EVICT_BATCH).forEach((id) => this.released.delete(id));
     }
     const item: ShowItem = { event: entry.event, deliveredBy: [...entry.deliveredBy] };
-    this.queue.push(item);
+    this.queue.push({ item, staleOk: entry.staleOk });
     this.queued.set(id, item);
     if (this.queue.length > QUEUE_MAX) {
       const dropped = this.queue.splice(0, this.queue.length - QUEUE_MAX);
       dropped.forEach((d) => {
-        this.queued.delete(d.event.id);
-        this.onDrop(d.event.id);
+        this.queued.delete(d.item.event.id);
+        this.onDrop(d.item.event.id);
       });
     }
     this.onQueueChanged();
@@ -101,13 +109,14 @@ export class Aggregator {
   }
 
   drain() {
-    const item = this.queue[0];
-    if (!item || !this.canShow()) return;
+    const entry = this.queue[0];
+    if (!entry || !this.canShow()) return;
+    const { item } = entry;
     this.queue.shift();
     this.queued.delete(item.event.id);
     this.onQueueChanged();
     if (
-      this.allowStale ||
+      entry.staleOk ||
       Date.now() - item.event.created_at * 1000 <= staleLimitMs(item, this.windowMs)
     )
       this.onShow(item);
@@ -128,7 +137,7 @@ export class Aggregator {
     const waiting = this.queued.get(id);
     if (waiting) {
       if (waiting.event.pubkey !== pubkey) return false;
-      this.queue = this.queue.filter((i) => i.event.id !== id);
+      this.queue = this.queue.filter((entry) => entry.item.event.id !== id);
       this.queued.delete(id);
       this.addTombstone(id, pubkey);
       this.onDrop(id);
@@ -160,11 +169,11 @@ export class Aggregator {
         dropped.push(id);
       }
     });
-    this.queue = this.queue.filter((item) => {
-      item.deliveredBy = item.deliveredBy.filter((r) => r !== url);
-      if (item.deliveredBy.length > 0) return true;
-      this.queued.delete(item.event.id);
-      dropped.push(item.event.id);
+    this.queue = this.queue.filter((entry) => {
+      entry.item.deliveredBy = entry.item.deliveredBy.filter((r) => r !== url);
+      if (entry.item.deliveredBy.length > 0) return true;
+      this.queued.delete(entry.item.event.id);
+      dropped.push(entry.item.event.id);
       return false;
     });
     dropped.forEach((id) => this.onDrop(id));
@@ -172,7 +181,7 @@ export class Aggregator {
 
   dropBacklog() {
     const dropped = [
-      ...new Set([...this.pending.keys(), ...this.queue.map((item) => item.event.id)]),
+      ...new Set([...this.pending.keys(), ...this.queue.map((entry) => entry.item.event.id)]),
     ];
     this.pending.forEach((entry) => window.clearTimeout(entry.timer));
     this.pending.clear();
