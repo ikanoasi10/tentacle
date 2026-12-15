@@ -110,7 +110,8 @@ describe("reactionFlight", () => {
       "translate(190px, 141.7px) translate(-50%,-50%) rotate(12deg) scale(0.7)",
     );
     expect(flight.frames[1].transform).toContain("rotate(16.5deg) scale(1)");
-    expect(flight.frames[2].transform).toContain("rotate(23.700000000000003deg) scale(0.72)");
+    expect(flight.frames[2].offset).toBe(0.8);
+    expect(flight.frames[2].transform).toContain("rotate(26.4deg) scale(0.88)");
     expect(flight.frames[2].opacity).toBeCloseTo(0.45);
     expect(flight.frames[3].transform).toContain("translate(190px, 167.03333333333333px)");
     expect(flight.frames[3].transform).toContain("rotate(30deg) scale(0.45)");
