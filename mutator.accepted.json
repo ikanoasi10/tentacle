@@ -139,6 +139,10 @@
     "reason": "queue guard: entering the branch at or below the cap splices zero items, identical behavior",
     "where": "src/core/aggregator.ts:100:9 this.queue.length > QUEUE_MAX -> true"
   },
+  "1i7jkyqqor7": {
+    "reason": "with no open connection the timer only re-issues to sockets whose send drops frames while closed, and the next open sends the current plan anyway",
+    "where": "src/core/pool.ts:558:56 conn.status === \"open\" -> true"
+  },
   "1ig6yfdrxzh": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does",
     "where": "src/viewer/identity.ts:107:5 this.relayListGeneration++ -> this.relayListGeneration--"
@@ -223,6 +227,10 @@
     "reason": "the call sits in a try with an empty catch, so dereferencing a null socket lands in the same empty catch",
     "where": "src/core/pool.ts:98:14 this.ws?.close() -> this.ws.close()"
   },
+  "1rdnt5havci": {
+    "reason": "reapplying the same plan recomputes identical kinds and reactions, so neither reschedule fires and only the plan cache is invalidated",
+    "where": "src/core/pool.ts:533:9 mode === this.liveMode && dataSaver === this.liveDataSaver -> false"
+  },
   "1sgqhxcl1e8": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
     "where": "src/viewer/identity.ts:243:30 \"tried\" -> \"\""
@@ -239,6 +247,10 @@
     "reason": "skipping the plan cache only recomputes the identical plan; the difference is performance, not behavior",
     "where": "src/core/pool.ts:471:9 cached && cached.generation === this.planGeneration -> false"
   },
+  "1wecvlz1gid": {
+    "reason": "with no open connection the timer only calls sendReactionReq on connections that return at once, and the next open issues the reaction req",
+    "where": "src/core/pool.ts:665:56 conn.status === \"open\" -> true"
+  },
   "1xkjrpptrbb": {
     "reason": "the url comes from the map's own keys in the same synchronous pass, so the entry always exists",
     "where": "src/core/pool.ts:405:32 this.connections.get(url)?.close() -> this.connections.get(url).close()"
@@ -250,6 +262,10 @@
   "1yoslvdao17": {
     "reason": "sendProfileSubs rebuilds the entry when the connection reopens, before anything reads the map",
     "where": "src/core/pool.ts:608:5 this.profileSubs.delete(conn); -> ;"
+  },
+  "1zpa00vm91a": {
+    "reason": "reaction allowance is allocated last and sendReactionReq rechecks plan and targets, so counting a need when only one side holds changes no issued subscription",
+    "where": "src/core/pool.ts:483:14 this.plan.reactions && this.reactionTargets.length -> (this.plan.reactions || this.reactionTargets.length)"
   },
   "20lztp2pbyw": {
     "reason": "public and follow produce the same subscription plan, so always mapping to public is indistinguishable from keeping follow",
@@ -311,6 +327,10 @@
     "reason": "the same-author rungs are only reached when no different-author entry is eligible, so every listed entry is already by the last author",
     "where": "src/core/buzz.ts:334:28 entry.candidate.event.pubkey === opts.lastAuthor -> true"
   },
+  "275tin8mhpc": {
+    "reason": "send itself drops frames unless the socket is open, and opening re-issues the reaction req, so issuing early only flips the issued flag",
+    "where": "src/core/pool.ts:673:9 conn.status !== \"open\" -> false"
+  },
   "284qlok7gtt": {
     "reason": "the only caller tests the result for falsiness, and an implicit undefined return is as falsy as the explicit null",
     "where": "src/core/stores.ts:145:11 { return null; } -> {}"
@@ -330,6 +350,10 @@
   "29yi6uqcbg3": {
     "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
     "where": "src/viewer/identity.ts:261:5 this.notifyImportWaiters(); -> ;"
+  },
+  "2a0ma69wdgn": {
+    "reason": "when reactions are off or no targets are set the reaction allowance is zero, so the allowance check closes the subscription either way",
+    "where": "src/core/pool.ts:675:7 !this.plan.reactions || !this.reactionTargets.length -> false"
   },
   "2a79mnr5oq1": {
     "reason": "no 8-bit hex color has luminance exactly 0.35, so < and <= coincide",
@@ -399,6 +423,10 @@
     "reason": "a mismatched tombstone is inert: every later push rechecks it and falls through identically, and a retract by the author overwrites it via addTombstone",
     "where": "src/core/aggregator.ts:47:7 this.tombstones.delete(ev.id); -> ;"
   },
+  "4ehqlo3sk6": {
+    "reason": "when exactly one of reactions-off or no-targets holds the reaction allowance is zero, so the allowance check closes the subscription either way",
+    "where": "src/core/pool.ts:675:7 !this.plan.reactions || !this.reactionTargets.length -> (!this.plan.reactions && !this.reactionTargets.length)"
+  },
   "5heegq36i0": {
     "reason": "after close() the socket is null and the connection is not reused, so a late timer cannot send anything",
     "where": "src/core/pool.ts:96:5 window.clearTimeout(this.resubTimer); -> ;"
@@ -430,6 +458,10 @@
   "armdcwx1if": {
     "reason": "with an empty emoji map every lookup misses and yields no hit, so entering the branch adds nothing",
     "where": "src/core/text.ts:248:9 emojis.size -> true"
+  },
+  "asju3nuse6": {
+    "reason": "only buzz narrows the main kinds, so an empty initial mode derives the same plan as public until setLivePlan runs",
+    "where": "src/core/pool.ts:510:36 \"public\" -> \"\""
   },
   "b3nzsixbtf": {
     "reason": "after stop the reaction timer callback checks target count and setReactionTargets replaces the list, so the sentinel is never subscribed",
@@ -518,6 +550,10 @@
   "m3vjbpvy3v": {
     "reason": "the placeholder is stored as a deleting pubkey, which no candidate author (a hex pubkey) can equal",
     "where": "src/core/buzz.ts:213:77 [] -> [\"Stryker was here!\"]"
+  },
+  "m74lu23w81": {
+    "reason": "with no open connection the timer only calls sendReactionReq on connections that return at once, and the next open issues the reaction req",
+    "where": "src/core/pool.ts:665:9 ![...this.connections.values()].some((conn) => conn.status === \"open\") -> false"
   },
   "maq2p37x5y": {
     "reason": "split always returns at least one element, so the fallback never applies",

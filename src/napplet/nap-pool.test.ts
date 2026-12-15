@@ -715,6 +715,23 @@ describe("NapPool live plan", () => {
     expect(pool.acceptsNote("c".repeat(64))).toBe(true);
   });
 
+  it("does not subscribe to reactions when no targets were ever set", async () => {
+    vi.useFakeTimers();
+    try {
+      const outbox = new FakeOutbox();
+      const pool = new NapPool(outbox);
+      pool.setRelays([]);
+      pool.setLivePlan("public", true);
+      await vi.advanceTimersByTimeAsync(400);
+      pool.setLivePlan("public", false);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(outbox.subs).toHaveLength(1);
+      expect(outbox.subs[0].filters[0].kinds).toEqual([1, 5]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("gates the reaction subscription by data saver", async () => {
     vi.useFakeTimers();
     try {

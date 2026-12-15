@@ -2371,6 +2371,72 @@ describe("RelayPool live plan", () => {
     expect(reactions).toEqual([reaction.id]);
   });
 
+  it("delivers notes, deletes and profiles but not reactions in data saver", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const seen: string[] = [];
+    pool.onEvent = (ev) => seen.push(`note:${ev.id}`);
+    pool.onDelete = (id, pubkey) => seen.push(`delete:${id}:${pubkey}`);
+    pool.onProfile = (ev) => seen.push(`profile:${ev.id}`);
+    pool.onReaction = (ev) => seen.push(`reaction:${ev.id}`);
+    pool.setLivePlan("public", true);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const sk = generateSecretKey();
+    const now = Math.floor(Date.now() / 1000);
+    const note = finalizeEvent({ kind: 1, created_at: now, tags: [], content: "live" }, sk);
+    const del = finalizeEvent(
+      { kind: 5, created_at: now, tags: [["e", note.id]], content: "" },
+      sk,
+    );
+    const profile = finalizeEvent({ kind: 0, created_at: now, tags: [], content: "{}" }, sk);
+    const reaction = finalizeEvent(
+      { kind: 7, created_at: now, tags: [["e", note.id]], content: "+" },
+      sk,
+    );
+    const push = (ev: unknown) =>
+      ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", ev]) });
+    push(note);
+    push(del);
+    push(profile);
+    push(reaction);
+    expect(seen).toEqual([
+      `note:${note.id}`,
+      `delete:${note.id}:${del.pubkey}`,
+      `profile:${profile.id}`,
+    ]);
+  });
+
+  it("does not re-issue the reaction req when only the mode changes", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.setReactionTargets(["id-a"]);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(reactReqs(ws)).toHaveLength(1);
+    pool.setLivePlan("follow", false);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(reactReqs(ws)).toHaveLength(1);
+    pool.setLivePlan("buzz", false);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(reactReqs(ws)).toHaveLength(1);
+  });
+
+  it("issues the reaction req to the open connection while another is connecting", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
+    const [ws1, ws2] = FakeWS.instances;
+    open(ws1);
+    pool.setReactionTargets(["id-a"]);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(reactReqs(ws1)).toHaveLength(1);
+    expect(reactReqs(ws2)).toHaveLength(0);
+  });
+
   it("re-issues the main req when any one connection is open", async () => {
     FakeWS.instances = [];
     const pool = new RelayPool();
