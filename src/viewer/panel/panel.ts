@@ -85,7 +85,8 @@ export class SettingsPanel {
   wireImport() {
     const easy = this.root.querySelector(".easywrap") as HTMLElement | null;
     easy?.addEventListener("action", () => {
-      if (this.deps.readOnly?.()) return;
+      if (this.deps.readOnly?.() || !(this.deps.showLogin() || this.settings.pubkey))
+        throw new Error("tentacle-viewer: easy add is not available");
       if (this.settings.pubkey) this.importRelaysFn();
       else {
         this.beginImportFn();
@@ -113,6 +114,7 @@ export class SettingsPanel {
     }
     const add = createAddBox();
     const submit = () => {
+      if (this.deps.readOnly?.()) throw new Error("tentacle-viewer: relays are fixed by the host");
       const v = add.input.value.trim();
       if (v) this.addRelayFn(v, true);
       add.input.value = "";
@@ -124,7 +126,11 @@ export class SettingsPanel {
     box.appendChild(add.el);
     onRelays(this.settings).forEach((url) => {
       const chip = createChip(url, this.pool.statusOf(url));
-      chip.removeButton.addEventListener("action", () => this.removeRelayFn(url));
+      chip.removeButton.addEventListener("action", () => {
+        if (this.deps.readOnly?.())
+          throw new Error("tentacle-viewer: relays are fixed by the host");
+        this.removeRelayFn(url);
+      });
       box.appendChild(chip.el);
     });
   }

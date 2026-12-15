@@ -39,6 +39,21 @@ function mount(settings: Settings, buzzEnabled: boolean, showLogin = true) {
   return { root, control, seg, account, save, onChange, select };
 }
 
+const captureErrors = (fn: () => void): unknown[] => {
+  const errors: unknown[] = [];
+  const handler = (e: ErrorEvent) => {
+    errors.push(e.error ?? e.message);
+    e.preventDefault();
+  };
+  window.addEventListener("error", handler);
+  try {
+    fn();
+  } finally {
+    window.removeEventListener("error", handler);
+  }
+  return errors;
+};
+
 describe("createFeedControl", () => {
   it("offers public, follow and buzz when buzz is enabled", () => {
     const { seg } = createFeedControl(true);
@@ -84,13 +99,15 @@ describe("FeedControl buzz", () => {
     expect(onChange).toHaveBeenCalledTimes(2);
   });
 
-  it("does not offer or store buzz when it is not enabled", async () => {
+  it("errors instead of offering or storing buzz when it is not enabled", async () => {
     const settings: Settings = { relays: [], positions: {}, feed: "buzz" };
     const { seg, save, onChange, select } = mount(settings, false);
     await Promise.resolve();
     expect(segValues(seg)).toEqual(["public", "follow"]);
     expect(seg.value).toBe("public");
-    select("buzz");
+    expect(captureErrors(() => select("buzz"))).toEqual([
+      expect.objectContaining({ message: "tentacle-viewer: buzz feed is not available" }),
+    ]);
     expect(settings.feed).toBe("buzz");
     expect(save).not.toHaveBeenCalled();
     expect(onChange).not.toHaveBeenCalled();
@@ -108,12 +125,14 @@ describe("FeedControl buzz", () => {
 });
 
 describe("FeedControl embedded guest", () => {
-  it("offers no follow feed and does not store it without a key or login UI", async () => {
+  it("errors instead of offering or storing follow without a key or login UI", async () => {
     const settings: Settings = { relays: [], positions: {} };
     const { seg, save, onChange, select } = mount(settings, true, false);
     await Promise.resolve();
     expect(segValues(seg)).toEqual(["public", "buzz"]);
-    select("follow");
+    expect(captureErrors(() => select("follow"))).toEqual([
+      expect.objectContaining({ message: "tentacle-viewer: follow feed is not available" }),
+    ]);
     expect(settings.feed).toBeUndefined();
     expect(save).not.toHaveBeenCalled();
     expect(onChange).not.toHaveBeenCalled();

@@ -63,8 +63,10 @@ export class FeedControl {
   }
 
   private setSetting(v: string) {
-    if (v === "buzz" && !this.deps.buzzEnabled()) return;
-    if (v === "follow" && !this.followEnabled()) return;
+    if (v === "buzz" && !this.deps.buzzEnabled())
+      throw new Error("tentacle-viewer: buzz feed is not available");
+    if (v === "follow" && !this.followEnabled())
+      throw new Error("tentacle-viewer: follow feed is not available");
     const changed = v !== this.current();
     this.deps.settings.feed = v === "follow" || v === "buzz" ? v : undefined;
     this.deps.save();
@@ -84,9 +86,12 @@ export class FeedControl {
     this.accountName = accountName;
     this.accountBtn = accountBtn;
     this.accountWrap = accountWrap;
-    accountWrap.addEventListener("action", () =>
-      this.deps.settings.pubkey ? this.deps.onLogout() : this.deps.onLogin(),
-    );
+    accountWrap.addEventListener("action", () => {
+      if (accountWrap.hidden)
+        throw new Error("tentacle-viewer: login and logout are not available");
+      if (this.deps.settings.pubkey) this.deps.onLogout();
+      else this.deps.onLogin();
+    });
     this.btn = btn;
     const sync = () => {
       const v = (seg as unknown as { value?: string }).value;

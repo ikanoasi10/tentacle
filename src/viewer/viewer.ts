@@ -143,7 +143,10 @@ export class TentacleViewer extends HTMLElement {
       showLogin: this.showLogin,
       relaysFixed: !!this.host.relays,
     }),
-    launchLogin: () => this.flavor.login?.launch(),
+    launchLogin: () => {
+      if (!this.showLogin) throw new Error("tentacle-viewer: login is not available");
+      this.flavor.login?.launch();
+    },
   });
   private wired: { cardStage: CardStage; stage: HTMLElement; svg: SVGSVGElement } | null = null;
   private get cardStage(): CardStage {

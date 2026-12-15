@@ -45,7 +45,7 @@ export class BombControl {
       }
     });
     armWrap.addEventListener("action", () => {
-      if (armBtn.disabled) return;
+      if (armBtn.disabled) throw new Error("tentacle-viewer: clear is not armed yet");
       disarm();
       this.deps.onClear();
       if (this.open) btn.click();

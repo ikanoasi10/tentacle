@@ -42,6 +42,21 @@ async function waitFor(cond: () => boolean, timeout = 9000): Promise<void> {
   }
 }
 
+function captureErrors(fn: () => void): unknown[] {
+  const errors: unknown[] = [];
+  const handler = (e: ErrorEvent) => {
+    errors.push(e.error ?? e.message);
+    e.preventDefault();
+  };
+  window.addEventListener("error", handler);
+  try {
+    fn();
+  } finally {
+    window.removeEventListener("error", handler);
+  }
+  return errors;
+}
+
 HTMLElement.prototype.getBoundingClientRect = function () {
   const stage = this.classList?.contains("stage");
   const w = stage ? 960 : 120;
@@ -1808,6 +1823,39 @@ describe("TentacleViewer key modes and events", () => {
     expect(sessionAccount.hidden).toBe(false);
     expect(segValues(session)).toEqual(["public", "follow", "buzz"]);
     session.remove();
+  });
+
+  it("errors when hidden UI is operated from JS", async () => {
+    const el = await mountKey({ relays: "wss://host.example.com", theme: "dark" });
+    const root = el.shadowRoot as ShadowRoot;
+    const easy = root.querySelector(".easywrap") as HTMLElement;
+    expect((root.querySelector(".import") as HTMLElement).hidden).toBe(true);
+    expect(captureErrors(() => easy.dispatchEvent(new Event("action")))).toEqual([
+      expect.objectContaining({ message: "tentacle-viewer: easy add is not available" }),
+    ]);
+    const accountWrap = root.querySelector(".feedaccount ui-button") as HTMLElement;
+    expect(accountWrap.hidden).toBe(true);
+    expect(captureErrors(() => accountWrap.dispatchEvent(new Event("action")))).toEqual([
+      expect.objectContaining({
+        message: "tentacle-viewer: login and logout are not available",
+      }),
+    ]);
+    expect((root.querySelector(".themebar") as HTMLElement).hidden).toBe(true);
+    const themeSeg = root.querySelector(".themepanel ui-segmented-control") as HTMLElement & {
+      value?: string;
+    };
+    themeSeg.value = "light";
+    expect(captureErrors(() => themeSeg.dispatchEvent(new Event("change")))).toEqual([
+      expect.objectContaining({ message: "tentacle-viewer: theme is fixed by the host" }),
+    ]);
+    const color = root.querySelector(".customtheme input") as HTMLInputElement;
+    expect(captureErrors(() => color.dispatchEvent(new Event("input")))).toEqual([
+      expect.objectContaining({ message: "tentacle-viewer: custom theme is not available" }),
+    ]);
+    expect(() => el.relayControl.add("wss://other.example.com", true)).toThrow(/relays are fixed/);
+    expect(() => el.relayControl.remove("wss://host.example.com")).toThrow(/relays are fixed/);
+    expect(root.querySelectorAll(".node")).toHaveLength(1);
+    el.remove();
   });
 
   it("ignores a saved key in settings; the pubkey attribute is the only key", async () => {
