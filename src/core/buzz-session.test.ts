@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buzzDripDelayMs, buzzSessionReducer, initialBuzzSession } from "./buzz-session";
+import {
+  buzzDripDelayMs,
+  buzzFetchSteps,
+  buzzSessionReducer,
+  initialBuzzSession,
+} from "./buzz-session";
 
 describe("buzzSessionReducer", () => {
   it("starts empty", () => {
@@ -90,5 +95,46 @@ describe("buzzSessionReducer", () => {
     const s = { ...initialBuzzSession(), lastDripAt: 8000 };
     expect(buzzDripDelayMs(s, 6000, 10000)).toBe(4000);
     expect(buzzDripDelayMs(s, 6000, 20000)).toBe(0);
+  });
+});
+
+describe("buzzFetchSteps", () => {
+  const NOW = 1_700_000_000;
+  const HOUR = 3600;
+
+  it("starts with the recent slice only", () => {
+    expect(buzzFetchSteps(0, NOW)).toEqual([
+      { nextWindowSec: 6 * HOUR, sinceSec: NOW - 6 * HOUR, untilSec: undefined },
+    ]);
+  });
+
+  it("refreshes the recent slice before digging deeper", () => {
+    expect(buzzFetchSteps(6 * HOUR, NOW, NOW - HOUR)).toEqual([
+      { nextWindowSec: 6 * HOUR, sinceSec: NOW - HOUR - 300, untilSec: undefined },
+      { nextWindowSec: 12 * HOUR, sinceSec: NOW - 12 * HOUR, untilSec: NOW - 6 * HOUR },
+      { nextWindowSec: 24 * HOUR, sinceSec: NOW - 24 * HOUR, untilSec: NOW - 12 * HOUR },
+    ]);
+    expect(buzzFetchSteps(12 * HOUR, NOW, NOW - 2 * HOUR)).toEqual([
+      { nextWindowSec: 12 * HOUR, sinceSec: NOW - 2 * HOUR - 300, untilSec: undefined },
+      { nextWindowSec: 24 * HOUR, sinceSec: NOW - 24 * HOUR, untilSec: NOW - 12 * HOUR },
+    ]);
+  });
+
+  it("never refreshes further back than the recent window", () => {
+    expect(buzzFetchSteps(6 * HOUR, NOW, NOW - 100 * HOUR)[0]).toEqual({
+      nextWindowSec: 6 * HOUR,
+      sinceSec: NOW - 6 * HOUR,
+      untilSec: undefined,
+    });
+    expect(buzzFetchSteps(6 * HOUR, NOW)[0].sinceSec).toBe(NOW - 6 * HOUR);
+  });
+
+  it("only refreshes once the window is fully dug", () => {
+    expect(buzzFetchSteps(24 * HOUR, NOW, NOW - HOUR)).toEqual([
+      { nextWindowSec: 24 * HOUR, sinceSec: NOW - HOUR - 300, untilSec: undefined },
+    ]);
+    expect(buzzFetchSteps(25 * HOUR, NOW, NOW - HOUR)).toEqual([
+      { nextWindowSec: 24 * HOUR, sinceSec: NOW - HOUR - 300, untilSec: undefined },
+    ]);
   });
 });
