@@ -139,6 +139,23 @@ describe("FeedControl embedded guest", () => {
     expect(settings.feed).toBe("follow");
   });
 
+  it("hides the whole feed button when public is the only feed left", async () => {
+    const settings: Settings = { relays: [], positions: {} };
+    const { root, control, seg } = mount(settings, false, false);
+    const pop = root.querySelector("ui-popover") as HTMLElement;
+    expect(pop.hidden).toBe(true);
+    await Promise.resolve();
+    expect(segValues(seg)).toEqual(["public"]);
+    expect(pop.hidden).toBe(true);
+    settings.pubkey = "a".repeat(64);
+    control.refresh();
+    expect(segValues(seg)).toEqual(["public", "follow"]);
+    expect(pop.hidden).toBe(false);
+    delete settings.pubkey;
+    control.refresh();
+    expect(pop.hidden).toBe(true);
+  });
+
   it("keeps follow for a guest when a login UI is available", async () => {
     const settings: Settings = { relays: [], positions: {}, feed: "follow" };
     const { seg } = mount(settings, true, true);
