@@ -98,16 +98,7 @@ export class SettingsPanel {
   }
 
   launchLogin() {
-    const nl = window as unknown as {
-      tentacleNostrLogin?: boolean;
-      tentacleNostrLoginLaunch?: () => void;
-    };
-    if (nl.tentacleNostrLoginLaunch) {
-      nl.tentacleNostrLoginLaunch();
-      return;
-    }
-    if (nl.tentacleNostrLogin)
-      document.dispatchEvent(new CustomEvent("nlLaunch", { detail: "welcome-login" }));
+    document.dispatchEvent(new CustomEvent("nlLaunch", { detail: "welcome-login" }));
   }
 
   renderChips() {

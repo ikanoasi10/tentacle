@@ -22,20 +22,10 @@ interface TentacleViewerEl extends HTMLElement {
   enableLogin?: () => void;
 }
 
-interface NostrLoginWindow {
-  tentacleNostrLogin?: boolean;
-  tentacleNostrLoginLaunch?: () => void;
-}
-
 const nlStyle = document.createElement("style");
 nlStyle.textContent = "dialog:has(> nl-auth) { padding:0; border:0; background:transparent; }";
 document.head.appendChild(nlStyle);
 
-const w = window as unknown as NostrLoginWindow;
-w.tentacleNostrLogin = true;
-w.tentacleNostrLoginLaunch = () => {
-  document.dispatchEvent(new CustomEvent("nlLaunch", { detail: "welcome-login" }));
-};
 const viewer = document.querySelector("tentacle-viewer") as TentacleViewerEl | null;
 viewer?.enableLogin?.();
 

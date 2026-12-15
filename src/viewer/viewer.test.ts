@@ -1509,6 +1509,30 @@ describe("TentacleViewer pubkey attribute, queue and events", () => {
     el.remove();
   });
 
+  it("launches nostr-login with nlLaunch once login is enabled, ignoring private globals", async () => {
+    const el = await mountKey();
+    const legacy = vi.fn();
+    const w = window as unknown as Record<string, unknown>;
+    w.tentacleNostrLogin = false;
+    w.tentacleNostrLoginLaunch = legacy;
+    const seen: unknown[] = [];
+    const fn = (e: Event) => seen.push((e as CustomEvent).detail);
+    document.addEventListener("nlLaunch", fn);
+    try {
+      el.enableLogin();
+      const easy = el.shadowRoot?.querySelector(".easywrap") as HTMLElement | null;
+      expect(easy).not.toBeNull();
+      easy?.dispatchEvent(new Event("action"));
+      expect(seen).toEqual(["welcome-login"]);
+      expect(legacy).not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener("nlLaunch", fn);
+      delete w.tentacleNostrLogin;
+      delete w.tentacleNostrLoginLaunch;
+      el.remove();
+    }
+  });
+
   it("still throws for enableLogin and addRelays before connection", () => {
     const el = document.createElement("tentacle-viewer") as KeyEl;
     expect(() => el.enableLogin()).toThrow();
