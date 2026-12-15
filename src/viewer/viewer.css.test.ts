@@ -101,6 +101,14 @@ describe("viewer css", () => {
     expect(on).toContain("opacity:1");
   });
 
+  it("layers the boot screen above the loader", () => {
+    const zIndex = (selector: string) =>
+      Number(
+        css.match(new RegExp("\\." + selector + " \\{[^}]*\\}"))?.[0]?.match(/z-index:(\d+)/)?.[1],
+      );
+    expect(zIndex("boot")).toBeGreaterThan(zIndex("loader"));
+  });
+
   it("keeps the loader status readable by assistive tech but not visible", () => {
     const rule = css.match(/\.loaderstatus \{[^}]*\}/)?.[0] ?? "";
     expect(rule).toContain("position:absolute");
