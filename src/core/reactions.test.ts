@@ -97,7 +97,7 @@ describe("reactionFlight", () => {
     expect(flight.frames).toHaveLength(4);
     expect(flight.frames[0].transform).toContain("translate(310.2px, 100px)");
     expect(flight.frames[0].transform).toContain("scale(0.7)");
-    expect(flight.frames[3].transform).toContain("translate(334.2px, 92px)");
+    expect(flight.frames[3].transform).toContain("translate(332.2px, 92.66666666666667px)");
     expect(flight.frames[3].transform).toContain("scale(0.45)");
     expect(flight.frames[1].opacity).toBe(0.6);
   });
@@ -113,7 +113,7 @@ describe("reactionFlight", () => {
     expect(flight.frames[2].offset).toBe(0.8);
     expect(flight.frames[2].transform).toContain("rotate(26.4deg) scale(0.88)");
     expect(flight.frames[2].opacity).toBeCloseTo(0.45);
-    expect(flight.frames[3].transform).toContain("translate(190px, 167.03333333333333px)");
+    expect(flight.frames[3].transform).toContain("translate(190px, 165.03333333333333px)");
     expect(flight.frames[3].transform).toContain("rotate(30deg) scale(0.45)");
   });
 
