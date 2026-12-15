@@ -306,6 +306,7 @@ export class BuzzControl {
     if (slice.status === "ok" && step.untilSec === undefined)
       this.dispatch({ type: "watermarkAdvanced", at: nowSec * 1000 });
     this.queue.prune(nowSec);
+    if (this.queue.total(nowSec) > 0) this.deps.onBusy(false);
     if (this.active()) this.reschedule();
     if (wasReserved && this.active()) {
       this.kick();

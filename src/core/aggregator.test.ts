@@ -669,6 +669,33 @@ describe("Aggregator stale items", () => {
     expect(shownItems[0].deliveredBy).toEqual(["wss://r1.example.com", "wss://r2.example.com"]);
   });
 
+  it("grants stale allowance when replay follows a live copy still aggregating", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    const ev = staleEv("old");
+    agg.push(ev, "wss://r1.example.com");
+    expect(agg.replay(ev, ["wss://r2.example.com"])).toBe(true);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(shownItems.map((i) => i.event.id)).toEqual(["old"]);
+    expect(shownItems[0].deliveredBy).toEqual(["wss://r1.example.com", "wss://r2.example.com"]);
+  });
+
+  it("grants stale allowance when replay follows a live copy already queued", async () => {
+    const agg = new Aggregator(10);
+    const shownItems: ShowItem[] = [];
+    agg.onShow = (item) => shownItems.push(item);
+    agg.canShow = () => false;
+    const ev = staleEv("old");
+    agg.push(ev, "wss://r1.example.com");
+    await vi.advanceTimersByTimeAsync(40);
+    expect(agg.replay(ev, ["wss://r2.example.com"])).toBe(true);
+    agg.canShow = () => true;
+    agg.drain();
+    expect(shownItems.map((i) => i.event.id)).toEqual(["old"]);
+    expect(shownItems[0].deliveredBy).toEqual(["wss://r1.example.com", "wss://r2.example.com"]);
+  });
+
   it("does not grant stale allowance from a second live copy", async () => {
     const agg = new Aggregator(10);
     const shownItems: ShowItem[] = [];
@@ -759,29 +786,29 @@ describe("Aggregator replay", () => {
     expect(shown.map((i) => i.event.id)).toEqual(["a"]);
   });
 
-  it("rejects replay while the item is still aggregating", async () => {
+  it("merges replay into the item still aggregating", async () => {
     const agg = new Aggregator(10);
     const shown: ShowItem[] = [];
     agg.onShow = (item) => shown.push(item);
     agg.push(noteEv("a"), A);
-    expect(agg.replay(noteEv("a"), [B])).toBe(false);
+    expect(agg.replay(noteEv("a"), [B])).toBe(true);
     await vi.advanceTimersByTimeAsync(40);
     expect(shown).toHaveLength(1);
-    expect(shown[0].deliveredBy).toEqual([A]);
+    expect(shown[0].deliveredBy).toEqual([A, B]);
   });
 
-  it("rejects replay while the item waits in the queue", async () => {
+  it("merges replay into the item waiting in the queue", async () => {
     const agg = new Aggregator(10);
     const shown: ShowItem[] = [];
     agg.onShow = (item) => shown.push(item);
     agg.canShow = () => false;
     agg.push(noteEv("a"), A);
     await vi.advanceTimersByTimeAsync(40);
-    expect(agg.replay(noteEv("a"), [B])).toBe(false);
+    expect(agg.replay(noteEv("a"), [B])).toBe(true);
     agg.canShow = () => true;
     agg.drain();
     expect(shown).toHaveLength(1);
-    expect(shown[0].deliveredBy).toEqual([A]);
+    expect(shown[0].deliveredBy).toEqual([A, B]);
   });
 
   it("keeps live dedup unchanged around replay", async () => {

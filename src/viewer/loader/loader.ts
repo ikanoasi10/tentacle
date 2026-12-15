@@ -1,31 +1,37 @@
 import { BOOT_MAX_MS } from "../../constants";
 
 export class LoaderControl {
-  private timer: number | undefined;
+  private timers = new Map<string, number>();
   private loader: HTMLElement | null = null;
-  private sources = new Set<string>();
 
   constructor(private root: () => ShadowRoot) {}
 
   setBusy(busy: boolean, source = "import") {
-    if (busy) this.sources.add(source);
-    else this.sources.delete(source);
-    const loader = (this.loader ??= this.root().querySelector<HTMLElement>(".loader"));
-    if (!loader) return;
-    window.clearTimeout(this.timer);
-    loader.hidden = this.sources.size === 0;
-    if (this.sources.size > 0) {
-      this.timer = window.setTimeout(() => {
-        this.sources.clear();
-        loader.hidden = true;
-      }, BOOT_MAX_MS);
+    if (busy) {
+      if (!this.timers.has(source)) {
+        this.timers.set(
+          source,
+          window.setTimeout(() => {
+            this.timers.delete(source);
+            this.render();
+          }, BOOT_MAX_MS),
+        );
+      }
+    } else {
+      window.clearTimeout(this.timers.get(source));
+      this.timers.delete(source);
     }
+    this.render();
+  }
+
+  private render() {
+    const loader = (this.loader ??= this.root().querySelector<HTMLElement>(".loader"));
+    if (loader) loader.hidden = this.timers.size === 0;
   }
 
   stop() {
-    window.clearTimeout(this.timer);
-    this.timer = undefined;
-    this.sources.clear();
+    this.timers.forEach((timer) => window.clearTimeout(timer));
+    this.timers.clear();
     this.loader = null;
   }
 }

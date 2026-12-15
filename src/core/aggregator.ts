@@ -73,7 +73,20 @@ export class Aggregator {
   replay(ev: NostrEvent, relays: string[]): boolean {
     if (relays.length === 0) return false;
     if (this.tombstones.get(ev.id) === ev.pubkey) return false;
-    if (this.pending.has(ev.id) || this.queued.has(ev.id)) return false;
+    const pending = this.pending.get(ev.id);
+    if (pending) {
+      pending.staleOk = true;
+      relays.forEach((relay) => pending.deliveredBy.add(relay));
+      return true;
+    }
+    const queued = this.queue.find((entry) => entry.item.event.id === ev.id);
+    if (queued) {
+      queued.staleOk = true;
+      relays.forEach((relay) => {
+        if (!queued.item.deliveredBy.includes(relay)) queued.item.deliveredBy.push(relay);
+      });
+      return true;
+    }
     this.released.delete(ev.id);
     relays.forEach((relay) => this.push(ev, relay, true));
     return true;
