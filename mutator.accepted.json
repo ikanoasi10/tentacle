@@ -183,6 +183,10 @@
     "reason": "the pending entry is deleted on the next line, so if the timer still fires, release finds no entry and returns at once",
     "where": "src/core/aggregator.ts:94:7 window.clearTimeout(entry.timer); -> ;"
   },
+  "1lvqi33627b": {
+    "reason": "the set holds at least the id just added whenever its size exceeds the cap, so the oldest entry always exists",
+    "where": "src/core/verified.ts:26:11 oldest !== undefined -> true"
+  },
   "1lxffaed4ai": {
     "reason": "verifyEvent in nostr-tools catches internally and returns false, so the catch block is unreachable",
     "where": "src/core/pool.ts:159:13 { return; } -> {}"

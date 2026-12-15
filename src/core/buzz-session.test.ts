@@ -8,6 +8,7 @@ describe("buzzSessionReducer", () => {
       relayKey: "",
       fetching: false,
       lastFetchAt: 0,
+      watermarkAt: 0,
       lastDripAt: 0,
       generation: 0,
       failures: 0,
@@ -63,6 +64,24 @@ describe("buzzSessionReducer", () => {
     });
     expect(s).toMatchObject({ windowSec: 7200, lastFetchAt: 100 });
     expect(buzzSessionReducer(s, { type: "dripped", at: 200 }).lastDripAt).toBe(200);
+  });
+
+  it("advances the watermark only forward, apart from lastFetchAt", () => {
+    const s = buzzSessionReducer(initialBuzzSession(), {
+      type: "windowAdvanced",
+      windowSec: 21600,
+      at: 5000,
+    });
+    expect(s.watermarkAt).toBe(0);
+    const marked = buzzSessionReducer(s, { type: "watermarkAdvanced", at: 4000 });
+    expect(marked.watermarkAt).toBe(4000);
+    expect(marked.lastFetchAt).toBe(5000);
+    expect(buzzSessionReducer(marked, { type: "watermarkAdvanced", at: 3000 }).watermarkAt).toBe(
+      4000,
+    );
+    expect(
+      buzzSessionReducer(marked, { type: "reset", relayKey: "wss://a", lastDripAt: 0 }).watermarkAt,
+    ).toBe(0);
   });
 
   it("computes drip delay from last drip", () => {

@@ -5,6 +5,7 @@ export interface BuzzSession {
   relayKey: string;
   fetching: boolean;
   lastFetchAt: number;
+  watermarkAt: number;
   lastDripAt: number;
   generation: number;
   failures: number;
@@ -19,6 +20,7 @@ export type BuzzSessionAction =
   | { type: "fetchOk" }
   | { type: "fetchFailed"; at: number }
   | { type: "windowAdvanced"; windowSec: number; at: number }
+  | { type: "watermarkAdvanced"; at: number }
   | { type: "dripped"; at: number };
 
 export function initialBuzzSession(): BuzzSession {
@@ -27,6 +29,7 @@ export function initialBuzzSession(): BuzzSession {
     relayKey: "",
     fetching: false,
     lastFetchAt: 0,
+    watermarkAt: 0,
     lastDripAt: 0,
     generation: 0,
     failures: 0,
@@ -60,6 +63,8 @@ export function buzzSessionReducer(session: BuzzSession, action: BuzzSessionActi
       };
     case "windowAdvanced":
       return { ...session, windowSec: action.windowSec, lastFetchAt: action.at };
+    case "watermarkAdvanced":
+      return { ...session, watermarkAt: Math.max(session.watermarkAt, action.at) };
     case "dripped":
       return { ...session, lastDripAt: action.at };
   }
