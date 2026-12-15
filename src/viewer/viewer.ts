@@ -24,7 +24,7 @@ import { SettingsPanel } from "./panel/panel";
 import { type BootScreen, startBootScreen } from "./boot";
 import { shellHtml } from "./shell.view";
 
-import { loadSettings, onRelays, persistedSettings, type HostConfig } from "./settings";
+import { feedMode, loadSettings, onRelays, persistedSettings, type HostConfig } from "./settings";
 import { ProfileStore, RelayListStore } from "../core/stores";
 import { normalizeRelayUrl, pubkeyFromBech32 } from "../core/text";
 import { BombControl } from "./bomb/bomb";
@@ -357,8 +357,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private syncLivePlan() {
-    const mode: LiveFeedMode =
-      this.settings.feed === "follow" ? "follow" : this.buzz.active() ? "buzz" : "public";
+    const mode: LiveFeedMode = feedMode(this.settings, this.buzz.active());
     this.pool.setLivePlan(mode, !!this.settings.dataSaver);
   }
 

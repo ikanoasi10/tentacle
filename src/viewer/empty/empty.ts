@@ -1,5 +1,5 @@
 import { t } from "../../core/i18n";
-import { onRelays, type Settings } from "../settings";
+import { isFollowFeed, onRelays, type Settings } from "../settings";
 import { keepScreenAwake } from "../wake-lock";
 
 interface EmptyState {
@@ -50,7 +50,7 @@ export class EmptyControl {
     state.stage?.classList.toggle("egg", eggOn);
     const hint = (this.hint ??= el.querySelector(".hint") as HTMLElement | null);
     const hasRelays = onRelays(settings).length > 0;
-    const followNoKey = settings.feed === "follow" && !settings.pubkey;
+    const followNoKey = isFollowFeed(settings) && !settings.pubkey;
     if (hint) {
       hint.hidden = eggOn ? false : hasRelays && !followNoKey;
       if (!eggOn && followNoKey) {

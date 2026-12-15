@@ -4,7 +4,7 @@ import { fetchContactsViaLookup, fetchRelayListViaLookup } from "../core/query";
 import { isNewerReplaceable, type RelayListStore } from "../core/stores";
 import { followeesOf, pubkeyFromBech32, readRelaysOf } from "../core/text";
 import type { NostrEvent } from "../types";
-import { onRelays, type Settings } from "./settings";
+import { isFollowFeed, onRelays, type Settings } from "./settings";
 
 export interface IdentityDeps {
   settings: Settings;
@@ -92,7 +92,7 @@ export class IdentityControl {
   }
 
   private get feedSweepPending(): boolean {
-    return this.settings.feed === "follow" && !!this.settings.pubkey && !this.settings.followees;
+    return isFollowFeed(this.settings) && !!this.settings.pubkey && !this.settings.followees;
   }
 
   setPubkey(value: string): boolean {
@@ -170,7 +170,7 @@ export class IdentityControl {
 
   applyFeed() {
     this.deps.dropBacklog();
-    if (this.settings.feed !== "follow") {
+    if (!isFollowFeed(this.settings)) {
       this.pool.setFeedAuthors(null);
       return;
     }
@@ -229,7 +229,7 @@ export class IdentityControl {
     const sweep = this.feedSweepPending;
     this.settings.followees = followeesOf(ev);
     this.deps.save();
-    if (this.settings.feed === "follow") {
+    if (isFollowFeed(this.settings)) {
       const pk = this.settings.pubkey;
       this.pool.setFeedAuthors([...new Set([...this.settings.followees, pk])]);
       if (sweep) this.deps.retainAuthors(new Set([...this.settings.followees, pk]));
@@ -246,7 +246,7 @@ export class IdentityControl {
     delete this.settings.followees;
     this.resetContacts();
     this.deps.save();
-    if (this.settings.feed === "follow") this.applyFeed();
+    if (isFollowFeed(this.settings)) this.applyFeed();
     if (!this.manualArmed) return;
     if (this.bootstrap !== "running") this.bootstrap = "not-tried";
     this.importPhase = "awaiting";

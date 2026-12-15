@@ -1,4 +1,5 @@
 import { SETTINGS_KEY } from "../constants";
+import type { LiveFeedMode } from "../core/pool";
 import { isPubkeyHex, normalizeRelayUrl } from "../core/text";
 import { isValidCustomTheme, type CustomTheme } from "./theme/custom-theme";
 
@@ -11,11 +12,23 @@ export interface Settings {
   relays: RelayEntry[];
   positions: Record<string, { x: number; y: number }>;
   pubkey?: string;
-  feed?: string;
+  feed?: "follow" | "buzz";
   followees?: string[];
   theme?: string;
   customTheme?: CustomTheme;
   dataSaver?: boolean;
+}
+
+export type FeedMode = LiveFeedMode;
+
+export function isFollowFeed(settings: Settings): boolean {
+  return settings.feed === "follow";
+}
+
+export function feedMode(settings: Settings, buzzEnabled: boolean): FeedMode {
+  if (isFollowFeed(settings)) return "follow";
+  if (settings.feed === "buzz" && buzzEnabled) return "buzz";
+  return "public";
 }
 
 export const onRelays = (s: Settings): string[] => s.relays.filter((r) => r.on).map((r) => r.url);
