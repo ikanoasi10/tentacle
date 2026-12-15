@@ -11,7 +11,7 @@ setLocale("ja");
 const segValues = (seg: HTMLElement): (string | null)[] =>
   [...seg.querySelectorAll("ui-segmented-control-item")].map((item) => item.getAttribute("value"));
 
-function mount(settings: Settings, buzzEnabled: boolean) {
+function mount(settings: Settings, buzzEnabled: boolean, showLogin = true) {
   const host = document.createElement("div");
   const root = host.attachShadow({ mode: "open" });
   const bar = document.createElement("div");
@@ -26,7 +26,7 @@ function mount(settings: Settings, buzzEnabled: boolean) {
     onChange,
     onLogin: vi.fn(),
     onLogout: vi.fn(),
-    showLogin: () => true,
+    showLogin: () => showLogin,
     buzzEnabled: () => buzzEnabled,
   });
   control.wire();
@@ -98,5 +98,33 @@ describe("FeedControl buzz", () => {
     expect(account.hidden).toBe(true);
     const btn = root.querySelector(".feedbtn") as HTMLButtonElement;
     expect(btn.innerHTML).toBe(feedButtonIcon("buzz").outerHTML);
+  });
+});
+
+describe("FeedControl logged-in display", () => {
+  it("shows logged-in whenever a key is held, even without login UI", async () => {
+    const settings: Settings = { relays: [], positions: {}, pubkey: "a".repeat(64) };
+    const { root, account } = mount(settings, true, false);
+    await Promise.resolve();
+    expect(account.hidden).toBe(false);
+    expect(root.querySelector(".feedaccount-name span")?.textContent).toBe("ログイン済み");
+    expect((root.querySelector(".feedaccount ui-button") as HTMLElement).hidden).toBe(true);
+  });
+
+  it("shows logged-in and logout on the public feed when login UI is available", async () => {
+    const settings: Settings = { relays: [], positions: {}, pubkey: "b".repeat(64) };
+    const { root, account } = mount(settings, true, true);
+    await Promise.resolve();
+    expect(account.hidden).toBe(false);
+    expect(root.querySelector(".feedaccount-name span")?.textContent).toBe("ログイン済み");
+    expect(root.querySelector(".feedaccount button")?.textContent).toBe("ログアウトする");
+    expect((root.querySelector(".feedaccount ui-button") as HTMLElement).hidden).toBe(false);
+  });
+
+  it("hides the account row when no key is held outside the follow feed", async () => {
+    const settings: Settings = { relays: [], positions: {} };
+    const { account } = mount(settings, true, false);
+    await Promise.resolve();
+    expect(account.hidden).toBe(true);
   });
 });

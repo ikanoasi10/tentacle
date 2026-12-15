@@ -21,6 +21,7 @@ export class FeedControl {
   private account: HTMLElement | null = null;
   private accountName: HTMLElement | null = null;
   private accountBtn: HTMLButtonElement | null = null;
+  private accountWrap: HTMLElement | null = null;
 
   constructor(private deps: FeedDeps) {}
 
@@ -29,8 +30,12 @@ export class FeedControl {
   }
 
   refresh() {
-    if (this.account) this.account.hidden = !this.deps.showLogin() || this.current() !== "follow";
-    if (this.accountName) this.accountName.hidden = !this.deps.settings.pubkey;
+    const hasKey = !!this.deps.settings.pubkey;
+    const loginRow = this.deps.showLogin() && this.current() === "follow";
+    if (this.account) this.account.hidden = !(hasKey || loginRow);
+    if (this.accountName) this.accountName.hidden = !hasKey;
+    if (this.accountWrap)
+      this.accountWrap.hidden = !(this.deps.showLogin() && (hasKey || loginRow));
     const nameText = this.accountName?.querySelector("span");
     if (nameText) nameText.textContent = t().loggedIn;
     const keyIcon = this.accountName?.querySelector("svg") as SVGElement | null;
@@ -62,6 +67,7 @@ export class FeedControl {
     this.account = account;
     this.accountName = accountName;
     this.accountBtn = accountBtn;
+    this.accountWrap = accountWrap;
     accountWrap.addEventListener("action", () =>
       this.deps.settings.pubkey ? this.deps.onLogout() : this.deps.onLogin(),
     );
