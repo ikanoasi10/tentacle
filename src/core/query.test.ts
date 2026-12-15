@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { hex64 } from "../test-helpers";
 import { finalizeEvent, generateSecretKey, getPublicKey } from "nostr-tools/pure";
 import {
   fetchContactsViaLookup,
@@ -50,11 +51,11 @@ describe("fetchContactsViaLookup", () => {
     const sk = generateSecretKey();
     const pk = getPublicKey(sk);
     const older = finalizeEvent(
-      { kind: 3, created_at: 1000, tags: [["p", "a".repeat(64)]], content: "" },
+      { kind: 3, created_at: 1000, tags: [["p", hex64("a")]], content: "" },
       sk,
     );
     const newer = finalizeEvent(
-      { kind: 3, created_at: 2000, tags: [["p", "b".repeat(64)]], content: "" },
+      { kind: 3, created_at: 2000, tags: [["p", hex64("b")]], content: "" },
       sk,
     );
     const promise = fetchContactsViaLookup(pk, ["wss://l1.example.com", "wss://l2.example.com"]);
@@ -97,11 +98,11 @@ describe("fetchContactsViaLookup", () => {
     const sk = generateSecretKey();
     const pk = getPublicKey(sk);
     const evA = finalizeEvent(
-      { kind: 3, created_at: 2000, tags: [["p", "a".repeat(64)]], content: "" },
+      { kind: 3, created_at: 2000, tags: [["p", hex64("a")]], content: "" },
       sk,
     );
     const evB = finalizeEvent(
-      { kind: 3, created_at: 2000, tags: [["p", "b".repeat(64)]], content: "" },
+      { kind: 3, created_at: 2000, tags: [["p", hex64("b")]], content: "" },
       sk,
     );
     const [smaller, larger] = evA.id < evB.id ? [evA, evB] : [evB, evA];
@@ -120,11 +121,11 @@ describe("fetchContactsViaLookup", () => {
     const sk = generateSecretKey();
     const pk = getPublicKey(sk);
     const evA = finalizeEvent(
-      { kind: 3, created_at: 2000, tags: [["p", "a".repeat(64)]], content: "" },
+      { kind: 3, created_at: 2000, tags: [["p", hex64("a")]], content: "" },
       sk,
     );
     const evB = finalizeEvent(
-      { kind: 3, created_at: 2000, tags: [["p", "b".repeat(64)]], content: "" },
+      { kind: 3, created_at: 2000, tags: [["p", hex64("b")]], content: "" },
       sk,
     );
     const [smaller, larger] = evA.id < evB.id ? [evA, evB] : [evB, evA];
@@ -143,11 +144,11 @@ describe("fetchContactsViaLookup", () => {
     const sk = new Uint8Array(32).fill(7);
     const pk = getPublicKey(sk);
     const older = finalizeEvent(
-      { kind: 3, created_at: 1000, tags: [["p", "a".repeat(64)]], content: "" },
+      { kind: 3, created_at: 1000, tags: [["p", hex64("a")]], content: "" },
       sk,
     );
     const newer = finalizeEvent(
-      { kind: 3, created_at: 2000, tags: [["p", "a".repeat(64)]], content: "" },
+      { kind: 3, created_at: 2000, tags: [["p", hex64("a")]], content: "" },
       sk,
     );
     expect(older.id < newer.id).toBe(true);
@@ -170,7 +171,7 @@ describe("fetchContactsViaLookup", () => {
     (globalThis as unknown as { WebSocket: unknown }).WebSocket = ThrowingWS;
     try {
       await expect(
-        fetchRelayListViaLookup("c".repeat(64), ["wss://l1.example.com"]),
+        fetchRelayListViaLookup(hex64("c"), ["wss://l1.example.com"]),
       ).resolves.toBeNull();
     } finally {
       (globalThis as unknown as { WebSocket: unknown }).WebSocket = FakeWS;
@@ -179,7 +180,7 @@ describe("fetchContactsViaLookup", () => {
 
   it("returns null when no relay has the event", async () => {
     FakeWS.instances = [];
-    const promise = fetchRelayListViaLookup("c".repeat(64), ["wss://l1.example.com"]);
+    const promise = fetchRelayListViaLookup(hex64("c"), ["wss://l1.example.com"]);
     await flush();
     const [ws] = FakeWS.instances;
     ws.open();
@@ -226,7 +227,7 @@ describe("one-shot query behaviour", () => {
     const sk = generateSecretKey();
     const pk = getPublicKey(sk);
     const ev = finalizeEvent(
-      { kind: 3, created_at: 1000, tags: [["p", "a".repeat(64)]], content: "" },
+      { kind: 3, created_at: 1000, tags: [["p", hex64("a")]], content: "" },
       sk,
     );
     const promise = fetchContactsViaLookup(pk, ["wss://l1.example.com"]);
@@ -248,7 +249,7 @@ describe("one-shot query behaviour", () => {
   it("clears the timeout when the query finishes early", async () => {
     vi.useFakeTimers();
     FakeWS.instances = [];
-    const promise = fetchRelayListViaLookup("c".repeat(64), ["wss://l1.example.com"]);
+    const promise = fetchRelayListViaLookup(hex64("c"), ["wss://l1.example.com"]);
     const ws = FakeWS.instances[0];
     ws.open();
     expect(vi.getTimerCount()).toBe(1);
@@ -298,8 +299,8 @@ describe("one-shot query behaviour", () => {
       "EVENT",
       "tentacle-oneshot",
       {
-        id: "0".repeat(64),
-        pubkey: "c".repeat(64),
+        id: hex64("0"),
+        pubkey: hex64("c"),
         kind: 3,
         created_at: 100,
         tags: [],
@@ -710,8 +711,8 @@ describe("oneShotQuery maxEvents", () => {
       "EVENT",
       "tentacle-oneshot",
       {
-        id: "0".repeat(64),
-        pubkey: "c".repeat(64),
+        id: hex64("0"),
+        pubkey: hex64("c"),
         kind: 1,
         created_at: 100,
         tags: [],

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useFakeTimers, useRealTimers } from "../test-helpers";
 
 import {
   HOLD_MAX_MS,
@@ -16,11 +17,11 @@ import { type ShowItem } from "../types";
 (globalThis as unknown as { window: unknown }).window = globalThis;
 
 beforeEach(() => {
-  vi.useFakeTimers();
+  useFakeTimers();
 });
 
 afterEach(() => {
-  vi.useRealTimers();
+  useRealTimers();
 });
 
 function noteEv(id: string): NostrEvent {
@@ -231,7 +232,7 @@ describe("Aggregator stale drop", () => {
 
 describe("Aggregator deterministic cleanup", () => {
   it("does not let a removed pending timer release a re-pushed post early", () => {
-    vi.useFakeTimers();
+    useFakeTimers();
     try {
       const agg = new Aggregator(100);
       const shown: ShowItem[] = [];
@@ -245,12 +246,12 @@ describe("Aggregator deterministic cleanup", () => {
       vi.advanceTimersByTime(40);
       expect(shown.map((i) => i.deliveredBy)).toEqual([["wss://r2.example.com"]]);
     } finally {
-      vi.useRealTimers();
+      useRealTimers();
     }
   });
 
   it("never shows a pending post whose only relay was removed", () => {
-    vi.useFakeTimers();
+    useFakeTimers();
     try {
       const agg = new Aggregator(100);
       const shown: ShowItem[] = [];
@@ -260,12 +261,12 @@ describe("Aggregator deterministic cleanup", () => {
       vi.advanceTimersByTime(300);
       expect(shown).toEqual([]);
     } finally {
-      vi.useRealTimers();
+      useRealTimers();
     }
   });
 
   it("routes copies to onExtraCopy once the item has drained", () => {
-    vi.useFakeTimers();
+    useFakeTimers();
     try {
       const agg = new Aggregator(100);
       const extra: [string, string][] = [];
@@ -275,12 +276,12 @@ describe("Aggregator deterministic cleanup", () => {
       agg.push(noteEv("z"), "wss://r2.example.com");
       expect(extra).toEqual([["z", "wss://r2.example.com"]]);
     } finally {
-      vi.useRealTimers();
+      useRealTimers();
     }
   });
 
   it("does not let a dropped backlog timer release a re-pushed post early", () => {
-    vi.useFakeTimers();
+    useFakeTimers();
     try {
       const agg = new Aggregator(100);
       const shown: ShowItem[] = [];
@@ -294,12 +295,12 @@ describe("Aggregator deterministic cleanup", () => {
       vi.advanceTimersByTime(40);
       expect(shown.map((i) => i.deliveredBy)).toEqual([["wss://r2.example.com"]]);
     } finally {
-      vi.useRealTimers();
+      useRealTimers();
     }
   });
 
   it("routes copies to onExtraCopy after dropBacklog clears the queue", () => {
-    vi.useFakeTimers();
+    useFakeTimers();
     try {
       const agg = new Aggregator(100);
       const extra: [string, string][] = [];
@@ -311,12 +312,12 @@ describe("Aggregator deterministic cleanup", () => {
       agg.push(noteEv("w"), "wss://r2.example.com");
       expect(extra).toEqual([["w", "wss://r2.example.com"]]);
     } finally {
-      vi.useRealTimers();
+      useRealTimers();
     }
   });
 
   it("does not duplicate a relay when the same copy arrives while queued", () => {
-    vi.useFakeTimers();
+    useFakeTimers();
     try {
       const agg = new Aggregator(100);
       const shown: ShowItem[] = [];
@@ -332,12 +333,12 @@ describe("Aggregator deterministic cleanup", () => {
         ["wss://r1.example.com", "wss://r2.example.com"],
       ]);
     } finally {
-      vi.useRealTimers();
+      useRealTimers();
     }
   });
 
   it("keeps the newest released ids as released after the released cap eviction", () => {
-    vi.useFakeTimers();
+    useFakeTimers();
     try {
       const agg = new Aggregator(10);
       const shownIds: string[] = [];
@@ -350,12 +351,12 @@ describe("Aggregator deterministic cleanup", () => {
       expect(extra).toEqual([`s${RELEASED_CAP}`]);
       expect(shownIds.filter((id) => id === `s${RELEASED_CAP}`)).toHaveLength(1);
     } finally {
-      vi.useRealTimers();
+      useRealTimers();
     }
   });
 
   it("evicts the oldest released ids only past the released cap", () => {
-    vi.useFakeTimers();
+    useFakeTimers();
     try {
       const agg = new Aggregator(10);
       const shownIds: string[] = [];
@@ -372,14 +373,14 @@ describe("Aggregator deterministic cleanup", () => {
       vi.advanceTimersByTime(20);
       expect(shownIds.filter((id) => id === "s0")).toHaveLength(2);
     } finally {
-      vi.useRealTimers();
+      useRealTimers();
     }
   });
 });
 
 describe("Aggregator stale boundary", () => {
   it("shows an item whose age equals the stale limit exactly", () => {
-    vi.useFakeTimers();
+    useFakeTimers();
     try {
       const start = 1_700_000_000_580;
       vi.setSystemTime(start);
@@ -393,12 +394,12 @@ describe("Aggregator stale boundary", () => {
       vi.advanceTimersByTime(10);
       expect(shown.map((i) => i.event.id)).toEqual(["edge"]);
     } finally {
-      vi.useRealTimers();
+      useRealTimers();
     }
   });
 
   it("drops an item one millisecond past the stale limit", () => {
-    vi.useFakeTimers();
+    useFakeTimers();
     try {
       const start = 1_700_000_000_580;
       vi.setSystemTime(start);
@@ -415,7 +416,7 @@ describe("Aggregator stale boundary", () => {
       agg.drain();
       expect(shown).toEqual([]);
     } finally {
-      vi.useRealTimers();
+      useRealTimers();
     }
   });
 });
@@ -537,7 +538,7 @@ describe("Aggregator deletion guards", () => {
 
 describe("Aggregator mutation-gap coverage", () => {
   it("collects relays from copies that arrive during the aggregation window", () => {
-    vi.useFakeTimers();
+    useFakeTimers();
     try {
       const agg = new Aggregator(100);
       const shown: ShowItem[] = [];
@@ -549,7 +550,7 @@ describe("Aggregator mutation-gap coverage", () => {
         ["wss://r1.example.com", "wss://r2.example.com"],
       ]);
     } finally {
-      vi.useRealTimers();
+      useRealTimers();
     }
   });
 
@@ -569,7 +570,7 @@ describe("Aggregator mutation-gap coverage", () => {
   });
 
   it("does not resurrect a retracted queued item after its shown record is evicted", () => {
-    vi.useFakeTimers();
+    useFakeTimers();
     try {
       const agg = new Aggregator(100);
       const shown: ShowItem[] = [];
@@ -586,12 +587,12 @@ describe("Aggregator mutation-gap coverage", () => {
       for (let i = 0; i <= QUEUE_MAX; i++) agg.drain();
       expect(shown.map((item) => item.event.id)).not.toContain("q");
     } finally {
-      vi.useRealTimers();
+      useRealTimers();
     }
   });
 
   it("treats a repeated retraction as the newest tombstone", () => {
-    vi.useFakeTimers();
+    useFakeTimers();
     try {
       const agg = new Aggregator(100);
       const shown: ShowItem[] = [];
@@ -604,7 +605,7 @@ describe("Aggregator mutation-gap coverage", () => {
       vi.advanceTimersByTime(100);
       expect(shown.map((i) => i.event.id)).toEqual(["t1"]);
     } finally {
-      vi.useRealTimers();
+      useRealTimers();
     }
   });
 });
