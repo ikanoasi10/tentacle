@@ -943,6 +943,9 @@ describe("store clear generation and caps", () => {
     profiles.put(profFor("susp-p", "ev-s", 100, "sue"));
     await profiles.putMiss("susp-m");
     lists.put(listEv("susp-l", "ev-s", 100, [["r", "wss://w1.example.com"]]));
+    expect(profiles.get("susp-p")).toBeUndefined();
+    expect(await profiles.missAt("susp-m")).toBeUndefined();
+    expect(lists.get("susp-l")).toBeUndefined();
     await Promise.all([profiles.clear(), lists.clear()]);
     profiles.resume();
     lists.resume();

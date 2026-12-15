@@ -227,6 +227,10 @@
     "reason": "public and follow produce the same subscription plan and buzz is mapped to public, so only a data saver change can alter the plan",
     "where": "src/napplet/nap-pool.ts:62:9 nextMode === this.liveMode -> true"
   },
+  "1qh5tab3ywj": {
+    "reason": "at or under the cap there is no overflow to prune, and expired records are removed by the ready-time prune either way",
+    "where": "src/core/stores.ts:81:9 count.result <= STORE_CACHE_CAP -> count.result < STORE_CACHE_CAP"
+  },
   "1qj5trb1ge8": {
     "reason": "at overflow 0 the guarded splice removes zero items, so entering the block changes nothing",
     "where": "src/core/pool.ts:434:9 overflow > 0 -> overflow >= 0"
@@ -246,6 +250,10 @@
   "1rdnt5havci": {
     "reason": "reapplying the same plan recomputes identical kinds and reactions, so neither reschedule fires and only the plan cache is invalidated",
     "where": "src/core/pool.ts:533:9 mode === this.liveMode && dataSaver === this.liveDataSaver -> false"
+  },
+  "1rdvb92m33p": {
+    "reason": "at or under the cap there is no overflow to prune, so entering the prune path deletes nothing and returns the same result",
+    "where": "src/core/stores.ts:67:7 mem.size <= STORE_CACHE_CAP -> false"
   },
   "1sgqhxcl1e8": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
@@ -459,6 +467,10 @@
     "reason": "an empty cache entry never matches the generation check, so the identical plan is recomputed",
     "where": "src/core/pool.ts:473:30 { generation: this.planGeneration, plan } -> {}"
   },
+  "99lvhgkxc8": {
+    "reason": "at or under the cap there is no overflow to prune, and expired records are removed by the ready-time prune either way",
+    "where": "src/core/stores.ts:81:9 count.result <= STORE_CACHE_CAP -> false"
+  },
   "9l389zu7yi": {
     "reason": "the memory lookup is a truthiness test, so caching an undefined result is indistinguishable from not caching it",
     "where": "src/core/stores.ts:405:15 v -> true"
@@ -494,6 +506,10 @@
   "ccsr936bcn": {
     "reason": "the shown rung is only reached when no unseen entry by a different author exists, so including unseen entries adds nothing the author filter would keep",
     "where": "src/core/buzz.ts:329:24 entry.servedSeq > 0 -> entry.servedSeq >= 0"
+  },
+  "claatyvypt": {
+    "reason": "at or under the cap there is no overflow to prune, so entering the prune path deletes nothing and returns the same result",
+    "where": "src/core/stores.ts:67:7 mem.size <= STORE_CACHE_CAP -> mem.size < STORE_CACHE_CAP"
   },
   "drgd8549vl": {
     "reason": "an empty input still fails URL parsing once the scheme is prepended, and returns null",
@@ -586,6 +602,10 @@
   "pdicmyffjk": {
     "reason": "every caller filters the collected events by kind and author, so a non-event string element is always removed",
     "where": "src/core/query.ts:20:29 [] -> [\"Stryker was here!\"]"
+  },
+  "qxjvu7zlrt": {
+    "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey increments it again before a stale result can apply",
+    "where": "src/viewer/identity.ts:325:5 this.contactsGeneration++ -> this.contactsGeneration--"
   },
   "s58s183qoa": {
     "reason": "adding a null pubkey to the keep set never matches any author string, so retention is unchanged",

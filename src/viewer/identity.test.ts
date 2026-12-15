@@ -1716,6 +1716,35 @@ describe("IdentityControl import cancellation and timeout", () => {
     vi.useRealTimers();
   });
 
+  it("stop rearms the armed import timeout, and only when armed", async () => {
+    vi.useFakeTimers();
+    const { identity, relayListWants } = harness(["wss://own.example.com"]);
+    identity.beginImport();
+    identity.stop();
+    await vi.advanceTimersByTimeAsync(ARMED_IMPORT_TIMEOUT_MS);
+    identity.setPubkey(PK);
+    expect(relayListWants).toEqual([]);
+
+    const idle = harness(["wss://own.example.com"]);
+    idle.identity.stop();
+    const busyCount = idle.busy.length;
+    await vi.advanceTimersByTimeAsync(ARMED_IMPORT_TIMEOUT_MS + 1000);
+    expect(idle.busy.length).toBe(busyCount);
+    vi.useRealTimers();
+  });
+
+  it("stop clears the awaiting import timeout", async () => {
+    vi.useFakeTimers();
+    const { identity, settings, busy } = harness(["wss://own.example.com"]);
+    settings.pubkey = PK;
+    identity.importRelays();
+    identity.stop();
+    const busyCount = busy.length;
+    await vi.advanceTimersByTimeAsync(RELAY_LIST_TIMEOUT_MS + 1000);
+    expect(busy.length).toBe(busyCount);
+    vi.useRealTimers();
+  });
+
   it("drops a contacts lookup that finishes after reset", async () => {
     let release: (ev: unknown) => void = () => {};
     lookups.contactsGate = new Promise((resolve) => {
