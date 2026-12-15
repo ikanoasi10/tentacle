@@ -875,9 +875,12 @@ export class TentacleViewer extends HTMLElement {
     try {
       localStorage.removeItem(SETTINGS_KEY);
     } catch {}
-    await this.flavor.onClearLocalData?.();
-    this.profiles.resume();
-    this.relayLists.resume();
+    try {
+      if (!external || official || this.flavor.hosted) await this.flavor.onClearLocalData?.();
+    } finally {
+      this.profiles.resume();
+      this.relayLists.resume();
+    }
     if (!this.live) {
       this.readyDeferred = false;
       this.pool.clearWants();

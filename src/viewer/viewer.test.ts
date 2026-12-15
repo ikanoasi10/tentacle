@@ -164,7 +164,11 @@ import { defineViewer } from "./viewer";
 
 defineViewer(browserFlavor);
 const officialLogin = { launch: vi.fn(), logout: vi.fn() };
-defineViewer({ ...browserFlavor, login: officialLogin }, "tentacle-viewer-official");
+const officialClear = vi.fn();
+defineViewer(
+  { ...browserFlavor, login: officialLogin, onClearLocalData: officialClear },
+  "tentacle-viewer-official",
+);
 
 describe("TentacleViewer card lifecycle (characterization)", () => {
   it("opens and closes the about card from its button", async () => {
@@ -606,6 +610,26 @@ describe("TentacleViewer cache clear", () => {
     expect(root.querySelector(".addbox")).toBeNull();
     expect((root.querySelector(".hint") as HTMLElement).hidden).toBe(true);
     expect(root.querySelector(".toolbar .toolbtn")?.classList.contains("attention")).toBe(false);
+    el.remove();
+  });
+
+  it("keeps the official key when an embedded element clears local data", async () => {
+    seedRelays(["wss://mine.example.com"]);
+    const el = document.createElement("tentacle-viewer-official") as ViewerEl;
+    el.setAttribute("pubkey", "a".repeat(64));
+    document.body.appendChild(el);
+    await flush();
+    const root = el.shadowRoot as ShadowRoot;
+    expect(root.querySelectorAll(".node")).toHaveLength(1);
+    officialClear.mockClear();
+    const channel = new BroadcastChannel("tentacle-local-data");
+    channel.postMessage({ type: "clear", official: false });
+    await waitFor(() => root.querySelectorAll(".node").length === 0);
+    expect(officialClear).not.toHaveBeenCalled();
+    expect(el.getAttribute("pubkey")).toBe("a".repeat(64));
+    channel.postMessage({ type: "clear", official: true });
+    await waitFor(() => officialClear.mock.calls.length > 0);
+    channel.close();
     el.remove();
   });
 
