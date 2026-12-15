@@ -45,6 +45,7 @@ All attributes are optional.
 Call methods after the element is connected; calling them before connection throws.
 
 - `addRelays(urls)`: add relays
+- `clearLocalData()`: delete everything this component saved — settings and caches (profiles, relay lists) in the same origin's localStorage (`tentacle-settings`) and IndexedDB (`tentacle`), shared by embeds on that origin. The account from the `pubkey` / `session` attribute stays. Returns a promise that resolves when deletion finishes
 
 ### Events
 

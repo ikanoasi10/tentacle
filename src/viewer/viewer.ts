@@ -559,7 +559,13 @@ export class TentacleViewer extends HTMLElement {
     this.applyPubkey(null);
   }
 
-  private async clearLocalData() {
+  clearLocalData(): Promise<void> {
+    if (this.inert) return Promise.resolve();
+    if (!this.live) throw new Error("tentacle-viewer: not connected yet");
+    return this.clearLocalDataNow();
+  }
+
+  private async clearLocalDataNow() {
     const prevPubkey = this.settings.pubkey;
     this.flavor.onClearLocalData?.();
     onRelays(this.settings).forEach((url) => this.nodeControl.remove(url));
