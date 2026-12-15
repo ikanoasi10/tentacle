@@ -63,6 +63,10 @@
     "reason": "connect() resets the flag to false before it is read",
     "where": "src/core/pool.ts:28:24 false -> true"
   },
+  "17oqr7v7mfx": {
+    "reason": "equal ids mean the same reaction event, so picking either side of the tie returns the same event and < and <= coincide",
+    "where": "src/core/buzz.ts:73:39 b.id.localeCompare(a.id) < 0 -> b.id.localeCompare(a.id) <= 0"
+  },
   "190un4x778s": {
     "reason": "phase is only ever matched against awaiting and armed, never against idle itself",
     "where": "src/viewer/identity.ts:39:36 \"idle\" -> \"\""
@@ -106,6 +110,10 @@
   "1dofbiaja2e": {
     "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
     "where": "src/viewer/identity.ts:1:1 generation"
+  },
+  "1eqkl569o7x": {
+    "reason": "looking up a boolean key in the notes map finds nothing, so the reaction is skipped exactly as with a null target",
+    "where": "src/core/buzz.ts:113:18 targetId -> true"
   },
   "1fdxi6idfqk": {
     "reason": "the placeholder string joins the field list and is destructured as a pair whose key is S, a key no reader looks up",
@@ -219,6 +227,10 @@
     "reason": "a null database throws inside the promise executor try, whose catch resolves the memory value exactly as the early return does",
     "where": "src/core/stores.ts:187:9 !db -> false"
   },
+  "1pr9lda5mcd": {
+    "reason": "public and follow produce the same subscription plan and buzz is mapped to public, so only a data saver change can alter the plan",
+    "where": "src/napplet/nap-pool.ts:62:9 nextMode === this.liveMode -> true"
+  },
   "1qj5trb1ge8": {
     "reason": "at overflow 0 the guarded splice removes zero items, so entering the block changes nothing",
     "where": "src/core/pool.ts:318:9 overflow > 0 -> overflow >= 0"
@@ -255,6 +267,10 @@
     "reason": "every caller filters the collected events by kind and author, so a non-event string element is always removed",
     "where": "src/core/query.ts:75:34 [] -> [\"Stryker was here!\"]"
   },
+  "1vt1cl7nthe": {
+    "reason": "public and follow produce the same subscription plan and buzz is mapped to public, so returning early on a mode change with the same data saver changes nothing observable",
+    "where": "src/napplet/nap-pool.ts:62:9 nextMode === this.liveMode -> nextMode !== this.liveMode"
+  },
   "1w0fg6zdt6n": {
     "reason": "skipping the plan cache only recomputes the identical plan; the difference is performance, not behavior",
     "where": "src/core/pool.ts:456:9 cached && cached.generation === this.planGeneration -> false"
@@ -274,6 +290,10 @@
   "1yoslvdao17": {
     "reason": "sendProfileSubs rebuilds the entry when the connection reopens, before anything reads the map",
     "where": "src/core/pool.ts:470:5 this.profileSubs.delete(conn); -> ;"
+  },
+  "20lztp2pbyw": {
+    "reason": "public and follow produce the same subscription plan, so always mapping to public is indistinguishable from keeping follow",
+    "where": "src/napplet/nap-pool.ts:61:22 mode === \"buzz\" -> true"
   },
   "21732xiui0u": {
     "reason": "connect() sets the status before anything can read the field, so the initial value is never observed",
@@ -322,6 +342,10 @@
   "25c29nckpaz": {
     "reason": "the meta?.width check short-circuits first: when it is falsy height is never evaluated, and when it is truthy meta is defined",
     "where": "src/viewer/image-block.ts:16:26 meta?.height -> meta.height"
+  },
+  "26seijbgg0g": {
+    "reason": "a note with no reactors is filtered out by the discovery threshold, so the placeholder reaction never reaches a candidate",
+    "where": "src/core/buzz.ts:128:73 [] -> [\"Stryker was here!\"]"
   },
   "27h7k6ghd5x": {
     "reason": "channel values are multiples of 1/255, and no multiple equals 0.04045, so the boundary itself never occurs",
@@ -406,6 +430,10 @@
   "2dsdnb0kroo": {
     "reason": "addTombstone adds at most one entry per call, so after a single eviction the size is back at the cap and the recursive call always returns without doing anything",
     "where": "src/core/aggregator.ts:118:7 trim(); -> ;"
+  },
+  "2e2m1x29c14": {
+    "reason": "never returning early only reassigns the same mode and data saver, and reactions are rescheduled only when the plan flag actually flips",
+    "where": "src/napplet/nap-pool.ts:62:9 nextMode === this.liveMode && dataSaver === this.liveDataSaver -> false"
   },
   "2eh215cta1r": {
     "reason": "QUOTE_RE matches only note1 and nevent1 strings, so a successful decode always yields one of the two types",
@@ -527,6 +555,10 @@
     "reason": "at exactly 180 degrees both ramp directions reach the same endpoint and the antipodal direction is arbitrary",
     "where": "src/viewer/theme/custom-theme.ts:128:14 dhRaw > 180 -> dhRaw >= 180"
   },
+  "f31izfsoh9": {
+    "reason": "any non-buzz mode value yields the same subscription plan, so an empty initial marker behaves identically to public",
+    "where": "src/napplet/nap-pool.ts:50:36 \"public\" -> \"\""
+  },
   "f3u2jc3juq": {
     "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
     "where": "src/viewer/identity.ts:1:1 generation"
@@ -599,6 +631,10 @@
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put, so neither arm is observable",
     "where": "src/core/stores.ts:96:11 !db || mem !== rec -> !db && mem !== rec"
   },
+  "ncu2czmpv4": {
+    "reason": "with zero relays Array.from produces an empty array either way, and the division results are never used",
+    "where": "src/core/buzz.ts:137:7 count <= 0 -> false"
+  },
   "oqfyqsm6f": {
     "reason": "lookup relay endpoints are configuration data, not behavior",
     "where": "src/core/query.ts:15:3 \"wss://purplepag.es\" -> \"\""
@@ -614,6 +650,10 @@
   "s58s183qoa": {
     "reason": "adding a null pubkey to the keep set never matches any author string, so retention is unchanged",
     "where": "src/viewer/identity.ts:186:11 if (this.settings.pubkey) -> if (true)"
+  },
+  "sk4l61kjcv": {
+    "reason": "any non-buzz mode value yields the same subscription plan, so an empty marker behaves identically to public",
+    "where": "src/napplet/nap-pool.ts:61:40 \"public\" -> \"\""
   },
   "tg1vo13j45": {
     "reason": "a null database throws inside the promise executor's try, whose catch resolves undefined, exactly what the early return produces",
