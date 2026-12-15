@@ -14,7 +14,7 @@ export class RelayControl {
 
   add(raw: string, manual = false) {
     if (manual && this.deps.host().relays)
-      throw new Error("tentacle-viewer: relays are fixed by the host");
+      throw new Error("tentacle-viewer: relays are fixed by the relays attribute");
     const url = normalizeRelayUrl(raw);
     if (!url || this.deps.host().relays) return;
     const settings = this.deps.settings();
@@ -28,7 +28,8 @@ export class RelayControl {
   }
 
   remove(url: string) {
-    if (this.deps.host().relays) throw new Error("tentacle-viewer: relays are fixed by the host");
+    if (this.deps.host().relays)
+      throw new Error("tentacle-viewer: relays are fixed by the relays attribute");
     const settings = this.deps.settings();
     const entry = settings.relays.find((r) => r.url === url);
     if (entry) entry.on = false;

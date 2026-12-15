@@ -114,7 +114,8 @@ export class SettingsPanel {
     }
     const add = createAddBox();
     const submit = () => {
-      if (this.deps.readOnly?.()) throw new Error("tentacle-viewer: relays are fixed by the host");
+      if (this.deps.readOnly?.())
+        throw new Error("tentacle-viewer: relays are fixed by the relays attribute");
       const v = add.input.value.trim();
       if (v) this.addRelayFn(v, true);
       add.input.value = "";
@@ -128,7 +129,7 @@ export class SettingsPanel {
       const chip = createChip(url, this.pool.statusOf(url));
       chip.removeButton.addEventListener("action", () => {
         if (this.deps.readOnly?.())
-          throw new Error("tentacle-viewer: relays are fixed by the host");
+          throw new Error("tentacle-viewer: relays are fixed by the relays attribute");
         this.removeRelayFn(url);
       });
       box.appendChild(chip.el);

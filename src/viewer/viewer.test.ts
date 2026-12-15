@@ -1846,7 +1846,9 @@ describe("TentacleViewer key modes and events", () => {
     };
     themeSeg.value = "light";
     expect(captureErrors(() => themeSeg.dispatchEvent(new Event("change")))).toEqual([
-      expect.objectContaining({ message: "tentacle-viewer: theme is fixed by the host" }),
+      expect.objectContaining({
+        message: "tentacle-viewer: theme is fixed by the theme attribute",
+      }),
     ]);
     const color = root.querySelector(".customtheme input") as HTMLInputElement;
     expect(captureErrors(() => color.dispatchEvent(new Event("input")))).toEqual([
