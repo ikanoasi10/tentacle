@@ -101,6 +101,15 @@ describe("viewer css", () => {
     expect(on).toContain("opacity:1");
   });
 
+  it("keeps the loader status readable by assistive tech but not visible", () => {
+    const rule = css.match(/\.loaderstatus \{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toContain("position:absolute");
+    expect(rule).toContain("overflow:hidden");
+    expect(rule).toContain("clip-path:inset(50%)");
+    expect(rule).not.toContain("display:none");
+    expect(rule).not.toContain("visibility:hidden");
+  });
+
   it("rings the attended tool button with a pulsing accent ring", () => {
     const rule = css.match(/&\.attention \{[^}]*\}/)?.[0] ?? "";
     expect(rule).toContain("border-color:var(--t-accent)");
