@@ -17,7 +17,7 @@
   },
   "122q1vzjyau": {
     "reason": "import phase is only compared against idle/awaiting, so an empty armed marker is manual-armed and not awaiting identically",
-    "where": "src/viewer/identity.ts:264:43 \"armed\" -> \"\""
+    "where": "src/viewer/identity.ts:263:43 \"armed\" -> \"\""
   },
   "12hxq6u64uh": {
     "reason": "at zero excess the victim slice is empty, so entering the eviction path returns every entry unchanged",
@@ -299,10 +299,6 @@
     "reason": "the only caller uses the result as a boolean condition, so falling through to undefined on a decode failure is indistinguishable from returning false",
     "where": "src/core/text.ts:195:11 { return false; } -> {}"
   },
-  "242ke76hqpr": {
-    "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
-    "where": "src/viewer/identity.ts:240:38 { this.rlistSeen = NO_EVENT; this.relayListGeneration++; if (this.boots… -> {}"
-  },
   "243r5mwpu66": {
     "reason": "import phase is only compared against idle/awaiting, so an empty armed marker is manual-armed and not awaiting identically",
     "where": "src/viewer/identity.ts:118:57 \"armed\" -> \"\""
@@ -346,10 +342,6 @@
   "29vcbstwvhf": {
     "reason": "channel inputs are 8-bit integers over 255, so s never equals the 0.04045 threshold",
     "where": "src/viewer/theme/custom-theme.ts:89:12 s <= 0.04045 -> s < 0.04045"
-  },
-  "29yi6uqcbg3": {
-    "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
-    "where": "src/viewer/identity.ts:261:5 this.notifyImportWaiters(); -> ;"
   },
   "2a0ma69wdgn": {
     "reason": "when reactions are off or no targets are set the reaction allowance is zero, so the allowance check closes the subscription either way",
@@ -494,10 +486,6 @@
   "f31izfsoh9": {
     "reason": "any non-buzz mode value yields the same subscription plan, so an empty initial marker behaves identically to public",
     "where": "src/napplet/nap-pool.ts:50:36 \"public\" -> \"\""
-  },
-  "f3u2jc3juq": {
-    "reason": "generation token mutations: direction and stale-lookup cleanup are not observable in unit tests; re-triage individually when they reappear in a sweep",
-    "where": "src/viewer/identity.ts:240:9 pk !== this.settings.pubkey -> false"
   },
   "h6k4epm0wn": {
     "reason": "the content comparison below subsumes it: the same reference has the same contents",
