@@ -882,3 +882,17 @@ describe("store cache pruning on ready", () => {
     expect((await profiles.load("prune-cap-1004"))?.name).toBe("n1004");
   });
 });
+
+describe("ProfileStore in-memory cache cap", () => {
+  it("keeps the newest 1000 profiles in memory", () => {
+    const store = new ProfileStore();
+    const put = (i: number) =>
+      store.put(profFor(`trim-${String(i).padStart(4, "0")}`, `ev-${i}`, 100, `n${i}`));
+    Array.from({ length: 1000 }, (_, i) => put(i));
+    expect(store.get("trim-0000")?.name).toBe("n0");
+    put(1000);
+    expect(store.get("trim-0000")).toBeUndefined();
+    expect(store.get("trim-0001")?.name).toBe("n1");
+    expect(store.get("trim-1000")?.name).toBe("n1000");
+  });
+});
