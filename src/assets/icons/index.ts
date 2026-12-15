@@ -4,6 +4,7 @@ import bombIcon from "./bomb.svg?raw";
 import burstIcon from "./burst.svg?raw";
 import dropletIcon from "./droplet.svg?raw";
 import easyAddIcon from "./easy-add.svg?raw";
+import feedBuzzIcon from "./feed-buzz.svg?raw";
 import globeIcon from "./globe.svg?raw";
 import keyIcon from "./key.svg?raw";
 import layers1Icon from "./layers-1.svg?raw";
@@ -16,7 +17,6 @@ import paletteIcon from "./palette.svg?raw";
 import peopleIcon from "./people.svg?raw";
 import quoteIcon from "./quote.svg?raw";
 import relayIcon from "./relay.svg?raw";
-import sparklesIcon from "./sparkles.svg?raw";
 import splatIcon from "./splat.svg?raw";
 import sunIcon from "./sun.svg?raw";
 
@@ -27,6 +27,7 @@ export {
   burstIcon,
   dropletIcon,
   easyAddIcon,
+  feedBuzzIcon,
   globeIcon,
   keyIcon,
   layers1Icon,
@@ -39,7 +40,6 @@ export {
   peopleIcon,
   quoteIcon,
   relayIcon,
-  sparklesIcon,
   splatIcon,
   sunIcon,
 };

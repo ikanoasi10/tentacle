@@ -23,7 +23,7 @@ export interface Strings {
   feed: string;
   feedPublic: string;
   feedFollow: string;
-  feedRecommend: string;
+  feedBuzz: string;
   theme: string;
   themeLight: string;
   themeDark: string;
@@ -62,7 +62,7 @@ const ja: Strings = {
   feed: "フィード",
   feedPublic: "パブリック",
   feedFollow: "フォロー",
-  feedRecommend: "おすすめ",
+  feedBuzz: "急上昇",
   theme: "テーマ",
   themeLight: "ライト",
   themeDark: "ダーク",
@@ -108,7 +108,7 @@ const en: Strings = {
   feed: "Feed",
   feedPublic: "Public",
   feedFollow: "Following",
-  feedRecommend: "Recommended",
+  feedBuzz: "Buzz",
   theme: "Theme",
   themeLight: "Light",
   themeDark: "Dark",

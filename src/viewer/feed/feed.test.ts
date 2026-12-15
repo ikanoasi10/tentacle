@@ -46,7 +46,7 @@ describe("createFeedControl", () => {
     const labels = [...seg.querySelectorAll("ui-segmented-control-item")].map((item) =>
       item.getAttribute("aria-label"),
     );
-    expect(labels).toEqual(["パブリック", "フォロー", "おすすめ"]);
+    expect(labels).toEqual(["パブリック", "フォロー", "急上昇"]);
   });
 
   it("hides recommend when it is not enabled", () => {

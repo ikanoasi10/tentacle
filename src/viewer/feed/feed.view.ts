@@ -2,19 +2,19 @@ import { createToolButton } from "../tool-button.view";
 import { createSegmented } from "../segmented.view";
 import { createPopover } from "../popover.view";
 import { t } from "../../core/i18n";
-import { globeIcon, iconElement, keyIcon, peopleIcon, sparklesIcon } from "../../assets/icons";
+import { globeIcon, iconElement, keyIcon, peopleIcon, feedBuzzIcon } from "../../assets/icons";
 import { withTooltip } from "../tooltip.view";
 
 export function feedButtonIcon(feed: string): SVGElement {
   return iconElement(
-    feed === "follow" ? peopleIcon : feed === "recommend" ? sparklesIcon : globeIcon,
+    feed === "follow" ? peopleIcon : feed === "recommend" ? feedBuzzIcon : globeIcon,
   );
 }
 
 const SEGMENT_ITEMS = [
   ["public", "feedPublic", globeIcon],
   ["follow", "feedFollow", peopleIcon],
-  ["recommend", "feedRecommend", sparklesIcon],
+  ["recommend", "feedBuzz", feedBuzzIcon],
 ] as const;
 
 export function createFeedControl(recommendEnabled = true): {
