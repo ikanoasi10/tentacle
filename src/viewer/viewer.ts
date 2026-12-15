@@ -62,6 +62,7 @@ export class TentacleViewer extends HTMLElement {
   private panel: SettingsPanel;
   private identity: IdentityControl;
   private inert = false;
+  private blocked = false;
   private theme: ThemeControl | null = null;
   private feed: FeedControl | null = null;
   private bomb: BombControl | null = null;
@@ -192,12 +193,13 @@ export class TentacleViewer extends HTMLElement {
       return;
     }
     if (!this.decideKeyMode()) {
-      this.inert = true;
+      this.blocked = true;
       console.error(
         "tentacle-viewer: pubkey and auto-login cannot be combined; element stays inert",
       );
       return;
     }
+    this.blocked = false;
     activeViewer.current = this;
     this.inert = false;
     setLocale(resolveLocale(this));
@@ -391,7 +393,10 @@ export class TentacleViewer extends HTMLElement {
   }
 
   disconnectedCallback() {
-    if (this.inert) return;
+    if (this.inert || this.blocked) {
+      this.blocked = false;
+      return;
+    }
     if (activeViewer.current === this) activeViewer.current = null;
     this.autoLogin.stop();
     this.live = false;
@@ -520,6 +525,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   enableLogin() {
+    if (this.inert) return;
     this.requireSelfKeyMode("enableLogin");
     this.loginEnabled = true;
     this.panel.showLogin();
@@ -527,6 +533,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   addRelays(urls: string[]) {
+    if (this.inert) return;
     if (!this.live) throw new Error("tentacle-viewer: not connected yet");
     const added = urls.map((u) => normalizeRelayUrl(u)).filter((u): u is string => !!u);
     this.host.addedRelays = [...new Set([...(this.host.addedRelays ?? []), ...added])];
@@ -534,6 +541,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   setPubkey(value: string): boolean {
+    if (this.inert) return false;
     this.requireSelfKeyMode("setPubkey");
     const pk = parsePubkey(value);
     if (!pk) return false;
@@ -546,6 +554,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   clearPubkey() {
+    if (this.inert) return;
     this.requireSelfKeyMode("clearPubkey");
     const prev = this.settings.pubkey;
     this.identity.clearPubkey();
