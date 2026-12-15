@@ -269,7 +269,7 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
     transition:transform .32s cubic-bezier(.55,0,.2,1), opacity .32s ease; }
   &.gone { opacity:0; transition:opacity .18s ease; }
   &.about ui-avatar { cursor:pointer; } }
-.boot { position:absolute; inset:0; z-index:60; display:flex; flex-direction:column; align-items:center;
+.boot { position:absolute; inset:0; z-index:61; display:flex; flex-direction:column; align-items:center;
   justify-content:center; gap:var(--sp-16); background:var(--t-bg); transition:opacity .35s ease;
   &.done { opacity:0; pointer-events:none; }
   img { width:var(--sz-boot); height:var(--sz-boot); border-radius:var(--r-16); } }
