@@ -469,6 +469,40 @@ describe("RecommendQueue", () => {
     expect(take(queue, 2)).toEqual(["b1", "null"]);
   });
 
+  it("forgets only the named main candidate, keeping other repeats", () => {
+    const a = cand("a1", "A");
+    const queue = new RecommendQueue([a, cand("b1", "B"), cand("c1", "C")], []);
+    expect(take(queue, 2)).toEqual(["a1", "b1"]);
+    queue.forget(a);
+    expect(take(queue, 3)).toEqual(["c1", "b1", "c1"]);
+  });
+
+  it("serves seen discovery candidates after unseen ones run out", () => {
+    const queue = new RecommendQueue([cand("m1", "A")], [], [], [cand("d1", "B", true, true)]);
+    expect(take(queue, 3)).toEqual(["m1", "d1", "m1"]);
+  });
+
+  it("forgets a discovery candidate so it is not repeated", () => {
+    const d = cand("d1", "E", true);
+    const queue = new RecommendQueue(
+      [cand("m1", "A"), cand("m2", "B"), cand("m3", "C"), cand("m4", "D")],
+      [d],
+    );
+    expect(take(queue, 5)).toEqual(["m1", "m2", "m3", "m4", "d1"]);
+    queue.forget(d);
+    expect(take(queue, 5)).toEqual(["m1", "m2", "m3", "m4", "m1"]);
+  });
+
+  it("keeps discovery repeats when forgetting an unrelated candidate", () => {
+    const queue = new RecommendQueue(
+      [cand("m1", "A"), cand("m2", "B"), cand("m3", "C"), cand("m4", "D")],
+      [cand("d1", "E", true)],
+    );
+    expect(take(queue, 5)).toEqual(["m1", "m2", "m3", "m4", "d1"]);
+    queue.forget(cand("zz", "Z"));
+    expect(take(queue, 5)).toEqual(["m1", "m2", "m3", "m4", "d1"]);
+  });
+
   it("does not mutate the arrays it was given", () => {
     const main = [cand("m1"), cand("m2")];
     const discovery = [cand("d1", "d1", true)];
