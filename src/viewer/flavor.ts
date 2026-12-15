@@ -15,4 +15,5 @@ export interface ViewerFlavor {
   buildLabel?: string;
   resolveImage?: (url: string) => Promise<string>;
   bootReady?: Promise<unknown>;
+  loginUi?: boolean;
 }

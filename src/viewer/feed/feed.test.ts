@@ -26,7 +26,7 @@ function mount(settings: Settings, buzzEnabled: boolean) {
     onChange,
     onLogin: vi.fn(),
     onLogout: vi.fn(),
-    loginEnabled: () => true,
+    loginUi: () => true,
     buzzEnabled: () => buzzEnabled,
   });
   control.wire();
