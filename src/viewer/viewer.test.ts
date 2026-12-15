@@ -471,9 +471,9 @@ describe("TentacleViewer follow feed", () => {
     const other = makeAuthor();
     const { el, sockets } = await mount(1);
     const ws = sockets[0];
+    expect(ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-main")).toBe(true);
     el.setAttribute("pubkey", me.pk);
     expect(ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-contacts")).toBe(true);
-    expect(ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-main")).toBe(false);
     ws.push(["EVENT", "tentacle-contacts", signed(me, 3, "", [["p", other.pk]])]);
     await waitFor(() => ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-main-0"));
     const req = ws.sent.find((m) => m[0] === "REQ" && m[1] === "tentacle-main-0");
@@ -1619,17 +1619,23 @@ describe("TentacleViewer key modes and events", () => {
       "tentacle-settings",
       JSON.stringify({ relays: [], positions: {}, feed: "follow" }),
     );
+    const segValues = (el: HTMLElement) =>
+      [...(el.shadowRoot?.querySelectorAll(".feedpanel ui-segmented-control-item") ?? [])].map(
+        (item) => item.getAttribute("value"),
+      );
     const embedded = await mountKey();
     const embeddedAccount = embedded.shadowRoot?.querySelector(".feedaccount") as HTMLElement;
     const embeddedImport = embedded.shadowRoot?.querySelector(".import") as HTMLElement;
     expect(embeddedAccount.hidden).toBe(true);
     expect(embeddedImport.hidden).toBe(true);
+    expect(segValues(embedded)).toEqual(["public", "buzz"]);
     embedded.remove();
     const official = await mountOfficial();
     const officialAccount = official.shadowRoot?.querySelector(".feedaccount") as HTMLElement;
     const officialImport = official.shadowRoot?.querySelector(".import") as HTMLElement;
     expect(officialAccount.hidden).toBe(false);
     expect(officialImport.hidden).toBe(false);
+    expect(segValues(official)).toEqual(["public", "follow", "buzz"]);
     official.remove();
     const session = document.createElement("tentacle-viewer-official") as KeyEl;
     session.setAttribute("session", "");
@@ -1637,6 +1643,7 @@ describe("TentacleViewer key modes and events", () => {
     await flush();
     const sessionAccount = session.shadowRoot?.querySelector(".feedaccount") as HTMLElement;
     expect(sessionAccount.hidden).toBe(true);
+    expect(segValues(session)).toEqual(["public", "buzz"]);
     session.remove();
   });
 

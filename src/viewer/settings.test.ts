@@ -2,7 +2,14 @@
 import { describe, expect, it } from "vitest";
 
 import { SETTINGS_KEY } from "../constants";
-import { feedMode, isFollowFeed, loadSettings, onRelays, persistedSettings } from "./settings";
+import {
+  feedMode,
+  followAvailable,
+  isFollowFeed,
+  loadSettings,
+  onRelays,
+  persistedSettings,
+} from "./settings";
 
 describe("loadSettings dataSaver", () => {
   it("keeps a stored true and drops anything else", () => {
@@ -162,6 +169,16 @@ describe("feedMode", () => {
     expect(feedMode({ ...base, feed: "buzz" }, true)).toBe("buzz");
     expect(feedMode({ ...base, feed: "buzz" }, false)).toBe("public");
     expect(feedMode({ ...base, feed: "follow" }, false)).toBe("follow");
+    expect(feedMode({ ...base, feed: "follow" }, true, false)).toBe("public");
+    expect(feedMode({ ...base, feed: "follow" }, false, false)).toBe("public");
+  });
+
+  it("offers follow only with a key or a login UI", () => {
+    const base = { relays: [], positions: {} };
+    expect(followAvailable(base, false)).toBe(false);
+    expect(followAvailable(base, true)).toBe(true);
+    expect(followAvailable({ ...base, pubkey: "a".repeat(64) }, false)).toBe(true);
+    expect(followAvailable({ ...base, pubkey: "a".repeat(64) }, true)).toBe(true);
   });
 
   it("isFollowFeed only matches the follow feed", () => {

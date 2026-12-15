@@ -25,8 +25,12 @@ export function isFollowFeed(settings: Settings): boolean {
   return settings.feed === "follow";
 }
 
-export function feedMode(settings: Settings, buzzEnabled: boolean): FeedMode {
-  if (isFollowFeed(settings)) return "follow";
+export function followAvailable(settings: Settings, showLogin: boolean): boolean {
+  return showLogin || !!settings.pubkey;
+}
+
+export function feedMode(settings: Settings, buzzEnabled: boolean, followEnabled = true): FeedMode {
+  if (isFollowFeed(settings) && followEnabled) return "follow";
   if (settings.feed === "buzz" && buzzEnabled) return "buzz";
   return "public";
 }

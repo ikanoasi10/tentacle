@@ -15,6 +15,7 @@ export interface IdentityDeps {
   retainAuthors: (authors: Set<string>) => void;
   dropBacklog: () => void;
   onImportBusy?: (busy: boolean) => void;
+  followAvailable: () => boolean;
 }
 
 interface Watermark {
@@ -169,7 +170,7 @@ export class IdentityControl {
 
   applyFeed() {
     this.deps.dropBacklog();
-    if (!isFollowFeed(this.settings)) {
+    if (!isFollowFeed(this.settings) || !this.deps.followAvailable()) {
       this.pool.setFeedAuthors(null);
       return;
     }

@@ -1,6 +1,6 @@
 import { t } from "../../core/i18n";
 import { pubkeyColor } from "../../core/pubkey-color";
-import { feedMode, type Settings } from "../settings";
+import { feedMode, followAvailable, type Settings } from "../settings";
 import { createFeedControl, feedButtonIcon } from "./feed.view";
 
 interface FeedDeps {
@@ -16,6 +16,7 @@ interface FeedDeps {
 
 export class FeedControl {
   private seg: HTMLElement | null = null;
+  private followItem: HTMLElement | null = null;
   private btn: HTMLButtonElement | null = null;
   private open = false;
   private account: HTMLElement | null = null;
@@ -25,8 +26,12 @@ export class FeedControl {
 
   constructor(private deps: FeedDeps) {}
 
+  private followEnabled(): boolean {
+    return followAvailable(this.deps.settings, this.deps.showLogin());
+  }
+
   private current(): string {
-    return feedMode(this.deps.settings, this.deps.buzzEnabled());
+    return feedMode(this.deps.settings, this.deps.buzzEnabled(), this.followEnabled());
   }
 
   refresh() {
@@ -45,12 +50,18 @@ export class FeedControl {
       this.accountBtn.textContent = this.deps.settings.pubkey ? t().logoutLabel : t().loginVerb;
     if (this.btn && !this.open) this.btn.replaceChildren(feedButtonIcon(this.current()));
     if (!this.seg) return;
+    if (this.followItem) {
+      if (this.followEnabled() && !this.followItem.isConnected)
+        this.seg.insertBefore(this.followItem, this.seg.querySelector('[value="buzz"]'));
+      if (!this.followEnabled()) this.followItem.remove();
+    }
     const seg = this.seg as unknown as { value?: string };
     if (seg.value !== this.current()) seg.value = this.current();
   }
 
   private setSetting(v: string) {
     if (v === "buzz" && !this.deps.buzzEnabled()) return;
+    if (v === "follow" && !this.followEnabled()) return;
     const changed = v !== this.current();
     this.deps.settings.feed = v === "follow" || v === "buzz" ? v : undefined;
     this.deps.save();
@@ -61,9 +72,9 @@ export class FeedControl {
   wire() {
     const bar = this.deps.root.querySelector(".feedbar");
     if (!bar) return;
-    const { pop, btn, seg, account, accountName, accountBtn, accountWrap } = createFeedControl(
-      this.deps.buzzEnabled(),
-    );
+    const { pop, btn, seg, followItem, account, accountName, accountBtn, accountWrap } =
+      createFeedControl(this.deps.buzzEnabled(), this.followEnabled());
+    this.followItem = followItem;
     this.account = account;
     this.accountName = accountName;
     this.accountBtn = accountBtn;

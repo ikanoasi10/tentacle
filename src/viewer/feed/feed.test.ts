@@ -54,6 +54,12 @@ describe("createFeedControl", () => {
     expect(segValues(seg)).toEqual(["public", "follow"]);
   });
 
+  it("hides follow when it is not enabled", () => {
+    expect(segValues(createFeedControl(true, false).seg)).toEqual(["public", "buzz"]);
+    expect(segValues(createFeedControl(false, false).seg)).toEqual(["public"]);
+    expect(segValues(createFeedControl(false, true).seg)).toEqual(["public", "follow"]);
+  });
+
   it("gives buzz its own button icon", () => {
     const buzz = feedButtonIcon("buzz").outerHTML;
     expect(buzz).not.toBe(feedButtonIcon("public").outerHTML);
@@ -98,6 +104,47 @@ describe("FeedControl buzz", () => {
     expect(account.hidden).toBe(true);
     const btn = root.querySelector(".feedbtn") as HTMLButtonElement;
     expect(btn.innerHTML).toBe(feedButtonIcon("buzz").outerHTML);
+  });
+});
+
+describe("FeedControl embedded guest", () => {
+  it("offers no follow feed and does not store it without a key or login UI", async () => {
+    const settings: Settings = { relays: [], positions: {} };
+    const { seg, save, onChange, select } = mount(settings, true, false);
+    await Promise.resolve();
+    expect(segValues(seg)).toEqual(["public", "buzz"]);
+    select("follow");
+    expect(settings.feed).toBeUndefined();
+    expect(save).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("shows follow once a key arrives and hides it again when the key goes", async () => {
+    const settings: Settings = { relays: [], positions: {}, feed: "follow" };
+    const { root, control, seg } = mount(settings, true, false);
+    await Promise.resolve();
+    expect(segValues(seg)).toEqual(["public", "buzz"]);
+    expect(seg.value).toBe("public");
+    const btn = root.querySelector(".feedbtn") as HTMLButtonElement;
+    expect(btn.innerHTML).toBe(feedButtonIcon("public").outerHTML);
+    settings.pubkey = "a".repeat(64);
+    control.refresh();
+    expect(segValues(seg)).toEqual(["public", "follow", "buzz"]);
+    expect(seg.value).toBe("follow");
+    expect(btn.innerHTML).toBe(feedButtonIcon("follow").outerHTML);
+    delete settings.pubkey;
+    control.refresh();
+    expect(segValues(seg)).toEqual(["public", "buzz"]);
+    expect(seg.value).toBe("public");
+    expect(settings.feed).toBe("follow");
+  });
+
+  it("keeps follow for a guest when a login UI is available", async () => {
+    const settings: Settings = { relays: [], positions: {}, feed: "follow" };
+    const { seg } = mount(settings, true, true);
+    await Promise.resolve();
+    expect(segValues(seg)).toEqual(["public", "follow", "buzz"]);
+    expect(seg.value).toBe("follow");
   });
 });
 
