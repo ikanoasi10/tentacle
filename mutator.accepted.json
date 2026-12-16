@@ -567,10 +567,6 @@
     "reason": "when exactly one of reactions-off or no-targets holds the reaction allowance is zero, so the allowance check closes the subscription either way",
     "where": "src/core/pool.ts:781:7 !this.plan.reactions || !this.reactionTargets.length -> (!this.plan.reactions && !this.reactionTargets.length)"
   },
-  "5d23vdcna5": {
-    "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey increments it again before a stale result can apply",
-    "where": "src/viewer/identity.ts:137:5 this.contactsGeneration++ -> this.contactsGeneration--"
-  },
   "5heegq36i0": {
     "reason": "after close() the socket is null and the connection is not reused, so a late timer cannot send anything",
     "where": "src/core/pool.ts:97:5 window.clearTimeout(this.resubTimer); -> ;"
