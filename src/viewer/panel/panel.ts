@@ -6,7 +6,7 @@ interface PanelDeps {
   root: ShadowRoot;
   settings: Settings;
   pool: PoolLike;
-  addRelay: (url: string, manual?: boolean) => void;
+  addRelay: (url: string, manual?: boolean) => boolean;
   removeRelay: (url: string) => void;
   importRelays: () => void;
   beginImport: () => void;
@@ -22,7 +22,7 @@ export class SettingsPanel {
   private root: ShadowRoot;
   private settings: Settings;
   private pool: PoolLike;
-  private addRelayFn: (url: string, manual?: boolean) => void;
+  private addRelayFn: (url: string, manual?: boolean) => boolean;
   private removeRelayFn: (url: string) => void;
   private importRelaysFn: () => void;
   private beginImportFn: () => void;
@@ -134,8 +134,7 @@ export class SettingsPanel {
       if (this.deps.readOnly?.())
         throw new Error("tentacle-viewer: relays are fixed by the relays attribute");
       const v = add.input.value.trim();
-      if (v) this.addRelayFn(v, true);
-      add.input.value = "";
+      if (!v || this.addRelayFn(v, true)) add.input.value = "";
     };
     add.addButton.addEventListener("action", submit);
     add.input.addEventListener("keydown", (e) => {

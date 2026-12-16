@@ -14,7 +14,7 @@ interface RelayDeps {
 export class RelayControl {
   constructor(private deps: RelayDeps) {}
 
-  add(raw: string, manual = false) {
+  add(raw: string, manual = false): boolean {
     if (this.deps.clearing?.())
       throw new Error("tentacle-viewer: relays are not editable while clearing local data");
     if (manual && this.deps.hosted?.())
@@ -22,15 +22,16 @@ export class RelayControl {
     if (manual && this.deps.host().relays)
       throw new Error("tentacle-viewer: relays are fixed by the relays attribute");
     const url = normalizeRelayUrl(raw);
-    if (!url || this.deps.host().relays || this.deps.hosted?.()) return;
+    if (!url || this.deps.host().relays || this.deps.hosted?.()) return false;
     const settings = this.deps.settings();
     const entry = settings.relays.find((r) => r.url === url);
-    if (entry?.on) return;
-    if (entry && !manual) return;
+    if (entry?.on) return true;
+    if (entry && !manual) return false;
     if (entry) entry.on = true;
     else settings.relays.push({ url, on: true });
     this.deps.save();
     this.deps.onAdded(url, onRelays(settings));
+    return true;
   }
 
   remove(url: string) {
