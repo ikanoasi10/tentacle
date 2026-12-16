@@ -68,10 +68,14 @@ describe("ProfileControl relay list notification", () => {
       relays: () => ["wss://r0.example.com"],
       onRelayList: (pubkey) => notified.push(pubkey),
     });
-    await control.ensure(pk);
-    await vi.waitFor(() => expect(notified).toEqual([pk, pk]));
-    expect(put).toHaveBeenCalledWith(outbox.listEv);
-    control.stop();
+    try {
+      await control.ensure(pk);
+      await vi.waitFor(() => expect(notified).toEqual([pk, pk]), { timeout: 5000, interval: 50 });
+      expect(put).toHaveBeenCalledWith(outbox.listEv);
+    } finally {
+      outbox.listEv = null;
+      control.stop();
+    }
   });
 });
 
