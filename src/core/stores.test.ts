@@ -398,6 +398,78 @@ describe("RelayListStore IndexedDB round-trip", () => {
     }
   });
 
+  it("does not treat a different version as the same version in memory", async () => {
+    const start = Date.now();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(start);
+    try {
+      const store = new RelayListStore();
+      store.put(listEv("rt-version", "ev-a", 200, [["r", "wss://new.example.com"]]));
+      await flush();
+      nowSpy.mockReturnValue(start + 8 * 24 * 3600 * 1000);
+      store.put(listEv("rt-version", "ev-a", 100, [["r", "wss://old.example.com"]]));
+      expect(store.get("rt-version")?.fetchedAt).toBe(start);
+      expect(store.get("rt-version")?.relays).toEqual(["wss://new.example.com"]);
+      store.put(listEv("rt-version", "ev-b", 200, [["r", "wss://other.example.com"]]));
+      expect(store.get("rt-version")?.fetchedAt).toBe(start);
+      expect(store.get("rt-version")?.relays).toEqual(["wss://new.example.com"]);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("refreshes the stored fetchedAt when a fresh instance refetches the same version", async () => {
+    const start = Date.now();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(start);
+    try {
+      const ev = listEv("rt-refetch-db", "ev-l", 100, [["r", "wss://w1.example.com"]]);
+      new RelayListStore().put(ev);
+      await vi.waitFor(async () =>
+        expect((await new RelayListStore().load("rt-refetch-db"))?.fetchedAt).toBe(start),
+      );
+      const later = start + 8 * 24 * 3600 * 1000;
+      nowSpy.mockReturnValue(later);
+      const fresh = new RelayListStore();
+      fresh.put(ev);
+      await vi.waitFor(() => expect(fresh.get("rt-refetch-db")?.fetchedAt).toBe(later));
+      await vi.waitFor(async () =>
+        expect((await new RelayListStore().load("rt-refetch-db"))?.fetchedAt).toBe(later),
+      );
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("does not let a different version overwrite the stored list from a fresh instance", async () => {
+    const start = Date.now();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(start);
+    try {
+      new RelayListStore().put(
+        listEv("rt-version-db", "ev-a", 200, [["r", "wss://new.example.com"]]),
+      );
+      await vi.waitFor(async () =>
+        expect((await new RelayListStore().load("rt-version-db"))?.relays).toEqual([
+          "wss://new.example.com",
+        ]),
+      );
+      nowSpy.mockReturnValue(start + 8 * 24 * 3600 * 1000);
+      const older = new RelayListStore();
+      older.put(listEv("rt-version-db", "ev-a", 100, [["r", "wss://old.example.com"]]));
+      await vi.waitFor(() =>
+        expect(older.get("rt-version-db")?.relays).toEqual(["wss://new.example.com"]),
+      );
+      expect(older.get("rt-version-db")?.fetchedAt).toBe(start);
+      const tieLoser = new RelayListStore();
+      tieLoser.put(listEv("rt-version-db", "ev-b", 200, [["r", "wss://other.example.com"]]));
+      await vi.waitFor(() =>
+        expect(tieLoser.get("rt-version-db")?.relays).toEqual(["wss://new.example.com"]),
+      );
+      expect(tieLoser.get("rt-version-db")?.fetchedAt).toBe(start);
+      expect((await new RelayListStore().load("rt-version-db"))?.fetchedAt).toBe(start);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
   it("ignores events that are not kind:10002", () => {
     const store = new RelayListStore();
     store.put({ ...listEv("rt-kind", "ev-k", 100, [["r", "wss://w1.example.com"]]), kind: 1 });
