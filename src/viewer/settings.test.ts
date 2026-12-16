@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 import { SETTINGS_KEY } from "../constants";
 import {
@@ -178,14 +182,59 @@ describe("feedMode", () => {
 
 describe("legacy pubkey preservation", () => {
   it("scrubs legacy followees and unknown fields on load", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     localStorage.setItem(
       SETTINGS_KEY,
       JSON.stringify({ relays: [], positions: {}, followees: ["a".repeat(64)], unknown: 1 }),
     );
     loadSettings();
+    expect(warn).not.toHaveBeenCalled();
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}")).not.toHaveProperty("followees");
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}")).not.toHaveProperty("unknown");
     localStorage.removeItem(SETTINGS_KEY);
+  });
+
+  it("warns and keeps the loaded settings when scrubbing cannot be saved", () => {
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({
+        relays: [{ url: "wss://a.example.com", on: true }],
+        positions: {},
+        unknown: 1,
+      }),
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const original = Storage.prototype.setItem;
+    const state = { fail: true };
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (state.fail) throw new Error("quota");
+      return original.call(this, key, value);
+    });
+    try {
+      expect(loadSettings().relays).toEqual([{ url: "wss://a.example.com", on: true }]);
+      loadSettings();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        "tentacle-viewer: failed to save settings",
+        expect.objectContaining({ message: "quota" }),
+      );
+      state.fail = false;
+      loadSettings();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}")).not.toHaveProperty("unknown");
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], positions: {}, unknown: 1 }));
+      state.fail = true;
+      loadSettings();
+      expect(warn).toHaveBeenCalledTimes(2);
+    } finally {
+      setItem.mockRestore();
+      warn.mockRestore();
+      localStorage.removeItem(SETTINGS_KEY);
+    }
   });
 
   it("keeps a pre-migration pubkey through an embed save", () => {

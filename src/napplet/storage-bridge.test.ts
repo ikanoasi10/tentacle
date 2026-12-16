@@ -8,6 +8,7 @@ const origStorage = window.localStorage;
 afterEach(() => {
   Object.defineProperty(window, "localStorage", { value: origStorage, configurable: true });
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 function fakeStorage(initial: Record<string, string> = {}) {
@@ -42,22 +43,26 @@ describe("napplet storage bridge", () => {
 
   it("writes settings changes through to the shell storage", async () => {
     vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { storage, data } = fakeStorage();
     await installNappletStorage(storage);
     localStorage.setItem("tentacle-settings", '{"theme":"dark"}');
     expect(data.has("tentacle-settings")).toBe(false);
     await vi.advanceTimersByTimeAsync(300);
     expect(data.get("tentacle-settings")).toBe('{"theme":"dark"}');
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it("removes the shell copy when the settings are removed", async () => {
     vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { storage, data, calls } = fakeStorage({ "tentacle-settings": "{}" });
     await installNappletStorage(storage);
     localStorage.removeItem("tentacle-settings");
     await vi.advanceTimersByTimeAsync(300);
     expect(data.has("tentacle-settings")).toBe(false);
     expect(calls).toContain("remove:tentacle-settings");
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it("serializes writes so a slow first write cannot overwrite a newer one", async () => {
@@ -104,6 +109,35 @@ describe("napplet storage bridge", () => {
     await installNappletStorage(undefined);
     localStorage.setItem("tentacle-settings", "{}");
     expect(localStorage.getItem("tentacle-settings")).toBe("{}");
+  });
+
+  it("warns when writing or removing the shell copy fails", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const storage: NappletStorage = {
+      getItem: () => Promise.resolve(null),
+      setItem: () => Promise.reject(new Error("full")),
+      removeItem: () => Promise.reject(new Error("gone")),
+      keys: () => Promise.resolve([]),
+    };
+    try {
+      await installNappletStorage(storage);
+      localStorage.setItem("tentacle-settings", "{}");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(warn).toHaveBeenCalledWith(
+        "tentacle-viewer: failed to save settings",
+        expect.objectContaining({ message: "full" }),
+      );
+      localStorage.removeItem("tentacle-settings");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(warn).toHaveBeenCalledWith(
+        "tentacle-viewer: failed to save settings",
+        expect.objectContaining({ message: "gone" }),
+      );
+      expect(warn).toHaveBeenCalledTimes(2);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("still installs a working store when the seed read fails", async () => {

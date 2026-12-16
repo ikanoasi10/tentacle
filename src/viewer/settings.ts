@@ -65,6 +65,8 @@ function relayEntries(raw: RelayEntry[]): RelayEntry[] {
   });
 }
 
+const scrubWarning = { shown: false };
+
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
@@ -96,8 +98,20 @@ export function loadSettings(): Settings {
           "customTheme",
           "dataSaver",
         ]);
-        if (Object.keys(p).some((k) => !known.has(k)))
-          localStorage.setItem(SETTINGS_KEY, JSON.stringify(persistedSettings(loaded, {}, loaded)));
+        if (Object.keys(p).some((k) => !known.has(k))) {
+          try {
+            localStorage.setItem(
+              SETTINGS_KEY,
+              JSON.stringify(persistedSettings(loaded, {}, loaded)),
+            );
+            scrubWarning.shown = false;
+          } catch (error) {
+            if (!scrubWarning.shown) {
+              scrubWarning.shown = true;
+              console.warn("tentacle-viewer: failed to save settings", error);
+            }
+          }
+        }
         return loaded;
       }
     }

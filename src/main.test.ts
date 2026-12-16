@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  delete (window as unknown as { nostr?: unknown }).nostr;
+});
 
 const defined = vi.hoisted(() => ({ flavor: null as unknown }));
 
@@ -24,7 +29,10 @@ describe("official page saved pubkey migration", () => {
       JSON.stringify({ relays: [], positions: {}, pubkey: legacy }),
     );
     document.body.innerHTML = "<tentacle-viewer></tentacle-viewer>";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await import("./main");
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
     expect(document.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBe(current);
     expect(localStorage.getItem("tentacle-pubkey")).toBe(current);
     expect(JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}")).toEqual({
@@ -49,5 +57,108 @@ describe("official page saved pubkey migration", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
     expect(document.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBeNull();
+  });
+
+  it("warns when the login key cannot be saved or deleted, and still applies it", async () => {
+    const pk = "d".repeat(64);
+    (window as unknown as { nostr: unknown }).nostr = {
+      getPublicKey: () => Promise.resolve(pk),
+    };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    try {
+      document.dispatchEvent(new CustomEvent("nlAuth", { detail: { type: "login" } }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(document.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBe(pk);
+      expect(warn).toHaveBeenCalledWith(
+        "tentacle-viewer: failed to save the login key",
+        expect.objectContaining({ message: "quota" }),
+      );
+    } finally {
+      setItem.mockRestore();
+    }
+    const removeItem = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    try {
+      const flavor = defined.flavor as { login: { logout: () => void } };
+      flavor.login.logout();
+      expect(document.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBeNull();
+      expect(warn).toHaveBeenCalledWith(
+        "tentacle-viewer: failed to delete the saved login key",
+        expect.objectContaining({ message: "denied" }),
+      );
+    } finally {
+      removeItem.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
+  it("warns and still uses the legacy key when migration cannot be saved", async () => {
+    const legacy = "e".repeat(64);
+    localStorage.clear();
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({ relays: [], positions: {}, pubkey: legacy }),
+    );
+    document.body.innerHTML = "<tentacle-viewer></tentacle-viewer>";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    try {
+      vi.resetModules();
+      await import("./main");
+      expect(document.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBe(legacy);
+      expect(warn).toHaveBeenCalledWith(
+        "tentacle-viewer: failed to save the login key",
+        expect.objectContaining({ message: "quota" }),
+      );
+      expect(warn).toHaveBeenCalledWith(
+        "tentacle-viewer: failed to save settings",
+        expect.objectContaining({ message: "quota" }),
+      );
+      expect(
+        warn.mock.calls.filter(([m]) => m === "tentacle-viewer: failed to save the login key"),
+      ).toHaveLength(2);
+      expect(warn).toHaveBeenCalledTimes(3);
+    } finally {
+      setItem.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
+  it("uses the saved key when the saved settings cannot be read", async () => {
+    const current = "f".repeat(64);
+    localStorage.clear();
+    localStorage.setItem("tentacle-pubkey", current);
+    localStorage.setItem("tentacle-settings", "{broken");
+    document.body.innerHTML = "<tentacle-viewer></tentacle-viewer>";
+    vi.resetModules();
+    await import("./main");
+    expect(document.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBe(current);
+  });
+
+  it("uses the legacy key when the saved key cannot be read", async () => {
+    const legacy = "1".repeat(64);
+    localStorage.clear();
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({ relays: [], positions: {}, pubkey: legacy }),
+    );
+    document.body.innerHTML = "<tentacle-viewer></tentacle-viewer>";
+    const getItem = Storage.prototype.getItem;
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+    ) {
+      if (key === "tentacle-pubkey") throw new Error("denied");
+      return getItem.call(this, key);
+    });
+    vi.resetModules();
+    await import("./main");
+    expect(document.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBe(legacy);
   });
 });

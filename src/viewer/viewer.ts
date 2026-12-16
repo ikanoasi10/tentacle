@@ -73,6 +73,14 @@ function cloneRelays(relays: RelayEntry[]): RelayEntry[] {
   return relays.map((r) => ({ ...r }));
 }
 
+function parsePubkeyAttribute(value: string | null): string | null {
+  if (!value || value.trim() === "") return null;
+  const pk = parsePubkey(value);
+  if (!pk)
+    console.warn("tentacle-viewer: invalid pubkey attribute value; treated as no public key set");
+  return pk;
+}
+
 export class TentacleViewer extends HTMLElement {
   private root = this.attachShadow({ mode: "open" });
   private settings = loadSettings();
@@ -475,8 +483,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private syncPubkeyAttribute() {
-    const attr = this.getAttribute("pubkey");
-    const pk = attr ? parsePubkey(attr) : null;
+    const pk = parsePubkeyAttribute(this.getAttribute("pubkey"));
     if ((pk ?? undefined) === this.settings.pubkey) return;
     this.identity.reset();
     if (pk) this.settings.pubkey = pk;
@@ -583,7 +590,7 @@ export class TentacleViewer extends HTMLElement {
         this.session.stop();
         this.keyMode = "pubkey";
       }
-      const pk = newValue ? parsePubkey(newValue) : null;
+      const pk = parsePubkeyAttribute(newValue);
       this.applyPubkey(pk);
       this.refreshIdentityUi();
       return;
@@ -671,7 +678,9 @@ export class TentacleViewer extends HTMLElement {
       try {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(persisted));
         this.stored = persisted;
-      } catch {}
+      } catch (error) {
+        console.warn("tentacle-viewer: failed to save settings", error);
+      }
     }
     this.syncLivePlan();
     this.updateReactionTargets();
@@ -825,6 +834,14 @@ export class TentacleViewer extends HTMLElement {
     });
   }
 
+  private removeSavedSettings() {
+    try {
+      localStorage.removeItem(SETTINGS_KEY);
+    } catch (error) {
+      console.warn("tentacle-viewer: failed to delete saved settings", error);
+    }
+  }
+
   private async clearLocalDataNow(external = false, official = false) {
     const prevPubkey = this.settings.pubkey;
     const beforeRelays = onRelays(this.settings);
@@ -842,9 +859,7 @@ export class TentacleViewer extends HTMLElement {
     this.profileControl.cancel();
     this.profiles.suspend();
     this.relayLists.suspend();
-    try {
-      localStorage.removeItem(SETTINGS_KEY);
-    } catch {}
+    this.removeSavedSettings();
     if (this.live) beforeRelays.forEach((url) => this.nodeControl.remove(url));
     await Promise.all([this.profiles.clear(), this.relayLists.clear(), this.clearShellCache()]);
     const relaysAttr = parseRelaysAttribute(this.getAttribute("relays"));
@@ -872,9 +887,7 @@ export class TentacleViewer extends HTMLElement {
     this.buzz.reset("", 0);
     this.identity.reset();
     this.identity.cancelImport();
-    try {
-      localStorage.removeItem(SETTINGS_KEY);
-    } catch {}
+    this.removeSavedSettings();
     try {
       if (!external || official || this.flavor.hosted) await this.flavor.onClearLocalData?.();
     } finally {
@@ -923,11 +936,13 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private async clearShellCache() {
-    if (this.flavor.hosted) return;
+    if (this.flavor.hosted || typeof caches === "undefined") return;
     try {
       const keys = await caches.keys();
       await Promise.all(keys.filter((k) => k.startsWith("tentacle-")).map((k) => caches.delete(k)));
-    } catch {}
+    } catch (error) {
+      console.warn("tentacle-viewer: failed to delete the app cache", error);
+    }
   }
 
   private openRelaySettings() {

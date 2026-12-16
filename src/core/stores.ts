@@ -17,7 +17,7 @@ import {
 import { type NostrEvent } from "../types";
 
 function openDatabase(): Promise<IDBDatabase | null> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     try {
       const req = indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
@@ -30,9 +30,9 @@ function openDatabase(): Promise<IDBDatabase | null> {
           db.createObjectStore("lists", { keyPath: "pubkey" });
       };
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
-    } catch {
-      resolve(null);
+      req.onerror = () => reject(req.error);
+    } catch (error) {
+      failOpen(error, resolve, reject);
     }
   });
 }
@@ -120,15 +120,15 @@ function pruneStoreInTx<T extends { pubkey: string }>(
 }
 
 function clearStores(db: IDBDatabase, names: string[]): Promise<void> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     try {
       const tx = db.transaction(names, "readwrite");
       names.forEach((name) => tx.objectStore(name).clear());
       tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-      tx.onabort = () => resolve();
-    } catch {
-      resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    } catch (error) {
+      reject(error);
     }
   });
 }
@@ -197,7 +197,7 @@ abstract class BaseStore {
   }
 
   protected open(): Promise<IDBDatabase | null> {
-    if (!this.db) this.db = openDatabase();
+    if (!this.db) this.db = openDatabase().catch((error: unknown) => noteOpenError(this, error));
     return this.db;
   }
 }
@@ -290,8 +290,8 @@ export class RelayListStore extends BaseStore {
     this.beginClear();
     this.mem.clear();
     const db = await this.open();
-    if (!db) return;
-    await clearStores(db, ["lists"]);
+    if (!db) return warnOpenError(this);
+    await clearStores(db, ["lists"]).catch(warnClearFailure);
   }
 
   protected async prune(): Promise<void> {
@@ -502,8 +502,8 @@ export class ProfileStore extends BaseStore {
     this.mem.clear();
     this.missMem.clear();
     const db = await this.open();
-    if (!db) return;
-    await clearStores(db, ["profiles", "misses"]);
+    if (!db) return warnOpenError(this);
+    await clearStores(db, ["profiles", "misses"]).catch(warnClearFailure);
   }
 
   protected async prune(): Promise<void> {
@@ -527,4 +527,28 @@ export class ProfileStore extends BaseStore {
       this.pruneStore<{ pubkey: string; at: number }>("misses", (r) => r.at ?? 0, MISS_TTL_MS),
     ]);
   }
+}
+
+function warnClearFailure(error: unknown) {
+  console.warn("tentacle-viewer: failed to delete cached data", error);
+}
+
+const openErrors = new WeakMap<object, unknown>();
+
+function noteOpenError(store: object, error: unknown): null {
+  openErrors.set(store, error);
+  return null;
+}
+
+function warnOpenError(store: object) {
+  if (openErrors.has(store)) warnClearFailure(openErrors.get(store));
+}
+
+function failOpen(
+  error: unknown,
+  resolve: (db: IDBDatabase | null) => void,
+  reject: (error: unknown) => void,
+) {
+  if (typeof indexedDB === "undefined") resolve(null);
+  else reject(error);
 }
