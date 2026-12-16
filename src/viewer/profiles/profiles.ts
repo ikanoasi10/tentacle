@@ -35,6 +35,7 @@ export class ProfileControl {
 
   async ensure(pubkey: string) {
     if (this.stopped) return;
+    const generation = this.generation;
     const stale = (fetchedAt: number) => Date.now() - fetchedAt > PROFILE_TTL_MS;
     const firstSight = !this.sessionSeen.has(pubkey);
     if (firstSight) this.sessionSeen.add(pubkey);
@@ -45,14 +46,14 @@ export class ProfileControl {
       return;
     }
     const cached = await this.deps.profiles.load(pubkey);
-    if (this.stopped) return;
+    if (this.stopped || generation !== this.generation) return;
     if (cached) {
       const revalidated = firstSight && this.revalidate(pubkey);
       if (!revalidated && stale(cached.fetchedAt)) this.deps.pool().wantProfiles([pubkey], true);
       return;
     }
     const miss = await this.deps.profiles.missAt(pubkey);
-    if (this.stopped) return;
+    if (this.stopped || generation !== this.generation) return;
     if (miss && Date.now() - miss < MISS_TTL_MS) {
       if (firstSight) this.revalidate(pubkey);
       return;

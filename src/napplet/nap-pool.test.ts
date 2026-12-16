@@ -380,7 +380,7 @@ describe("NapPool mutation-gap coverage", () => {
     expect(outbox.subs[0].options?.authors).toEqual([pk(1)]);
   });
 
-  it("queries a wanted profile once until forced or cleared", async () => {
+  it("queries a settled profile again when it is wanted again", async () => {
     const outbox = new FakeOutbox();
     outbox.queryImpl = () => [{ event: ev(0, "p1") }];
     const pool = new NapPool(outbox);
@@ -390,19 +390,54 @@ describe("NapPool mutation-gap coverage", () => {
     };
     pool.wantProfiles([pk(1)]);
     await flush();
-    pool.wantProfiles([pk(1)]);
-    await flush();
     expect(outbox.queries.length).toBe(1);
     expect(settled).toBe(1);
-    pool.wantProfiles([pk(1)], true);
+    pool.wantProfiles([pk(1)]);
     await flush();
     expect(outbox.queries.length).toBe(2);
     expect(settled).toBe(2);
-    pool.clearWants();
-    pool.wantProfiles([pk(1)]);
+    pool.wantProfiles([pk(1)], true);
     await flush();
     expect(outbox.queries.length).toBe(3);
     expect(settled).toBe(3);
+    pool.clearWants();
+    pool.wantProfiles([pk(1)]);
+    await flush();
+    expect(outbox.queries.length).toBe(4);
+    expect(settled).toBe(4);
+  });
+
+  it("does not query the same profile twice while a query is in flight", async () => {
+    const outbox = new DeferredOutbox();
+    const pool = new NapPool(outbox);
+    pool.wantProfiles([pk(1)]);
+    pool.wantProfiles([pk(1)]);
+    expect(outbox.queries).toHaveLength(1);
+    outbox.resolveNext([]);
+    await flush();
+  });
+
+  it("clears the settle timer on stop, clearWants, and early completion", async () => {
+    vi.useFakeTimers();
+    try {
+      const hanging = new DeferredOutbox();
+      const stopped = new NapPool(hanging);
+      stopped.wantProfiles([pk(1)]);
+      expect(vi.getTimerCount()).toBe(1);
+      stopped.stop();
+      expect(vi.getTimerCount()).toBe(0);
+      const cleared = new NapPool(hanging);
+      cleared.wantProfiles([pk(2)]);
+      expect(vi.getTimerCount()).toBe(1);
+      cleared.clearWants();
+      expect(vi.getTimerCount()).toBe(0);
+      const done = new NapPool(new FakeOutbox());
+      done.wantProfiles([pk(3)]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("ignores query results that are neither profiles nor relay lists", async () => {

@@ -254,6 +254,13 @@ describe("ProfileStore IndexedDB round-trip", () => {
     expect(Math.abs((at as number) - Date.now())).toBeLessThan(10000);
   });
 
+  it("does not record a miss for a pubkey that already has a profile", async () => {
+    const a = new ProfileStore();
+    a.put(profFor("rt-have", "ev-h", 100, "hana"));
+    await a.putMiss("rt-have");
+    expect(await a.missAt("rt-have")).toBeUndefined();
+  });
+
   it("clears the miss record once a profile arrives", async () => {
     const a = new ProfileStore();
     await a.putMiss("rt-clear");

@@ -48,4 +48,32 @@ describe("ProfileControl drainAwaiting", () => {
     control.cancel();
     expect(control.drainAwaiting(["a".repeat(64)])).toEqual([]);
   });
+
+  it("does not revive awaiting when ensure resumes after cancel", async () => {
+    const wanted: string[][] = [];
+    const gate: { resolve: (v: undefined) => void } = { resolve: () => {} };
+    const control = new ProfileControl({
+      profiles: {
+        get: () => undefined,
+        load: () =>
+          new Promise<undefined>((resolve) => {
+            gate.resolve = resolve;
+          }),
+        missAt: async () => undefined,
+      } as unknown as ProfileStore,
+      relayLists: {} as RelayListStore,
+      pool: () =>
+        ({
+          wantProfiles: (pks: string[]) => wanted.push(pks),
+        }) as unknown as PoolLike,
+      directProfileFetch: () => false,
+      relays: () => [],
+    });
+    const ensuring = control.ensure("a".repeat(64));
+    control.cancel();
+    gate.resolve(undefined);
+    await ensuring;
+    expect(wanted).toEqual([]);
+    expect(control.drainAwaiting(["a".repeat(64)])).toEqual([]);
+  });
 });

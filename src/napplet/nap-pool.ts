@@ -135,6 +135,7 @@ export class NapPool implements PoolLike {
         const settle = () => {
           if (settleState.settled || gen !== this.generation) return;
           settleState.settled = true;
+          chunk.forEach((pk) => this.wantedProfiles.delete(pk));
           this.onProfileSettled(chunk);
         };
         const deadline = new Promise<void>((resolve) => {

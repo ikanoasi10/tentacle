@@ -382,7 +382,10 @@ export class RelayPool implements PoolLike {
       chunk: authors.slice(i * PROFILE_CHUNK, (i + 1) * PROFILE_CHUNK),
     }));
   }
-  private profileSubs = new Map<RelayConnection, { issued: Set<string>; eosed: Set<string> }>();
+  private profileSubs = new Map<
+    RelayConnection,
+    { issued: Set<string>; eosed: Set<string>; authors: Set<string> }
+  >();
   private profileTimer: number | undefined;
   private profilePending = new Map<string, { at: number; issued: boolean } | undefined>();
   private profileSettleTimer: number | undefined;
@@ -428,7 +431,11 @@ export class RelayPool implements PoolLike {
       if (force && this.profileAuthorSet.delete(pk)) {
         this.profileAuthors.splice(this.profileAuthors.indexOf(pk), 1);
       }
-      if (this.profileAuthorSet.has(pk)) return acc;
+      if (this.profileAuthorSet.has(pk)) {
+        if (this.profilePending.has(pk)) return acc;
+        this.profilePending.set(pk, undefined);
+        return true;
+      }
       this.profileAuthorSet.add(pk);
       this.profileAuthors.push(pk);
       this.profilePending.set(pk, undefined);
@@ -513,9 +520,9 @@ export class RelayPool implements PoolLike {
       if (pending === undefined)
         this.profilePending.set(pk, { at: now, issued: issuedAuthors.has(pk) });
       else if (!pending.issued && issuedAuthors.has(pk))
-        this.profilePending.set(pk, { at: pending.at, issued: true });
+        this.profilePending.set(pk, { at: now, issued: true });
     });
-    this.profileSubs.set(conn, { issued, eosed: new Set() });
+    this.profileSubs.set(conn, { issued, eosed: new Set(), authors: issuedAuthors });
     this.scheduleProfileSettleDeadline();
     this.checkProfileSettled();
   }
@@ -663,8 +670,11 @@ export class RelayPool implements PoolLike {
       return st !== undefined && [...st.issued].every((id) => st.eosed.has(id));
     });
     if (open.length > 0 && settled) {
+      const currentAuthors = new Set(
+        open.flatMap((conn) => [...(this.profileSubs.get(conn)?.authors ?? [])]),
+      );
       const pubkeys = [...this.profilePending]
-        .filter(([, pending]) => pending?.issued)
+        .filter(([pk, pending]) => pending?.issued && currentAuthors.has(pk))
         .map(([pk]) => pk);
       pubkeys.forEach((pk) => this.profilePending.delete(pk));
       this.scheduleProfileSettleDeadline();

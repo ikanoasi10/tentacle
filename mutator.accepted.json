@@ -325,7 +325,7 @@
   },
   "1w0fg6zdt6n": {
     "reason": "skipping the plan cache only recomputes the identical plan; the difference is performance, not behavior",
-    "where": "src/core/pool.ts:478:9 cached && cached.generation === this.planGeneration -> false"
+    "where": "src/core/pool.ts:485:9 cached && cached.generation === this.planGeneration -> false"
   },
   "1wdyze7czlm": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
@@ -341,7 +341,7 @@
   },
   "1xkjrpptrbb": {
     "reason": "the url comes from the map's own keys in the same synchronous pass, so the entry always exists",
-    "where": "src/core/pool.ts:405:32 this.connections.get(url)?.close() -> this.connections.get(url).close()"
+    "where": "src/core/pool.ts:411:32 this.connections.get(url)?.close() -> this.connections.get(url).close()"
   },
   "1yhc5ehkg78": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put, so neither arm is observable",
@@ -357,7 +357,7 @@
   },
   "1zpa00vm91a": {
     "reason": "reaction allowance is allocated last and sendReactionReq rechecks plan and targets, so counting a need when only one side holds changes no issued subscription",
-    "where": "src/core/pool.ts:490:14 this.plan.reactions && this.reactionTargets.length -> (this.plan.reactions || this.reactionTargets.length)"
+    "where": "src/core/pool.ts:497:14 this.plan.reactions && this.reactionTargets.length -> (this.plan.reactions || this.reactionTargets.length)"
   },
   "20hkzheoha8": {
     "reason": "clearStores catches the null-database transaction throw and resolves, exactly as the early return does",
@@ -613,7 +613,7 @@
   },
   "e40cjpwaa7": {
     "reason": "react is the lowest-priority allowance, computed after main, meta and prof, and sendReactionReq is gated on having targets: with no targets it returns regardless of the allowance and with targets the need is 1 either way",
-    "where": "src/core/pool.ts:490:14 this.reactionTargets.length ? 1 : 0 -> true ? 1 : 0"
+    "where": "src/core/pool.ts:497:14 this.reactionTargets.length ? 1 : 0 -> true ? 1 : 0"
   },
   "ert8ewjlq0": {
     "reason": "at exactly 180 degrees both ramp directions reach the same endpoint and the antipodal direction is arbitrary",
