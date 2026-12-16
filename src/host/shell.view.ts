@@ -4,11 +4,15 @@ import { hostCss } from "./host.css";
 import { panelContentHtml } from "./panel/panel.view";
 
 export function hostShellHtml(relayListOnly = false, hint = ""): string {
-  const relayLabel = relayListOnly ? t().relayList : t().relaySettings;
   return `<style>${hostCss}</style>
     <div class="emptystage"><div class="empty"><div class="brand">Tentacle</div><div class="hint">${hint}</div></div></div>
     <tentacle-viewer></tentacle-viewer>
-    <div class="hoststage booting">
+    ${hostStageHtml(relayListOnly)}`;
+}
+
+export function hostStageHtml(relayListOnly = false): string {
+  const relayLabel = relayListOnly ? t().relayList : t().relaySettings;
+  return `<div class="hoststage booting">
       <div class="bombbar"></div>
       <div class="portal-anchor"></div>
       <div class="feedbar"></div>

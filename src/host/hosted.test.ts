@@ -90,6 +90,58 @@ describe("napplet host", () => {
     el.remove();
   });
 
+  it("wires every corner where outerHTML cannot be assigned", async () => {
+    defineHost(
+      {
+        settingsStore: memoryStore,
+        initialSettings: {
+          relays: [
+            { url: "wss://relay-a.example.com", on: true },
+            { url: "wss://relay-b.example.com", on: true },
+            { url: "wss://relay-c.example.com", on: true },
+          ],
+          positions: {},
+          dataSaver: true,
+        },
+        hasStorage: true,
+        login: { launch: () => {} },
+      },
+      undefined,
+      "tentacle-host-webkit",
+    );
+    const proto = Element.prototype;
+    const desc = Object.getOwnPropertyDescriptor(proto, "outerHTML");
+    Object.defineProperty(proto, "outerHTML", {
+      configurable: true,
+      get: desc?.get,
+      set() {
+        throw new Error("NoModificationAllowedError");
+      },
+    });
+    const el = document.createElement("tentacle-host-webkit");
+    try {
+      el.setAttribute("lang", "ja");
+      document.body.appendChild(el);
+      await flush();
+      el.setAttribute("lang", "en");
+      await flush();
+      const root = el.shadowRoot;
+      expect(root?.querySelectorAll(".hoststage")).toHaveLength(1);
+      expect(root?.querySelectorAll(".emptystage")).toHaveLength(1);
+      expect(root?.querySelector(".feedbar ui-popover")).not.toBeNull();
+      expect(root?.querySelector(".themebar ui-popover")).not.toBeNull();
+      expect(root?.querySelector(".toolbar .toolbtn")).not.toBeNull();
+      expect(root?.querySelector(".bombbtn")).not.toBeNull();
+      expect(root?.querySelectorAll(".chip")).toHaveLength(3);
+      expect(root?.querySelector(".addbox")).not.toBeNull();
+      expect((root?.querySelector(".import") as HTMLElement | null)?.hidden).toBe(false);
+      expect((root?.querySelector(".hint") as HTMLElement | null)?.hidden).toBe(true);
+    } finally {
+      if (desc) Object.defineProperty(proto, "outerHTML", desc);
+      el.remove();
+    }
+  });
+
   it("shows the bomb when the shell offers storage", async () => {
     defineHost(
       {

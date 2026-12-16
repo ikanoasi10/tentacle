@@ -18,7 +18,7 @@ import { FeedControl } from "./feed/feed";
 import { SettingsPanel } from "./panel/panel";
 import { RelayControl } from "./relays/relays";
 import { emptySettings, onRelays, type Settings, type SettingsStore } from "./settings";
-import { hostShellHtml } from "./shell.view";
+import { hostShellHtml, hostStageHtml } from "./shell.view";
 import { ThemeControl } from "./theme/theme";
 
 export interface HostConfig {
@@ -241,18 +241,19 @@ export class TentacleHost extends HTMLElement {
     const transform = stage.style.transform;
     const eggOn = this.egg?.on ?? false;
     const viewer = this.viewer;
-    stage.outerHTML = hostShellHtml(
-      !!this.config.relayListOnly,
-      this.config.relayListOnly ? "" : t().emptyHint,
-    ).replace(
-      /<style>[\s\S]*?<\/style>\s*<div class="emptystage">[\s\S]*?<\/div><\/div><\/div>\s*<tentacle-viewer><\/tentacle-viewer>/,
-      "",
-    );
-    const nextStage = this.root.querySelector(".hoststage");
-    nextStage?.classList.toggle("booting", booting);
-    nextStage?.classList.toggle("loading", loading);
-    nextStage?.classList.toggle("relay-list-only", !!this.config.relayListOnly);
-    if (nextStage) (nextStage as HTMLElement).style.transform = transform;
+    // allow-comment
+    // Do not assign outerHTML here: the stage is a direct child of the
+    // shadow root, and WebKit throws when the parent is not an Element,
+    // which would leave the chrome unwired. Parse and replace instead.
+    const template = document.createElement("template");
+    template.innerHTML = hostStageHtml(!!this.config.relayListOnly);
+    const nextStage = template.content.firstElementChild as HTMLElement | null;
+    if (nextStage) stage.replaceWith(nextStage);
+    const targetStage = nextStage ?? stage;
+    targetStage.classList.toggle("booting", booting);
+    targetStage.classList.toggle("loading", loading);
+    targetStage.classList.toggle("relay-list-only", !!this.config.relayListOnly);
+    targetStage.style.transform = transform;
     this.theme?.stop();
     this.bomb?.stop();
     this.egg?.stop();
