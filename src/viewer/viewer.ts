@@ -89,6 +89,7 @@ export class TentacleViewer extends HTMLElement {
     pool: () => this.pool,
     directProfileFetch: () => !this.flavor.hosted && !this.host.relays,
     relays: () => onRelays(this.settings),
+    onRelayList: (pubkey) => this.wired?.cardStage.authorListUpdated(pubkey),
   });
   private panel: SettingsPanel;
   private identity: IdentityControl;

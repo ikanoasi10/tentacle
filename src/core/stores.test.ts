@@ -66,6 +66,8 @@ describe("authorRelaysForLines", () => {
   it("treats a missing list or an unusable fetchedAt as unknown", () => {
     expect(authorRelaysForLines(undefined, now)).toBeNull();
     expect(authorRelaysForLines(rec(Number.NaN), now)).toBeNull();
+    expect(authorRelaysForLines(rec(now + 1), now)).toBeNull();
+    expect(authorRelaysForLines(rec(Number.POSITIVE_INFINITY), now)).toBeNull();
   });
 
   it("keeps a fresh empty list known, so every delivered edge is weak", () => {
@@ -354,6 +356,46 @@ describe("RelayListStore IndexedDB round-trip", () => {
     await vi.waitFor(() => expect(b.get("rt-old-list")?.relays).toEqual(["wss://new.example.com"]));
     const c = new RelayListStore();
     expect((await c.load("rt-old-list"))?.relays).toEqual(["wss://new.example.com"]);
+  });
+
+  it("refreshes fetchedAt when the same list version is fetched again", async () => {
+    const start = Date.now();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(start);
+    try {
+      const store = new RelayListStore();
+      const ev = listEv("rt-refetch", "ev-l", 100, [["r", "wss://w1.example.com"]]);
+      store.put(ev);
+      await flush();
+      const eightDays = 8 * 24 * 3600 * 1000;
+      expect(authorRelaysForLines(store.get("rt-refetch"), start + eightDays)).toBeNull();
+      nowSpy.mockReturnValue(start + eightDays);
+      store.put(ev);
+      expect(store.get("rt-refetch")?.fetchedAt).toBe(start + eightDays);
+      expect(authorRelaysForLines(store.get("rt-refetch"), start + eightDays)).toEqual(
+        new Set(["wss://w1.example.com"]),
+      );
+      await vi.waitFor(async () =>
+        expect((await new RelayListStore().load("rt-refetch"))?.fetchedAt).toBe(start + eightDays),
+      );
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("does not refresh fetchedAt when an older list version arrives again", async () => {
+    const start = Date.now();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(start);
+    try {
+      const store = new RelayListStore();
+      store.put(listEv("rt-older", "ev-new", 200, [["r", "wss://new.example.com"]]));
+      await flush();
+      nowSpy.mockReturnValue(start + 8 * 24 * 3600 * 1000);
+      store.put(listEv("rt-older", "ev-old", 100, [["r", "wss://old.example.com"]]));
+      expect(store.get("rt-older")?.fetchedAt).toBe(start);
+      expect(store.get("rt-older")?.relays).toEqual(["wss://new.example.com"]);
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 
   it("ignores events that are not kind:10002", () => {

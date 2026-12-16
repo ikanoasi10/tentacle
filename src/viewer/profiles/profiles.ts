@@ -15,6 +15,7 @@ export interface ProfileDeps {
   pool: () => PoolLike;
   directProfileFetch: () => boolean;
   relays: () => string[];
+  onRelayList?: (pubkey: string) => void;
 }
 
 export class ProfileControl {
@@ -120,11 +121,13 @@ export class ProfileControl {
       const [pk, ...rest] = pks;
       if (pk === undefined) return;
       const rec = this.deps.relayLists.get(pk) ?? (await this.deps.relayLists.load(pk));
-      if (rec)
+      if (rec) {
         listMap.set(pk, {
           relays: rec.relays,
           fresh: Date.now() - rec.fetchedAt <= PROFILE_TTL_MS,
         });
+        this.deps.onRelayList?.(pk);
+      }
       await fill(rest);
     };
     await fill(pubkeys);
@@ -137,7 +140,9 @@ export class ProfileControl {
       },
       listMap,
       (ev) => {
-        if (generation === this.generation) this.deps.relayLists.put(ev);
+        if (generation !== this.generation) return;
+        this.deps.relayLists.put(ev);
+        this.deps.onRelayList?.(ev.pubkey);
       },
     );
   }

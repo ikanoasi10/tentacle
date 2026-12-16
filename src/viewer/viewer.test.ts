@@ -154,6 +154,7 @@ beforeEach(() => {
     }) as MediaQueryList;
 });
 
+import { DB_NAME, DB_VERSION } from "../constants";
 import { t } from "../core/i18n";
 import { installJsdomStubs } from "./test-stubs";
 
@@ -407,6 +408,80 @@ describe("TentacleViewer profile revalidation", () => {
     await sleep(6000);
     driveOneShots();
     expect(oneShots().length).toBe(before);
+  }, 20000);
+});
+
+describe("TentacleViewer author list freshness", () => {
+  it("does not weaken lines for a list fetched over 7 days ago, but does for a fresh one", async () => {
+    const stale = makeAuthor();
+    const fresh = makeAuthor();
+    const now = Date.now();
+    const eightDays = 8 * 24 * 3600 * 1000;
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains("profiles"))
+          db.createObjectStore("profiles", { keyPath: "pubkey" });
+        if (!db.objectStoreNames.contains("misses"))
+          db.createObjectStore("misses", { keyPath: "pubkey" });
+        if (!db.objectStoreNames.contains("lists"))
+          db.createObjectStore("lists", { keyPath: "pubkey" });
+      };
+      req.onerror = () => reject(req.error);
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(["profiles", "lists"], "readwrite");
+        const seed = (a: Author, fetchedAt: number, name: string) => {
+          tx.objectStore("profiles").put({
+            pubkey: a.pk,
+            name,
+            createdAt: Math.floor(now / 1000),
+            eventId: `prof-${name}`,
+            fetchedAt: now,
+          });
+          tx.objectStore("lists").put({
+            pubkey: a.pk,
+            relays: ["wss://r0.example.com"],
+            createdAt: Math.floor(fetchedAt / 1000),
+            eventId: `list-${name}`,
+            fetchedAt,
+          });
+        };
+        seed(stale, now - eightDays, "Stale");
+        seed(fresh, now, "Fresh");
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+    });
+    const { el, sockets } = await mount(2);
+    const body = "a post long enough to stay on screen while its lines are checked here";
+    const firstStale = signed(stale, 1, body);
+    const firstFresh = signed(fresh, 1, body);
+    for (const ev of [firstStale, firstFresh]) {
+      sockets[0].push(["EVENT", "tentacle-main", ev]);
+      sockets[1].push(["EVENT", "tentacle-main", ev]);
+    }
+    await waitFor(() => cards(el).length === 2);
+    await waitFor(() => FakeWS.instances.length > 2);
+    const secondStale = signed(stale, 1, `${body} again`);
+    const secondFresh = signed(fresh, 1, `${body} again`);
+    for (const ev of [secondStale, secondFresh]) {
+      sockets[0].push(["EVENT", "tentacle-main", ev]);
+      sockets[1].push(["EVENT", "tentacle-main", ev]);
+    }
+    const edgesOf = (id: string) =>
+      el.shadowRoot?.querySelectorAll(`svg.edges path[data-card="${id}"]`) ?? [];
+    await waitFor(() => edgesOf(secondStale.id).length === 2);
+    await waitFor(() => edgesOf(secondFresh.id).length === 2);
+    expect([...edgesOf(secondStale.id)].filter((p) => p.classList.contains("weak"))).toEqual([]);
+    expect([...edgesOf(secondStale.id)].filter((p) => p.classList.contains("dotted"))).toEqual([]);
+    const freshWeak = [...edgesOf(secondFresh.id)].filter((p) => p.classList.contains("weak"));
+    expect(freshWeak.length).toBe(1);
+    expect(freshWeak[0].getAttribute("data-relay")).toBe("wss://r1.example.com");
   }, 20000);
 });
 
