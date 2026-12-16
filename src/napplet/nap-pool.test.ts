@@ -885,3 +885,189 @@ describe("NapPool live plan", () => {
     }
   });
 });
+
+describe("NapPool expiration on arrival", () => {
+  const withExpiration = (event: NostrEvent, expiration: string): NostrEvent => ({
+    ...event,
+    tags: [...event.tags, ["expiration", expiration]],
+  });
+  const now = Math.floor(Date.now() / 1000);
+  const expired = (kind: number, id: string, createdAt = 100) =>
+    withExpiration(ev(kind, id, createdAt), String(now - 60));
+  const live = (kind: number, id: string, createdAt = 100) =>
+    withExpiration(ev(kind, id, createdAt), String(now + 3600));
+
+  it("drops expired notes and deletions from the main subscription", () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    const seen: string[] = [];
+    const statuses: string[] = [];
+    pool.onEvent = (e, relay) => seen.push(`${e.id}:${relay}`);
+    pool.onDelete = (id) => seen.push(`delete:${id}`);
+    pool.onStatus = (url) => statuses.push(url);
+    pool.setRelays(["wss://a.example.com"]);
+    const deletion = expired(5, "del-expired");
+    deletion.tags = [
+      ["e", "target"],
+      ["expiration", String(now - 60)],
+    ];
+    outbox.push({
+      event: expired(1, "note-expired"),
+      sidecar: { relayHints: ["wss://a.example.com"] },
+    });
+    outbox.push({ event: deletion });
+    expect(seen).toEqual([]);
+    expect(statuses).toEqual([]);
+    outbox.push({
+      event: live(1, "note-live"),
+      sidecar: { relayHints: ["wss://a.example.com"] },
+    });
+    expect(seen).toEqual(["note-live:wss://a.example.com"]);
+    expect(statuses).toEqual(["wss://a.example.com"]);
+  });
+
+  it("drops expired profiles and relay lists from profile wants", async () => {
+    const outbox = new FakeOutbox();
+    outbox.queryImpl = () => [
+      { event: expired(0, "profile-expired") },
+      { event: expired(10002, "list-expired") },
+      { event: live(0, "profile-live") },
+      { event: live(10002, "list-live") },
+    ];
+    const pool = new NapPool(outbox);
+    const seen: string[] = [];
+    pool.onProfile = (e) => seen.push(`profile:${e.id}`);
+    pool.onRelayList = (e) => seen.push(`list:${e.id}`);
+    pool.wantProfiles(["a".repeat(64)]);
+    await flush();
+    expect(seen).toEqual(["profile:profile-live", "list:list-live"]);
+  });
+
+  it("does not let an expired newer contacts or relay list win", async () => {
+    const outbox = new FakeOutbox();
+    outbox.queryImpl = (filters) => {
+      const kind = (filters[0].kinds as number[])[0];
+      return [
+        { event: expired(kind, `expired-${kind}`, 200) },
+        { event: live(kind, `live-${kind}`, 100) },
+      ];
+    };
+    const pool = new NapPool(outbox);
+    const seen: string[] = [];
+    pool.onContacts = (e) => seen.push(e.id);
+    pool.onRelayList = (e) => seen.push(e.id);
+    pool.wantContacts("a".repeat(64));
+    pool.wantRelayList("a".repeat(64));
+    await flush();
+    expect(seen.sort()).toEqual(["live-10002", "live-3"]);
+  });
+
+  it("drops a hintless expired note instead of attributing it to the unknown relay", () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    const seen: string[] = [];
+    pool.onEvent = (e, relay) => seen.push(`${e.id}:${relay}`);
+    pool.setRelays([]);
+    outbox.push({ event: expired(1, "note-expired-hintless") });
+    expect(seen).toEqual([]);
+    outbox.push({ event: live(1, "note-live-hintless") });
+    expect(seen).toEqual([`note-live-hintless:${UNKNOWN_RELAY}`]);
+  });
+
+  it("settles profile wants when only expired profiles and lists arrive", async () => {
+    const outbox = new FakeOutbox();
+    outbox.queryImpl = () => [
+      { event: expired(0, "profile-expired-only") },
+      { event: expired(10002, "list-expired-only") },
+    ];
+    const pool = new NapPool(outbox);
+    const seen: string[] = [];
+    let settled = false;
+    pool.onProfile = (e) => seen.push(e.id);
+    pool.onRelayList = (e) => seen.push(e.id);
+    pool.onProfileSettled = () => {
+      settled = true;
+    };
+    pool.wantProfiles(["a".repeat(64)]);
+    await flush();
+    expect(seen).toEqual([]);
+    expect(settled).toBe(true);
+  });
+
+  it("keeps a live contacts or relay list when an expired newer one arrives after it", async () => {
+    const outbox = new FakeOutbox();
+    outbox.queryImpl = (filters) => {
+      const kind = (filters[0].kinds as number[])[0];
+      return [
+        { event: live(kind, `live-first-${kind}`, 100) },
+        { event: expired(kind, `expired-later-${kind}`, 200) },
+      ];
+    };
+    const pool = new NapPool(outbox);
+    const seen: string[] = [];
+    pool.onContacts = (e) => seen.push(e.id);
+    pool.onRelayList = (e) => seen.push(e.id);
+    pool.wantContacts("a".repeat(64));
+    pool.wantRelayList("a".repeat(64));
+    await flush();
+    expect(seen.sort()).toEqual(["live-first-10002", "live-first-3"]);
+  });
+
+  it("delivers nothing when only expired contacts and relay lists arrive", async () => {
+    const outbox = new FakeOutbox();
+    outbox.queryImpl = (filters) => {
+      const kind = (filters[0].kinds as number[])[0];
+      return [{ event: expired(kind, `expired-only-${kind}`, 200) }];
+    };
+    const pool = new NapPool(outbox);
+    const seen: string[] = [];
+    pool.onContacts = (e) => seen.push(e.id);
+    pool.onRelayList = (e) => seen.push(e.id);
+    pool.wantContacts("a".repeat(64));
+    pool.wantRelayList("a".repeat(64));
+    await flush();
+    expect(seen).toEqual([]);
+  });
+
+  it("drops expired reactions from the reaction subscription", async () => {
+    vi.useFakeTimers();
+    try {
+      const outbox = new FakeOutbox();
+      const pool = new NapPool(outbox);
+      const seen: string[] = [];
+      pool.onReaction = (e) => seen.push(e.id);
+      pool.setRelays([]);
+      pool.setReactionTargets(["a".repeat(64)]);
+      await vi.advanceTimersByTimeAsync(400);
+      outbox.push({ event: expired(7, "reaction-expired") });
+      expect(seen).toEqual([]);
+      outbox.push({ event: live(7, "reaction-live") });
+      expect(seen).toEqual(["reaction-live"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("NapPool profile wants", () => {
+  it("re-queries a wanted profile only when forced", async () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    pool.wantProfiles(["a".repeat(64)]);
+    pool.wantProfiles(["a".repeat(64)]);
+    expect(outbox.queries).toHaveLength(1);
+    pool.wantProfiles(["a".repeat(64)], true);
+    expect(outbox.queries).toHaveLength(2);
+    await flush();
+  });
+
+  it("forgets wanted profiles on clearWants so they can be requested again", async () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    pool.wantProfiles(["a".repeat(64)]);
+    pool.clearWants();
+    pool.wantProfiles(["a".repeat(64)]);
+    expect(outbox.queries).toHaveLength(2);
+    await flush();
+  });
+});

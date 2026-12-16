@@ -3,7 +3,7 @@ import { hex64 } from "../test-helpers";
 
 import { neventEncode, noteEncode } from "nostr-tools/nip19";
 
-import { contentWarning, hasQuoteTag, parseImeta } from "./text";
+import { contentWarning, expirationAt, hasQuoteTag, isExpiredAt, parseImeta } from "./text";
 
 import { type NostrEvent } from "../types";
 
@@ -22,6 +22,98 @@ describe("contentWarning (NIP-36)", () => {
 
   it("returns an empty string when the tag has no reason", () => {
     expect(contentWarning(ev([["content-warning"]]))).toBe("");
+  });
+});
+
+describe("isExpiredAt (NIP-40)", () => {
+  it("is false without an expiration tag and before the timestamp", () => {
+    expect(isExpiredAt(ev([["t", "nostr"]]), 1000)).toBe(false);
+    expect(isExpiredAt(ev([["expiration", "1001"]]), 1000)).toBe(false);
+  });
+
+  it("is true at and after the timestamp", () => {
+    expect(isExpiredAt(ev([["expiration", "1000"]]), 1000)).toBe(true);
+    expect(isExpiredAt(ev([["expiration", "999"]]), 1000)).toBe(true);
+    expect(isExpiredAt(ev([["expiration", "0001000"]]), 1000)).toBe(true);
+  });
+
+  it("lets any elapsed expiration tag expire the event", () => {
+    expect(
+      isExpiredAt(
+        ev([
+          ["expiration", "2000"],
+          ["expiration", "1000"],
+        ]),
+        1000,
+      ),
+    ).toBe(true);
+    expect(
+      isExpiredAt(
+        ev([
+          ["expiration", "2000"],
+          ["expiration", "3000"],
+        ]),
+        1000,
+      ),
+    ).toBe(false);
+  });
+
+  it("ignores malformed expiration tags", () => {
+    const malformed = [
+      ["expiration"],
+      ["expiration", ""],
+      ["expiration", "soon"],
+      ["expiration", "-1"],
+      ["expiration", "+1"],
+      ["expiration", "1.5"],
+      ["expiration", "1e3"],
+      ["expiration", " 1"],
+      ["expiration", "1 "],
+      ["expiration", "1x"],
+      ["expiration", "x1"],
+      ["Expiration", "1"],
+      ["expiration ", "1"],
+    ];
+    malformed.forEach((tag) => expect(isExpiredAt(ev([tag]), 1000), tag.join(":")).toBe(false));
+    expect(isExpiredAt(ev([["expiration", 1] as unknown as string[]]), 1000)).toBe(false);
+    expect(isExpiredAt({ ...ev([]), tags: undefined as unknown as string[][] }, 1000)).toBe(false);
+    expect(isExpiredAt(ev([null as unknown as string[]]), 1000)).toBe(false);
+  });
+
+  it("uses the earliest valid tag and ignores malformed tags beside it", () => {
+    expect(
+      expirationAt(
+        ev([
+          ["expiration", "soon"],
+          ["expiration", "3000"],
+          ["expiration", "2000"],
+        ]),
+      ),
+    ).toBe(2000);
+    expect(
+      isExpiredAt(
+        ev([
+          ["expiration", "soon"],
+          ["expiration", "1000"],
+        ]),
+        1000,
+      ),
+    ).toBe(true);
+    expect(
+      isExpiredAt(
+        ev([
+          ["expiration", "1000"],
+          ["expiration", "2000"],
+        ]),
+        1000,
+      ),
+    ).toBe(true);
+    expect(isExpiredAt(ev([["expiration", "1000", "extra"]]), 1000)).toBe(true);
+    expect(expirationAt(ev([["expiration", "soon"]]))).toBeUndefined();
+  });
+
+  it("does not expire a far-future timestamp", () => {
+    expect(isExpiredAt(ev([["expiration", "999999999999999999999"]]), 1000)).toBe(false);
   });
 });
 

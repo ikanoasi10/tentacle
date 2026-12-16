@@ -183,6 +183,26 @@ function relaysOfKind(ev: NostrEvent, kind: "read" | "write"): string[] {
   return [...new Set(urls)];
 }
 
+export function expirationAt(ev: NostrEvent): number | undefined {
+  if (!Array.isArray(ev.tags)) return undefined;
+  return ev.tags.reduce<number | undefined>((earliest, t) => {
+    if (
+      !Array.isArray(t) ||
+      t[0] !== "expiration" ||
+      typeof t[1] !== "string" ||
+      !/^[0-9]+$/.test(t[1])
+    )
+      return earliest;
+    const at = Number(t[1]);
+    return earliest === undefined || at < earliest ? at : earliest;
+  }, undefined);
+}
+
+export function isExpiredAt(ev: NostrEvent, nowSec: number): boolean {
+  const at = expirationAt(ev);
+  return at !== undefined && at <= nowSec;
+}
+
 export function contentWarning(ev: NostrEvent): string | null {
   const tag = ev.tags.find((t) => t[0] === "content-warning");
   if (!tag) return null;
