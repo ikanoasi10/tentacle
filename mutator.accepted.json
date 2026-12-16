@@ -127,6 +127,10 @@
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does",
     "where": "src/viewer/identity.ts:321:5 this.relayListGeneration++ -> this.relayListGeneration--"
   },
+  "1eg4ytsy4zj": {
+    "reason": "a nested setRelays that deletes the entry also bumps the generation, so the outer removal loop returns before reaching this line with a missing entry",
+    "where": "src/core/pool.ts:450:11 conn?.close() -> conn.close()"
+  },
   "1eqkl569o7x": {
     "reason": "looking up a boolean key in the notes map finds nothing, so the reaction is skipped exactly as with a null target",
     "where": "src/core/buzz.ts:121:18 targetId -> true"
@@ -149,7 +153,7 @@
   },
   "1g3510iy08c": {
     "reason": "a socket reports close only once and a fired retry timer is already spent, so no reachable state has a pending retry for this clearTimeout to cancel",
-    "where": "src/core/pool.ts:173:5 window.clearTimeout(this.retry); -> ;"
+    "where": "src/core/pool.ts:174:5 window.clearTimeout(this.retry); -> ;"
   },
   "1gwil0mha9c": {
     "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
@@ -237,7 +241,7 @@
   },
   "1m74z8yercn": {
     "reason": "with a non-positive overflow the splice removes zero items, so always entering the block is a no-op",
-    "where": "src/core/pool.ts:477:9 overflow > 0 -> true"
+    "where": "src/core/pool.ts:484:9 overflow > 0 -> true"
   },
   "1mehkjh0o0p": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put",
@@ -393,7 +397,7 @@
   },
   "21j9m9njsnj": {
     "reason": "at excess 0 the eviction slice is empty either way, so the looser comparison deletes nothing extra",
-    "where": "src/core/pool.ts:392:11 excess > 0 -> excess >= 0"
+    "where": "src/core/pool.ts:395:11 excess > 0 -> excess >= 0"
   },
   "21qcw9hwpug": {
     "reason": "the fallback applies only when no relay hints exist, and hintless deliveries are treated as the unknown relay whatever string stands there",
@@ -442,10 +446,6 @@
   "268194qozdl": {
     "reason": "an open connection always has a profile subscription entry, so the fallback array is never spread",
     "where": "src/core/pool.ts:677:63 [] -> [\"Stryker was here!\"]"
-  },
-  "26c53h3f9cd": {
-    "reason": "a nested setRelays that deletes the entry also bumps the generation, so the outer removal loop returns before reaching this line with a missing entry",
-    "where": "src/core/pool.ts:450:11 conn?.close() -> conn.close()"
   },
   "26ldb0wrf1m": {
     "reason": "with zero relays the distribution is an empty array either way, since Array.from with length zero ignores the division",
@@ -806,6 +806,10 @@
   "w2hgwowg08": {
     "reason": "the deadline timer is only armed for stamped authors and is cleared or re-armed on every reset, so expiry always has an expired author; an empty settled call would be a no-op for the viewer anyway",
     "where": "src/core/pool.ts:665:9 expired.length > 0 -> expired.length >= 0"
+  },
+  "whman0791l": {
+    "reason": "the generation is only compared for equality with a value captured before any nested call, so decrementing invalidates the outer call exactly as incrementing does",
+    "where": "src/core/pool.ts:442:24 ++this.relaysGeneration -> --this.relaysGeneration"
   },
   "wlgemoqfvg": {
     "reason": "the timer already fired, so retaining its handle in the set only keeps a dead entry until stop or clearWants",

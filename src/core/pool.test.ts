@@ -1892,6 +1892,26 @@ describe("RelayPool connection lifecycle", () => {
     }
   });
 
+  it("reissues profile subscriptions when a nested relay change has no delta", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
+    const [ws1, ws2] = FakeWS.instances;
+    open(ws1);
+    open(ws2);
+    pool.wantProfiles([PK_A]);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(profReqs(ws2)).toHaveLength(1);
+    pool.onStatus = (url, st) => {
+      if (url === "wss://r1.example.com" && st === "closed") pool.setRelays(["wss://r2.example.com"]);
+    };
+    pool.setRelays([]);
+    expect(pool.statusOf("wss://r2.example.com")).toBe("open");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(profReqs(ws2)).toHaveLength(2);
+    pool.setRelays([]);
+  });
+
   it("resets profile settling when a connecting timeout leaves no open relay", async () => {
     FakeWS.instances = [];
     const pool = new RelayPool();

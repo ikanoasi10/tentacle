@@ -455,7 +455,7 @@ export class RelayPool implements PoolLike {
       this.connections.set(url, conn);
       conn.connect();
     });
-    if (generation === this.relaysGeneration && removed.length + added.length > 0) {
+    if (removed.length + added.length > 0) {
       this.invalidatePlans();
       this.scheduleProfileSubs();
     }
