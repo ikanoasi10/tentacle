@@ -23,10 +23,6 @@
     "reason": "at zero excess the victim slice is empty, so entering the eviction path returns every entry unchanged",
     "where": "src/core/buzz.ts:266:7 excess <= 0 -> false"
   },
-  "13z7ed97ucx": {
-    "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
-    "where": "src/viewer/identity.ts:325:56 \"tried\" -> \"\""
-  },
   "143tqupa5bs": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put",
     "where": "src/core/stores.ts:364:50 generation !== this.generation || this.mem.get(ev.pubkey) !== rec -> false"
@@ -54,6 +50,10 @@
   "15fs98f0lca": {
     "reason": "a real AUTH event id is a sha256 hex string the placeholder can never equal, and the field is overwritten by the first challenge",
     "where": "src/core/pool.ts:37:16 \"\" -> \"Stryker was here!\""
+  },
+  "15rpeu9zy82": {
+    "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
+    "where": "src/viewer/identity.ts:294:56 \"tried\" -> \"\""
   },
   "15zwbvrx3mw": {
     "reason": "memory is trimmed to the cap on every insertion and this branch only replaces the same key, so this trim can never evict",
@@ -106,10 +106,6 @@
   "1ahbbipwjwj": {
     "reason": "every pubkey change or clearing increments contactsGeneration, so a lookup finishing for a different pubkey already fails the generation check",
     "where": "src/viewer/identity.ts:260:51 this.settings.pubkey !== pk -> false"
-  },
-  "1akffrum6ym": {
-    "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
-    "where": "src/viewer/identity.ts:136:56 \"tried\" -> \"\""
   },
   "1aupsxjvt58": {
     "reason": "memory is trimmed to the cap on every insertion and this branch only replaces the same key, so this trim can never evict",
@@ -179,10 +175,6 @@
     "reason": "the tombstone added on the same path blocks any later push of this id before the pending lookup, and the cleared timer cannot release it, so the stale entry is unreachable",
     "where": "src/core/aggregator.ts:132:7 this.pending.delete(id); -> ;"
   },
-  "1j6nisv4p3c": {
-    "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
-    "where": "src/viewer/identity.ts:294:58 \"tried\" -> \"\""
-  },
   "1ju35zvdg7b": {
     "reason": "the guard at the top of the same callback already returned on generation mismatch, so this equality always holds here",
     "where": "src/core/stores.ts:383:13 generation === this.generation -> true"
@@ -194,6 +186,10 @@
   "1k39e9lybdz": {
     "reason": "the resolver result is consumed with a nullish fallback, so null and undefined behave identically",
     "where": "src/core/aggregator.ts:16:90 () => null -> () => undefined"
+  },
+  "1kc6icxg80j": {
+    "reason": "a generation mismatch implies clear already emptied memory so the memory-identity arm returns, and a null database throws into the empty catch",
+    "where": "src/core/stores.ts:364:11 !db || generation !== this.generation -> false"
   },
   "1kfj30ogxbs": {
     "reason": "the only difference is +0 versus -0, which no rendering or arithmetic consumer can observe",
@@ -299,9 +295,17 @@
     "reason": "at or under the cap there is no overflow to prune, so entering the prune path deletes nothing and returns the same result",
     "where": "src/core/stores.ts:67:7 mem.size <= STORE_CACHE_CAP -> false"
   },
+  "1s66kg8g40k": {
+    "reason": "the guard above returns unless the pubkey is still pk and no await intervenes, so this arm is always true here",
+    "where": "src/viewer/identity.ts:265:9 this.settings.pubkey === pk -> true"
+  },
   "1sgqhxcl1e8": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
     "where": "src/viewer/identity.ts:294:30 \"tried\" -> \"\""
+  },
+  "1srg09o6tfw": {
+    "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
+    "where": "src/viewer/identity.ts:208:22 \"tried\" -> \"\""
   },
   "1u7wh0rx9kv": {
     "reason": "the placeholder string joins the field list and is destructured as a pair whose key is S, a key no reader looks up",
@@ -322,6 +326,10 @@
   "1w0fg6zdt6n": {
     "reason": "skipping the plan cache only recomputes the identical plan; the difference is performance, not behavior",
     "where": "src/core/pool.ts:471:9 cached && cached.generation === this.planGeneration -> false"
+  },
+  "1wdyze7czlm": {
+    "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
+    "where": "src/viewer/identity.ts:135:56 \"tried\" -> \"\""
   },
   "1wecvlz1gid": {
     "reason": "with no open connection the timer only calls sendReactionReq on connections that return at once, and the next open issues the reaction req",
@@ -367,6 +375,10 @@
     "reason": "the fallback applies only when no relay hints exist, and hintless deliveries are treated as the unknown relay whatever string stands there",
     "where": "src/napplet/nap-pool.ts:243:61 [] -> [\"Stryker was here!\"]"
   },
+  "21yq9mkm3xk": {
+    "reason": "the guard above returns unless the pubkey is still pk and no await intervenes, so this arm is always true here",
+    "where": "src/viewer/identity.ts:266:9 this.settings.pubkey === pk -> true"
+  },
   "220wtrb07e5": {
     "reason": "REPO_URL is unset in every environment the mutator runs in, so the condition is always falsy there and forcing it false is indistinguishable",
     "where": "src/constants.ts:105:48 REPO_URL -> false"
@@ -374,10 +386,6 @@
   "2279l3npui2": {
     "reason": "import phase is only compared against idle/awaiting, so an empty armed marker is manual-armed and not awaiting identically",
     "where": "src/viewer/identity.ts:317:43 \"armed\" -> \"\""
-  },
-  "22fpdgqeug0": {
-    "reason": "bootstrap is only matched against not-tried and running, so any other string behaves exactly like tried",
-    "where": "src/viewer/identity.ts:208:22 \"tried\" -> \"\""
   },
   "22qlfx5v3xm": {
     "reason": "the tag name imeta contains no space, so including it among the fields changes nothing: the key/value split drops it like any other spaceless field",
@@ -547,6 +555,10 @@
     "reason": "at t=0 the interpolation formula already returns the full arc, so the guard boundary is unobservable",
     "where": "src/viewer/stage.ts:29:7 t <= 0 -> t < 0"
   },
+  "8ri5sc7tp9": {
+    "reason": "a generation mismatch implies clear already emptied memory so the memory-identity arm returns, and a null database throws into the empty catch",
+    "where": "src/core/stores.ts:219:11 !db || generation !== this.generation -> false"
+  },
   "8s43qam9d5": {
     "reason": "an empty cache entry never matches the generation check, so the identical plan is recomputed",
     "where": "src/core/pool.ts:473:30 { generation: this.planGeneration, plan } -> {}"
@@ -634,6 +646,10 @@
   "hmmpzl4peu": {
     "reason": "stop also empties reactionTargets, so a late timer callback subscribes to nothing",
     "where": "src/napplet/nap-pool.ts:84:5 clearTimeout(this.reactionTimer); -> ;"
+  },
+  "i5tjjstqhq": {
+    "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
+    "where": "src/viewer/identity.ts:326:56 \"tried\" -> \"\""
   },
   "iciejnko6p": {
     "reason": "the sentinel is an internal key only ever compared against itself and never displayed, so its exact value is not behavior",

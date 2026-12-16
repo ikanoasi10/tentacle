@@ -1326,6 +1326,40 @@ describe("store mutation churn coverage", () => {
     return { calls, getReqs, releaseOpen: () => releaseOpen() };
   };
 
+  it("serves a cached relay list without waiting for the database to open", async () => {
+    const fake = installFakeDb(true);
+    const store = new RelayListStore();
+    store.put(listEv("hit-list", "ev-hit-l", 100, [["r", "wss://w1.example.com"]]));
+    let done = false;
+    let relays: string[] | undefined;
+    void store.load("hit-list").then((got) => {
+      done = true;
+      relays = got?.relays;
+    });
+    await flush();
+    expect(done).toBe(true);
+    expect(relays).toEqual(["wss://w1.example.com"]);
+    fake.releaseOpen();
+    await flush();
+  });
+
+  it("serves a cached profile without waiting for the database to open", async () => {
+    const fake = installFakeDb(true);
+    const store = new ProfileStore();
+    store.put(profFor("hit-prof", "ev-hit-p", 100, "hana"));
+    let done = false;
+    let name: string | undefined;
+    void store.load("hit-prof").then((got) => {
+      done = true;
+      name = got?.name;
+    });
+    await flush();
+    expect(done).toBe(true);
+    expect(name).toBe("hana");
+    fake.releaseOpen();
+    await flush();
+  });
+
   it("serves no profile or miss while suspended and drops suspended misses", async () => {
     const store = new ProfileStore();
     store.put(profFor("susp-prof", "ev-sp", 100, "sue"));

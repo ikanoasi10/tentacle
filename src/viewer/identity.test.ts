@@ -1278,6 +1278,53 @@ describe("IdentityControl bootstrap state and waiters", () => {
     expect(adds).toHaveLength(2);
     expect(adds.at(-1)).toEqual({ url: "wss://listed.example.com", manual: true });
   });
+
+  it("settles an awaiting import back to armed when bootstrap is already running", async () => {
+    let resolveLookup: (ev: unknown) => void = () => {};
+    lookups.relayListGate = new Promise((resolve) => {
+      resolveLookup = resolve;
+    });
+    const { identity, relayListWants } = harness([]);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    expect(relayListWants).toEqual([PK]);
+    await identity.bootstrapFromLookup(PK);
+    identity.resumeImport();
+    expect(relayListWants).toEqual([PK, PK]);
+    resolveLookup(null);
+    lookups.relayListGate = null;
+    await flush();
+  });
+
+  it("ends bootstrap busy when the pubkey changes during the lookup", async () => {
+    let resolveLookup: (ev: unknown) => void = () => {};
+    lookups.relayListGate = new Promise((resolve) => {
+      resolveLookup = resolve;
+    });
+    const { identity } = harness([]);
+    const boot = identity.bootstrapFromLookup(PK);
+    identity.setPubkey("b".repeat(64));
+    let settled = false;
+    void identity.whenImportSettled().then(() => {
+      settled = true;
+    });
+    await flush();
+    expect(settled).toBe(true);
+    resolveLookup(null);
+    lookups.relayListGate = null;
+    await boot;
+    await flush();
+  });
+
+  it("resumes a manual import kept armed across reset", () => {
+    const { identity, relayListWants } = harness(["wss://own.example.com"]);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    expect(relayListWants).toEqual([PK]);
+    identity.reset();
+    identity.resumeImport();
+    expect(relayListWants).toEqual([PK, PK]);
+  });
 });
 
 describe("IdentityControl manualArmed states", () => {
