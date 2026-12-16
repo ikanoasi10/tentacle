@@ -187,6 +187,117 @@ describe("IdentityControl relay list import", () => {
     expect(adds).toEqual([{ url: "wss://listed.example.com", manual: true }]);
   });
 
+  it("skips local relays on an automatic import but keeps them on a manual import", () => {
+    const { identity, adds } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.applyRelayList(
+      listEv("ev1", 100, ["ws://127.0.0.1:7777", "wss://listed.example.com"]),
+    );
+    expect(adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
+
+    identity.beginImport();
+    identity.setPubkey(PK);
+    identity.applyRelayList(
+      listEv("ev2", 200, ["ws://127.0.0.1:7777", "wss://listed.example.com"]),
+    );
+    expect(adds).toEqual([
+      { url: "wss://listed.example.com", manual: false },
+      { url: "ws://127.0.0.1:7777", manual: true },
+      { url: "wss://listed.example.com", manual: true },
+    ]);
+  });
+
+  it("keeps local relays when a manual import list arrives after the timeout", async () => {
+    vi.stubGlobal("window", globalThis);
+    vi.useFakeTimers();
+    try {
+      const { identity, adds } = harness(["wss://own.example.com"]);
+      identity.beginImport();
+      identity.setPubkey(PK);
+      await vi.advanceTimersByTimeAsync(RELAY_LIST_TIMEOUT_MS);
+      identity.applyRelayList(
+        listEv("ev1", 100, ["ws://127.0.0.1:7777", "wss://listed.example.com"]),
+      );
+      expect(adds).toEqual([
+        { url: "ws://127.0.0.1:7777", manual: false },
+        { url: "wss://listed.example.com", manual: false },
+      ]);
+      identity.applyRelayList(listEv("ev2", 200, ["ws://192.168.1.1:7777"]));
+      expect(adds).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("does not allow local relays before any manual import or after cancelling one", () => {
+    const first = harness(["wss://own.example.com"]);
+    first.settings.pubkey = PK;
+    first.identity.applyRelayList(listEv("ev1", 100, ["ws://127.0.0.1:7777"]));
+    expect(first.adds).toEqual([]);
+
+    const second = harness(["wss://own.example.com"]);
+    second.settings.pubkey = PK;
+    second.identity.beginImport();
+    second.identity.cancelImport();
+    second.identity.applyRelayList(listEv("ev1", 100, ["ws://127.0.0.1:7777"]));
+    expect(second.adds).toEqual([]);
+  });
+
+  it("drops the local allowance on a pubkey change but keeps it for the same pubkey", async () => {
+    vi.stubGlobal("window", globalThis);
+    vi.useFakeTimers();
+    try {
+      const changed = harness(["wss://own.example.com"]);
+      changed.identity.beginImport();
+      changed.identity.setPubkey(PK);
+      await vi.advanceTimersByTimeAsync(RELAY_LIST_TIMEOUT_MS);
+      const other = "b".repeat(64);
+      changed.identity.setPubkey(other);
+      changed.identity.applyRelayList({
+        ...listEv("ev1", 100, ["ws://127.0.0.1:7777", "wss://listed.example.com"]),
+        pubkey: other,
+      });
+      expect(changed.adds).toEqual([{ url: "wss://listed.example.com", manual: false }]);
+
+      const same = harness(["wss://own.example.com"]);
+      same.identity.beginImport();
+      same.identity.setPubkey(PK);
+      await vi.advanceTimersByTimeAsync(RELAY_LIST_TIMEOUT_MS);
+      same.identity.setPubkey(PK);
+      same.identity.applyRelayList(listEv("ev1", 100, ["ws://127.0.0.1:7777"]));
+      expect(same.adds).toEqual([{ url: "ws://127.0.0.1:7777", manual: false }]);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("drops the local allowance on reset unless a manual import is armed", async () => {
+    vi.stubGlobal("window", globalThis);
+    vi.useFakeTimers();
+    try {
+      const idle = harness(["wss://own.example.com"]);
+      idle.identity.beginImport();
+      idle.identity.setPubkey(PK);
+      await vi.advanceTimersByTimeAsync(RELAY_LIST_TIMEOUT_MS);
+      idle.identity.reset();
+      idle.identity.applyRelayList(listEv("ev1", 100, ["ws://127.0.0.1:7777"]));
+      expect(idle.adds).toEqual([]);
+
+      const armed = harness(["wss://own.example.com"]);
+      armed.identity.beginImport();
+      armed.identity.reset();
+      armed.identity.setPubkey(PK);
+      await vi.advanceTimersByTimeAsync(RELAY_LIST_TIMEOUT_MS);
+      armed.identity.applyRelayList(listEv("ev1", 100, ["ws://127.0.0.1:7777"]));
+      expect(armed.adds).toEqual([{ url: "ws://127.0.0.1:7777", manual: false }]);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("counts a revived relay as imported on a manual import", () => {
     const { identity, settings } = harness(["wss://listed.example.com"]);
     settings.relays[0].on = false;

@@ -41,23 +41,91 @@ export function holdMsForLength(len: number): number {
   return Math.min(HOLD_MAX_MS, Math.max(HOLD_MIN_MS, HOLD_BASE_MS + len * HOLD_PER_CHAR_MS));
 }
 
-function parseUrl(v: string): URL | null {
+function parseRelayUrl(raw: string): URL | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const v = trimmed.includes("://") ? trimmed : `wss://${trimmed}`;
   try {
-    return new URL(v);
+    const u = new URL(v);
+    return u.protocol === "wss:" || u.protocol === "ws:" ? u : null;
   } catch {
     return null;
   }
 }
 
 export function normalizeRelayUrl(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const v = trimmed.includes("://") ? trimmed : `wss://${trimmed}`;
-  const u = parseUrl(v);
+  const u = parseRelayUrl(raw);
   if (!u) return null;
-  if (u.protocol !== "wss:" && u.protocol !== "ws:") return null;
   const path = u.pathname.replace(/\/+$/, "");
   return `${u.protocol}//${u.host}${path}${u.search}`;
+}
+
+const IPV4_NON_PUBLIC_RANGES: readonly (readonly [number, number])[] = [
+  [0x00000000, 8],
+  [0x0a000000, 8],
+  [0x64400000, 10],
+  [0x7f000000, 8],
+  [0xa9fe0000, 16],
+  [0xac100000, 12],
+  [0xc0a80000, 16],
+  [0xe0000000, 4],
+  [0xf0000000, 4],
+];
+
+function isNonPublicIpv4(ip: number): boolean {
+  return IPV4_NON_PUBLIC_RANGES.some(
+    ([base, prefix]) => ip >>> (32 - prefix) === base >>> (32 - prefix),
+  );
+}
+
+function parseIpv4(host: string): number | null {
+  const m = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (!m) return null;
+  const octets = m.slice(1).map(Number);
+  return ((octets[0] << 24) | (octets[1] << 16) | (octets[2] << 8) | octets[3]) >>> 0;
+}
+
+function ipv6Groups(host: string): number[] {
+  const [head, tail] = host.split("::");
+  const headGroups = head ? head.split(":") : [];
+  const tailGroups = tail ? tail.split(":") : [];
+  const zeros = Array.from({ length: 8 - headGroups.length - tailGroups.length }, () => "0");
+  return [...headGroups, ...zeros, ...tailGroups].map((g) => parseInt(g, 16));
+}
+
+// allow-comment
+// ブラウザでは接続前に解決先を固定できないため、DNS 解決先では判定しない
+export function isLocalRelayUrl(raw: string): boolean {
+  const u = parseRelayUrl(raw);
+  if (!u) return false;
+  const hostname = u.hostname.replace(/\.+$/, "");
+  const host = hostname.startsWith("[") ? hostname.slice(1, -1) : hostname;
+  const ipv4 = parseIpv4(host);
+  if (ipv4 !== null) return isNonPublicIpv4(ipv4);
+  if (
+    !host.includes(":") &&
+    (!host.includes(".") ||
+      host.endsWith(".localhost") ||
+      host.endsWith(".local") ||
+      host === "home.arpa" ||
+      host.endsWith(".home.arpa") ||
+      host.endsWith(".internal") ||
+      host.endsWith(".localdomain"))
+  )
+    return true;
+  if (!host.includes(":")) return false;
+  const groups = ipv6Groups(host);
+  const embedded = ((groups[6] << 16) | groups[7]) >>> 0;
+  return (
+    (groups.slice(0, 6).every((g) => g === 0) && isNonPublicIpv4(embedded)) ||
+    (groups.slice(0, 5).every((g) => g === 0) &&
+      groups[5] === 0xffff &&
+      isNonPublicIpv4(embedded)) ||
+    (groups[0] & 0xfe00) === 0xfc00 ||
+    (groups[0] & 0xffc0) === 0xfe80 ||
+    (groups[0] & 0xffc0) === 0xfec0 ||
+    (groups[0] & 0xff00) === 0xff00
+  );
 }
 
 export type BodyPart = { type: "text"; text: string } | { type: "image"; url: string };

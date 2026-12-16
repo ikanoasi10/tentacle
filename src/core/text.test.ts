@@ -199,7 +199,7 @@ describe("holdMsForLength", () => {
   });
 });
 
-import { normalizeRelayUrl } from "./text";
+import { isLocalRelayUrl, normalizeRelayUrl } from "./text";
 
 describe("normalizeRelayUrl", () => {
   it("adds wss:// and strips the trailing slash", () => {
@@ -223,6 +223,116 @@ describe("normalizeRelayUrl", () => {
   it("rejects non-relay urls", () => {
     expect(normalizeRelayUrl("https://example.com")).toBeNull();
     expect(normalizeRelayUrl("")).toBeNull();
+  });
+});
+
+describe("isLocalRelayUrl", () => {
+  it("treats loopback, private, link-local and .local hosts as local", () => {
+    const local = [
+      "ws://localhost:7777",
+      "wss://relay.localhost",
+      "wss://localhost.",
+      "wss://relay.local",
+      "wss://relay.local.",
+      "wss://local",
+      "ws://nas:7777",
+      "wss://notlocalhost",
+      "wss://notlocal",
+      "wss://router.home.arpa",
+      "wss://home.arpa",
+      "wss://relay.internal",
+      "wss://internal",
+      "ws://localhost.localdomain:7777",
+      "ws://localhost..",
+      "wss://relay.local..",
+      "ws://127.0.0.1:7777",
+      "ws://127.255.255.255",
+      "ws://0.0.0.0:7777",
+      "ws://0.255.255.255",
+      "ws://10.0.0.1",
+      "ws://10.255.255.255",
+      "ws://100.64.0.0",
+      "ws://100.127.255.255",
+      "ws://169.254.1.1",
+      "ws://169.254.128.1",
+      "ws://172.16.0.1",
+      "ws://172.31.255.255",
+      "ws://192.168.1.1",
+      "ws://192.168.128.1",
+      "ws://224.0.0.1",
+      "ws://239.255.255.255",
+      "ws://240.0.0.0",
+      "ws://255.255.255.255",
+      "127.0.0.1:7777",
+      "ws://[::1]:7777",
+      "ws://[::]",
+      "ws://[::7f00:1]",
+      "ws://[::ffff:127.0.0.1]",
+      "ws://[::ffff:0a00:1]",
+      "ws://[fc00::1]",
+      "ws://[fdff::1]",
+      "ws://[fe80::1]",
+      "ws://[febf::1]",
+      "ws://[fec0::1]",
+      "ws://[feff::1]",
+      "ws://[ff02::1]",
+      "ws://[ff80::1]",
+      "ws://[fd12:3456:789a:bcde:f012:3456:789a:bcde]",
+      "ws://2130706433",
+      "ws://0x7f000001",
+      "ws://127.1",
+      "ws://LOCALHOST",
+      "ws://Relay.LOCAL",
+      "ws://[0:0:0:0:0:ffff:127.0.0.1]",
+    ];
+    local.forEach((url) => expect(isLocalRelayUrl(url), url).toBe(true));
+  });
+
+  it("treats public hosts as not local", () => {
+    const publicUrls = [
+      "wss://relay.example.com",
+      "wss://notlocalhost.example.com",
+      "wss://relay.local.example.com",
+      "wss://127.0.0.1.example.com",
+      "wss://relay.home.arpa.example.com",
+      "wss://relay.internal.example.com",
+      "wss://fc00.example.com",
+      "wss://fd00.example.com",
+      "wss://fe80.example.com",
+      "wss://fec0.example.com",
+      "wss://ff02.example.com",
+      "wss://0.example.com",
+      "wss://00.example.com",
+      "ws://1.0.0.0",
+      "ws://9.255.255.255",
+      "ws://11.0.0.0",
+      "ws://100.63.255.255",
+      "ws://100.128.0.0",
+      "ws://126.255.255.255",
+      "ws://128.0.0.0",
+      "ws://169.253.255.255",
+      "ws://169.255.0.0",
+      "ws://172.15.255.255",
+      "ws://172.32.0.0",
+      "ws://192.167.255.255",
+      "ws://192.169.0.0",
+      "ws://223.255.255.255",
+      "ws://[::808:808]",
+      "ws://[::ffff:808:808]",
+      "ws://[::fffe:7f00:1]",
+      "ws://[1::ffff:7f00:1]",
+      "ws://[::ffff:808:7f00]",
+      "ws://[0:0:0:0:1:ffff:7f00:1]",
+      "ws://[fbff::1]",
+      "ws://[fe00::1]",
+      "ws://[fe7f::1]",
+      "ws://[2001:4860:4860::8888]",
+      "ws://[2001:4860:4860:1111:2222:3333:4444:8888]",
+      "https://127.0.0.1",
+      "not a url",
+      "",
+    ];
+    publicUrls.forEach((url) => expect(isLocalRelayUrl(url), url).toBe(false));
   });
 });
 
