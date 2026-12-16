@@ -203,6 +203,7 @@ abstract class BaseStore {
 }
 
 export class RelayListStore extends BaseStore {
+  onUpdate: (pubkey: string) => void = () => {};
   private mem = new Map<string, StoredRelayList>();
 
   get(pubkey: string): StoredRelayList | undefined {
@@ -278,6 +279,7 @@ export class RelayListStore extends BaseStore {
           } else if (cur) {
             this.mem.set(ev.pubkey, cur);
             trimMem(this.mem, (r) => r.fetchedAt);
+            this.onUpdate(ev.pubkey);
           }
         };
       } catch {}

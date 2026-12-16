@@ -470,6 +470,21 @@ describe("RelayListStore IndexedDB round-trip", () => {
     }
   });
 
+  it("notifies when the stored list reverts a superseded put in memory", async () => {
+    new RelayListStore().put(listEv("rt-revert", "ev-new", 200, [["r", "wss://new.example.com"]]));
+    await vi.waitFor(async () =>
+      expect((await new RelayListStore().load("rt-revert"))?.relays).toEqual([
+        "wss://new.example.com",
+      ]),
+    );
+    const fresh = new RelayListStore();
+    const updates: string[] = [];
+    fresh.onUpdate = (pubkey) => updates.push(pubkey);
+    fresh.put(listEv("rt-revert", "ev-old", 100, [["r", "wss://old.example.com"]]));
+    await vi.waitFor(() => expect(updates).toEqual(["rt-revert"]));
+    expect(fresh.get("rt-revert")?.relays).toEqual(["wss://new.example.com"]);
+  });
+
   it("ignores events that are not kind:10002", () => {
     const store = new RelayListStore();
     store.put({ ...listEv("rt-kind", "ev-k", 100, [["r", "wss://w1.example.com"]]), kind: 1 });

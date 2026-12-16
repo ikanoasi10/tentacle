@@ -816,6 +816,27 @@ describe("CardStage declared (dotted) edges", () => {
     }
   });
 
+  it("draws dotted edges on a late copy when the author's list became known", async () => {
+    let list: ReadonlySet<string> | null = null;
+    const { root, stage_, restore } = setup(
+      () => list,
+      () => new Set([A, B, C]),
+    );
+    try {
+      stage_.show(item("evt-late-known", "pk-author", [A]));
+      await waitFor(() => root.querySelectorAll("svg.edges path").length === 1);
+      list = new Set([A, C]);
+      stage_.extraCopy("evt-late-known", B);
+      await waitFor(() => root.querySelectorAll("svg.edges path").length === 3);
+      expect(root.querySelector(`path[data-relay="${B}"]`)?.classList.contains("weak")).toBe(true);
+      expect(root.querySelector(`path[data-relay="${C}"]`)?.classList.contains("dotted")).toBe(
+        true,
+      );
+    } finally {
+      restore();
+    }
+  });
+
   it("upgrades a dotted edge to solid when the relay delivers late", async () => {
     const { root, stage_, restore } = setup(
       () => new Set([A, C]),

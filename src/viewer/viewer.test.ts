@@ -467,6 +467,18 @@ describe("TentacleViewer author list freshness", () => {
     }
     await waitFor(() => cards(el).length === 2);
     await waitFor(() => FakeWS.instances.length > 2);
+    const firstEdgesOf = (id: string) =>
+      el.shadowRoot?.querySelectorAll(`svg.edges path[data-card="${id}"]`) ?? [];
+    await waitFor(
+      () =>
+        [...firstEdgesOf(firstFresh.id)].filter((p) => p.classList.contains("weak")).length === 1,
+    );
+    expect([...firstEdgesOf(firstStale.id)].filter((p) => p.classList.contains("weak"))).toEqual(
+      [],
+    );
+    expect([...firstEdgesOf(firstStale.id)].filter((p) => p.classList.contains("dotted"))).toEqual(
+      [],
+    );
     const secondStale = signed(stale, 1, `${body} again`);
     const secondFresh = signed(fresh, 1, `${body} again`);
     for (const ev of [secondStale, secondFresh]) {

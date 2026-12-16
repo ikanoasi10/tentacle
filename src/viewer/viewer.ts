@@ -152,6 +152,7 @@ export class TentacleViewer extends HTMLElement {
       this.pool.setRelays(urls);
       this.aggregator.removeRelay(url);
       this.cardStage.removeRelay(url);
+      this.cardStage.ownRelaysChanged();
       this.empty.update();
       this.buzz.sync();
     },
@@ -963,6 +964,7 @@ export class TentacleViewer extends HTMLElement {
     };
     this.pool.onContacts = (ev) => this.identity.applyContacts(ev);
     this.profiles.onUpdate = (pubkey, p) => this.cardStage.fillAuthor(pubkey, p.name, p.picture);
+    this.relayLists.onUpdate = (pubkey) => this.cardStage.authorListUpdated(pubkey);
     this.pool.onEvent = (ev, relay) => {
       if (this.buzz.active()) return;
       this.aggregator.push(ev, relay);

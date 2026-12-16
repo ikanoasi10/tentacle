@@ -446,6 +446,7 @@ export class CardStage {
       this.dropDeclared(card, relay);
       card.deliveredBy.add(relay);
       this.drawEdgesFor(card, true);
+      this.drawDeclaredFor(card);
       if (this.focusCard === card) this.syncMarks();
       const f = footerSpan(card);
       if (f) f.textContent = foundText(card.deliveredBy);
