@@ -7,23 +7,45 @@ import { defineViewer } from "./viewer/viewer";
 const viewer = document.querySelector("tentacle-viewer");
 const SAVED_PUBKEY_KEY = "tentacle-pubkey";
 
-function savedPubkey(): string | null {
+function readSavedPubkey(): string | null {
   try {
-    const saved = parsePubkey(localStorage.getItem(SAVED_PUBKEY_KEY) ?? "");
-    const parsed = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as unknown;
-    const legacy = (parsed && typeof parsed === "object" ? parsed : {}) as {
-      pubkey?: unknown;
-    } & Record<string, unknown>;
-    const legacyPk = typeof legacy.pubkey === "string" ? parsePubkey(legacy.pubkey) : null;
-    if (legacyPk) {
-      if (!saved) localStorage.setItem(SAVED_PUBKEY_KEY, legacyPk);
-      delete legacy.pubkey;
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(legacy));
-    }
-    return saved ?? legacyPk;
+    return parsePubkey(localStorage.getItem(SAVED_PUBKEY_KEY) ?? "");
   } catch {
     return null;
   }
+}
+
+function readLegacySettings(): { pubkey?: unknown } & Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as unknown;
+    return (parsed && typeof parsed === "object" ? parsed : {}) as {
+      pubkey?: unknown;
+    } & Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+function savedPubkey(): string | null {
+  const saved = readSavedPubkey();
+  const legacy = readLegacySettings();
+  const legacyPk = typeof legacy.pubkey === "string" ? parsePubkey(legacy.pubkey) : null;
+  if (legacyPk) {
+    if (!saved) {
+      try {
+        localStorage.setItem(SAVED_PUBKEY_KEY, legacyPk);
+      } catch (error) {
+        console.warn("tentacle-viewer: failed to save the login key", error);
+      }
+    }
+    delete legacy.pubkey;
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(legacy));
+    } catch (error) {
+      console.warn("tentacle-viewer: failed to save settings", error);
+    }
+  }
+  return saved ?? legacyPk;
 }
 
 function applyPubkey(value: string | null) {
@@ -31,7 +53,14 @@ function applyPubkey(value: string | null) {
   try {
     if (pk) localStorage.setItem(SAVED_PUBKEY_KEY, pk);
     else localStorage.removeItem(SAVED_PUBKEY_KEY);
-  } catch {}
+  } catch (error) {
+    console.warn(
+      pk
+        ? "tentacle-viewer: failed to save the login key"
+        : "tentacle-viewer: failed to delete the saved login key",
+      error,
+    );
+  }
   if (pk) viewer?.setAttribute("pubkey", pk);
   else viewer?.removeAttribute("pubkey");
 }

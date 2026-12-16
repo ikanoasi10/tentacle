@@ -834,6 +834,14 @@ export class TentacleViewer extends HTMLElement {
     });
   }
 
+  private removeSavedSettings() {
+    try {
+      localStorage.removeItem(SETTINGS_KEY);
+    } catch (error) {
+      console.warn("tentacle-viewer: failed to delete saved settings", error);
+    }
+  }
+
   private async clearLocalDataNow(external = false, official = false) {
     const prevPubkey = this.settings.pubkey;
     const beforeRelays = onRelays(this.settings);
@@ -851,9 +859,7 @@ export class TentacleViewer extends HTMLElement {
     this.profileControl.cancel();
     this.profiles.suspend();
     this.relayLists.suspend();
-    try {
-      localStorage.removeItem(SETTINGS_KEY);
-    } catch {}
+    this.removeSavedSettings();
     if (this.live) beforeRelays.forEach((url) => this.nodeControl.remove(url));
     await Promise.all([this.profiles.clear(), this.relayLists.clear(), this.clearShellCache()]);
     const relaysAttr = parseRelaysAttribute(this.getAttribute("relays"));
@@ -881,9 +887,7 @@ export class TentacleViewer extends HTMLElement {
     this.buzz.reset("", 0);
     this.identity.reset();
     this.identity.cancelImport();
-    try {
-      localStorage.removeItem(SETTINGS_KEY);
-    } catch {}
+    this.removeSavedSettings();
     try {
       if (!external || official || this.flavor.hosted) await this.flavor.onClearLocalData?.();
     } finally {

@@ -864,12 +864,14 @@ describe("TentacleViewer cache clear", () => {
 
   it("does nothing for clearLocalData on an inert element", async () => {
     const { el } = await mount(0);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const second = document.createElement("tentacle-viewer") as ViewerEl;
     document.body.appendChild(second);
     await flush();
     localStorage.setItem("tentacle-settings", "{}");
     await second.clearLocalData();
     expect(localStorage.getItem("tentacle-settings")).toBe("{}");
+    warn.mockRestore();
     second.remove();
     el.remove();
   });
@@ -1039,18 +1041,26 @@ describe("one viewer per page", () => {
     const socketsBefore = FakeWS.instances.length;
     const second = document.createElement("tentacle-viewer") as ViewerEl;
     second.setAttribute("relays", "wss://second.example.com");
+    second.setAttribute("pubkey", "not-a-key");
+    const events = vi.fn();
+    second.addEventListener("tentacle-ready", events);
+    second.addEventListener("tentacle-pubkey-change", events);
     document.body.appendChild(second);
     await flush();
     expect(second.shadowRoot!.innerHTML).toBe("");
     second.setAttribute("relays", "wss://x.example.com");
+    second.setAttribute("pubkey", "also-not-a-key");
     expect(FakeWS.instances.length).toBe(socketsBefore);
+    expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
       "tentacle-viewer: only one viewer per page; this element stays inert",
     );
-    warn.mockRestore();
+    expect(events).not.toHaveBeenCalled();
     el.remove();
     const third = await mount();
     expect(third.el.shadowRoot!.innerHTML).not.toBe("");
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });
 
@@ -1243,6 +1253,33 @@ describe("dynamic host attributes", () => {
   });
 });
 
+describe("invalid pubkey warning timing", () => {
+  it("waits until an invalid relays attribute is fixed", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const el = document.createElement("tentacle-viewer") as ViewerEl;
+      el.setAttribute("relays", "https://bad.example.com");
+      el.setAttribute("pubkey", "not-a-key");
+      document.body.appendChild(el);
+      await flush();
+      expect(el.shadowRoot?.innerHTML).toBe("");
+      expect(warn).not.toHaveBeenCalled();
+      el.removeAttribute("relays");
+      await flush();
+      expect(el.shadowRoot?.innerHTML).not.toBe("");
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        "tentacle-viewer: invalid pubkey attribute value; treated as no public key set",
+      );
+      el.remove();
+    } finally {
+      warn.mockRestore();
+      error.mockRestore();
+    }
+  });
+});
+
 describe("settings save failure", () => {
   it("warns when settings cannot be saved and keeps working in memory", async () => {
     const { el } = await mount();
@@ -1253,13 +1290,47 @@ describe("settings save failure", () => {
     try {
       el.relayControl.add("wss://new.example.com", true);
       await flush();
+      expect(warn).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledWith(
         "tentacle-viewer: failed to save settings",
         expect.objectContaining({ message: "quota" }),
       );
       expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(2);
+      setItem.mockRestore();
+      el.relayControl.add("wss://third.example.com", true);
+      await flush();
+      const saved = JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}") as {
+        relays?: { url: string }[];
+      };
+      expect(saved.relays?.map((r) => r.url)).toEqual(
+        expect.arrayContaining(["wss://new.example.com", "wss://third.example.com"]),
+      );
+      expect(warn).toHaveBeenCalledTimes(1);
     } finally {
       setItem.mockRestore();
+      warn.mockRestore();
+      el.remove();
+    }
+  });
+});
+
+describe("settings deletion failure", () => {
+  it("warns when saved settings cannot be deleted by clearLocalData", async () => {
+    const { el } = await mount();
+    expect(localStorage.getItem("tentacle-settings")).not.toBeNull();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const removeItem = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    try {
+      await el.clearLocalData();
+      expect(warn).toHaveBeenCalledWith(
+        "tentacle-viewer: failed to delete saved settings",
+        expect.objectContaining({ message: "denied" }),
+      );
+      expect(localStorage.getItem("tentacle-settings")).not.toBeNull();
+    } finally {
+      removeItem.mockRestore();
       warn.mockRestore();
       el.remove();
     }
@@ -2017,6 +2088,7 @@ describe("TentacleViewer key modes and events", () => {
     const first = makeAuthor();
     const second = makeAuthor();
     seedStored(stored.pk);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const el = await mountKey({ pubkey: first.pk });
     expect(keyColor(el)).toBe(rgbOf(first.pk));
     const changes = collect(el, "tentacle-pubkey-change");
@@ -2041,6 +2113,7 @@ describe("TentacleViewer key modes and events", () => {
       null,
     ]);
     changes.stop();
+    warn.mockRestore();
     el.remove();
   });
 
@@ -2057,8 +2130,13 @@ describe("TentacleViewer key modes and events", () => {
       await flush();
       expect(accountHidden(el)).toBe(true);
       expect(warn).toHaveBeenCalledTimes(2);
+      el.setAttribute("pubkey", "");
+      await flush();
       el.setAttribute("pubkey", "  ");
       await flush();
+      el.setAttribute("pubkey", "session");
+      await flush();
+      expect(warn).toHaveBeenCalledTimes(2);
       const attr = makeAuthor();
       el.setAttribute("pubkey", attr.pk);
       await flush();
@@ -2068,6 +2146,17 @@ describe("TentacleViewer key modes and events", () => {
       expect(accountHidden(el)).toBe(true);
       expect(warn).toHaveBeenCalledTimes(2);
       el.remove();
+      el.setAttribute("pubkey", "not-a-key");
+      await flush();
+      expect(warn).toHaveBeenCalledTimes(2);
+      document.body.appendChild(el);
+      await flush();
+      expect(accountHidden(el)).toBe(true);
+      expect(warn).toHaveBeenCalledTimes(3);
+      el.remove();
+      const session = await mountKey({ pubkey: "session" });
+      expect(warn).toHaveBeenCalledTimes(3);
+      session.remove();
     } finally {
       warn.mockRestore();
     }
@@ -2220,6 +2309,7 @@ describe("TentacleViewer key modes and events", () => {
     const stored = makeAuthor();
     const next = makeAuthor();
     seedStored(stored.pk);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const el = await mountKey();
     expect(accountHidden(el)).toBe(true);
     el.setAttribute("pubkey", "not-a-key");
@@ -2233,6 +2323,7 @@ describe("TentacleViewer key modes and events", () => {
     await flush();
     expect(accountHidden(el)).toBe(true);
     expect(savedPubkey()).toBe(stored.pk);
+    warn.mockRestore();
     el.remove();
   });
 
@@ -2295,6 +2386,7 @@ describe("TentacleViewer key modes and events", () => {
 
   it("fires tentacle-pubkey-change only when the effective key changes", async () => {
     const me = makeAuthor();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const el = await mountKey();
     const changes = collect(el, "tentacle-pubkey-change");
     el.removeAttribute("pubkey");
@@ -2309,6 +2401,7 @@ describe("TentacleViewer key modes and events", () => {
     ]);
     expect(savedPubkey()).toBeUndefined();
     changes.stop();
+    warn.mockRestore();
     el.remove();
   });
 });
