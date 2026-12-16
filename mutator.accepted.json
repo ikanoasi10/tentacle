@@ -165,7 +165,7 @@
   },
   "1i7jkyqqor7": {
     "reason": "with no open connection the timer only re-issues to sockets whose send drops frames while closed, and the next open sends the current plan anyway",
-    "where": "src/core/pool.ts:558:56 conn.status === \"open\" -> true"
+    "where": "src/core/pool.ts:574:56 conn.status === \"open\" -> true"
   },
   "1iaw0ev03wi": {
     "reason": "armImportTimeout clears the previous timer itself when the import stays armed, and an idle import has no pending timer, so clearing in reset changes nothing",
@@ -199,6 +199,10 @@
     "reason": "the only difference is +0 versus -0, which no rendering or arithmetic consumer can observe",
     "where": "src/viewer/stage.ts:90:8 Math.round(Math.sin(angle) * PIXEL_SHIFT_PX) + 0 -> Math.round(Math.sin(angle) * PIXEL_SHIFT_PX) - 0"
   },
+  "1l2xhq9r84m": {
+    "reason": "every handle in the set was just cleared, so retaining the cleared handles only keeps dead entries until the next clear",
+    "where": "src/napplet/nap-pool.ts:204:5 this.profileSettleTimers.clear(); -> ;"
+  },
   "1ldeiv5jti7": {
     "reason": "the pending entry is deleted on the next line, so if the timer still fires, release finds no entry and returns at once",
     "where": "src/core/aggregator.ts:131:7 window.clearTimeout(entry.timer); -> ;"
@@ -229,7 +233,11 @@
   },
   "1mrvvbpij62": {
     "reason": "the empty string and the placeholder both miss every case and take the same default branch",
-    "where": "src/core/pool.ts:582:63 \"\" -> \"Stryker was here!\""
+    "where": "src/core/pool.ts:598:63 \"\" -> \"Stryker was here!\""
+  },
+  "1mtpk90rd1l": {
+    "reason": "an open connection always has a profile subscription entry because opening sends profile subscriptions synchronously",
+    "where": "src/core/pool.ts:674:51 ?. -> ."
   },
   "1n54wu8xjf": {
     "reason": "falling through after a clear still hits the generation check in the request callback before caching, and a null database throws into the catch that resolves undefined",
@@ -325,7 +333,7 @@
   },
   "1w0fg6zdt6n": {
     "reason": "skipping the plan cache only recomputes the identical plan; the difference is performance, not behavior",
-    "where": "src/core/pool.ts:471:9 cached && cached.generation === this.planGeneration -> false"
+    "where": "src/core/pool.ts:485:9 cached && cached.generation === this.planGeneration -> false"
   },
   "1wdyze7czlm": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
@@ -341,7 +349,7 @@
   },
   "1xkjrpptrbb": {
     "reason": "the url comes from the map's own keys in the same synchronous pass, so the entry always exists",
-    "where": "src/core/pool.ts:405:32 this.connections.get(url)?.close() -> this.connections.get(url).close()"
+    "where": "src/core/pool.ts:411:32 this.connections.get(url)?.close() -> this.connections.get(url).close()"
   },
   "1yhc5ehkg78": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put, so neither arm is observable",
@@ -357,7 +365,7 @@
   },
   "1zpa00vm91a": {
     "reason": "reaction allowance is allocated last and sendReactionReq rechecks plan and targets, so counting a need when only one side holds changes no issued subscription",
-    "where": "src/core/pool.ts:483:14 this.plan.reactions && this.reactionTargets.length -> (this.plan.reactions || this.reactionTargets.length)"
+    "where": "src/core/pool.ts:497:14 this.plan.reactions && this.reactionTargets.length -> (this.plan.reactions || this.reactionTargets.length)"
   },
   "20hkzheoha8": {
     "reason": "clearStores catches the null-database transaction throw and resolves, exactly as the early return does",
@@ -377,7 +385,7 @@
   },
   "21qcw9hwpug": {
     "reason": "the fallback applies only when no relay hints exist, and hintless deliveries are treated as the unknown relay whatever string stands there",
-    "where": "src/napplet/nap-pool.ts:243:61 [] -> [\"Stryker was here!\"]"
+    "where": "src/napplet/nap-pool.ts:282:61 [] -> [\"Stryker was here!\"]"
   },
   "21yq9mkm3xk": {
     "reason": "the guard above returns unless the pubkey is still pk and no await intervenes, so this arm is always true here",
@@ -407,9 +415,17 @@
     "reason": "the meta?.width check short-circuits first: when it is falsy height is never evaluated, and when it is truthy meta is defined",
     "where": "src/viewer/image-block.ts:16:26 meta?.height -> meta.height"
   },
+  "25k0bqlkkcr": {
+    "reason": "nothing follows the await inside the void IIFE, so dropping it changes no observable ordering",
+    "where": "src/napplet/nap-pool.ts:179:7 await run(chunks) -> run(chunks)"
+  },
   "25p2w1w5hkt": {
     "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
     "where": "src/core/stores.ts:327:9 !db || generation !== this.generation -> (!db && generation !== this.generation)"
+  },
+  "268194qozdl": {
+    "reason": "an open connection always has a profile subscription entry, so the fallback array is never spread",
+    "where": "src/core/pool.ts:674:63 [] -> [\"Stryker was here!\"]"
   },
   "26ldb0wrf1m": {
     "reason": "with zero relays the distribution is an empty array either way, since Array.from with length zero ignores the division",
@@ -425,7 +441,7 @@
   },
   "275tin8mhpc": {
     "reason": "send itself drops frames unless the socket is open, and opening re-issues the reaction req, so issuing early only flips the issued flag",
-    "where": "src/core/pool.ts:673:9 conn.status !== \"open\" -> false"
+    "where": "src/core/pool.ts:723:9 conn.status !== \"open\" -> false"
   },
   "284qlok7gtt": {
     "reason": "the only caller tests the result for falsiness, and an implicit undefined return is as falsy as the explicit null",
@@ -613,7 +629,7 @@
   },
   "e40cjpwaa7": {
     "reason": "react is the lowest-priority allowance, computed after main, meta and prof, and sendReactionReq is gated on having targets: with no targets it returns regardless of the allowance and with targets the need is 1 either way",
-    "where": "src/core/pool.ts:483:14 this.reactionTargets.length ? 1 : 0 -> true ? 1 : 0"
+    "where": "src/core/pool.ts:497:14 this.reactionTargets.length ? 1 : 0 -> true ? 1 : 0"
   },
   "ert8ewjlq0": {
     "reason": "at exactly 180 degrees both ramp directions reach the same endpoint and the antipodal direction is arbitrary",
@@ -653,7 +669,7 @@
   },
   "iciejnko6p": {
     "reason": "the sentinel is an internal key only ever compared against itself and never displayed, so its exact value is not behavior",
-    "where": "src/core/pool.ts:306:30 \"unknown\" -> \"\""
+    "where": "src/core/pool.ts:307:30 \"unknown\" -> \"\""
   },
   "ido6ffp3zd": {
     "reason": "the fallback timer re-checks that no contacts have arrived before acting, so firing after arrival is a no-op",
@@ -662,6 +678,14 @@
   "j89xgro9kr": {
     "reason": "the i === j case returns earlier in the same reducer, so the equality arm is unreachable",
     "where": "src/viewer/stage.ts:77:46 i < j -> i <= j"
+  },
+  "jd2b6ikuhl": {
+    "reason": "the deadline timer is only armed for stamped authors and is cleared or re-armed on every reset, so expiry always has an expired author; an empty settled call would be a no-op for the viewer anyway",
+    "where": "src/core/pool.ts:662:9 expired.length > 0 -> true"
+  },
+  "jkj6e0pkt9": {
+    "reason": "the handle was just cleared, so retaining it in the set only keeps a dead entry until stop or clearWants",
+    "where": "src/napplet/nap-pool.ts:150:13 this.profileSettleTimers.delete(timer); -> ;"
   },
   "kfkq5sd5sd": {
     "reason": "the generation is only compared for equality and never repeats a previous value in either direction",
@@ -690,6 +714,10 @@
   "mbay0g6ov6": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put, so neither arm is observable",
     "where": "src/core/stores.ts:219:11 !db || generation !== this.generation || this.mem.get(ev.pubkey) !== rec -> (!db && generation !== this.generation || this.mem.get(ev.pubkey) !== rec)"
+  },
+  "mrg7jbtdqh": {
+    "reason": "the deadline promise executor runs synchronously and overwrites clearDeadline before any use, and an undefined settled flag is falsy like false",
+    "where": "src/napplet/nap-pool.ts:134:27 { settled: false, clearDeadline: () => {} } -> {}"
   },
   "mrssnkuj56": {
     "reason": "the shown rung is only reached when no unseen entry by a different author exists, so including unseen entries adds nothing the author filter would keep",
@@ -742,6 +770,14 @@
   "vnz3cxbfa2": {
     "reason": "an empty catch block returns undefined implicitly, which is exactly what the explicit return produces",
     "where": "src/core/query.ts:40:11 { return undefined; } -> {}"
+  },
+  "w2hgwowg08": {
+    "reason": "the deadline timer is only armed for stamped authors and is cleared or re-armed on every reset, so expiry always has an expired author; an empty settled call would be a no-op for the viewer anyway",
+    "where": "src/core/pool.ts:662:9 expired.length > 0 -> expired.length >= 0"
+  },
+  "wlgemoqfvg": {
+    "reason": "the timer already fired, so retaining its handle in the set only keeps a dead entry until stop or clearWants",
+    "where": "src/napplet/nap-pool.ts:143:13 this.profileSettleTimers.delete(timer); -> ;"
   },
   "y5lryhzcmd": {
     "reason": "memory is trimmed to the cap on every insertion, so the prune-time trim returns before mapping any entries",

@@ -12,6 +12,7 @@ import {
   PROFILE_DEBOUNCE_MS,
   PROFILE_FLUSH_MAX_WAIT_MS,
   PROFILE_RELAYS_PER_AUTHOR,
+  PROFILE_SETTLED_TIMEOUT_MS,
   REACTION_TARGET_DEBOUNCE_MS,
   RECONNECT_BASE_MS,
   RECONNECT_MAX_MS,
@@ -309,7 +310,7 @@ export interface PoolLike {
   onEvent: (ev: NostrEvent, relay: string) => void;
   onDelete: (eventId: string, pubkey: string) => void;
   onProfile: (ev: NostrEvent) => void;
-  onProfileSettled: () => void;
+  onProfileSettled: (pubkeys: string[]) => void;
   onRelayList: (ev: NostrEvent) => void;
   onContacts: (ev: NostrEvent) => void;
   onReaction: (ev: NostrEvent) => void;
@@ -381,13 +382,18 @@ export class RelayPool implements PoolLike {
       chunk: authors.slice(i * PROFILE_CHUNK, (i + 1) * PROFILE_CHUNK),
     }));
   }
-  private profileSubs = new Map<RelayConnection, { issued: Set<string>; eosed: Set<string> }>();
+  private profileSubs = new Map<
+    RelayConnection,
+    { issued: Set<string>; eosed: Set<string>; authors: Set<string> }
+  >();
   private profileTimer: number | undefined;
+  private profilePending = new Map<string, { at: number; issued: boolean } | undefined>();
+  private profileSettleTimer: number | undefined;
 
   onEvent: (ev: NostrEvent, relay: string) => void = () => {};
   onDelete: (eventId: string, pubkey: string) => void = () => {};
   onProfile: (ev: NostrEvent) => void = () => {};
-  onProfileSettled: () => void = () => {};
+  onProfileSettled: (pubkeys: string[]) => void = () => {};
   onRelayList: (ev: NostrEvent) => void = () => {};
   onContacts: (ev: NostrEvent) => void = () => {};
   onReaction: (ev: NostrEvent) => void = () => {};
@@ -425,14 +431,22 @@ export class RelayPool implements PoolLike {
       if (force && this.profileAuthorSet.delete(pk)) {
         this.profileAuthors.splice(this.profileAuthors.indexOf(pk), 1);
       }
-      if (this.profileAuthorSet.has(pk)) return acc;
+      if (this.profileAuthorSet.has(pk)) {
+        if (this.profilePending.has(pk)) return acc;
+        this.profilePending.set(pk, undefined);
+        return true;
+      }
       this.profileAuthorSet.add(pk);
       this.profileAuthors.push(pk);
+      this.profilePending.set(pk, undefined);
       return true;
     }, false);
     const overflow = this.profileAuthors.length - PROFILE_AUTHOR_CAP;
     if (overflow > 0) {
-      this.profileAuthors.splice(0, overflow).forEach((old) => this.profileAuthorSet.delete(old));
+      this.profileAuthors.splice(0, overflow).forEach((old) => {
+        this.profileAuthorSet.delete(old);
+        if (this.profilePending.get(old) === undefined) this.profilePending.delete(old);
+      });
     }
     if (changed) {
       this.invalidatePlans();
@@ -500,7 +514,16 @@ export class RelayPool implements PoolLike {
     chunks.forEach(({ subId, chunk }) =>
       conn.send(["REQ", subId, { kinds: [KIND_PROFILE], authors: chunk }]),
     );
-    this.profileSubs.set(conn, { issued, eosed: new Set() });
+    const now = Date.now();
+    const issuedAuthors = new Set(chunks.flatMap(({ chunk }) => chunk));
+    [...this.profilePending].forEach(([pk, pending]) => {
+      if (pending === undefined)
+        this.profilePending.set(pk, { at: now, issued: issuedAuthors.has(pk) });
+      else if (!pending.issued && issuedAuthors.has(pk))
+        this.profilePending.set(pk, { at: now, issued: true });
+    });
+    this.profileSubs.set(conn, { issued, eosed: new Set(), authors: issuedAuthors });
+    this.scheduleProfileSettleDeadline();
     this.checkProfileSettled();
   }
 
@@ -606,7 +629,37 @@ export class RelayPool implements PoolLike {
 
   connClosed(conn: RelayConnection) {
     this.profileSubs.delete(conn);
+    if (![...this.connections.values()].some((c) => c.status === "open")) {
+      window.clearTimeout(this.profileSettleTimer);
+      this.profileSettleTimer = undefined;
+      [...this.profilePending.keys()].forEach((pk) => this.profilePending.set(pk, undefined));
+    }
     this.checkProfileSettled();
+  }
+
+  private scheduleProfileSettleDeadline() {
+    window.clearTimeout(this.profileSettleTimer);
+    this.profileSettleTimer = undefined;
+    const ats = [...this.profilePending.values()]
+      .filter((pending) => pending !== undefined)
+      .map((pending) => pending.at);
+    if (ats.length === 0) return;
+    const delay = Math.min(...ats) + PROFILE_SETTLED_TIMEOUT_MS - Date.now();
+    this.profileSettleTimer = window.setTimeout(
+      () => this.expireProfilePending(),
+      Math.max(0, delay),
+    );
+  }
+
+  private expireProfilePending() {
+    this.profileSettleTimer = undefined;
+    const now = Date.now();
+    const expired = [...this.profilePending].filter(
+      ([, pending]) => pending !== undefined && now - pending.at >= PROFILE_SETTLED_TIMEOUT_MS,
+    );
+    expired.forEach(([pk]) => this.profilePending.delete(pk));
+    this.scheduleProfileSettleDeadline();
+    if (expired.length > 0) this.onProfileSettled(expired.map(([pk]) => pk));
   }
 
   private checkProfileSettled() {
@@ -616,7 +669,17 @@ export class RelayPool implements PoolLike {
       const st = this.profileSubs.get(conn);
       return st !== undefined && [...st.issued].every((id) => st.eosed.has(id));
     });
-    if (open.length > 0 && settled) this.onProfileSettled();
+    if (open.length > 0 && settled) {
+      const currentAuthors = new Set(
+        open.flatMap((conn) => [...(this.profileSubs.get(conn)?.authors ?? [])]),
+      );
+      const pubkeys = [...this.profilePending]
+        .filter(([pk, pending]) => pending?.issued && currentAuthors.has(pk))
+        .map(([pk]) => pk);
+      pubkeys.forEach((pk) => this.profilePending.delete(pk));
+      this.scheduleProfileSettleDeadline();
+      this.onProfileSettled(pubkeys);
+    }
   }
 
   private relayListAuthor: string | null = null;
@@ -643,6 +706,10 @@ export class RelayPool implements PoolLike {
     this.invalidatePlans();
     this.relayListAuthor = null;
     this.contactsAuthor = null;
+    window.clearTimeout(this.profileSettleTimer);
+    this.profileSettleTimer = undefined;
+    [...this.profilePending.keys()].forEach((pk) => this.profilePending.set(pk, undefined));
+    this.scheduleProfileSubs();
     this.setReactionTargets([]);
   }
 
