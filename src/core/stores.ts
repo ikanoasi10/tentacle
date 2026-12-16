@@ -120,22 +120,15 @@ function pruneStoreInTx<T extends { pubkey: string }>(
 }
 
 function clearStores(db: IDBDatabase, names: string[]): Promise<void> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     try {
       const tx = db.transaction(names, "readwrite");
       names.forEach((name) => tx.objectStore(name).clear());
       tx.oncomplete = () => resolve();
-      tx.onerror = () => {
-        console.warn("tentacle-viewer: failed to delete cached data", tx.error);
-        resolve();
-      };
-      tx.onabort = () => {
-        console.warn("tentacle-viewer: failed to delete cached data", tx.error);
-        resolve();
-      };
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
     } catch (error) {
-      console.warn("tentacle-viewer: failed to delete cached data", error);
-      resolve();
+      reject(error);
     }
   });
 }
@@ -298,7 +291,7 @@ export class RelayListStore extends BaseStore {
     this.mem.clear();
     const db = await this.open();
     if (!db) return;
-    await clearStores(db, ["lists"]);
+    await clearStores(db, ["lists"]).catch(warnClearFailure);
   }
 
   protected async prune(): Promise<void> {
@@ -510,7 +503,7 @@ export class ProfileStore extends BaseStore {
     this.missMem.clear();
     const db = await this.open();
     if (!db) return;
-    await clearStores(db, ["profiles", "misses"]);
+    await clearStores(db, ["profiles", "misses"]).catch(warnClearFailure);
   }
 
   protected async prune(): Promise<void> {
@@ -534,4 +527,8 @@ export class ProfileStore extends BaseStore {
       this.pruneStore<{ pubkey: string; at: number }>("misses", (r) => r.at ?? 0, MISS_TTL_MS),
     ]);
   }
+}
+
+function warnClearFailure(error: unknown) {
+  console.warn("tentacle-viewer: failed to delete cached data", error);
 }
