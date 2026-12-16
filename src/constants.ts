@@ -7,6 +7,7 @@ export const FEED_APPLY_DELAY_MS = 300;
 export const PROFILE_AUTHOR_CAP = 1000;
 export const VERIFIED_ID_CAP = 2000;
 export const CONNECT_TIMEOUT_MS = 10000;
+export const IME_PROCESS_KEY_CODE = 229;
 export const RECONNECT_BASE_MS = 2000;
 export const RECONNECT_MAX_MS = 60000;
 export const PROFILE_DEBOUNCE_MS = 300;
