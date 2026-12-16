@@ -229,7 +229,7 @@
   },
   "1m74z8yercn": {
     "reason": "with a non-positive overflow the splice removes zero items, so always entering the block is a no-op",
-    "where": "src/core/pool.ts:437:9 overflow > 0 -> true"
+    "where": "src/core/pool.ts:477:9 overflow > 0 -> true"
   },
   "1mehkjh0o0p": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put",
@@ -289,7 +289,7 @@
   },
   "1qj5trb1ge8": {
     "reason": "at overflow 0 the guarded splice removes zero items, so entering the block changes nothing",
-    "where": "src/core/pool.ts:437:9 overflow > 0 -> overflow >= 0"
+    "where": "src/core/pool.ts:477:9 overflow > 0 -> overflow >= 0"
   },
   "1qocea3717x": {
     "reason": "an open connection always has a profileSubs entry, set when it opens and deleted only as it closes, so the guard never fires for an open connection",
@@ -337,7 +337,7 @@
   },
   "1w0fg6zdt6n": {
     "reason": "skipping the plan cache only recomputes the identical plan; the difference is performance, not behavior",
-    "where": "src/core/pool.ts:488:9 cached && cached.generation === this.planGeneration -> false"
+    "where": "src/core/pool.ts:517:9 cached && cached.generation === this.planGeneration -> false"
   },
   "1wdyze7czlm": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
@@ -389,7 +389,7 @@
   },
   "21j9m9njsnj": {
     "reason": "at excess 0 the eviction slice is empty either way, so the looser comparison deletes nothing extra",
-    "where": "src/core/pool.ts:362:11 excess > 0 -> excess >= 0"
+    "where": "src/core/pool.ts:392:11 excess > 0 -> excess >= 0"
   },
   "21qcw9hwpug": {
     "reason": "the fallback applies only when no relay hints exist, and hintless deliveries are treated as the unknown relay whatever string stands there",
