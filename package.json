@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "node gen-licenses.mjs && vp build",
-    "build:lib": "node gen-licenses.mjs && vp build --config vite.lib.config.ts && LIB_ENTRY=host vp build --config vite.lib.config.ts",
+    "build:lib": "node gen-licenses.mjs && vp build --config vite.lib.config.ts",
     "dev": "vp dev",
     "preview": "vp preview",
     "build:napplet": "node gen-licenses.mjs && vp build --config vite.napplet.config.ts && node src/napplet/inline-build.mjs"

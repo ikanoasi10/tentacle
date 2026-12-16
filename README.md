@@ -14,7 +14,7 @@ Live site: https://ikanoasi10.github.io/tentacle/
 
 ## Embed
 
-The viewer can be embedded in any page as a Web Component (the `<tentacle-viewer>` element). It is display-only apart from the About card: feed switching, relay settings, theme, login, and settings storage belong to the embedding page (the host), which drives the viewer through attributes, properties, methods, and events. Only one viewer per page works; any further elements do nothing and log a warning to the console.
+The viewer can be embedded in any page as a Web Component (the `<tentacle-viewer>` element). Only one element per page works; any further elements do nothing and log a warning to the console.
 
 ```html
 <script type="module" src="https://ikanoasi10.github.io/tentacle/tentacle-viewer.js"></script>
@@ -24,60 +24,39 @@ The viewer can be embedded in any page as a Web Component (the `<tentacle-viewer
 ></tentacle-viewer>
 ```
 
-To embed it with the official page's chrome (feed, relay settings, theme, login, and settings saved on the same origin), load `tentacle-host.js` instead and place a `<tentacle-host>` element. The host contains the viewer and provides all of that UI, including the login dialog. It also needs an explicit height, accepts a `lang` attribute, and its `clearLocalData()` method deletes the saved settings, the saved login key, and the caches. Place only one of `<tentacle-host>` / `<tentacle-viewer>` per page; a second element stays inert and logs a warning.
-
-The library (built with `build:lib`) is self-contained including its dependencies. Licenses of the bundled libraries can be checked from the viewer's About card.
+The library (built with `build:lib`) is a single self-contained file including its dependencies. Licenses of the bundled libraries can be checked from the viewer's About card.
 
 The element needs an explicit height.
 
 ### Attributes
 
-All attributes are optional. The viewer saves none of them; persistence is the host's job.
+All attributes are optional.
 
 - `relays`
   - Form: `wss://relay.example.com,wss://relay2.example.com` (comma-separated relay URLs; `ws://` and scheme-less hosts are also accepted and normalized)
-  - Description: The current relay set. Changing the attribute replaces the set; removing it (or setting it empty) means no relays. An invalid value logs a console error and the viewer is not displayed until the attribute is corrected or removed. When omitted, it starts with no relays
+  - Description: When set, they are the relay set and cannot be changed in the UI; changing the attribute replaces the set, and removing it (or setting it empty) returns to the settings saved on the same origin. An invalid value logs a console error and the viewer is not displayed until the attribute is corrected or removed. The relays from this attribute are not saved. When omitted, viewers can change relays in the UI (the settings saved on the same origin are used; with no saved settings, it starts with no relays)
 - `pubkey`
-  - Form: 64-character hex, `npub1...`, or `nprofile1...`
-  - Description: The user's public key, used for the follow feed and `fetchReadRelays()`. Changing the attribute switches the user; removing it, giving an empty or whitespace-only value, or giving an invalid value is treated as no public key set (an invalid value logs a console warning; an empty or whitespace-only value does not). The viewer never reads `window.nostr` and never saves the key. When omitted, it is treated as no public key set
-- `feed`
-  - Form: `public`, `follow`, or `buzz`
-  - Description: The feed to show. `follow` needs a `pubkey`; without one the public feed is shown while the attribute keeps its value. An invalid value logs a console error and the viewer is not displayed until the attribute is corrected or removed. When omitted, the public feed is shown
+  - Form: 64-character hex, `npub1...`, `nprofile1...`, or `session`
+  - Description: The user's public key, used to make the follow feed available and for easy add. Changing the attribute switches the user; removing it, giving an empty or whitespace-only value, or giving an invalid value is treated as no public key set (an invalid value logs a console warning; an empty or whitespace-only value does not). With `session`, the embedding page's `window.nostr` (NIP-07) is read once when the element connects or the attribute changes to `session` (waiting up to 12 seconds for it to appear), with `getPublicKey()` only — it never signs — and that public key is used; if it never appears or the read fails, the viewer is treated as having no public key set, and later login or logout on the embedding page is not followed (reconnect, or change the attribute away and back, to read it again). The key is not saved (except a legacy key left in old settings until the official page migrates it). When omitted, it is treated as no public key set until this attribute is set, and `window.nostr` is not read
 - `theme`
-  - Form: `light`, `dark`, or `custom`
-  - Description: The theme. `custom` uses the `customTheme` property. An invalid value logs a console error and the viewer is not displayed until the attribute is corrected or removed. When omitted, it follows the system
-- `data-saver`
-  - Form: Present or absent
-  - Description: When present, images and reactions are omitted. When omitted, they are shown
+  - Form: `light` or `dark`
+  - Description: Fixes the theme (the theme switch button is not shown); changing the attribute changes the theme, and removing it returns to the saved theme setting. An invalid value logs a console error and the viewer is not displayed until the attribute is corrected or removed. The theme from this attribute is not saved. When omitted, the saved theme setting is used (with no saved setting, it follows the system)
 - `lang`
   - Form: A language tag, such as `ja` or `en`
   - Description: UI language; changing the attribute updates it. Unsupported languages fall back to English. When omitted, it follows the nearest `lang` attribute on the element or an ancestor (including `<html lang>`), then the browser language, and falls back to Japanese if no language can be determined
 
-### Properties
-
-- `customTheme`: `{ bg, surface, accent }` hex colors used when `theme="custom"`; derivation and contrast floors are applied by the viewer
-- `relayPositions`: `{ [url]: { x, y } }` node positions as fractions of the stage; dragging a node fires `tentacle-relay-move` so the host can save them
-
 ### Methods
 
-Call methods after the element is connected; calling them before connection or while an attribute is invalid throws (on an inert second element, they do nothing).
+Call methods after the element is connected; calling them before connection throws (on an inert second element, `clearLocalData()` does nothing).
 
-- `fetchReadRelays()`: fetch the `pubkey` user's kind:10002 read relays and return them as normalized URLs, without changing the relay set; merging them (including which local relays to accept) is the host's decision. Returns an empty array when no public key is set or the list cannot be fetched
-- `relayStatus(url)`: the connection status of a relay (`connecting`, `open`, `closed`, or `error`)
-- `clearCache()`: delete the viewer's own caches (profiles, profile misses, and relay lists in IndexedDB `tentacle`). Settings and keys belong to the host and are not touched. Returns a promise that resolves when deletion finishes
+- `clearLocalData()`: delete everything this component saved — settings and caches (profiles, profile misses, relay lists) in the same origin's localStorage (`tentacle-settings`), IndexedDB (`tentacle`), and Cache Storage (`tentacle-*`). These are shared by everything on that origin that uses the same keys, including the official page and other embeds, so clearing also clears their saved settings and caches. The user from the `pubkey` attribute, the relays from the `relays` attribute, and the theme from the `theme` attribute stay. Settings include relays and their positions, feed choice, theme, and data saver, so relays added for a user and the feed choice can remain after the key itself is gone. The official page saves its login key separately as `tentacle-pubkey`; clearing from an embed does not delete that key on the embedding page side, while clearing on the official page does. Other open tabs on the same origin follow the clear. Returns a promise that resolves when deletion finishes
 
 ### Events
 
-All events bubble and are composed.
+- `tentacle-ready`: fired when the element connects and is displayed (not for an inert second element, while an attribute is invalid, or again after recovering from an invalid attribute), with `detail: { pubkey, keyMode, relays }` (`pubkey` is `null` when no public key is set; `keyMode` is `"session"` when the `pubkey` attribute is `session`, `"pubkey"` otherwise, including then. With `pubkey="session"`, `pubkey` stays `null` until the key is fetched, then `tentacle-pubkey-change` fires)
+- `tentacle-pubkey-change`: fired when the effective public key changes, with `detail: { pubkey }` (`null` when no public key is set)
 
-- `tentacle-ready`: fired when the element connects and is displayed (not for an inert second element, while an attribute is invalid, or again after recovering from an invalid attribute), with `detail: { relays }`
-- `tentacle-relay-status`: fired when a relay's connection status changes, with `detail: { url, status }`
-- `tentacle-relay-move`: fired when a relay node is dragged to a new position, with `detail: { url, x, y }`
-- `tentacle-cards-change`: fired when the number of cards changes, with `detail: { count }`
-- `tentacle-about-activate`: fired when the About card's avatar is tapped, with `detail: { egg }`
-- `tentacle-about-change`: fired when the About card opens or closes, with `detail: { open }`
-- `tentacle-boot-done`: fired when the boot screen has finished
-- `tentacle-busy-change`: fired when the loading indicator turns on or off, with `detail: { busy }`
+Both events bubble and are composed.
 
 ## Develop
 

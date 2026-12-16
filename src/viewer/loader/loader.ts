@@ -6,10 +6,7 @@ export class LoaderControl {
   private loader: HTMLElement | null = null;
   private status: HTMLElement | null = null;
 
-  constructor(
-    private root: () => ShadowRoot,
-    private onAutoHide?: (source: string) => void,
-  ) {}
+  constructor(private root: () => ShadowRoot) {}
 
   setBusy(busy: boolean, source = "import") {
     if (busy) {
@@ -19,7 +16,6 @@ export class LoaderControl {
           window.setTimeout(() => {
             this.timers.delete(source);
             this.render();
-            this.onAutoHide?.(source);
           }, BOOT_MAX_MS),
         );
       }

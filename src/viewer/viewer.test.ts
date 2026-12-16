@@ -98,50 +98,9 @@ function signed(a: Author, kind: number, content: string, tags: string[][] = [])
 }
 
 type ViewerEl = HTMLElement & {
-  clearCache: () => Promise<void>;
-  fetchReadRelays: () => Promise<string[]>;
-  relayStatus: (url: string) => string;
-  customTheme: { bg: string; surface: string; accent: string } | undefined;
-  relayPositions: Record<string, { x: number; y: number }>;
-  clearLocalData?: unknown;
-  setPubkey?: unknown;
-  clearPubkey?: unknown;
-  enableLogin?: unknown;
-  addRelays?: unknown;
-};
-
-type HostEl = HTMLElement & {
   clearLocalData: () => Promise<void>;
-  applyPubkey: (pubkey: string | null) => void;
+  relayControl: { add: (url: string, manual?: boolean) => void; remove: (url: string) => void };
 };
-
-function innerViewer(el: HTMLElement): ViewerEl {
-  return el.shadowRoot?.querySelector("tentacle-viewer") as ViewerEl;
-}
-
-function mergeShadow(el: HostEl): void {
-  const root = el.shadowRoot as ShadowRoot;
-  const query = root.querySelector.bind(root);
-  const queryAll = root.querySelectorAll.bind(root);
-  const viewerRoot = () => innerViewer(el)?.shadowRoot ?? null;
-  root.querySelector = ((selector: string) =>
-    query(selector) ?? viewerRoot()?.querySelector(selector) ?? null) as typeof root.querySelector;
-  root.querySelectorAll = ((selector: string) => [
-    ...queryAll(selector),
-    ...(viewerRoot()?.querySelectorAll(selector) ?? []),
-  ]) as unknown as typeof root.querySelectorAll;
-}
-
-function addRelayViaPanel(el: HostEl, url: string): void {
-  const input = el.shadowRoot?.querySelector(".addbox input") as HTMLInputElement;
-  input.value = url;
-  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
-}
-
-function removeRelayViaPanel(el: HostEl, url: string): void {
-  const chip = el.shadowRoot?.querySelector(`.chip[data-url="${url}"]`);
-  chip?.querySelector("ui-button")?.dispatchEvent(new Event("action"));
-}
 
 function seedRelays(urls: string[]) {
   const raw = localStorage.getItem("tentacle-settings");
@@ -156,32 +115,22 @@ function seedRelays(urls: string[]) {
   );
 }
 
-async function mount(relayCount = 1): Promise<{ el: HostEl; viewer: ViewerEl; sockets: FakeWS[] }> {
+async function mount(relayCount = 1): Promise<{ el: ViewerEl; sockets: FakeWS[] }> {
   const urls = Array.from({ length: relayCount }, (_, i) => `wss://r${i}.example.com`);
   if (relayCount) seedRelays(urls);
-  const el = document.createElement("tentacle-host") as HostEl;
-  el.setAttribute("lang", "ja");
+  const el = document.createElement("tentacle-viewer") as ViewerEl;
   document.body.appendChild(el);
   await flush();
-  mergeShadow(el);
   const sockets = relayCount ? FakeWS.instances.slice(-relayCount) : [];
   for (const ws of sockets) ws.open();
-  return { el, viewer: innerViewer(el), sockets };
+  return { el, sockets };
 }
 
-async function mountViewer(attrs: Record<string, string> = {}): Promise<ViewerEl> {
-  const el = document.createElement("tentacle-viewer") as ViewerEl;
-  for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
-  document.body.appendChild(el);
-  await flush();
-  return el;
-}
-
-function cards(el: HTMLElement) {
+function cards(el: ViewerEl) {
   return el.shadowRoot?.querySelectorAll(".card") ?? [];
 }
 
-function edges(el: HTMLElement) {
+function edges(el: ViewerEl) {
   return el.shadowRoot?.querySelectorAll("svg.edges path[data-card]") ?? [];
 }
 
@@ -215,69 +164,16 @@ import { installJsdomStubs } from "./test-stubs";
 
 installJsdomStubs();
 
-import { parsePubkey } from "../core/text";
-import { defineHost } from "../host/host";
-import { localSettingsStore } from "../host/settings";
+import { browserFlavor } from "./browser-flavor";
 import { defineViewer } from "./viewer";
 
-defineViewer();
-const officialLogin = { launch: vi.fn(), onLogout: vi.fn() };
+defineViewer(browserFlavor);
+const officialLogin = { launch: vi.fn(), logout: vi.fn() };
 const officialClear = vi.fn();
-const pubkeyStore = {
-  load() {
-    try {
-      return parsePubkey(localStorage.getItem("tentacle-pubkey") ?? "");
-    } catch {
-      return null;
-    }
-  },
-  save(pubkey: string | null) {
-    try {
-      if (pubkey) localStorage.setItem("tentacle-pubkey", pubkey);
-      else localStorage.removeItem("tentacle-pubkey");
-    } catch (error) {
-      console.warn(
-        pubkey
-          ? "tentacle-viewer: failed to save the login key"
-          : "tentacle-viewer: failed to delete the saved login key",
-        error,
-      );
-    }
-  },
-};
-defineHost({
-  settingsStore: localSettingsStore,
-  hasStorage: true,
-  syncClear: true,
-  ownsShellCache: true,
-  login: officialLogin,
-  pubkeyStore,
-  onClear: officialClear,
-});
-defineHost(
-  { settingsStore: localSettingsStore, hasStorage: false, syncClear: true },
-  undefined,
-  "tentacle-host-nologin",
+defineViewer(
+  { ...browserFlavor, login: officialLogin, onClearLocalData: officialClear },
+  "tentacle-viewer-official",
 );
-defineHost(
-  {
-    settingsStore: localSettingsStore,
-    hasStorage: false,
-    relayListOnly: true,
-    buzzEnabled: false,
-  },
-  undefined,
-  "tentacle-host-readonly",
-);
-
-async function mountHostTag(tag: string): Promise<HostEl> {
-  const el = document.createElement(tag) as HostEl;
-  el.setAttribute("lang", "ja");
-  document.body.appendChild(el);
-  await flush();
-  mergeShadow(el);
-  return el;
-}
 
 describe("TentacleViewer card lifecycle (characterization)", () => {
   it("opens and closes the about card from its button", async () => {
@@ -463,7 +359,7 @@ describe("TentacleViewer card lifecycle (characterization)", () => {
       signed(a, 1, "a much longer post that would normally stay on screen for a while"),
     ]);
     await waitFor(() => cards(el).length === 1);
-    removeRelayViaPanel(el, "wss://r0.example.com");
+    el.relayControl.remove("wss://r0.example.com");
     await waitFor(() => cards(el).length === 0, 6000);
   }, 20000);
 });
@@ -705,7 +601,7 @@ describe("TentacleViewer author list freshness", () => {
     const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => realNow() + offset);
     try {
       offset = 8 * 24 * 3600 * 1000;
-      removeRelayViaPanel(el, "wss://r2.example.com");
+      el.relayControl.remove("wss://r2.example.com");
       await waitFor(() => [...edgesOf()].filter((p) => p.classList.contains("weak")).length === 0);
       expect(edgesOf().length).toBe(2);
     } finally {
@@ -760,7 +656,7 @@ describe("TentacleViewer author list freshness", () => {
 });
 
 describe("TentacleViewer node dragging", () => {
-  function nodeEls(el: HTMLElement) {
+  function nodeEls(el: ViewerEl) {
     return el.shadowRoot?.querySelectorAll(".node") ?? [];
   }
   const pev = (type: string, pointerId: number, x = 0, y = 0) =>
@@ -815,7 +711,7 @@ describe("TentacleViewer toolbar close glyphs", () => {
   it("shows × on the relay button only while its popover is open", async () => {
     const { el } = await mount(0);
     const root = el.shadowRoot as ShadowRoot;
-    const pop = root.querySelector(".toolbar ui-popover") as HTMLElement;
+    const pop = root.querySelector("ui-popover") as HTMLElement;
     const btn = pop.querySelector(".toolbtn") as HTMLElement;
     expect(btn.querySelector("svg")).not.toBeNull();
     expect(btn.textContent).not.toContain("×");
@@ -852,7 +748,7 @@ describe("TentacleViewer follow feed", () => {
     const { el, sockets } = await mount(1);
     const ws = sockets[0];
     expect(ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-main")).toBe(true);
-    el.applyPubkey(me.pk);
+    el.setAttribute("pubkey", me.pk);
     expect(ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-contacts")).toBe(true);
     ws.push(["EVENT", "tentacle-contacts", signed(me, 3, "", [["p", other.pk]])]);
     await waitFor(() => ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-main-0"));
@@ -864,7 +760,6 @@ describe("TentacleViewer follow feed", () => {
     };
     expect(saved.pubkey).toBeUndefined();
     expect(saved.followees).toBeUndefined();
-    expect(localStorage.getItem("tentacle-pubkey")).toBe(me.pk);
   });
 
   it("defers the card sweep on the first switch until kind:3 arrives", async () => {
@@ -873,7 +768,7 @@ describe("TentacleViewer follow feed", () => {
     const stranger = makeAuthor();
     const { el, sockets } = await mount(1);
     const ws = sockets[0];
-    el.applyPubkey(me.pk);
+    el.setAttribute("pubkey", me.pk);
     ws.push(["EVENT", "tentacle-main", signed(stranger, 1, "x".repeat(120))]);
     await waitFor(() => cards(el).length === 1);
     const seg = el.shadowRoot?.querySelector(".feedpanel ui-segmented-control") as unknown as {
@@ -901,15 +796,20 @@ describe("TentacleViewer follow feed", () => {
   });
 });
 
-describe("host and viewer cache clear", () => {
-  it("shows no bomb or chrome in the embedded viewer", async () => {
-    const el = await mountViewer();
+describe("TentacleViewer cache clear", () => {
+  async function mountOfficial(relayCount = 0) {
+    if (relayCount)
+      seedRelays(Array.from({ length: relayCount }, (_, i) => `wss://r${i}.example.com`));
+    const el = document.createElement("tentacle-viewer-official") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
+    if (relayCount) FakeWS.instances.slice(-relayCount).forEach((ws) => ws.open());
+    return el;
+  }
+
+  it("shows no bomb in the embedded element", async () => {
+    const { el } = await mount(0);
     expect(el.shadowRoot?.querySelector(".bombbtn")).toBeNull();
-    expect(el.shadowRoot?.querySelector(".toolbar")).toBeNull();
-    expect(el.shadowRoot?.querySelector(".feedbar")).toBeNull();
-    expect(el.shadowRoot?.querySelector(".themebar")).toBeNull();
-    expect(el.clearLocalData).toBeUndefined();
-    el.remove();
   });
 
   it("lets the host clear local data through the public API", async () => {
@@ -921,23 +821,18 @@ describe("host and viewer cache clear", () => {
         theme: "dark",
       }),
     );
-    localStorage.setItem("tentacle-pubkey", "a".repeat(64));
     localStorage.setItem("host-app-key", "keep-me");
-    const { el, viewer } = await mount(0);
+    const { el } = await mount(0);
     const root = el.shadowRoot as ShadowRoot;
     expect(root.querySelectorAll(".node")).toHaveLength(1);
-    expect(viewer.getAttribute("pubkey")).toBe("a".repeat(64));
     await el.clearLocalData();
     expect(localStorage.getItem("tentacle-settings")).toBeNull();
-    expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
     expect(localStorage.getItem("host-app-key")).toBe("keep-me");
-    expect(viewer.getAttribute("pubkey")).toBeNull();
-    expect(viewer.getAttribute("relays")).toBe("");
     expect(root.querySelectorAll(".node")).toHaveLength(0);
     expect(root.querySelectorAll(".chip")).toHaveLength(0);
   });
 
-  it("viewer clearCache keeps attribute relays and host settings", async () => {
+  it("keeps attribute relays and shows no add guidance after clearLocalData", async () => {
     localStorage.setItem(
       "tentacle-settings",
       JSON.stringify({
@@ -946,73 +841,63 @@ describe("host and viewer cache clear", () => {
         theme: "dark",
       }),
     );
-    localStorage.setItem("tentacle-pubkey", "b".repeat(64));
-    const el = await mountViewer({ relays: "wss://host.example.com" });
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    el.setAttribute("relays", "wss://host.example.com");
+    document.body.appendChild(el);
+    await flush();
     const root = el.shadowRoot as ShadowRoot;
     expect(root.querySelectorAll(".node")).toHaveLength(1);
-    await el.clearCache();
-    expect(localStorage.getItem("tentacle-settings")).not.toBeNull();
-    expect(localStorage.getItem("tentacle-pubkey")).toBe("b".repeat(64));
-    expect(el.getAttribute("relays")).toBe("wss://host.example.com");
+    await el.clearLocalData();
+    expect(localStorage.getItem("tentacle-settings")).toBeNull();
     expect(root.querySelectorAll(".node")).toHaveLength(1);
-    expect(root.querySelectorAll(".chip")).toHaveLength(0);
+    expect(root.querySelectorAll(".chip")).toHaveLength(1);
+    expect(root.querySelector(".chip")?.textContent).toContain("host.example.com");
     expect(root.querySelector(".addbox")).toBeNull();
-    expect(root.querySelector(".hint")).toBeNull();
-    expect(root.querySelector(".toolbar")).toBeNull();
+    expect((root.querySelector(".hint") as HTMLElement).hidden).toBe(true);
+    expect(root.querySelector(".toolbar .toolbtn")?.classList.contains("attention")).toBe(false);
     el.remove();
   });
 
-  it("keeps the official key when a non-official clear arrives, and drops it on an official one", async () => {
+  it("keeps the official key when an embedded element clears local data", async () => {
     seedRelays(["wss://mine.example.com"]);
-    localStorage.setItem("tentacle-pubkey", "a".repeat(64));
-    const { el, viewer } = await mount(0);
+    const el = document.createElement("tentacle-viewer-official") as ViewerEl;
+    el.setAttribute("pubkey", "a".repeat(64));
+    document.body.appendChild(el);
+    await flush();
     const root = el.shadowRoot as ShadowRoot;
     expect(root.querySelectorAll(".node")).toHaveLength(1);
-    expect(viewer.getAttribute("pubkey")).toBe("a".repeat(64));
     officialClear.mockClear();
     const channel = new BroadcastChannel("tentacle-local-data");
     channel.postMessage({ type: "clear", official: false });
     await waitFor(() => root.querySelectorAll(".node").length === 0);
     expect(officialClear).not.toHaveBeenCalled();
-    expect(viewer.getAttribute("pubkey")).toBe("a".repeat(64));
-    expect(localStorage.getItem("tentacle-pubkey")).toBe("a".repeat(64));
+    expect(el.getAttribute("pubkey")).toBe("a".repeat(64));
     channel.postMessage({ type: "clear", official: true });
     await waitFor(() => officialClear.mock.calls.length > 0);
-    await waitFor(() => viewer.getAttribute("pubkey") === null);
-    expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
     channel.close();
     el.remove();
   });
 
-  it("throws for viewer clearCache and fetchReadRelays before connection", () => {
+  it("throws for clearLocalData before connection", () => {
     const el = document.createElement("tentacle-viewer") as ViewerEl;
-    expect(() => el.clearCache()).toThrow(/not connected/);
-    expect(() => el.fetchReadRelays()).toThrow(/not connected/);
-    expect(() => el.relayStatus("wss://r0.example.com")).toThrow(/not connected/);
+    expect(() => el.clearLocalData()).toThrow(/not connected/);
   });
 
-  it("does nothing for clear on inert viewer and host elements", async () => {
+  it("does nothing for clearLocalData on an inert element", async () => {
     const { el } = await mount(0);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const second = document.createElement("tentacle-viewer") as ViewerEl;
     document.body.appendChild(second);
-    const secondHost = document.createElement("tentacle-host-nologin") as HostEl;
-    document.body.appendChild(secondHost);
     await flush();
     localStorage.setItem("tentacle-settings", "{}");
-    await second.clearCache();
-    await secondHost.clearLocalData();
+    await second.clearLocalData();
     expect(localStorage.getItem("tentacle-settings")).toBe("{}");
-    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
       "tentacle-viewer: only one viewer per page; this element stays inert",
     );
-    expect(warn).toHaveBeenCalledWith(
-      "tentacle-host: only one host per page; this element stays inert",
-    );
     warn.mockRestore();
     second.remove();
-    secondHost.remove();
     el.remove();
   });
 
@@ -1022,7 +907,7 @@ describe("host and viewer cache clear", () => {
       JSON.stringify({ relays: [], positions: {}, theme: "dark" }),
     );
     localStorage.setItem("host-app-key", "keep-me");
-    const { el } = await mount(1);
+    const el = await mountOfficial(1);
     const root = el.shadowRoot as ShadowRoot;
     expect(root.querySelectorAll(".node")).toHaveLength(1);
     expect(root.querySelectorAll(".chip")).toHaveLength(1);
@@ -1038,7 +923,6 @@ describe("host and viewer cache clear", () => {
     await waitFor(() => !armBtn.disabled);
     armBtn.click();
     await waitFor(() => localStorage.getItem("tentacle-settings") === null);
-    await waitFor(() => root.querySelectorAll(".node").length === 0);
     expect(localStorage.getItem("host-app-key")).toBe("keep-me");
     expect(root.querySelectorAll(".node")).toHaveLength(0);
     expect(root.querySelectorAll(".chip")).toHaveLength(0);
@@ -1057,7 +941,7 @@ describe("host and viewer cache clear", () => {
         theme: "dark",
       }),
     );
-    const { el } = await mount(0);
+    const el = await mountOfficial();
     const root = el.shadowRoot as ShadowRoot;
     expect(root.querySelectorAll(".node")).toHaveLength(1);
     const pop = root.querySelector(".bombbar ui-popover") as HTMLElement;
@@ -1066,7 +950,7 @@ describe("host and viewer cache clear", () => {
     await waitFor(() => !armBtn.disabled);
     armBtn.click();
     await waitFor(() => localStorage.getItem("tentacle-settings") === null);
-    await waitFor(() => root.querySelectorAll(".node").length === 0);
+    expect(root.querySelectorAll(".node")).toHaveLength(0);
     expect(root.querySelectorAll(".chip")).toHaveLength(0);
     expect(root.querySelector(".hint")?.textContent).toContain("リレー");
     await waitFor(
@@ -1108,7 +992,7 @@ describe("icon accessibility states", () => {
 describe("assembled controls against the SDK pattern checks", () => {
   it("feed segmented control follows the radio-group pattern", async () => {
     const { checkPattern, settle } = await import("@ui-sdk/core/testing");
-    const { createFeedControl } = await import("../host/feed/feed.view");
+    const { createFeedControl } = await import("./feed/feed.view");
     const view = createFeedControl();
     const host = document.createElement("div");
     host.append(view.seg);
@@ -1120,7 +1004,7 @@ describe("assembled controls against the SDK pattern checks", () => {
 
   it("theme segmented control follows the radio-group pattern", async () => {
     const { checkPattern, settle } = await import("@ui-sdk/core/testing");
-    const { createThemeControl } = await import("../host/theme/theme.view");
+    const { createThemeControl } = await import("./theme/theme.view");
     const view = createThemeControl();
     const host = document.createElement("div");
     host.append(view.seg);
@@ -1185,6 +1069,7 @@ describe("one viewer per page", () => {
     second.setAttribute("pubkey", "not-a-key");
     const events = vi.fn();
     second.addEventListener("tentacle-ready", events);
+    second.addEventListener("tentacle-pubkey-change", events);
     document.body.appendChild(second);
     await flush();
     expect(second.shadowRoot!.innerHTML).toBe("");
@@ -1206,11 +1091,10 @@ describe("one viewer per page", () => {
 
 describe("ui language", () => {
   async function mountLang(lang: string | null) {
-    const el = document.createElement("tentacle-host") as HostEl;
+    const el = document.createElement("tentacle-viewer-official") as ViewerEl;
     if (lang) el.setAttribute("lang", lang);
     document.body.appendChild(el);
     await flush();
-    mergeShadow(el);
     return el;
   }
 
@@ -1222,7 +1106,6 @@ describe("ui language", () => {
       "Relay settings",
     );
     expect(root.querySelector(".bombbtn")?.getAttribute("aria-label")).toBe("Clear cache");
-    expect(innerViewer(el).getAttribute("lang")).toBe("en");
   });
 
   it("follows the page lang when the element has none", async () => {
@@ -1232,8 +1115,8 @@ describe("ui language", () => {
     expect(root.querySelector(".loginlabel")?.textContent).toBe("Easy add");
   });
 
-  it("shows Japanese labels with lang=ja", async () => {
-    const el = await mountLang("ja");
+  it("shows Japanese labels by default", async () => {
+    const el = await mountLang(null);
     const root = el.shadowRoot as ShadowRoot;
     expect(root.querySelector(".loginlabel")?.textContent).toBe("らくらく追加");
     expect(root.querySelector(".toolbar .toolbtn")?.getAttribute("aria-label")).toBe("リレー設定");
@@ -1241,7 +1124,7 @@ describe("ui language", () => {
 });
 
 describe("TentacleViewer relay button attention", () => {
-  function relayButton(el: HTMLElement) {
+  function relayButton(el: ViewerEl) {
     return el.shadowRoot?.querySelector(".toolbar .toolbtn");
   }
 
@@ -1265,88 +1148,81 @@ describe("TentacleViewer relay button attention", () => {
 
   it("drops the ring once a relay is added and restores it when all are removed", async () => {
     const { el } = await mount(0);
-    addRelayViaPanel(el, "wss://r0.example.com");
+    el.relayControl.add("wss://r0.example.com", true);
     expect(relayButton(el)?.classList.contains("attention")).toBe(false);
-    removeRelayViaPanel(el, "wss://r0.example.com");
+    el.relayControl.remove("wss://r0.example.com");
     expect(relayButton(el)?.classList.contains("attention")).toBe(true);
   });
 });
 
-describe("dynamic viewer attributes", () => {
-  it("replaces the relay set, empties on removal, and guards the same set", async () => {
+describe("dynamic host attributes", () => {
+  it("replaces the relay set, restores saved relays, and guards the same set", async () => {
     seedRelays(["wss://mine.example.com"]);
-    const { el, viewer } = await mount(0);
+    const el = document.createElement("tentacle-viewer-official") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
     const root = el.shadowRoot as ShadowRoot;
     expect(root.querySelectorAll(".node")).toHaveLength(1);
     expect(root.querySelector(".addbox")).not.toBeNull();
     expect((root.querySelector(".import") as HTMLElement).hidden).toBe(false);
     expect(FakeWS.instances).toHaveLength(1);
 
-    viewer.setAttribute("relays", "wss://host1.example.com,wss://host2.example.com");
+    el.setAttribute("relays", "wss://host1.example.com,wss://host2.example.com");
     await flush();
     expect(root.querySelectorAll(".node")).toHaveLength(2);
+    expect(root.querySelectorAll(".chip")).toHaveLength(2);
+    expect(root.querySelector(".addbox")).toBeNull();
+    expect((root.querySelector(".import") as HTMLElement).hidden).toBe(true);
     expect(FakeWS.instances).toHaveLength(3);
-    expect(root.querySelectorAll(".chip")).toHaveLength(1);
+
+    el.setAttribute("relays", "wss://host2.example.com/, host1.example.com");
+    await flush();
+    expect(FakeWS.instances).toHaveLength(3);
+    expect(root.querySelectorAll(".node")).toHaveLength(2);
+
+    el.removeAttribute("relays");
+    await flush();
+    expect(root.querySelectorAll(".node")).toHaveLength(1);
     expect(root.querySelector(".chip")?.textContent).toContain("mine.example.com");
     expect(root.querySelector(".addbox")).not.toBeNull();
-
-    viewer.setAttribute("relays", "wss://host2.example.com/, host1.example.com");
-    await flush();
-    expect(FakeWS.instances).toHaveLength(3);
-    expect(root.querySelectorAll(".node")).toHaveLength(2);
-
-    viewer.removeAttribute("relays");
-    await flush();
-    expect(root.querySelectorAll(".node")).toHaveLength(0);
-    expect(root.querySelector(".chip")?.textContent).toContain("mine.example.com");
-    expect(FakeWS.instances).toHaveLength(3);
-
-    el.remove();
-    const { el: reloaded } = await mount(0);
-    expect(reloaded.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
-    expect(reloaded.shadowRoot?.querySelector(".chip")?.textContent).toContain("mine.example.com");
+    expect((root.querySelector(".import") as HTMLElement).hidden).toBe(false);
     expect(FakeWS.instances).toHaveLength(4);
-    reloaded.remove();
+    el.remove();
   });
 
-  it("reflects theme changes, and removal follows the system instead of saved settings", async () => {
+  it("reflects theme changes and restores the saved theme on removal", async () => {
     localStorage.setItem(
       "tentacle-settings",
       JSON.stringify({ relays: [], positions: {}, theme: "light" }),
     );
-    const el = await mountViewer({ theme: "dark" });
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    el.setAttribute("theme", "dark");
+    document.body.appendChild(el);
+    await flush();
+    const root = el.shadowRoot as ShadowRoot;
     expect(el.getAttribute("data-theme")).toBeNull();
-    expect(el.shadowRoot?.querySelector(".themebar")).toBeNull();
+    expect((root.querySelector(".themebar") as HTMLElement).hidden).toBe(true);
 
     el.setAttribute("theme", "light");
     await flush();
     expect(el.getAttribute("data-theme")).toBe("light");
+    expect((root.querySelector(".themebar") as HTMLElement).hidden).toBe(true);
 
     el.removeAttribute("theme");
     await flush();
-    expect(el.getAttribute("data-theme")).toBeNull();
+    expect(el.getAttribute("data-theme")).toBe("light");
+    expect((root.querySelector(".themebar") as HTMLElement).hidden).toBe(false);
+    expect(root.querySelector(".themebtn")).not.toBeNull();
     el.remove();
-
-    const { el: host, viewer } = await mount(0);
-    expect(host.getAttribute("data-theme")).toBe("light");
-    expect(viewer.getAttribute("theme")).toBe("light");
-    expect(viewer.getAttribute("data-theme")).toBe("light");
-    expect(host.shadowRoot?.querySelector(".themebar")).not.toBeNull();
-    viewer.setAttribute("theme", "dark");
-    await flush();
-    expect(viewer.getAttribute("data-theme")).toBeNull();
-    expect(host.getAttribute("data-theme")).toBe("light");
-    host.remove();
-    const { el: reloaded, viewer: reloadedViewer } = await mount(0);
-    expect(reloadedViewer.getAttribute("theme")).toBe("light");
-    expect(reloadedViewer.getAttribute("data-theme")).toBe("light");
-    reloaded.remove();
   });
 
-  it("logs a console error and hides the viewer for invalid relays, theme, or feed", async () => {
+  it("logs a console error and hides the viewer for invalid relays or theme", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const el = await mountViewer({ relays: "wss://mine.example.com" });
+      seedRelays(["wss://mine.example.com"]);
+      const el = document.createElement("tentacle-viewer") as ViewerEl;
+      document.body.appendChild(el);
+      await flush();
       expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
 
       el.setAttribute("relays", "wss://ok.example.com,https://bad.example.com");
@@ -1356,11 +1232,9 @@ describe("dynamic viewer attributes", () => {
 
       el.removeAttribute("relays");
       await flush();
-      expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
-      expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
-      expect(el.shadowRoot?.querySelector(".chip")).toBeNull();
+      expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
+      expect(el.shadowRoot?.querySelector(".chip")?.textContent).toContain("mine.example.com");
 
-      el.setAttribute("relays", "wss://mine.example.com");
       el.setAttribute("theme", "bogus");
       await flush();
       expect(error).toHaveBeenCalledWith(expect.stringContaining("invalid theme"));
@@ -1369,16 +1243,7 @@ describe("dynamic viewer attributes", () => {
       el.setAttribute("theme", "dark");
       await flush();
       expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
-      expect(el.shadowRoot?.querySelector(".themebar")).toBeNull();
-
-      el.setAttribute("feed", "bogus");
-      await flush();
-      expect(error).toHaveBeenCalledWith(expect.stringContaining("invalid feed"));
-      expect(el.shadowRoot?.innerHTML).toBe("");
-
-      el.setAttribute("feed", "public");
-      await flush();
-      expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
+      expect((el.shadowRoot!.querySelector(".themebar") as HTMLElement).hidden).toBe(true);
       el.remove();
     } finally {
       error.mockRestore();
@@ -1391,10 +1256,9 @@ describe("dynamic viewer attributes", () => {
       const el = document.createElement("tentacle-viewer") as ViewerEl;
       el.setAttribute("relays", "https://bad.example.com");
       el.setAttribute("theme", "bogus");
-      el.setAttribute("feed", "bogus");
       document.body.appendChild(el);
       await flush();
-      expect(error).toHaveBeenCalledWith(expect.stringContaining("invalid relays, theme, feed"));
+      expect(error).toHaveBeenCalledWith(expect.stringContaining("invalid relays, theme"));
       expect(el.shadowRoot?.innerHTML).toBe("");
       expect(FakeWS.instances).toHaveLength(0);
 
@@ -1404,11 +1268,6 @@ describe("dynamic viewer attributes", () => {
       expect(FakeWS.instances).toHaveLength(0);
 
       el.removeAttribute("theme");
-      await flush();
-      expect(el.shadowRoot?.innerHTML).toBe("");
-      expect(FakeWS.instances).toHaveLength(0);
-
-      el.removeAttribute("feed");
       await flush();
       expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
       expect(FakeWS.instances).toHaveLength(1);
@@ -1434,7 +1293,6 @@ describe("invalid pubkey warning timing", () => {
       el.removeAttribute("relays");
       await flush();
       expect(el.shadowRoot?.innerHTML).not.toBe("");
-      expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledWith(
         "tentacle-viewer: invalid pubkey attribute value; treated as no public key set",
@@ -1455,7 +1313,7 @@ describe("settings save failure", () => {
       throw new Error("quota");
     });
     try {
-      addRelayViaPanel(el, "wss://new.example.com");
+      el.relayControl.add("wss://new.example.com", true);
       await flush();
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledWith(
@@ -1464,7 +1322,7 @@ describe("settings save failure", () => {
       );
       expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(2);
       setItem.mockRestore();
-      addRelayViaPanel(el, "wss://third.example.com");
+      el.relayControl.add("wss://third.example.com", true);
       await flush();
       const saved = JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}") as {
         relays?: { url: string }[];
@@ -1625,7 +1483,7 @@ describe("relay add button", () => {
   it("clears the typed text when a removed relay is added back", async () => {
     const { el } = await mount(1);
     const root = el.shadowRoot as ShadowRoot;
-    removeRelayViaPanel(el, "wss://r0.example.com");
+    el.relayControl.remove("wss://r0.example.com");
     expect(root.querySelectorAll(".chips .chip")).toHaveLength(0);
     const input = root.querySelector(".addbox input") as HTMLInputElement;
     input.value = "r0.example.com/";
@@ -1672,10 +1530,10 @@ describe("TentacleViewer wake lock", () => {
       const { el } = await mount(0);
       await flush();
       expect(request).not.toHaveBeenCalled();
-      addRelayViaPanel(el, "wss://r0.example.com");
+      el.relayControl.add("wss://r0.example.com", true);
       await flush();
       expect(request).toHaveBeenCalledTimes(1);
-      removeRelayViaPanel(el, "wss://r0.example.com");
+      el.relayControl.remove("wss://r0.example.com");
       await flush();
       expect(sentinel.release).toHaveBeenCalledTimes(1);
       el.remove();
@@ -1709,12 +1567,21 @@ describe("TentacleViewer node separation", () => {
 });
 
 describe("TentacleViewer buzz feed", () => {
-  const mountBuzz = async (dataSaver = false): Promise<ViewerEl> =>
-    mountViewer({
-      relays: "wss://r0.example.com",
-      feed: "buzz",
-      ...(dataSaver ? { "data-saver": "" } : {}),
-    });
+  const mountBuzz = async (dataSaver = false): Promise<ViewerEl> => {
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({
+        relays: [{ url: "wss://r0.example.com", on: true }],
+        positions: {},
+        feed: "buzz",
+        ...(dataSaver ? { dataSaver: true } : {}),
+      }),
+    );
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
+    return el;
+  };
 
   const oneshotFilter = (ws: FakeWS) => {
     ws.open();
@@ -1863,7 +1730,9 @@ describe("TentacleViewer buzz feed", () => {
       },
       reactor.sk,
     );
-    const el = await mountViewer({ relays: "wss://r0.example.com", feed: "buzz" });
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
     const poolWs = FakeWS.instances[0];
     const reactionWs = FakeWS.instances[1];
     expect(reactionWs.url).toBe("wss://r0.example.com");
@@ -1931,10 +1800,20 @@ describe("TentacleViewer buzz feed", () => {
   }, 30000);
 
   it("advances the window on a partial success while one relay fails auth", async () => {
-    const el = await mountViewer({
-      relays: "wss://r0.example.com,wss://r1.example.com",
-      feed: "buzz",
-    });
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({
+        relays: [
+          { url: "wss://r0.example.com", on: true },
+          { url: "wss://r1.example.com", on: true },
+        ],
+        positions: {},
+        feed: "buzz",
+      }),
+    );
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
     await waitFor(() => FakeWS.instances.length >= 4);
     const authWs = FakeWS.instances[2];
     oneshotFilter(authWs);
@@ -1946,10 +1825,20 @@ describe("TentacleViewer buzz feed", () => {
   }, 30000);
 
   it("shows a partial-slice candidate without waiting out the fetch backoff", async () => {
-    const el = await mountViewer({
-      relays: "wss://r0.example.com,wss://r1.example.com",
-      feed: "buzz",
-    });
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({
+        relays: [
+          { url: "wss://r0.example.com", on: true },
+          { url: "wss://r1.example.com", on: true },
+        ],
+        positions: {},
+        feed: "buzz",
+      }),
+    );
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
     await waitFor(() => FakeWS.instances.length >= 4);
     const authWs = FakeWS.instances[2];
     oneshotFilter(authWs);
@@ -2014,7 +1903,7 @@ describe("TentacleViewer buzz feed", () => {
   }, 20000);
 });
 
-describe("TentacleViewer pubkey session value", () => {
+describe("TentacleViewer session", () => {
   type NostrMock = { getPublicKey: ReturnType<typeof vi.fn> };
 
   function setNostr(impl: () => Promise<string>): NostrMock {
@@ -2023,22 +1912,27 @@ describe("TentacleViewer pubkey session value", () => {
     return mock;
   }
 
-  function contactsOf(ws: FakeWS): string[] {
-    return ws.sent
-      .filter((m) => m[0] === "REQ" && m[1] === "tentacle-contacts")
-      .map((m) => (m[2] as { authors: string[] }).authors[0]);
+  function keyColor(el: ViewerEl): string {
+    const svg = el.shadowRoot?.querySelector(".feedaccount-name svg") as SVGElement | null;
+    return svg?.style.color ?? "";
   }
 
-  async function mountKeyViewer(attrs: Record<string, string> = {}) {
-    const el = await mountViewer({
-      relays: "wss://r0.example.com",
-      feed: "follow",
-      ...attrs,
-    });
-    const ws = FakeWS.instances[FakeWS.instances.length - 1];
-    ws.open();
+  function rgbOf(pk: string): string {
+    const n = parseInt(pk.slice(0, 6), 16);
+    return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+  }
+
+  function accountHidden(el: ViewerEl): boolean {
+    const name = el.shadowRoot?.querySelector(".feedaccount-name") as HTMLElement | null;
+    return !!name?.hidden;
+  }
+
+  async function mountSession(attrs: Record<string, string> = {}): Promise<ViewerEl> {
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    document.body.appendChild(el);
     await flush();
-    return { el, ws };
+    return el;
   }
 
   function seedStored(pk: string) {
@@ -2061,197 +1955,174 @@ describe("TentacleViewer pubkey session value", () => {
     delete (window as unknown as { nostr?: unknown }).nostr;
   });
 
-  it("does not read window.nostr when no pubkey is set", async () => {
+  it('does not read window.nostr without pubkey="session"', async () => {
     const me = makeAuthor();
     const nostr = setNostr(async () => me.pk);
-    const { el, ws } = await mountKeyViewer();
+    const el = await mountSession();
     await sleep(50);
     expect(nostr.getPublicKey).not.toHaveBeenCalled();
-    expect(contactsOf(ws)).toEqual([]);
-    await expect(el.fetchReadRelays()).resolves.toEqual([]);
+    expect(accountHidden(el)).toBe(true);
     el.remove();
   });
 
-  it('treats pubkey="session" as invalid, never reads window.nostr, and ignores nlAuth', async () => {
+  it("applies the host key without saving it, and nlAuth logout does not clear it", async () => {
     const stored = makeAuthor();
     const host = makeAuthor();
     seedStored(stored.pk);
-    const nostr = setNostr(async () => host.pk);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    setNostr(async () => host.pk);
     const nlLogout = vi.fn();
     document.addEventListener("nlLogout", nlLogout);
-    const { el, ws } = await mountKeyViewer({ pubkey: "session" });
-    await sleep(50);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(
-      "tentacle-viewer: invalid pubkey attribute value; treated as no public key set",
-    );
-    expect(nostr.getPublicKey).not.toHaveBeenCalled();
-    expect(contactsOf(ws)).toEqual([]);
+    const el = await mountSession({ pubkey: "session" });
+    await waitFor(() => keyColor(el) === rgbOf(host.pk));
     expect(savedPubkey()).toBe(stored.pk);
     nlAuth("logout");
-    nlAuth("login");
     await sleep(50);
-    expect(nostr.getPublicKey).not.toHaveBeenCalled();
-    expect(contactsOf(ws)).toEqual([]);
+    expect(keyColor(el)).toBe(rgbOf(host.pk));
     expect(savedPubkey()).toBe(stored.pk);
     expect(nlLogout).not.toHaveBeenCalled();
     document.removeEventListener("nlLogout", nlLogout);
-    warn.mockRestore();
     el.remove();
   });
 
-  it("never calls getPublicKey, so a rejection cannot affect the key", async () => {
+  it("stays guest when getPublicKey rejects, and nlAuth login does not retry", async () => {
     const first = makeAuthor();
     const second = makeAuthor();
-    const nostr = setNostr(async () => {
-      throw new Error("denied");
+    const state = { pk: "", fail: true };
+    setNostr(async () => {
+      if (state.fail) throw new Error("denied");
+      return state.pk;
     });
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { el, ws } = await mountKeyViewer({ pubkey: "session" });
+    const el = await mountSession({ pubkey: "session" });
     await sleep(50);
-    expect(nostr.getPublicKey).not.toHaveBeenCalled();
-    expect(contactsOf(ws)).toEqual([]);
+    expect(accountHidden(el)).toBe(true);
+    state.fail = false;
+    state.pk = first.pk;
     nlAuth("login");
+    await sleep(50);
+    expect(accountHidden(el)).toBe(true);
+    expect(savedPubkey()).toBeUndefined();
+    state.pk = second.pk;
     nlAuth("signup");
     await sleep(50);
-    expect(nostr.getPublicKey).not.toHaveBeenCalled();
-    expect(contactsOf(ws)).toEqual([]);
+    expect(accountHidden(el)).toBe(true);
     el.remove();
     document.body.appendChild(el);
-    await flush();
-    const ws2 = FakeWS.instances[FakeWS.instances.length - 1];
-    ws2.open();
-    await flush();
-    expect(nostr.getPublicKey).not.toHaveBeenCalled();
-    expect(contactsOf(ws2)).toEqual([]);
-    expect(first.pk).not.toBe(second.pk);
-    el.setAttribute("pubkey", second.pk);
-    await flush();
-    expect(contactsOf(ws2)).toEqual([second.pk]);
-    warn.mockRestore();
+    await waitFor(() => keyColor(el) === rgbOf(second.pk));
     el.remove();
   });
 
-  it("stays without a key when window.nostr would return an invalid key", async () => {
-    const nostr = setNostr(async () => "not-a-key");
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { el, ws } = await mountKeyViewer({ pubkey: "session" });
+  it("stays guest when getPublicKey returns an invalid key", async () => {
+    setNostr(async () => "not-a-key");
+    const el = await mountSession({ pubkey: "session" });
     await sleep(50);
-    expect(nostr.getPublicKey).not.toHaveBeenCalled();
-    expect(contactsOf(ws)).toEqual([]);
+    expect(accountHidden(el)).toBe(true);
     expect(savedPubkey()).toBeUndefined();
-    warn.mockRestore();
     el.remove();
   });
 
-  it("ignores a session attribute and uses only the fixed pubkey", async () => {
+  it('ignores a session attribute; only pubkey="session" reads window.nostr', async () => {
     const fixed = makeAuthor();
     const nostr = setNostr(async () => makeAuthor().pk);
-    const { el, ws } = await mountKeyViewer({ pubkey: fixed.pk });
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
     el.setAttribute("session", "");
+    el.setAttribute("pubkey", fixed.pk);
+    document.body.appendChild(el);
     await flush();
-    expect(contactsOf(ws)).toEqual([fixed.pk]);
+    expect(keyColor(el)).toBe(rgbOf(fixed.pk));
     expect(nostr.getPublicKey).not.toHaveBeenCalled();
     el.remove();
   });
 
   it("has no key methods, and switches between session and a fixed pubkey", async () => {
+    const host = makeAuthor();
     const fixed = makeAuthor();
-    const nostr = setNostr(async () => makeAuthor().pk);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { el, ws } = await mountKeyViewer({ pubkey: fixed.pk });
-    expect(contactsOf(ws)).toEqual([fixed.pk]);
+    setNostr(async () => host.pk);
+    const el = (await mountSession({ pubkey: "session" })) as ViewerEl & {
+      setPubkey?: unknown;
+      clearPubkey?: unknown;
+      enableLogin?: unknown;
+    };
+    await waitFor(() => keyColor(el) === rgbOf(host.pk));
     expect(el.setPubkey).toBeUndefined();
     expect(el.clearPubkey).toBeUndefined();
     expect(el.enableLogin).toBeUndefined();
-    el.setAttribute("pubkey", "session");
-    await flush();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(nostr.getPublicKey).not.toHaveBeenCalled();
-    await expect(el.fetchReadRelays()).resolves.toEqual([]);
     el.setAttribute("pubkey", fixed.pk);
     await flush();
-    expect(contactsOf(ws)).toEqual([fixed.pk, fixed.pk]);
-    warn.mockRestore();
+    expect(keyColor(el)).toBe(rgbOf(fixed.pk));
+    el.setAttribute("pubkey", "session");
+    await waitFor(() => keyColor(el) === rgbOf(host.pk));
     el.remove();
   });
 
-  it("applies a pubkey changed while disconnected on reconnect, without reading window.nostr", async () => {
+  it("does not fetch while disconnected and retries on reconnect", async () => {
     const first = makeAuthor();
     const second = makeAuthor();
-    const nostr = setNostr(async () => second.pk);
-    const { el, ws } = await mountKeyViewer({ pubkey: first.pk });
-    expect(contactsOf(ws)).toEqual([first.pk]);
+    const state = { pk: first.pk };
+    const nostr = setNostr(async () => state.pk);
+    const el = await mountSession({ pubkey: "session" });
+    await waitFor(() => keyColor(el) === rgbOf(first.pk));
+    const calls = nostr.getPublicKey.mock.calls.length;
     el.remove();
     nlAuth("login");
     await sleep(50);
-    expect(nostr.getPublicKey).not.toHaveBeenCalled();
-    el.setAttribute("pubkey", second.pk);
+    expect(nostr.getPublicKey.mock.calls.length).toBe(calls);
+    state.pk = second.pk;
     document.body.appendChild(el);
-    await flush();
-    const ws2 = FakeWS.instances[FakeWS.instances.length - 1];
-    ws2.open();
-    await flush();
-    expect(contactsOf(ws2)).toEqual([second.pk]);
-    expect(nostr.getPublicKey).not.toHaveBeenCalled();
+    await waitFor(() => keyColor(el) === rgbOf(second.pk));
+    expect(nostr.getPublicKey.mock.calls.length).toBeGreaterThan(calls);
     el.remove();
   });
 
-  it("does not read window.nostr or change the key when the language changes", async () => {
+  it("does not reread window.nostr when the language changes", async () => {
     const first = makeAuthor();
     const second = makeAuthor();
-    const nostr = setNostr(async () => second.pk);
-    const { el } = await mountKeyViewer({ pubkey: first.pk });
+    const state = { pk: first.pk };
+    const nostr = setNostr(async () => state.pk);
+    const el = await mountSession({ pubkey: "session" });
+    await waitFor(() => keyColor(el) === rgbOf(first.pk));
+    const calls = nostr.getPublicKey.mock.calls.length;
+    state.pk = second.pk;
     document.documentElement.lang = "en";
     await sleep(300);
-    expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
-    const ws = FakeWS.instances[FakeWS.instances.length - 1];
-    ws.open();
-    await flush();
-    expect(contactsOf(ws)).toEqual([first.pk]);
-    expect(nostr.getPublicKey).not.toHaveBeenCalled();
+    expect(keyColor(el)).toBe(rgbOf(first.pk));
+    expect(nostr.getPublicKey.mock.calls.length).toBe(calls);
     el.remove();
   });
 
-  it('warns and stays without a key when pubkey becomes "session" after connection', async () => {
+  it('starts reading window.nostr when pubkey becomes "session" after connection', async () => {
     const host = makeAuthor();
     const nostr = setNostr(async () => host.pk);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { el, ws } = await mountKeyViewer();
+    const el = await mountSession();
     await sleep(50);
     expect(nostr.getPublicKey).not.toHaveBeenCalled();
     el.setAttribute("pubkey", "session");
-    await flush();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(nostr.getPublicKey).not.toHaveBeenCalled();
-    expect(contactsOf(ws)).toEqual([]);
-    warn.mockRestore();
+    await waitFor(() => keyColor(el) === rgbOf(host.pk));
     el.remove();
   });
 
-  it('clears its key when pubkey is removed and "session" does not restore one', async () => {
-    const fixed = makeAuthor();
-    const nostr = setNostr(async () => fixed.pk);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { el, ws } = await mountKeyViewer({ pubkey: fixed.pk });
-    expect(contactsOf(ws)).toEqual([fixed.pk]);
+  it('clears its key when pubkey is removed and restarts when set to "session" again', async () => {
+    const host = makeAuthor();
+    setNostr(async () => host.pk);
+    const el = await mountSession({ pubkey: "session" });
+    await waitFor(() => keyColor(el) === rgbOf(host.pk));
     el.removeAttribute("pubkey");
-    await flush();
-    await expect(el.fetchReadRelays()).resolves.toEqual([]);
+    await waitFor(() => accountHidden(el));
     expect(savedPubkey()).toBeUndefined();
     el.setAttribute("pubkey", "session");
-    await flush();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(nostr.getPublicKey).not.toHaveBeenCalled();
-    expect(contactsOf(ws)).toEqual([fixed.pk]);
-    warn.mockRestore();
+    await waitFor(() => keyColor(el) === rgbOf(host.pk));
     el.remove();
   });
 });
 
 describe("TentacleViewer key modes and events", () => {
-  function keyColor(el: HTMLElement): string {
+  type KeyEl = ViewerEl & {
+    setPubkey?: unknown;
+    clearPubkey?: unknown;
+    enableLogin?: unknown;
+    addRelays?: unknown;
+  };
+
+  function keyColor(el: ViewerEl): string {
     const svg = el.shadowRoot?.querySelector(".feedaccount-name svg") as SVGElement | null;
     return svg?.style.color ?? "";
   }
@@ -2261,15 +2132,9 @@ describe("TentacleViewer key modes and events", () => {
     return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
   }
 
-  function accountNameHidden(el: HTMLElement): boolean {
+  function accountHidden(el: ViewerEl): boolean {
     const name = el.shadowRoot?.querySelector(".feedaccount-name") as HTMLElement | null;
     return !!name?.hidden;
-  }
-
-  function contactsOf(ws: FakeWS): string[] {
-    return ws.sent
-      .filter((m) => m[0] === "REQ" && m[1] === "tentacle-contacts")
-      .map((m) => (m[2] as { authors: string[] }).authors[0]);
   }
 
   function seedStored(pk: string) {
@@ -2284,16 +2149,32 @@ describe("TentacleViewer key modes and events", () => {
       .pubkey;
   }
 
-  async function mountKey(attrs: Record<string, string> = {}) {
-    const el = await mountViewer({
-      relays: "wss://r0.example.com",
-      feed: "follow",
-      ...attrs,
-    });
-    const ws = FakeWS.instances[FakeWS.instances.length - 1];
-    ws.open();
+  async function mountKey(attrs: Record<string, string> = {}): Promise<KeyEl> {
+    const el = document.createElement("tentacle-viewer") as KeyEl;
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    document.body.appendChild(el);
     await flush();
-    return { el, ws };
+    return el;
+  }
+
+  async function mountOfficial(): Promise<KeyEl> {
+    const el = document.createElement("tentacle-viewer-official") as KeyEl;
+    document.body.appendChild(el);
+    await flush();
+    return el;
+  }
+
+  function collect(el: HTMLElement, type: string) {
+    const seen: { detail: unknown; bubbles: boolean; composed: boolean }[] = [];
+    const parent = el.parentElement as HTMLElement;
+    const fn = (e: Event) =>
+      seen.push({
+        detail: (e as CustomEvent).detail,
+        bubbles: e.bubbles,
+        composed: e.composed,
+      });
+    parent.addEventListener(type, fn);
+    return { seen, stop: () => parent.removeEventListener(type, fn) };
   }
 
   it("switches the follow key when the pubkey attribute changes and clears on removal", async () => {
@@ -2302,22 +2183,30 @@ describe("TentacleViewer key modes and events", () => {
     const second = makeAuthor();
     seedStored(stored.pk);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { el, ws } = await mountKey({ pubkey: first.pk });
-    expect(contactsOf(ws)).toEqual([first.pk]);
+    const el = await mountKey({ pubkey: first.pk });
+    expect(keyColor(el)).toBe(rgbOf(first.pk));
+    const changes = collect(el, "tentacle-pubkey-change");
     el.setAttribute("pubkey", npubEncode(second.pk));
     await flush();
-    expect(contactsOf(ws)).toEqual([first.pk, second.pk]);
+    expect(keyColor(el)).toBe(rgbOf(second.pk));
     expect(savedPubkey()).toBe(stored.pk);
     el.setAttribute("pubkey", "not-a-key");
     await flush();
-    await expect(el.fetchReadRelays()).resolves.toEqual([]);
+    expect(accountHidden(el)).toBe(true);
     el.setAttribute("pubkey", second.pk);
     await flush();
-    expect(contactsOf(ws)).toEqual([first.pk, second.pk, second.pk]);
+    expect(keyColor(el)).toBe(rgbOf(second.pk));
     el.removeAttribute("pubkey");
     await flush();
-    await expect(el.fetchReadRelays()).resolves.toEqual([]);
+    expect(accountHidden(el)).toBe(true);
     expect(savedPubkey()).toBe(stored.pk);
+    expect(changes.seen.map((c) => (c.detail as { pubkey: string | null }).pubkey)).toEqual([
+      second.pk,
+      null,
+      second.pk,
+      null,
+    ]);
+    changes.stop();
     warn.mockRestore();
     el.remove();
   });
@@ -2325,44 +2214,43 @@ describe("TentacleViewer key modes and events", () => {
   it("warns for an invalid pubkey attribute and treats it as no key set", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      const { el, ws } = await mountKey({ pubkey: "not-a-key" });
-      expect(contactsOf(ws)).toEqual([]);
+      const el = await mountKey({ pubkey: "not-a-key" });
+      expect(accountHidden(el)).toBe(true);
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledWith(
         "tentacle-viewer: invalid pubkey attribute value; treated as no public key set",
       );
       el.setAttribute("pubkey", "also-not-a-key");
       await flush();
-      expect(contactsOf(ws)).toEqual([]);
+      expect(accountHidden(el)).toBe(true);
       expect(warn).toHaveBeenCalledTimes(2);
       el.setAttribute("pubkey", "");
       await flush();
       el.setAttribute("pubkey", "  ");
       await flush();
-      expect(warn).toHaveBeenCalledTimes(2);
       el.setAttribute("pubkey", "session");
       await flush();
-      expect(warn).toHaveBeenCalledTimes(3);
+      expect(warn).toHaveBeenCalledTimes(2);
       const attr = makeAuthor();
       el.setAttribute("pubkey", attr.pk);
       await flush();
-      expect(contactsOf(ws)).toEqual([attr.pk]);
+      expect(keyColor(el)).toBe(rgbOf(attr.pk));
       el.removeAttribute("pubkey");
       await flush();
-      await expect(el.fetchReadRelays()).resolves.toEqual([]);
-      expect(warn).toHaveBeenCalledTimes(3);
+      expect(accountHidden(el)).toBe(true);
+      expect(warn).toHaveBeenCalledTimes(2);
       el.remove();
       el.setAttribute("pubkey", "not-a-key");
       await flush();
-      expect(warn).toHaveBeenCalledTimes(3);
+      expect(warn).toHaveBeenCalledTimes(2);
       document.body.appendChild(el);
       await flush();
-      expect(warn).toHaveBeenCalledTimes(4);
+      expect(accountHidden(el)).toBe(true);
+      expect(warn).toHaveBeenCalledTimes(3);
       el.remove();
       const session = await mountKey({ pubkey: "session" });
-      expect(warn).toHaveBeenCalledTimes(5);
-      expect(contactsOf(session.ws)).toEqual([]);
-      session.el.remove();
+      expect(warn).toHaveBeenCalledTimes(3);
+      session.remove();
     } finally {
       warn.mockRestore();
     }
@@ -2372,58 +2260,51 @@ describe("TentacleViewer key modes and events", () => {
     const stored = makeAuthor();
     const attr = makeAuthor();
     seedStored(stored.pk);
-    const { el, ws } = await mountKey({ pubkey: attr.pk });
-    expect(contactsOf(ws)).toEqual([attr.pk]);
+    const el = await mountKey({ pubkey: attr.pk });
+    expect(keyColor(el)).toBe(rgbOf(attr.pk));
     el.remove();
     el.removeAttribute("pubkey");
     document.body.appendChild(el);
     await flush();
-    const ws2 = FakeWS.instances[FakeWS.instances.length - 1];
-    ws2.open();
-    await flush();
-    await expect(el.fetchReadRelays()).resolves.toEqual([]);
+    expect(accountHidden(el)).toBe(true);
     expect(savedPubkey()).toBe(stored.pk);
     el.remove();
   });
 
   it("has no key methods in pubkey mode, and ignores a session attribute", async () => {
     const attr = makeAuthor();
-    const { el, ws } = await mountKey({ pubkey: attr.pk });
+    const el = await mountKey({ pubkey: attr.pk });
     expect(el.setPubkey).toBeUndefined();
     expect(el.clearPubkey).toBeUndefined();
     expect(el.enableLogin).toBeUndefined();
     el.setAttribute("session", "");
     await flush();
-    expect(contactsOf(ws)).toEqual([attr.pk]);
+    expect(keyColor(el)).toBe(rgbOf(attr.pk));
     el.remove();
   });
 
-  it("has no addRelays or clearLocalData method; relays and cache use the viewer API", () => {
-    const el = document.createElement("tentacle-viewer") as ViewerEl;
+  it("has no addRelays method; relays are set with the attribute", () => {
+    const el = document.createElement("tentacle-viewer") as KeyEl;
     expect(el.setPubkey).toBeUndefined();
     expect(el.clearPubkey).toBeUndefined();
     expect(el.enableLogin).toBeUndefined();
     expect(el.addRelays).toBeUndefined();
-    expect(el.clearLocalData).toBeUndefined();
-    expect(typeof el.clearCache).toBe("function");
-    expect(typeof el.fetchReadRelays).toBe("function");
-    expect(typeof el.relayStatus).toBe("function");
   });
 
   it("applies a pubkey attribute added after connection in pubkey mode", async () => {
     const attr = makeAuthor();
-    const { el, ws } = await mountKey();
-    expect(contactsOf(ws)).toEqual([]);
+    const el = await mountKey();
+    expect(accountHidden(el)).toBe(true);
     el.setAttribute("pubkey", attr.pk);
     await flush();
-    expect(contactsOf(ws)).toEqual([attr.pk]);
+    expect(keyColor(el)).toBe(rgbOf(attr.pk));
     expect(savedPubkey()).toBeUndefined();
     el.remove();
   });
 
   it("asks the host to launch login on the official page, ignoring private globals", async () => {
     officialLogin.launch.mockClear();
-    const { el } = await mount(0);
+    const el = await mountOfficial();
     const legacy = vi.fn();
     const w = window as unknown as Record<string, unknown>;
     w.tentacleNostrLogin = false;
@@ -2446,7 +2327,7 @@ describe("TentacleViewer key modes and events", () => {
     }
   });
 
-  it("shows no login UI in the embedded viewer, and shows it in the host", async () => {
+  it("shows no login UI in the embedded element, and shows it on the official page", async () => {
     localStorage.setItem(
       "tentacle-settings",
       JSON.stringify({ relays: [], positions: {}, feed: "follow" }),
@@ -2455,46 +2336,36 @@ describe("TentacleViewer key modes and events", () => {
       [...(el.shadowRoot?.querySelectorAll(".feedpanel ui-segmented-control-item") ?? [])].map(
         (item) => item.getAttribute("value"),
       );
-    const embedded = await mountViewer({ feed: "follow" });
-    expect(embedded.shadowRoot?.querySelector(".feedaccount")).toBeNull();
-    expect(embedded.shadowRoot?.querySelector(".import")).toBeNull();
-    expect(segValues(embedded)).toEqual([]);
+    const embedded = await mountKey();
+    const embeddedAccount = embedded.shadowRoot?.querySelector(".feedaccount") as HTMLElement;
+    const embeddedImport = embedded.shadowRoot?.querySelector(".import") as HTMLElement;
+    expect(embeddedAccount.hidden).toBe(true);
+    expect(embeddedImport.hidden).toBe(true);
+    expect(segValues(embedded)).toEqual(["public", "buzz"]);
     embedded.remove();
-
-    const { el: official } = await mount(0);
+    const official = await mountOfficial();
     const officialAccount = official.shadowRoot?.querySelector(".feedaccount") as HTMLElement;
     const officialImport = official.shadowRoot?.querySelector(".import") as HTMLElement;
     expect(officialAccount.hidden).toBe(false);
-    expect(accountNameHidden(official)).toBe(true);
     expect(officialImport.hidden).toBe(false);
     expect(segValues(official)).toEqual(["public", "follow", "buzz"]);
-    const me = makeAuthor();
-    official.applyPubkey(me.pk);
-    await flush();
-    expect(accountNameHidden(official)).toBe(false);
-    expect(keyColor(official)).toBe(rgbOf(me.pk));
-    expect(innerViewer(official).getAttribute("pubkey")).toBe(me.pk);
     official.remove();
-
-    localStorage.removeItem("tentacle-pubkey");
-    const nologin = await mountHostTag("tentacle-host-nologin");
-    const nologinAccount = nologin.shadowRoot?.querySelector(".feedaccount") as HTMLElement;
-    const nologinImport = nologin.shadowRoot?.querySelector(".import") as HTMLElement;
-    expect(nologinAccount.hidden).toBe(true);
-    expect(nologinImport.hidden).toBe(true);
-    expect(segValues(nologin)).toEqual(["public", "buzz"]);
-    nologin.applyPubkey(me.pk);
+    const session = document.createElement("tentacle-viewer-official") as KeyEl;
+    session.setAttribute("pubkey", "session");
+    document.body.appendChild(session);
     await flush();
-    expect(accountNameHidden(nologin)).toBe(false);
-    expect(keyColor(nologin)).toBe(rgbOf(me.pk));
-    expect(nologinImport.hidden).toBe(false);
-    expect(segValues(nologin)).toEqual(["public", "follow", "buzz"]);
-    nologin.remove();
+    const sessionAccount = session.shadowRoot?.querySelector(".feedaccount") as HTMLElement;
+    expect(sessionAccount.hidden).toBe(true);
+    expect(segValues(session)).toEqual(["public", "buzz"]);
+    session.removeAttribute("pubkey");
+    await flush();
+    expect(sessionAccount.hidden).toBe(false);
+    expect(segValues(session)).toEqual(["public", "follow", "buzz"]);
+    session.remove();
   });
 
-  it("errors when hidden host UI is operated from JS", async () => {
-    seedRelays(["wss://host.example.com"]);
-    const el = await mountHostTag("tentacle-host-nologin");
+  it("errors when hidden UI is operated from JS", async () => {
+    const el = await mountKey({ relays: "wss://host.example.com", theme: "dark" });
     const root = el.shadowRoot as ShadowRoot;
     const easy = root.querySelector(".easywrap") as HTMLElement;
     expect((root.querySelector(".import") as HTMLElement).hidden).toBe(true);
@@ -2508,20 +2379,24 @@ describe("TentacleViewer key modes and events", () => {
         message: "tentacle-viewer: login and logout are not available",
       }),
     ]);
+    expect((root.querySelector(".themebar") as HTMLElement).hidden).toBe(true);
+    const themeSeg = root.querySelector(".themepanel ui-segmented-control") as HTMLElement & {
+      value?: string;
+    };
+    themeSeg.value = "light";
+    expect(captureErrors(() => themeSeg.dispatchEvent(new Event("change")))).toEqual([
+      expect.objectContaining({
+        message: "tentacle-viewer: theme is fixed by the theme attribute",
+      }),
+    ]);
     const color = root.querySelector(".customtheme input") as HTMLInputElement;
     expect(captureErrors(() => color.dispatchEvent(new Event("input")))).toEqual([
       expect.objectContaining({ message: "tentacle-viewer: custom theme is not available" }),
     ]);
+    expect(() => el.relayControl.add("wss://other.example.com", true)).toThrow(/relays are fixed/);
+    expect(() => el.relayControl.remove("wss://host.example.com")).toThrow(/relays are fixed/);
+    expect(root.querySelectorAll(".node")).toHaveLength(1);
     el.remove();
-
-    seedRelays(["wss://host.example.com"]);
-    const readonly = await mountHostTag("tentacle-host-readonly");
-    const readonlyRoot = readonly.shadowRoot as ShadowRoot;
-    expect(readonlyRoot.querySelector(".addbox")).toBeNull();
-    expect(readonlyRoot.querySelectorAll(".chip")).toHaveLength(1);
-    expect(readonlyRoot.querySelector(".chip ui-button")).toBeNull();
-    expect(readonlyRoot.querySelectorAll(".node")).toHaveLength(1);
-    readonly.remove();
   });
 
   it("ignores a saved key in settings; the pubkey attribute is the only key", async () => {
@@ -2529,49 +2404,45 @@ describe("TentacleViewer key modes and events", () => {
     const next = makeAuthor();
     seedStored(stored.pk);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { el, ws } = await mountKey();
-    expect(contactsOf(ws)).toEqual([]);
+    const el = await mountKey();
+    expect(accountHidden(el)).toBe(true);
     el.setAttribute("pubkey", "not-a-key");
     await flush();
-    expect(contactsOf(ws)).toEqual([]);
+    expect(accountHidden(el)).toBe(true);
     el.setAttribute("pubkey", npubEncode(next.pk));
     await flush();
-    expect(contactsOf(ws)).toEqual([next.pk]);
+    expect(keyColor(el)).toBe(rgbOf(next.pk));
     expect(savedPubkey()).toBe(stored.pk);
     el.removeAttribute("pubkey");
     await flush();
-    await expect(el.fetchReadRelays()).resolves.toEqual([]);
+    expect(accountHidden(el)).toBe(true);
     expect(savedPubkey()).toBe(stored.pk);
     warn.mockRestore();
     el.remove();
   });
 
-  it("logging out from the feed clears the host key and asks the host to log out", async () => {
+  it("logging out from the feed asks the host to clear the pubkey attribute", async () => {
     const me = makeAuthor();
-    localStorage.setItem(
-      "tentacle-settings",
-      JSON.stringify({ relays: [], positions: {}, feed: "follow" }),
-    );
-    localStorage.setItem("tentacle-pubkey", me.pk);
-    const { el, viewer } = await mount(0);
-    expect(viewer.getAttribute("pubkey")).toBe(me.pk);
-    expect(keyColor(el)).toBe(rgbOf(me.pk));
-    officialLogin.onLogout.mockClear();
+    seedStored(me.pk);
+    const el = document.createElement("tentacle-viewer-official") as KeyEl;
+    el.setAttribute("pubkey", me.pk);
+    document.body.appendChild(el);
+    await flush();
+    officialLogin.logout.mockClear();
+    officialLogin.logout.mockImplementation(() => el.removeAttribute("pubkey"));
     const wrap = el.shadowRoot?.querySelector(".feedaccount ui-button") as HTMLElement | null;
     expect(wrap).not.toBeNull();
     wrap?.dispatchEvent(new Event("action"));
-    await flush();
-    expect(officialLogin.onLogout).toHaveBeenCalledTimes(1);
-    expect(viewer.getAttribute("pubkey")).toBeNull();
-    expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
-    expect(accountNameHidden(el)).toBe(true);
-    expect(savedPubkey()).toBeUndefined();
+    expect(officialLogin.logout).toHaveBeenCalledTimes(1);
+    expect(accountHidden(el)).toBe(true);
+    expect(savedPubkey()).toBe(me.pk);
+    officialLogin.logout.mockReset();
     el.remove();
   });
 
-  it("fires tentacle-ready with the relays, bubbling and composed", async () => {
+  it("fires tentacle-ready with the effective key and relays, bubbling and composed", async () => {
     const attr = makeAuthor();
-    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    const el = document.createElement("tentacle-viewer") as KeyEl;
     el.setAttribute("pubkey", attr.pk);
     el.setAttribute("relays", "wss://relay.example.com");
     const seen: { detail: unknown; bubbles: boolean; composed: boolean }[] = [];
@@ -2583,7 +2454,7 @@ describe("TentacleViewer key modes and events", () => {
     document.body.removeEventListener("tentacle-ready", fn);
     expect(seen).toEqual([
       {
-        detail: { relays: ["wss://relay.example.com"] },
+        detail: { pubkey: attr.pk, keyMode: "pubkey", relays: ["wss://relay.example.com"] },
         bubbles: true,
         composed: true,
       },
@@ -2595,173 +2466,53 @@ describe("TentacleViewer key modes and events", () => {
     const details: unknown[] = [];
     const fn = (e: Event) => details.push((e as CustomEvent).detail);
     document.body.addEventListener("tentacle-ready", fn);
-    const el = await mountViewer();
+    const el = await mountKey();
     el.remove();
     document.body.appendChild(el);
     await flush();
     document.body.removeEventListener("tentacle-ready", fn);
-    expect(details).toEqual([{ relays: [] }, { relays: [] }]);
+    expect(details).toEqual([
+      { pubkey: null, keyMode: "pubkey", relays: [] },
+      { pubkey: null, keyMode: "pubkey", relays: [] },
+    ]);
     el.remove();
   });
 
-  it("does not fire a pubkey-change event when the effective key changes", async () => {
+  it("fires tentacle-pubkey-change only when the effective key changes", async () => {
     const me = makeAuthor();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { el, ws } = await mountKey();
-    const changes = vi.fn();
-    el.addEventListener("tentacle-pubkey-change", changes);
+    const el = await mountKey();
+    const changes = collect(el, "tentacle-pubkey-change");
     el.removeAttribute("pubkey");
     el.setAttribute("pubkey", me.pk);
     el.setAttribute("pubkey", me.pk);
     el.setAttribute("pubkey", "not-a-key");
     el.removeAttribute("pubkey");
     el.removeAttribute("pubkey");
-    await flush();
-    expect(changes).not.toHaveBeenCalled();
-    expect(contactsOf(ws)).toEqual([me.pk]);
+    expect(changes.seen).toEqual([
+      { detail: { pubkey: me.pk }, bubbles: true, composed: true },
+      { detail: { pubkey: null }, bubbles: true, composed: true },
+    ]);
     expect(savedPubkey()).toBeUndefined();
+    changes.stop();
     warn.mockRestore();
-    el.remove();
-  });
-
-  it("fires relay-status, cards-change, relay-move, and about-activate events", async () => {
-    const author = makeAuthor();
-    const { el, viewer, sockets } = await mount(1);
-    const statuses: unknown[] = [];
-    const counts: number[] = [];
-    const moves: unknown[] = [];
-    const eggs: unknown[] = [];
-    viewer.addEventListener("tentacle-relay-status", (e) =>
-      statuses.push((e as CustomEvent).detail),
-    );
-    viewer.addEventListener("tentacle-cards-change", (e) =>
-      counts.push((e as CustomEvent<{ count: number }>).detail.count),
-    );
-    viewer.addEventListener("tentacle-relay-move", (e) => moves.push((e as CustomEvent).detail));
-    viewer.addEventListener("tentacle-about-activate", (e) => eggs.push((e as CustomEvent).detail));
-    sockets[0].push(["EVENT", "tentacle-main", signed(author, 1, "event card")]);
-    await waitFor(() => cards(el).length === 1);
-    expect(counts).toContain(1);
-    const node = el.shadowRoot?.querySelector(".node") as HTMLElement;
-    node.dispatchEvent(
-      new PointerEvent("pointerdown", { pointerId: 1, clientX: 0, clientY: 0, bubbles: true }),
-    );
-    window.dispatchEvent(
-      new PointerEvent("pointermove", { pointerId: 1, clientX: 192, clientY: 108, bubbles: true }),
-    );
-    window.dispatchEvent(
-      new PointerEvent("pointerup", { pointerId: 1, clientX: 192, clientY: 108, bubbles: true }),
-    );
-    expect(moves).toEqual([{ url: "wss://r0.example.com", x: 0.2, y: 0.2 }]);
-    expect(JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}").positions).toEqual({
-      "wss://r0.example.com": { x: 0.2, y: 0.2 },
-    });
-    (el.shadowRoot?.querySelector(".aboutbtn") as HTMLElement)?.click();
-    (el.shadowRoot?.querySelector(".card.about ui-avatar") as HTMLElement)?.click();
-    expect(eggs).toEqual([{ egg: true }]);
-    removeRelayViaPanel(el, "wss://r0.example.com");
-    expect(statuses).toContainEqual({ url: "wss://r0.example.com", status: "closed" });
-    el.remove();
-  }, 20000);
-
-  it("exposes relayStatus, fetchReadRelays, customTheme, and relayPositions", async () => {
-    const me = makeAuthor();
-    const el = await mountViewer({ relays: "wss://r0.example.com", pubkey: me.pk });
-    const ws = FakeWS.instances[FakeWS.instances.length - 1];
-    expect(el.relayStatus("wss://r0.example.com")).toBe("connecting");
-    expect(el.relayStatus("https://bad.example.com")).toBe("closed");
-    ws.open();
-    await flush();
-    expect(el.relayStatus("r0.example.com")).toBe("open");
-    const fetched = el.fetchReadRelays();
-    await flush();
-    const req = ws.sent.find((m) => m[0] === "REQ" && m[1] === "tentacle-rlist");
-    expect(req).toBeDefined();
-    ws.push([
-      "EVENT",
-      "tentacle-rlist",
-      signed(me, 10002, "", [
-        ["r", "wss://read.example.com", "read"],
-        ["r", "wss://write.example.com", "write"],
-        ["r", "wss://both.example.com"],
-      ]),
-    ]);
-    await expect(fetched).resolves.toEqual(["wss://read.example.com", "wss://both.example.com"]);
-    expect(el.getAttribute("relays")).toBe("wss://r0.example.com");
-
-    el.customTheme = { bg: "#101010", surface: "#202020", accent: "#3366cc" };
-    expect(el.customTheme).toEqual({ bg: "#101010", surface: "#202020", accent: "#3366cc" });
-    el.setAttribute("theme", "custom");
-    await flush();
-    expect(el.style.getPropertyValue("--t-bg")).not.toBe("");
-    el.customTheme = undefined;
-    expect(el.customTheme).toBeUndefined();
-
-    el.relayPositions = { "wss://r0.example.com": { x: 0.25, y: 0.75 } };
-    expect(el.relayPositions).toEqual({ "wss://r0.example.com": { x: 0.25, y: 0.75 } });
-    el.remove();
-    const positioned = document.createElement("tentacle-viewer") as ViewerEl;
-    positioned.relayPositions = { "wss://r0.example.com": { x: 0.25, y: 0.75 } };
-    positioned.setAttribute("relays", "wss://r0.example.com");
-    document.body.appendChild(positioned);
-    await flush();
-    const node = positioned.shadowRoot?.querySelector(".node") as HTMLElement;
-    expect(node.style.left).toBe("240px");
-    expect(node.style.top).toBe("405px");
-    positioned.remove();
-  });
-
-  it("easy add fetches the host key's read relays into the host settings", async () => {
-    const me = makeAuthor();
-    seedRelays(["wss://r0.example.com"]);
-    localStorage.setItem("tentacle-pubkey", me.pk);
-    const { el, sockets } = await mount(0);
-    const ws = FakeWS.instances[FakeWS.instances.length - 1];
-    ws.open();
-    await flush();
-    expect(sockets).toEqual([]);
-    (el.shadowRoot?.querySelector(".easywrap") as HTMLElement)?.dispatchEvent(new Event("action"));
-    await flush();
-    const req = ws.sent.find((m) => m[0] === "REQ" && m[1] === "tentacle-rlist");
-    expect(req).toBeDefined();
-    ws.push([
-      "EVENT",
-      "tentacle-rlist",
-      signed(me, 10002, "", [["r", "wss://read.example.com", "read"]]),
-    ]);
-    await waitFor(() => el.shadowRoot?.querySelectorAll(".chip").length === 2);
-    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(2);
-    const saved = JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}") as {
-      relays: { url: string; on: boolean }[];
-    };
-    expect(saved.relays.map((r) => r.url)).toEqual([
-      "wss://r0.example.com",
-      "wss://read.example.com",
-    ]);
     el.remove();
   });
 });
 
 describe("TentacleViewer review regressions", () => {
-  it("serializes concurrent host clearLocalData without duplicating nodes", async () => {
-    seedRelays(["wss://host.example.com"]);
-    const { el } = await mount(0);
+  it("serializes concurrent clearLocalData without duplicating nodes", async () => {
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    el.setAttribute("relays", "wss://host.example.com");
+    document.body.appendChild(el);
+    await flush();
     await Promise.all([el.clearLocalData(), el.clearLocalData(), el.clearLocalData()]);
-    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
-    expect(el.shadowRoot?.querySelectorAll(".chip")).toHaveLength(0);
-    expect(localStorage.getItem("tentacle-settings")).toBeNull();
-    el.remove();
-  });
-
-  it("serializes concurrent viewer clearCache without duplicating nodes", async () => {
-    const el = await mountViewer({ relays: "wss://host.example.com" });
-    await Promise.all([el.clearCache(), el.clearCache(), el.clearCache()]);
     expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
-    expect(el.shadowRoot?.querySelectorAll(".chip")).toHaveLength(0);
+    expect(el.shadowRoot?.querySelectorAll(".chip")).toHaveLength(1);
     el.remove();
   });
 
-  it("does not refire ready or read window.nostr after fixing an invalid attribute", async () => {
+  it("does not refire ready or reread the session after fixing an invalid attribute", async () => {
     const pk = "e".repeat(64);
     let reads = 0;
     (window as unknown as { nostr?: unknown }).nostr = {
@@ -2770,7 +2521,6 @@ describe("TentacleViewer review regressions", () => {
         return pk;
       },
     };
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const el = document.createElement("tentacle-viewer") as ViewerEl;
     el.setAttribute("pubkey", "session");
     let ready = 0;
@@ -2779,8 +2529,7 @@ describe("TentacleViewer review regressions", () => {
     });
     document.body.appendChild(el);
     await flush();
-    expect(reads).toBe(0);
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(reads).toBe(1);
     expect(ready).toBe(1);
     el.setAttribute("theme", "bogus");
     await flush();
@@ -2788,15 +2537,13 @@ describe("TentacleViewer review regressions", () => {
     el.removeAttribute("theme");
     await flush();
     expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
-    expect(reads).toBe(0);
-    expect(warn).toHaveBeenCalledTimes(2);
+    expect(reads).toBe(1);
     expect(ready).toBe(1);
     el.remove();
-    warn.mockRestore();
     delete (window as unknown as { nostr?: unknown }).nostr;
   });
 
-  it("empties on relays removal, and the host loads the latest stored relays on reconnect", async () => {
+  it("returns to the latest stored relays when the attribute is removed", async () => {
     localStorage.setItem(
       "tentacle-settings",
       JSON.stringify({
@@ -2804,10 +2551,10 @@ describe("TentacleViewer review regressions", () => {
         positions: {},
       }),
     );
-    const { el, viewer } = await mount(0);
-    viewer.setAttribute("relays", "wss://host.example.com");
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    el.setAttribute("relays", "wss://host.example.com");
+    document.body.appendChild(el);
     await flush();
-    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
     localStorage.setItem(
       "tentacle-settings",
       JSON.stringify({
@@ -2815,19 +2562,14 @@ describe("TentacleViewer review regressions", () => {
         positions: {},
       }),
     );
-    viewer.removeAttribute("relays");
+    el.removeAttribute("relays");
     await flush();
-    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
-    expect(el.shadowRoot?.querySelector(".chip")?.textContent).toContain("old.example.com");
+    expect(el.shadowRoot?.querySelector(".chip")?.textContent).toContain("new.example.com");
     el.remove();
-    const { el: reloaded } = await mount(0);
-    expect(reloaded.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
-    expect(reloaded.shadowRoot?.querySelector(".chip")?.textContent).toContain("new.example.com");
-    reloaded.remove();
   });
 });
 
-describe("host clear races and invalid key changes", () => {
+describe("TentacleViewer clear races and invalid key changes", () => {
   function seedClearSettings() {
     localStorage.setItem(
       "tentacle-settings",
@@ -2864,7 +2606,7 @@ describe("host clear races and invalid key changes", () => {
     };
   }
 
-  function saverChecked(el: HTMLElement): boolean {
+  function saverChecked(el: ViewerEl): boolean {
     return !!(el.shadowRoot?.querySelector(".saverbtn") as { checked?: boolean } | null)?.checked;
   }
 
@@ -2875,19 +2617,15 @@ describe("host clear races and invalid key changes", () => {
 
   it("rejects edits while clearing and does not revive settings after disconnect", async () => {
     seedClearSettings();
-    const { el } = await mount(0);
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
     expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
     expect(saverChecked(el)).toBe(true);
     const gate = gateShellCache();
     try {
       const clearing = el.clearLocalData();
-      const input = el.shadowRoot?.querySelector(".addbox input") as HTMLInputElement;
-      input.value = "wss://late.example.com";
-      expect(
-        captureErrors(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })))
-          .length,
-      ).toBeGreaterThan(0);
-      expect(input.value).toBe("wss://late.example.com");
+      expect(() => el.relayControl.add("wss://late.example.com", true)).toThrow(/clearing/);
       const saver = el.shadowRoot?.querySelector(".saverbtn") as HTMLElement & {
         checked?: boolean;
       };
@@ -2910,26 +2648,25 @@ describe("host clear races and invalid key changes", () => {
       expect(
         captureErrors(() => themeSeg.dispatchEvent(new Event("change"))).length,
       ).toBeGreaterThan(0);
+      el.remove();
       gate.release();
       await clearing;
     } finally {
       gate.restore();
     }
     expect(localStorage.getItem("tentacle-settings")).toBeNull();
+    document.body.appendChild(el);
+    await flush();
+    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
+    expect(el.shadowRoot?.querySelectorAll(".chip")).toHaveLength(0);
+    expect(saverChecked(el)).toBe(false);
+    expect(el.getAttribute("data-theme")).toBeNull();
     el.remove();
-    const { el: reloaded, viewer } = await mount(0);
-    expect(reloaded.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
-    expect(reloaded.shadowRoot?.querySelectorAll(".chip")).toHaveLength(0);
-    expect(saverChecked(reloaded)).toBe(false);
-    expect(reloaded.getAttribute("data-theme")).toBeNull();
-    expect(viewer.getAttribute("relays")).toBe("");
-    expect(viewer.getAttribute("feed")).toBeNull();
-    reloaded.remove();
   });
 
-  it("defers ready until viewer clearCache finishes when reconnected during clear", async () => {
+  it("defers ready until clear finishes when reconnected during clear", async () => {
+    seedClearSettings();
     const el = document.createElement("tentacle-viewer") as ViewerEl;
-    el.setAttribute("relays", "wss://mine.example.com");
     const readys: { relays: string[] }[] = [];
     el.addEventListener("tentacle-ready", (e) => {
       readys.push((e as CustomEvent<{ relays: string[] }>).detail);
@@ -2939,7 +2676,7 @@ describe("host clear races and invalid key changes", () => {
     expect(readys).toHaveLength(1);
     const gate = gateShellCache();
     try {
-      const clearing = el.clearCache();
+      const clearing = el.clearLocalData();
       el.remove();
       document.body.appendChild(el);
       await flush();
@@ -2950,56 +2687,73 @@ describe("host clear races and invalid key changes", () => {
       gate.restore();
     }
     expect(readys).toHaveLength(2);
-    expect(readys[1].relays).toEqual(["wss://mine.example.com"]);
+    expect(readys[1].relays).toEqual([]);
     el.remove();
   });
 
-  it("follows a clear from another tab and loads stored settings again on reconnect", async () => {
+  it("follows a clear from another tab and rejects stale UI after disconnect", async () => {
     seedClearSettings();
-    const { el } = await mount(0);
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
     expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
     const old = localStorage.getItem("tentacle-settings");
     localStorage.removeItem("tentacle-settings");
     window.dispatchEvent(
       new StorageEvent("storage", { key: "tentacle-settings", oldValue: old, newValue: null }),
     );
-    await waitFor(() => el.shadowRoot?.querySelectorAll(".node").length === 0);
+    await flush();
+    await flush();
+    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
     expect(localStorage.getItem("tentacle-settings")).toBeNull();
+    const feedSeg = el.shadowRoot?.querySelector(".feedpanel ui-segmented-control") as unknown as {
+      value?: string;
+    } & HTMLElement;
     el.remove();
+    feedSeg.value = "buzz";
+    expect(captureErrors(() => feedSeg.dispatchEvent(new Event("change"))).length).toBeGreaterThan(
+      0,
+    );
+    expect(localStorage.getItem("tentacle-settings")).toBeNull();
     seedClearSettings();
-    const { el: reloaded } = await mount(0);
-    expect(reloaded.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
-    reloaded.remove();
+    document.body.appendChild(el);
+    await flush();
+    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
+    el.remove();
     localStorage.removeItem("tentacle-settings");
-    const { el: cleared } = await mount(0);
-    expect(cleared.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
-    cleared.remove();
+    document.body.appendChild(el);
+    await flush();
+    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
+    el.remove();
   });
 
-  it("does not revive settings when invalidated during clear, and applies the key on recovery", async () => {
+  it("does not revive settings when invalidated during clear, and notifies the key change on recovery", async () => {
     seedClearSettings();
     const first = makeAuthor();
     const second = makeAuthor();
-    localStorage.setItem("tentacle-pubkey", first.pk);
-    const { el, viewer } = await mount(0);
-    expect(viewer.getAttribute("pubkey")).toBe(first.pk);
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    el.setAttribute("pubkey", first.pk);
+    const changes: (string | null)[] = [];
+    el.addEventListener("tentacle-pubkey-change", (e) => {
+      changes.push((e as CustomEvent<{ pubkey: string | null }>).detail.pubkey);
+    });
+    document.body.appendChild(el);
+    await flush();
     const gate = gateShellCache();
     try {
       const clearing = el.clearLocalData();
-      await flush();
-      viewer.setAttribute("theme", "bogus");
-      viewer.setAttribute("pubkey", second.pk);
-      expect(viewer.shadowRoot?.querySelector(".stage")).toBeNull();
+      el.setAttribute("theme", "bogus");
+      el.setAttribute("pubkey", second.pk);
       gate.release();
       await clearing;
     } finally {
       gate.restore();
     }
     expect(localStorage.getItem("tentacle-settings")).toBeNull();
-    expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
-    expect(viewer.getAttribute("theme")).toBeNull();
-    expect(viewer.getAttribute("pubkey")).toBe(second.pk);
-    expect(viewer.shadowRoot?.querySelector(".stage")).not.toBeNull();
+    expect(changes).toEqual([]);
+    el.removeAttribute("theme");
+    await flush();
+    expect(changes).toEqual([second.pk]);
     expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
     expect(saverChecked(el)).toBe(false);
     el.remove();
@@ -3007,7 +2761,9 @@ describe("host clear races and invalid key changes", () => {
 
   it("does not revive settings when the language changes during clear", async () => {
     seedClearSettings();
-    const { el } = await mount(0);
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(el);
+    await flush();
     const gate = gateShellCache();
     try {
       const clearing = el.clearLocalData();
@@ -3030,58 +2786,49 @@ describe("host clear races and invalid key changes", () => {
 
   it("clears local data while an invalid attribute hides the viewer", async () => {
     seedClearSettings();
-    const { el, viewer } = await mount(0);
-    viewer.setAttribute("theme", "bogus");
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    document.body.appendChild(el);
     await flush();
-    expect(viewer.shadowRoot?.querySelector(".stage")).toBeNull();
-    expect(el.shadowRoot?.querySelector(".toolbar")).not.toBeNull();
+    el.setAttribute("theme", "bogus");
+    await flush();
+    expect(el.shadowRoot?.querySelector(".stage")).toBeNull();
     await el.clearLocalData();
     expect(localStorage.getItem("tentacle-settings")).toBeNull();
-    expect(viewer.getAttribute("theme")).toBeNull();
-    expect(viewer.shadowRoot?.querySelector(".stage")).not.toBeNull();
+    el.removeAttribute("theme");
+    await flush();
     expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
     expect(saverChecked(el)).toBe(false);
     el.remove();
   });
 
-  it("defers the session warning while invalid and never reads window.nostr on recovery", async () => {
+  it("defers a session key that arrives while invalid and notifies once on recovery", async () => {
     const pk = "f".repeat(64);
     let reads = 0;
+    let release: (value: string) => void = () => {};
     (window as unknown as { nostr?: unknown }).nostr = {
-      getPublicKey: async () => {
+      getPublicKey: () => {
         reads += 1;
-        return pk;
+        return new Promise<string>((resolve) => {
+          release = resolve;
+        });
       },
     };
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      const el = document.createElement("tentacle-viewer") as ViewerEl;
-      el.setAttribute("relays", "wss://r0.example.com");
-      el.setAttribute("feed", "follow");
-      el.setAttribute("pubkey", "session");
-      el.setAttribute("theme", "bogus");
-      document.body.appendChild(el);
-      await flush();
-      expect(el.shadowRoot?.innerHTML).toBe("");
-      expect(warn).not.toHaveBeenCalled();
-      expect(reads).toBe(0);
-      el.removeAttribute("theme");
-      await flush();
-      expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn).toHaveBeenCalledWith(
-        "tentacle-viewer: invalid pubkey attribute value; treated as no public key set",
-      );
-      expect(reads).toBe(0);
-      const ws = FakeWS.instances[FakeWS.instances.length - 1];
-      ws.open();
-      await flush();
-      expect(ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-contacts")).toBe(false);
-      el.remove();
-    } finally {
-      warn.mockRestore();
-      error.mockRestore();
-    }
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    el.setAttribute("pubkey", "session");
+    const changes: (string | null)[] = [];
+    el.addEventListener("tentacle-pubkey-change", (e) => {
+      changes.push((e as CustomEvent<{ pubkey: string | null }>).detail.pubkey);
+    });
+    document.body.appendChild(el);
+    await flush();
+    el.setAttribute("theme", "bogus");
+    release(pk);
+    await flush();
+    expect(changes).toEqual([]);
+    el.removeAttribute("theme");
+    await flush();
+    expect(reads).toBe(1);
+    expect(changes).toEqual([pk]);
+    el.remove();
   });
 });

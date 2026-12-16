@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { browserRuntime } from "./runtime";
+import { browserFlavor } from "./browser-flavor";
 import { installJsdomStubs } from "./test-stubs";
 import { defineViewer } from "./viewer";
 import { sleep } from "../test-helpers";
@@ -15,7 +15,7 @@ window.matchMedia = (q: string) =>
   }) as MediaQueryList;
 
 defineViewer({
-  ...browserRuntime,
+  ...browserFlavor,
   bootReady: new Promise((resolve) => setTimeout(resolve, 2000)),
 });
 
@@ -28,7 +28,7 @@ async function waitFor(cond: () => boolean, timeout = 8000): Promise<void> {
 }
 
 describe("boot screen readiness", () => {
-  it("stays up until the runtime readiness settles", async () => {
+  it("stays up until the flavor readiness settles", async () => {
     const el = document.createElement("tentacle-viewer");
     const start = Date.now();
     document.body.appendChild(el);

@@ -20,7 +20,7 @@ import {
 import type { Aggregator } from "../../core/aggregator";
 import type { NostrEvent } from "../../types";
 import type { CardStage } from "../cards/cards";
-import { feedMode, onRelays, type ViewerState } from "../state";
+import { feedMode, onRelays, type Settings } from "../settings";
 import {
   BUZZ_BACKFILL_BELOW,
   BUZZ_BUSY_RETRY_MS,
@@ -42,9 +42,9 @@ import {
 } from "../../constants";
 
 interface BuzzDeps {
-  settings: ViewerState;
+  settings: Settings;
   live: () => boolean;
-  buzzEnabled: () => boolean;
+  hosted: () => boolean;
   aggregator: Aggregator;
   cardStage: () => CardStage;
   ensureProfile: (pubkey: string) => Promise<void>;
@@ -109,7 +109,7 @@ export class BuzzControl {
   }
 
   active(): boolean {
-    return this.deps.live() && feedMode(this.deps.settings, this.deps.buzzEnabled()) === "buzz";
+    return this.deps.live() && feedMode(this.deps.settings, !this.deps.hosted()) === "buzz";
   }
 
   cancelFetch() {

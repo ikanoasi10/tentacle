@@ -1,22 +1,21 @@
 import { DRAG_MAX_X, DRAG_MAX_Y, DRAG_MIN_X, DRAG_MIN_Y, NODE_ANCHOR_Y } from "../../constants";
-import type { ViewerState } from "../state";
+import type { Settings } from "../settings";
 import { defaultPos, relaxNodes } from "../stage";
 import { createNodeElement } from "./nodes.view";
 
 export interface NodeDeps {
   root: () => ShadowRoot;
   stage: () => HTMLElement;
-  settings: () => ViewerState;
+  settings: () => Settings;
   relayCount: () => number;
   clearing?: () => boolean;
   pokeEdges: () => void;
-  onMove: (url: string, pos: { x: number; y: number }) => void;
+  save: () => void;
 }
 
 export class NodeControl {
   private nodes = new Map<string, HTMLElement>();
   private nodeFrac = new Map<string, { x: number; y: number }>();
-  private appliedPositions = new Set<string>();
   private dragging = new Set<string>();
   private dragCleanups = new Set<() => void>();
   private relaxing = false;
@@ -39,20 +38,6 @@ export class NodeControl {
     this.nodes.get(url)?.remove();
     this.nodes.delete(url);
     this.nodeFrac.delete(url);
-  }
-
-  applyPositions(positions: Record<string, { x: number; y: number }>) {
-    this.nodes.forEach((_el, url) => {
-      const pos = positions[url];
-      if (pos) this.nodeFrac.set(url, { ...pos });
-      else if (this.appliedPositions.has(url))
-        this.nodeFrac.set(
-          url,
-          defaultPos([...this.nodes.keys()].indexOf(url), this.deps.relayCount()),
-        );
-    });
-    this.appliedPositions = new Set(Object.keys(positions));
-    this.placeAll();
   }
 
   placeAll() {
@@ -157,8 +142,7 @@ export class NodeControl {
       const frac = this.nodeFrac.get(url);
       if (frac) this.deps.settings().positions[url] = { ...frac };
       this.deps.pokeEdges();
-      const frac2 = this.nodeFrac.get(url);
-      if (frac2) this.deps.onMove(url, { ...frac2 });
+      this.deps.save();
     };
     const cleanup = () => {
       window.removeEventListener("pointermove", move);
