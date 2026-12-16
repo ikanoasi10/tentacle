@@ -43,10 +43,6 @@
     "reason": "the memory lookup is a truthiness test, so caching an undefined result is indistinguishable from not caching it",
     "where": "src/core/stores.ts:471:15 v -> true"
   },
-  "15fs98f0lca": {
-    "reason": "a real AUTH event id is a sha256 hex string the placeholder can never equal, and the field is overwritten by the first challenge",
-    "where": "src/core/pool.ts:38:16 \"\" -> \"Stryker was here!\""
-  },
   "161hzi17v3j": {
     "reason": "the fallthrough after the catch returns null as well",
     "where": "src/core/text.ts:398:11 { return null; } -> {}"
@@ -383,10 +379,6 @@
     "reason": "public and follow produce the same subscription plan, so always mapping to public is indistinguishable from keeping follow",
     "where": "src/napplet/nap-pool.ts:61:22 mode === \"buzz\" -> true"
   },
-  "21732xiui0u": {
-    "reason": "connect() sets the status before anything can read the field, so the initial value is never observed",
-    "where": "src/core/pool.ts:34:25 \"closed\" -> \"\""
-  },
   "21j9m9njsnj": {
     "reason": "at excess 0 the eviction slice is empty either way, so the looser comparison deletes nothing extra",
     "where": "src/core/pool.ts:395:11 excess > 0 -> excess >= 0"
@@ -430,6 +422,10 @@
   "25p2w1w5hkt": {
     "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
     "where": "src/core/stores.ts:390:9 !db || generation !== this.generation -> (!db && generation !== this.generation)"
+  },
+  "25xv33x6dmt": {
+    "reason": "connect() resets the flag to false before it is read",
+    "where": "src/core/pool.ts:40:24 false -> true"
   },
   "268194qozdl": {
     "reason": "an open connection always has a profile subscription entry, so the fallback array is never spread",
@@ -515,6 +511,10 @@
     "reason": "every field starts falsy as undefined and is assigned before it can be read, so the empty object behaves identically",
     "where": "src/core/query.ts:88:19 { done: false, timer: 0, auth: false } -> {}"
   },
+  "2dhu6abo8d8": {
+    "reason": "connect() runs synchronously after registration, and setStatus(\"connecting\") differs from either initial value, so the initial status is never observed",
+    "where": "src/core/pool.ts:36:25 \"closed\" -> \"\""
+  },
   "2dsdnb0kroo": {
     "reason": "addTombstone adds at most one entry per call, so after a single eviction the size is back at the cap and the recursive call always returns without doing anything",
     "where": "src/core/aggregator.ts:157:7 trim(); -> ;"
@@ -568,12 +568,8 @@
     "where": "src/core/pool.ts:781:7 !this.plan.reactions || !this.reactionTargets.length -> (!this.plan.reactions && !this.reactionTargets.length)"
   },
   "5heegq36i0": {
-    "reason": "after close() the socket is null and the connection is not reused, so a late timer cannot send anything",
-    "where": "src/core/pool.ts:97:5 window.clearTimeout(this.resubTimer); -> ;"
-  },
-  "64dxr5eljt": {
-    "reason": "connect() resets the flag to false before it is read",
-    "where": "src/core/pool.ts:37:24 false -> true"
+    "reason": "close() nulls the socket reference, so a late connecting timer hits the identity guard and does nothing",
+    "where": "src/core/pool.ts:126:5 window.clearTimeout(this.connectTimer); -> ;"
   },
   "6vpq94inep": {
     "reason": "the memory-identity arm already returns whenever clear changed the generation because clear empties memory, and a null database throws into the empty catch",
@@ -590,6 +586,10 @@
   "8s43qam9d5": {
     "reason": "an empty cache entry never matches the generation check, so the identical plan is recomputed",
     "where": "src/core/pool.ts:476:30 { generation: this.planGeneration, plan } -> {}"
+  },
+  "8w2pg6eo4s": {
+    "reason": "onopen resets the flag before any message is handled",
+    "where": "src/core/pool.ts:46:15 false -> true"
   },
   "99lvhgkxc8": {
     "reason": "at or under the cap there is no overflow to prune, and expired records are removed by the ready-time prune either way",
@@ -695,6 +695,10 @@
     "reason": "Intl.Segmenter exists in the test environment, so forcing the feature check true takes the same arm; the fallback only serves older browsers",
     "where": "src/core/text.ts:179:3 typeof Intl.Segmenter === \"function\" -> true"
   },
+  "l7ldqis3zs": {
+    "reason": "close() drops the socket and the connection is never reused, so a late resubscribe timer only re-issues to a null socket that drops every frame",
+    "where": "src/core/pool.ts:127:5 window.clearTimeout(this.resubTimer); -> ;"
+  },
   "lhye04y8jt": {
     "reason": "awaiting and a finished bootstrap do not coexist through public paths: importRelays resets bootstrap before awaiting",
     "where": "src/viewer/identity.ts:202:7 settleAwaitingList() -> ;"
@@ -762,10 +766,6 @@
   "tg1vo13j45": {
     "reason": "a null database throws inside the promise executor's try, whose catch resolves undefined, exactly what the early return produces",
     "where": "src/core/stores.ts:430:9 !db -> false"
-  },
-  "tsd82zxala": {
-    "reason": "onopen resets the flag before any message is handled",
-    "where": "src/core/pool.ts:43:15 false -> true"
   },
   "uafswdsjyl": {
     "reason": "with no database the transaction call throws inside the try and the empty catch swallows it, so falling through matches the early return",

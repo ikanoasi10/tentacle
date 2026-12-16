@@ -1250,6 +1250,22 @@ describe("RelayPool main subscription CLOSED handling", () => {
     expect(mainReqs(ws)).toHaveLength(2);
   });
 
+  it("does not resubscribe on an OK frame before any AUTH challenge", () => {
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    closedMain(ws, "auth-required: we require auth");
+    ws.onmessage?.({ data: JSON.stringify(["OK", "", true, ""]) });
+    ws.onmessage?.({ data: JSON.stringify(["OK", "Stryker was here!", true, ""]) });
+    expect(mainReqs(ws)).toHaveLength(1);
+    ws.onmessage?.({ data: JSON.stringify(["AUTH", "challenge-1"]) });
+    const auth = ws.sent.find((m) => m[0] === "AUTH");
+    const authId = (auth![1] as { id: string }).id;
+    ws.onmessage?.({ data: JSON.stringify(["OK", authId, true, ""]) });
+    expect(mainReqs(ws)).toHaveLength(2);
+  });
+
   it("re-issues the main REQ without closing ids that are still wanted", () => {
     const pool = new RelayPool();
     pool.setRelays(["wss://r1.example.com"]);
