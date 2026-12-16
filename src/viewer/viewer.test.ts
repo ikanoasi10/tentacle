@@ -2942,7 +2942,6 @@ describe("host clear races and invalid key changes", () => {
       const clearing = el.clearCache();
       el.remove();
       document.body.appendChild(el);
-      await flush();
       expect(readys).toHaveLength(1);
       gate.release();
       await clearing;

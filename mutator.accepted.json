@@ -810,5 +810,37 @@
   "1x55cmwb7t3": {
     "reason": "bootstrap state is only compared against not-tried before a lookup, so leaving it running blocks a re-bootstrap exactly as marking it tried does; reset is the only path back to not-tried",
     "where": "src/viewer/identity.ts:91:11 this.bootstrap === \"running\" -> true"
+  },
+  "ua6rdvz1hc": {
+    "reason": "parsing a truthy placeholder for empty storage yields no relays array and resets to empty settings, same as skipping the parse",
+    "where": "src/host/settings.ts:39 ConditionalExpression: raw -> true"
+  },
+  "1ctybtxl749": {
+    "reason": "non-object positions yield no finite coordinates, and a throwing entry is caught by parseSettings' try, resetting identically",
+    "where": "src/host/settings.ts:22 ConditionalExpression: typeof raw !== \"object\" -> false"
+  },
+  "1kh2f8vj51b": {
+    "reason": "non-object positions yield no finite coordinates, and a throwing entry is caught by parseSettings' try, resetting identically",
+    "where": "src/host/settings.ts:22 LogicalOperator: !raw || typeof raw !== \"object\" -> (!raw && typeof raw !== \"object\")"
+  },
+  "d89btbingb": {
+    "reason": "invalid relay entries either fail normalization or throw inside parseSettings' try, which resets to empty settings identically",
+    "where": "src/host/settings.ts:18 ConditionalExpression: typeof url === \"string\" -> true"
+  },
+  "f6z5r0yv53": {
+    "reason": "invalid relay entries either fail normalization or throw inside parseSettings' try, which resets to empty settings identically",
+    "where": "src/host/settings.ts:16 BooleanLiteral: false -> true"
+  },
+  "2138vx5x7cg": {
+    "reason": "invalid relay entries either fail normalization or throw inside parseSettings' try, which resets to empty settings identically",
+    "where": "src/host/settings.ts:16 ConditionalExpression: typeof r !== \"object\" -> false"
+  },
+  "275r3ym9hbs": {
+    "reason": "invalid relay entries either fail normalization or throw inside parseSettings' try, which resets to empty settings identically",
+    "where": "src/host/settings.ts:16 LogicalOperator: !r || typeof r !== \"object\" -> (!r && typeof r !== \"object\")"
+  },
+  "1qaol3pdkym": {
+    "reason": "invalid relay entries either fail normalization or throw inside parseSettings' try, which resets to empty settings identically",
+    "where": "src/host/settings.ts:16 ConditionalExpression: !r || typeof r !== \"object\" -> false"
   }
 }

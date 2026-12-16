@@ -164,9 +164,19 @@ describe("parseSettings pubkey and positions", () => {
     expect(settings.legacyPubkey).toBeUndefined();
     expect(settings.positions).toEqual({ "wss://a.example.com": { x: 1, y: 2 } });
 
-    expect(parseSettings(JSON.stringify({ relays: [], pubkey: "a".repeat(64) })).scrub).toBe(
-      false,
-    );
+    expect(
+      parseSettings(
+        JSON.stringify({
+          relays: [],
+          positions: {},
+          pubkey: "a".repeat(64),
+          feed: "buzz",
+          theme: "dark",
+          customTheme: { bg: "#000000", surface: "#111111", accent: "#222222" },
+          dataSaver: true,
+        }),
+      ).scrub,
+    ).toBe(false);
     const pk = "a".repeat(64);
     const migrated = parseSettings(JSON.stringify({ relays: [], pubkey: pk })).settings;
     expect(migrated.pubkey).toBeUndefined();
