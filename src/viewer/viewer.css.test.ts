@@ -98,6 +98,17 @@ describe("viewer and host css", () => {
     expect(css).toMatch(/\.stage \{[^}]*position:absolute; inset:0;/);
   });
 
+  it("hides host chrome while booting instead of dimming it", () => {
+    expect(hostCss).toMatch(/\.hoststage\.booting \{[^}]*opacity:0;[^}]*visibility:hidden;/);
+    expect(hostCss).not.toContain("opacity:.35");
+    expect(hostCss).toMatch(
+      /tentacle-viewer \{[^}]*background:transparent;[^}]*pointer-events:none;/,
+    );
+    expect(hostCss).toMatch(
+      /\.empty \{[^}]*&\.hidden \{[^}]*\.hintlink \{ pointer-events:none; \}/,
+    );
+  });
+
   it("fades the boot screen out over the stage", () => {
     const boot = css.match(/\.boot \{[^}]*\}/)?.[0] ?? "";
     expect(boot).toContain("position:absolute");
@@ -194,8 +205,8 @@ describe("viewer and host css", () => {
         onlyAutoNone: values.every((v) => v === "auto" || v === "none"),
       };
     };
-    expect(counts(css)).toEqual({ total: 13, auto: 3, onlyAutoNone: true });
-    expect(counts(hostCss)).toEqual({ total: 10, auto: 4, onlyAutoNone: true });
+    expect(counts(css)).toEqual({ total: 15, auto: 5, onlyAutoNone: true });
+    expect(counts(hostCss)).toEqual({ total: 13, auto: 4, onlyAutoNone: true });
     for (const sheet of [css, hostCss]) {
       expect(sheet).not.toMatch(/pointer-events[^;}]*!important/i);
       expect(sheet).not.toMatch(/\ball\s*:/i);
@@ -218,8 +229,10 @@ describe("viewer and host css", () => {
         .sort();
     expect(autoSelectors(css)).toEqual([
       "&.about:not(.leaving)",
+      ".aboutbar",
       ".card:not(.leaving)",
       ".licpanel",
+      ".node",
     ]);
     expect(autoSelectors(hostCss)).toEqual([
       ".bar",

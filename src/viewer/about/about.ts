@@ -144,7 +144,7 @@ export class AboutControl {
     this.licPanel.hidden = !this.licPanel.hidden;
   }
 
-  private close() {
+  close() {
     const card = this.card;
     if (!card || this.closing) return;
     this.btn?.setAttribute("aria-expanded", "false");

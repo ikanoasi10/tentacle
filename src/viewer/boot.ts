@@ -15,7 +15,7 @@ export interface BootScreen {
 
 const NOOP: BootScreen = { finish() {}, stop() {} };
 
-export function startBootScreen(root: ShadowRoot): BootScreen {
+export function startBootScreen(root: ShadowRoot, onHide: () => void = () => {}): BootScreen {
   const el = root.querySelector(".boot");
   const msg = root.querySelector(".bootmsg");
   if (!el || !msg) return NOOP;
@@ -60,6 +60,7 @@ export function startBootScreen(root: ShadowRoot): BootScreen {
     if (state.done) return;
     state.done = true;
     clearTimers();
+    onHide();
     el.classList.add("done");
     state.removeTimer = window.setTimeout(() => el.remove(), BOOT_FADE_MS);
   };

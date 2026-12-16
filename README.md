@@ -55,6 +55,7 @@ All attributes are optional. The viewer saves none of them; persistence is the h
 
 ### Properties
 
+- `relays`: array of relay URLs; the same set as the `relays` attribute, for URLs that contain commas
 - `customTheme`: `{ bg, surface, accent }` hex colors used when `theme="custom"`; derivation and contrast floors are applied by the viewer
 - `relayPositions`: `{ [url]: { x, y } }` node positions as fractions of the stage; dragging a node fires `tentacle-relay-move` so the host can save them
 
@@ -63,6 +64,7 @@ All attributes are optional. The viewer saves none of them; persistence is the h
 Call methods after the element is connected; calling them before connection or while an attribute is invalid throws (on an inert second element, they do nothing).
 
 - `fetchReadRelays()`: fetch the `pubkey` user's kind:10002 read relays and return them as normalized URLs, without changing the relay set; merging them (including which local relays to accept) is the host's decision. Returns an empty array when no public key is set or the list cannot be fetched
+- `closeAbout()`: close the About card if it is open
 - `relayStatus(url)`: the connection status of a relay (`connecting`, `open`, `closed`, or `error`)
 - `clearCache()`: delete the viewer's own caches (profiles, profile misses, and relay lists in IndexedDB `tentacle`). Settings and keys belong to the host and are not touched. Returns a promise that resolves when deletion finishes
 

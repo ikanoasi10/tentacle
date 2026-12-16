@@ -23,7 +23,7 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
     &.dotted { stroke-dasharray:0 5; stroke-linecap:round; animation:edgefade .7s ease-out; } } }
 @keyframes edgefade { from { opacity:0; } to { opacity:.75; } }
 .stage.egg svg.edges path.aboutlink { stroke:var(--t-muted); }
-.node { position:absolute; width:var(--sz-node); margin-left:calc(var(--sz-node) / -2); margin-top:calc(var(--sz-node-lift) * -1); z-index:10;
+.node { pointer-events:auto; position:absolute; width:var(--sz-node); margin-left:calc(var(--sz-node) / -2); margin-top:calc(var(--sz-node-lift) * -1); z-index:10;
   text-align:center; cursor:grab; user-select:none; touch-action:none;
   &:active { cursor:grabbing; }
   .db { position:relative; width:var(--sz-node-box); height:var(--sz-node-box); margin:0 auto; border-radius:var(--r-12);
@@ -120,7 +120,7 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
   .imgbadge { position:absolute; right:var(--sp-6); bottom:var(--sp-6); padding:0 var(--sp-6); border-radius:var(--r-pill);
     background:var(--t-badge-bg); color:var(--t-badge-text); font-size:var(--fs-11); line-height:1.6; }
   footer { margin-top:var(--sp-8); font-size:var(--fs-11); color:var(--t-muted); display:flex; justify-content:space-between; } }
-.aboutbar { position:absolute; right:max(var(--sp-12), env(safe-area-inset-right)); bottom:max(var(--sp-8), env(safe-area-inset-bottom)); z-index:40; }
+.aboutbar { pointer-events:auto; position:absolute; right:max(var(--sp-12), env(safe-area-inset-right)); bottom:max(var(--sp-8), env(safe-area-inset-bottom)); z-index:40; }
 .aboutlayer { position:absolute; inset:0; z-index:30; pointer-events:none; }
 .card {
   &.about { left:calc(${STAGE_CENTER_X} * 100%); top:calc(${STAGE_CENTER_Y} * 100%);

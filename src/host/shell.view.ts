@@ -6,9 +6,9 @@ import { panelContentHtml } from "./panel/panel.view";
 export function hostShellHtml(relayListOnly = false, hint = ""): string {
   const relayLabel = relayListOnly ? t().relayList : t().relaySettings;
   return `<style>${hostCss}</style>
+    <div class="emptystage"><div class="empty"><div class="brand">Tentacle</div><div class="hint">${hint}</div></div></div>
     <tentacle-viewer></tentacle-viewer>
-    <div class="hoststage booting" inert>
-      <div class="empty"><div class="brand">Tentacle</div><div class="hint">${hint}</div></div>
+    <div class="hoststage booting">
       <div class="bombbar"></div>
       <div class="portal-anchor"></div>
       <div class="feedbar"></div>

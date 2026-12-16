@@ -4,7 +4,7 @@ import "@ui-sdk/web/popover";
 import "@ui-sdk/web/segmented-control";
 import "@ui-sdk/web/switch";
 import "@ui-sdk/web/tooltip";
-import { ARMED_IMPORT_TIMEOUT_MS, SETTINGS_KEY } from "../constants";
+import { ARMED_IMPORT_TIMEOUT_MS, BOOT_FADE_MS, BOOT_MAX_MS, SETTINGS_KEY } from "../constants";
 import { locale, resolveLocale, setLocale, t } from "../core/i18n";
 import { PixelShiftControl } from "../viewer/pixel-shift";
 import { parsePubkey } from "../core/text";
@@ -67,8 +67,9 @@ export class TentacleHost extends HTMLElement {
   private loading = false;
   private connectGeneration = 0;
   private pixelShift = new PixelShiftControl(
-    () => this.root.querySelector(".hoststage") as HTMLElement | null,
+    () => [...this.root.querySelectorAll(".hoststage, .emptystage")] as HTMLElement[],
   );
+  private bootTimer: number | undefined;
   private relayControl = new RelayControl({
     settings: () => this.settings,
     clearing: () => this.clearing,
@@ -111,7 +112,8 @@ export class TentacleHost extends HTMLElement {
     const generation = ++this.connectGeneration;
     this.loading = true;
     try {
-      this.settings = this.config.initialSettings ?? (await this.config.settingsStore.load());
+      const loaded = this.config.initialSettings ?? this.config.settingsStore.load();
+      this.settings = loaded instanceof Promise ? await loaded : loaded;
     } catch {
       this.settings = emptySettings();
     }
@@ -169,6 +171,8 @@ export class TentacleHost extends HTMLElement {
     this.totalCount = 0;
     this.aboutOpen = false;
     this.pixelShift.stop();
+    window.clearTimeout(this.bootTimer);
+    this.bootTimer = undefined;
     this.langObs?.disconnect();
     this.langObs = null;
     this.theme?.stop();
@@ -176,6 +180,7 @@ export class TentacleHost extends HTMLElement {
     this.egg?.stop();
     this.empty?.stop();
     window.clearTimeout(this.importTimer);
+    this.root.removeEventListener("pointerdown", this.onPointerDown);
     window.removeEventListener("storage", this.onStorage);
     this.clearChannel?.close();
     this.clearChannel = null;
@@ -222,6 +227,9 @@ export class TentacleHost extends HTMLElement {
     this.applyAll();
     this.wireViewer();
     this.root.insertBefore(viewer, this.root.querySelector(".hoststage"));
+    window.clearTimeout(this.bootTimer);
+    this.bootTimer = window.setTimeout(() => this.clearBooting(), BOOT_MAX_MS + BOOT_FADE_MS);
+    this.root.addEventListener("pointerdown", this.onPointerDown);
     this.renderChrome();
   }
 
@@ -236,15 +244,15 @@ export class TentacleHost extends HTMLElement {
     stage.outerHTML = hostShellHtml(
       !!this.config.relayListOnly,
       this.config.relayListOnly ? "" : t().emptyHint,
-    ).replace(/<style>[\s\S]*?<\/style>\s*<tentacle-viewer><\/tentacle-viewer>/, "");
+    ).replace(
+      /<style>[\s\S]*?<\/style>\s*<div class="emptystage">[\s\S]*?<\/div><\/div><\/div>\s*<tentacle-viewer><\/tentacle-viewer>/,
+      "",
+    );
     const nextStage = this.root.querySelector(".hoststage");
     nextStage?.classList.toggle("booting", booting);
     nextStage?.classList.toggle("loading", loading);
     nextStage?.classList.toggle("relay-list-only", !!this.config.relayListOnly);
-    if (nextStage) {
-      (nextStage as HTMLElement).inert = booting || loading;
-      (nextStage as HTMLElement).style.transform = transform;
-    }
+    if (nextStage) (nextStage as HTMLElement).style.transform = transform;
     this.theme?.stop();
     this.bomb?.stop();
     this.egg?.stop();
@@ -262,7 +270,7 @@ export class TentacleHost extends HTMLElement {
         eggOn: this.egg?.on ?? false,
         relayListOnly: !!this.config.relayListOnly,
         relayPopOpen: this.relayPopOpen,
-        totalCount: this.totalCount + (this.aboutOpen ? 1 : 0),
+        totalCount: this.totalCount,
         showLogin: this.showLogin,
       }),
       launchLogin: () => {
@@ -275,7 +283,13 @@ export class TentacleHost extends HTMLElement {
     this.panel = new SettingsPanel({
       root: this.root,
       settings: this.settings,
-      statusOf: (url) => viewer?.relayStatus(url) ?? "closed",
+      statusOf: (url) => {
+        try {
+          return viewer?.relayStatus(url) ?? "closed";
+        } catch {
+          return "closed";
+        }
+      },
       addRelay: (url, manual) => this.relayControl.add(url, manual),
       removeRelay: (url) => this.relayControl.remove(url),
       onEasyAdd: () => this.easyAdd(),
@@ -335,6 +349,17 @@ export class TentacleHost extends HTMLElement {
     this.empty.update();
   }
 
+  private clearBooting() {
+    window.clearTimeout(this.bootTimer);
+    this.bootTimer = undefined;
+    this.root.querySelector(".hoststage")?.classList.remove("booting");
+  }
+
+  private onPointerDown = (e: PointerEvent) => {
+    if (e.target === this.viewer) return;
+    this.viewer?.closeAbout();
+  };
+
   private wireRelayPopover() {
     const pop = this.root.querySelector(".toolbar ui-popover") as HTMLElement | null;
     pop?.addEventListener("openchange", (e) => {
@@ -365,16 +390,11 @@ export class TentacleHost extends HTMLElement {
       this.totalCount = (e as CustomEvent).detail.count as number;
       this.empty?.update();
     });
-    viewer.addEventListener("tentacle-boot-done", () => {
-      const stage = this.root.querySelector(".hoststage") as HTMLElement | null;
-      stage?.classList.remove("booting");
-      if (stage && !stage.classList.contains("loading")) stage.inert = false;
-    });
+    viewer.addEventListener("tentacle-boot-done", () => this.clearBooting());
     viewer.addEventListener("tentacle-busy-change", (e) => {
       const busy = (e as CustomEvent).detail.busy as boolean;
-      const stage = this.root.querySelector(".hoststage") as HTMLElement | null;
-      stage?.classList.toggle("loading", busy);
-      if (stage) stage.inert = busy || stage.classList.contains("booting");
+      this.root.querySelector(".hoststage")?.classList.toggle("loading", busy);
+      this.root.querySelector(".emptystage")?.classList.toggle("loading", busy);
     });
     viewer.addEventListener("tentacle-about-change", (e) => {
       this.aboutOpen = (e as CustomEvent).detail.open as boolean;
@@ -400,7 +420,7 @@ export class TentacleHost extends HTMLElement {
   }
 
   private applyRelays() {
-    this.viewer?.setAttribute("relays", onRelays(this.settings).join(","));
+    if (this.viewer) this.viewer.relays = onRelays(this.settings);
   }
 
   private applyFeed() {

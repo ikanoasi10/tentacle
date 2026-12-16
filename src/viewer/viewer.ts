@@ -30,13 +30,7 @@ import {
   deriveCustomTokens,
   isValidCustomTheme,
 } from "./custom-theme";
-import {
-  AGGREGATION_WINDOW_MS,
-  BOOT_FADE_MS,
-  BOOT_MAX_MS,
-  BOOT_MIN_MS,
-  RESUME_DROP_AFTER_MS,
-} from "../constants";
+import { AGGREGATION_WINDOW_MS, RESUME_DROP_AFTER_MS } from "../constants";
 
 const activeViewer: { current: TentacleViewer | null } = { current: null };
 
@@ -201,6 +195,34 @@ export class TentacleViewer extends HTMLElement {
     if (this.live) this.nodeControl.applyPositions(this.settings.positions);
   }
 
+  get relays(): string[] {
+    return onRelays(this.settings);
+  }
+
+  set relays(value: string[]) {
+    if (this.inert) return;
+    const urls = (value ?? []).map((url) => normalizeRelayUrl(url));
+    if (urls.some((url) => !url)) {
+      this.enterInvalid(["relays"]);
+      return;
+    }
+    const entries = [...new Set(urls as string[])].map((url) => ({ url, on: true }));
+    if (this.invalid) {
+      this.settings.relays = entries;
+      if (this.isConnected && !this.invalidAttributes().length) {
+        this.invalid = false;
+        this.connectedCallback();
+      }
+      return;
+    }
+    if (this.live) this.replaceRelaySet(entries);
+    else this.settings.relays = entries;
+  }
+
+  closeAbout() {
+    this.about?.close();
+  }
+
   relayStatus(url: string): RelayStatus {
     if (this.inert) return "closed";
     if (!this.live && !this.isConnected) throw new Error("tentacle-viewer: not connected yet");
@@ -270,7 +292,7 @@ export class TentacleViewer extends HTMLElement {
       queueMicrotask(() => this.emitBootDone());
     } else {
       this.bootShown = true;
-      this.boot = startBootScreen(this.root);
+      this.boot = startBootScreen(this.root, () => this.emitBootDone());
     }
     this.profileControl.start();
     this.wire();
@@ -284,12 +306,6 @@ export class TentacleViewer extends HTMLElement {
       (this.runtime.bootReady ?? Promise.resolve()).then(() => this.identity.whenImportSettled()),
     ]);
     this.boot?.finish(bootReady);
-    void Promise.race([
-      bootReady
-        .catch(() => {})
-        .then(() => new Promise((resolve) => setTimeout(resolve, BOOT_MIN_MS + BOOT_FADE_MS))),
-      new Promise((resolve) => setTimeout(resolve, BOOT_MAX_MS)),
-    ]).then(() => this.emitBootDone());
     this.startObservers();
     this.live = true;
     this.buzz.sync();
@@ -366,7 +382,8 @@ export class TentacleViewer extends HTMLElement {
     this.settings.theme = parseThemeAttribute(this.getAttribute("theme")) ?? undefined;
     this.settings.feed = parseFeedAttribute(this.getAttribute("feed")) ?? undefined;
     this.settings.dataSaver = this.hasAttribute("data-saver") ? true : undefined;
-    this.settings.relays = parseRelaysAttribute(this.getAttribute("relays")) ?? [];
+    const relaysAttr = this.getAttribute("relays");
+    if (relaysAttr !== null) this.settings.relays = parseRelaysAttribute(relaysAttr) ?? [];
     const pk = parsePubkeyAttribute(this.getAttribute("pubkey"));
     if ((pk ?? undefined) !== this.settings.pubkey) {
       this.identity.reset();
@@ -511,6 +528,16 @@ export class TentacleViewer extends HTMLElement {
     this.langObs = null;
     this.buzz.leave();
     this.loader.stop();
+    if (this.busySources.size) {
+      this.busySources.clear();
+      this.dispatchEvent(
+        new CustomEvent("tentacle-busy-change", {
+          detail: { busy: false },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+    }
     this.boot?.stop();
     this.boot = null;
     this.identity.stop();

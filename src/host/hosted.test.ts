@@ -63,6 +63,33 @@ describe("napplet host", () => {
     el.remove();
   });
 
+  it("wires every corner even when a saved relay URL contains a comma", async () => {
+    defineHost(
+      {
+        settingsStore: memoryStore,
+        initialSettings: {
+          relays: [{ url: "wss://example.com?a=1,2", on: true }],
+          positions: {},
+        },
+        hasStorage: true,
+      },
+      undefined,
+      "tentacle-host-comma",
+    );
+    const el = document.createElement("tentacle-host-comma");
+    document.body.appendChild(el);
+    await flush();
+    const root = el.shadowRoot;
+    expect(root?.querySelector(".feedbar ui-popover")).not.toBeNull();
+    expect(root?.querySelector(".themebar ui-popover")).not.toBeNull();
+    expect(root?.querySelector(".toolbar .toolbtn")).not.toBeNull();
+    expect(root?.querySelector(".bombbtn")).not.toBeNull();
+    const viewer = root?.querySelector("tentacle-viewer") as unknown as { relays: string[] };
+    expect(viewer.relays).toEqual(["wss://example.com?a=1,2"]);
+    expect(viewer.shadowRoot?.querySelector(".aboutbtn")).not.toBeNull();
+    el.remove();
+  });
+
   it("shows the bomb when the shell offers storage", async () => {
     defineHost(
       {

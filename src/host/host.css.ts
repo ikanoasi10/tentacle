@@ -2,10 +2,11 @@ import { sharedCss } from "../viewer/shared.css";
 
 export const hostCss = `${sharedCss}
 :host { display:block; position:relative; overflow:hidden; background:var(--t-bg); color:var(--t-text); font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
-tentacle-viewer { position:absolute; inset:0; display:block; }
-.hoststage { position:absolute; inset:0; pointer-events:none; transition:transform 2s linear; }
-.hoststage.booting, .hoststage.loading { opacity:.35; filter:blur(var(--bw-2)); }
-.hoststage.booting :is(.toolbtn, .bar, .themepanel, .feedpanel, .bombpanel, .hintlink), .hoststage.loading :is(.toolbtn, .bar, .themepanel, .feedpanel, .bombpanel, .hintlink) { pointer-events:none; }
+tentacle-viewer { position:absolute; inset:0; display:block; background:transparent; pointer-events:none; }
+.emptystage { position:absolute; inset:0; pointer-events:none; transition:transform 2s linear; }
+.hoststage { position:absolute; inset:0; pointer-events:none; transition:transform 2s linear, opacity .35s ease, visibility .35s; }
+.hoststage.booting { opacity:0; visibility:hidden; }
+.hoststage.booting :is(.toolbtn, .bar, .themepanel, .feedpanel, .bombpanel), .hoststage.loading :is(.toolbtn, .bar, .themepanel, .feedpanel, .bombpanel), .emptystage.loading .hintlink { pointer-events:none; }
 .hoststage.relay-list-only .chip .dot { display:none; }
 .hoststage.relay-list-only .chip.down { opacity:1; }
 .hoststage .toolbtn, .hoststage .bar, .hoststage .themepanel, .hoststage .feedpanel, .hoststage .bombpanel { pointer-events:auto; }
@@ -95,7 +96,7 @@ tentacle-viewer { position:absolute; inset:0; display:block; }
 .bombbar { position:absolute; left:max(var(--sp-12), env(safe-area-inset-left)); bottom:max(var(--sp-8), env(safe-area-inset-bottom)); z-index:40; }
 .empty { position:absolute; inset:0; display:flex; flex-direction:column; gap:var(--sp-12); pointer-events:none;
   align-items:center; justify-content:center; z-index:1; transition:opacity .6s ease;
-  &.hidden { opacity:0; } }
+  &.hidden { opacity:0; .hintlink { pointer-events:none; } } }
 .empty {
   .brand { font-size:var(--fs-19); font-weight:200; letter-spacing:.3em; margin-right:-.3em; opacity:.3;
     color:var(--t-brand); }
