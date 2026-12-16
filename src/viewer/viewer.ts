@@ -1,62 +1,57 @@
 import "@ui-sdk/web/accordion";
 import "@ui-sdk/web/avatar";
 import "@ui-sdk/web/button";
-import "@ui-sdk/web/input";
 import "@ui-sdk/web/popover";
 import "@ui-sdk/web/progress";
-import "@ui-sdk/web/segmented-control";
-import "@ui-sdk/web/switch";
 import "@ui-sdk/web/tooltip";
 import { Aggregator } from "../core/aggregator";
 import { reactionTargetId } from "../core/reactions";
-import { locale, resolveLocale, setLocale, t } from "../core/i18n";
-import type { LiveFeedMode, PoolLike } from "../core/pool";
+import { locale, resolveLocale, setLocale } from "../core/i18n";
+import type { LiveFeedMode, PoolLike, RelayStatus } from "../core/pool";
 import { AboutControl } from "./about/about";
 import { CardStage } from "./cards/cards";
 import { NodeControl } from "./nodes/nodes";
-import { RelayControl } from "./relays/relays";
-import { EggControl } from "./egg/egg";
-import { EmptyControl } from "./empty/empty";
-import { PixelShiftControl } from "./pixel-shift";
-import { LoaderControl } from "./loader/loader";
-import { toolbarRelayIcon } from "./nodes/nodes.view";
-import { SettingsPanel } from "./panel/panel";
 import { type BootScreen, startBootScreen } from "./boot";
 import { shellHtml } from "./shell.view";
-
-import {
-  feedMode,
-  followAvailable,
-  loadSettings,
-  onRelays,
-  persistedSettings,
-  type HostConfig,
-  type RelayEntry,
-} from "./settings";
+import { feedMode, onRelays, type CustomTheme, type RelayEntry, type ViewerState } from "./state";
 import { ProfileStore, RelayListStore, authorRelaysForLines } from "../core/stores";
 import { normalizeRelayUrl, parsePubkey } from "../core/text";
-import { BombControl } from "./bomb/bomb";
-import { browserFlavor } from "./browser-flavor";
-import type { ViewerFlavor } from "./flavor";
 import { licenses } from "./licenses.generated";
-import { FeedControl } from "./feed/feed";
 import { BuzzControl } from "./buzz/buzz";
 import { IdentityControl } from "./identity";
-import { SessionControl, type Nip07Like } from "./session";
 import { ProfileControl } from "./profiles/profiles";
-import { ThemeControl } from "./theme/theme";
-
-import { AGGREGATION_WINDOW_MS, RESUME_DROP_AFTER_MS, SETTINGS_KEY } from "../constants";
+import { LoaderControl } from "./loader/loader";
+import { PixelShiftControl } from "./pixel-shift";
+import { browserRuntime, type ViewerRuntime } from "./runtime";
+import { keepScreenAwake } from "./wake-lock";
+import {
+  customColorScheme,
+  DEFAULT_CUSTOM_THEME,
+  deriveCustomTokens,
+  isValidCustomTheme,
+} from "./custom-theme";
+import {
+  AGGREGATION_WINDOW_MS,
+  BOOT_FADE_MS,
+  BOOT_MAX_MS,
+  BOOT_MIN_MS,
+  RESUME_DROP_AFTER_MS,
+} from "../constants";
 
 const activeViewer: { current: TentacleViewer | null } = { current: null };
 
-function parseThemeAttribute(value: string | null): "light" | "dark" | undefined | null {
+function parseThemeAttribute(value: string | null): string | undefined | null {
   if (value === null || value.trim() === "") return undefined;
-  return value === "light" || value === "dark" ? value : null;
+  return value === "light" || value === "dark" || value === "custom" ? value : null;
 }
 
-function parseRelaysAttribute(value: string | null): RelayEntry[] | undefined | null {
-  if (value === null || value.trim() === "") return undefined;
+function parseFeedAttribute(value: string | null): "follow" | "buzz" | undefined | null {
+  if (value === null || value.trim() === "" || value === "public") return undefined;
+  return value === "follow" || value === "buzz" ? value : null;
+}
+
+function parseRelaysAttribute(value: string | null): RelayEntry[] | null {
+  if (value === null || value.trim() === "") return [];
   const urls = value
     .split(",")
     .filter((s) => s.trim() !== "")
@@ -69,10 +64,6 @@ function sameUrls(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((url) => b.includes(url));
 }
 
-function cloneRelays(relays: RelayEntry[]): RelayEntry[] {
-  return relays.map((r) => ({ ...r }));
-}
-
 function parsePubkeyAttribute(value: string | null): string | null {
   if (!value || value.trim() === "") return null;
   const pk = parsePubkey(value);
@@ -83,10 +74,8 @@ function parsePubkeyAttribute(value: string | null): string | null {
 
 export class TentacleViewer extends HTMLElement {
   private root = this.attachShadow({ mode: "open" });
-  private settings = loadSettings();
-  private stored = loadSettings();
-  private host: HostConfig = {};
-  private flavor: ViewerFlavor;
+  private settings: ViewerState = { relays: [], positions: {} };
+  private runtime: ViewerRuntime;
   private pool: PoolLike;
   private aggregator = new Aggregator(AGGREGATION_WINDOW_MS);
   private profiles = new ProfileStore();
@@ -95,42 +84,20 @@ export class TentacleViewer extends HTMLElement {
     profiles: this.profiles,
     relayLists: this.relayLists,
     pool: () => this.pool,
-    directProfileFetch: () => !this.flavor.hosted && !this.host.relays,
+    directProfileFetch: () => this.runtime.directProfileFetch,
     relays: () => onRelays(this.settings),
     onRelayList: (pubkey) => this.wired?.cardStage.authorListUpdated(pubkey),
   });
-  private panel: SettingsPanel;
   private identity: IdentityControl;
   private inert = false;
   private invalid = false;
   private invalidRecovery = false;
-  private lifecycleGeneration = 0;
   private clearQueue: Promise<void> = Promise.resolve();
   private clearPending = 0;
   private readyDeferred = false;
-  private clearChannel: BroadcastChannel | null = null;
-  private onStorage = (e: StorageEvent) => {
-    if (e.key === SETTINGS_KEY && e.newValue === null && e.oldValue !== null && !this.clearing)
-      void this.queueClear(true);
-  };
-
-  private get clearing(): boolean {
-    return this.clearPending > 0;
-  }
-  private get editBlocked(): boolean {
-    return this.clearing || !this.live || this.invalid;
-  }
-  private lastPubkeyNotified: string | undefined;
-  private theme: ThemeControl | null = null;
-  private feed: FeedControl | null = null;
-  private bomb: BombControl | null = null;
   private about: AboutControl | null = null;
-  private relayPopOpen = false;
-  private egg = new EggControl({
-    hint: () => this.root.querySelector(".hint") as HTMLElement | null,
-    emptyHint: () => !this.flavor.hosted,
-    updateEmpty: () => this.empty.update(),
-  });
+  private eggOn = false;
+  private stopWakeLock: (() => void) | null = null;
   private nodeControl = new NodeControl({
     root: () => this.root,
     stage: () => this.stage,
@@ -138,50 +105,14 @@ export class TentacleViewer extends HTMLElement {
     relayCount: () => onRelays(this.settings).length,
     clearing: () => this.editBlocked,
     pokeEdges: () => this.cardStage.pokeEdges(true),
-    save: () => this.save(),
-  });
-  private relayControl = new RelayControl({
-    settings: () => this.settings,
-    host: () => this.host,
-    hosted: () => this.flavor.hosted,
-    clearing: () => this.editBlocked,
-    save: () => this.save(),
-    onAdded: (url, urls) => {
-      this.panel.renderChips();
-      this.nodeControl.mount(url);
-      this.cardStage.ownRelaysChanged();
-      this.pool.setRelays(urls);
-      this.empty.update();
-      this.buzz.sync();
-    },
-    onRemoved: (url, urls) => {
-      this.panel.renderChips();
-      this.nodeControl.remove(url);
-      this.pool.setRelays(urls);
-      this.aggregator.removeRelay(url);
-      this.cardStage.removeRelay(url);
-      this.cardStage.ownRelaysChanged();
-      this.empty.update();
-      this.buzz.sync();
-    },
-  });
-  private empty = new EmptyControl({
-    state: () => ({
-      root: this.root,
-      stage: this.stage,
-      settings: this.settings,
-      eggOn: this.egg.on,
-      hosted: this.flavor.hosted,
-      relayPopOpen: this.relayPopOpen,
-      totalCount: this.wired?.cardStage.totalCount() ?? 0,
-      showLogin: this.showLogin,
-      relaysFixed: !!this.host.relays,
-    }),
-    launchLogin: () => {
-      if (this.clearing)
-        throw new Error("tentacle-viewer: login is not available while clearing local data");
-      if (!this.showLogin) throw new Error("tentacle-viewer: login is not available");
-      this.flavor.login?.launch();
+    onMove: (url, pos) => {
+      this.dispatchEvent(
+        new CustomEvent("tentacle-relay-move", {
+          detail: { url, x: pos.x, y: pos.y },
+          bubbles: true,
+          composed: true,
+        }),
+      );
     },
   });
   private wired: { cardStage: CardStage; stage: HTMLElement; svg: SVGSVGElement } | null = null;
@@ -194,67 +125,116 @@ export class TentacleViewer extends HTMLElement {
     return this.wired.stage;
   }
   private pixelShift = new PixelShiftControl(() => this.stage);
-  private loader = new LoaderControl(() => this.root);
+  private loader = new LoaderControl(
+    () => this.root,
+    (source) => this.setBusy(false, source),
+  );
   private resizeObs: ResizeObserver | null = null;
   private live = false;
-  private keyMode: "pubkey" | "session" | null = null;
   private localeRefreshing = false;
-  private session = new SessionControl({
-    nostr: () => (window as unknown as { nostr?: Nip07Like }).nostr,
-    apply: (pubkey) => this.applySessionPubkey(pubkey),
-    miss: () => this.clearSessionPubkey(),
-  });
   private langObs: MutationObserver | null = null;
   private boot: BootScreen | null = null;
   private bootShown = false;
   private buzz = new BuzzControl({
     settings: this.settings,
     live: () => this.live,
-    hosted: () => this.flavor.hosted,
+    buzzEnabled: () => this.runtime.buzzEnabled,
     aggregator: this.aggregator,
     cardStage: () => this.cardStage,
     ensureProfile: (pubkey) => this.profileControl.ensure(pubkey),
     syncLivePlan: () => this.syncLivePlan(),
-    onBusy: (busy) => this.loader.setBusy(busy, "buzz"),
+    onBusy: (busy) => this.setBusy(busy, "buzz"),
   });
-  private saverSeen = !!this.settings.dataSaver;
+  private saverSeen = false;
+  private busySources = new Set<string>();
+  private bootDoneEmitted = false;
+  private appliedTokens: string[] = [];
+  private mq: MediaQueryList | null = null;
+  private onMqChange = () => this.resolveTheme();
 
-  constructor(flavor: ViewerFlavor = browserFlavor) {
+  constructor(runtime: ViewerRuntime = browserRuntime) {
     super();
-    this.flavor = flavor;
-    this.pool = flavor.createPool();
-    this.panel = new SettingsPanel({
-      root: this.root,
-      settings: this.settings,
-      pool: this.pool,
-      addRelay: (url, manual) => this.relayControl.add(url, manual),
-      removeRelay: (url) => this.relayControl.remove(url),
-      importRelays: () => this.identity.importRelays(),
-      beginImport: () => this.identity.beginImport(),
-      save: () => this.save(),
-      readOnly: () => !!this.host.relays,
-      hosted: () => this.flavor.hosted,
-      clearing: () => this.editBlocked,
-      showLogin: () => this.showLogin,
-      launchLogin: () => {
-        if (this.clearing)
-          throw new Error("tentacle-viewer: login is not available while clearing local data");
-        this.flavor.login?.launch();
-      },
-    });
+    this.runtime = runtime;
+    this.pool = runtime.createPool();
     this.identity = new IdentityControl({
       settings: this.settings,
       pool: this.pool,
       relayLists: this.relayLists,
-      save: () => this.save(),
-      addRelay: (url, manual) => this.relayControl.add(url, manual),
       retainAuthors: (authors) => this.cardStage.retainAuthors(authors),
       dropBacklog: () => this.aggregator.dropBacklog(),
-      onImportBusy: (busy) => this.loader.setBusy(busy),
+      onImportBusy: (busy) => this.setBusy(busy, "import"),
       onRelayList: (pubkey) => this.wired?.cardStage.authorListUpdated(pubkey),
-      hosted: () => this.flavor.hosted,
-      relaysFixed: () => !!this.host.relays,
-      followAvailable: () => followAvailable(this.settings, this.showLogin),
+      lookupEnabled: () => this.runtime.lookupEnabled,
+    });
+  }
+
+  private get clearing(): boolean {
+    return this.clearPending > 0;
+  }
+  private get editBlocked(): boolean {
+    return this.clearing || !this.live || this.invalid;
+  }
+
+  get customTheme(): CustomTheme | undefined {
+    return this.settings.customTheme ? { ...this.settings.customTheme } : undefined;
+  }
+
+  set customTheme(value: CustomTheme | undefined) {
+    if (this.inert) return;
+    this.settings.customTheme = isValidCustomTheme(value) ? { ...value } : undefined;
+    if (this.live) this.resolveTheme();
+  }
+
+  get relayPositions(): Record<string, { x: number; y: number }> {
+    return Object.fromEntries(
+      Object.entries(this.settings.positions).map(([url, pos]) => [url, { ...pos }]),
+    );
+  }
+
+  set relayPositions(value: Record<string, { x: number; y: number }>) {
+    if (this.inert) return;
+    this.settings.positions = Object.fromEntries(
+      Object.entries(value ?? {})
+        .filter(([, pos]) => pos && Number.isFinite(pos.x) && Number.isFinite(pos.y))
+        .map(([url, pos]) => [url, { x: pos.x, y: pos.y }]),
+    );
+    if (this.live) this.nodeControl.applyPositions(this.settings.positions);
+  }
+
+  relayStatus(url: string): RelayStatus {
+    if (this.inert) return "closed";
+    if (!this.live && !this.isConnected) throw new Error("tentacle-viewer: not connected yet");
+    if (this.invalid)
+      throw new Error("tentacle-viewer: not available while attributes are invalid");
+    const normalized = normalizeRelayUrl(url);
+    return normalized ? this.pool.statusOf(normalized) : "closed";
+  }
+
+  fetchReadRelays(): Promise<string[]> {
+    if (this.inert) return Promise.resolve([]);
+    if (!this.live && !this.isConnected) throw new Error("tentacle-viewer: not connected yet");
+    if (this.invalid)
+      throw new Error("tentacle-viewer: not available while attributes are invalid");
+    return this.identity
+      .fetchReadRelays()
+      .then((urls) => [
+        ...new Set(urls.map((url) => normalizeRelayUrl(url)).filter((url) => url !== null)),
+      ]);
+  }
+
+  clearCache(): Promise<void> {
+    if (this.inert) return Promise.resolve();
+    if (!this.live && !this.isConnected) throw new Error("tentacle-viewer: not connected yet");
+    if (this.invalid)
+      throw new Error("tentacle-viewer: not available while attributes are invalid");
+    this.clearPending += 1;
+    const run = this.clearQueue.then(
+      () => this.clearCacheNow(),
+      () => this.clearCacheNow(),
+    );
+    this.clearQueue = run.catch(() => {});
+    return run.finally(() => {
+      this.clearPending -= 1;
     });
   }
 
@@ -272,64 +252,47 @@ export class TentacleViewer extends HTMLElement {
       return;
     }
     this.invalid = false;
-    const fresh = loadSettings();
-    this.settings.relays = fresh.relays;
-    this.settings.positions = fresh.positions;
-    this.settings.feed = fresh.feed;
-    this.settings.theme = fresh.theme;
-    this.settings.customTheme = fresh.customTheme;
-    this.settings.dataSaver = fresh.dataSaver;
-    this.settings.legacyPubkey = fresh.legacyPubkey;
-    this.stored = fresh;
-    this.saverSeen = !!fresh.dataSaver;
     const recovering = this.invalidRecovery;
     this.invalidRecovery = false;
-    if (recovering) this.syncKeyModeOnRecovery();
-    else this.syncKeyModeOnConnect();
-    if (!recovering) this.lastPubkeyNotified = this.settings.pubkey;
     setLocale(resolveLocale(this));
     this.readAttributes();
-    this.startControls();
-    this.theme.resolve();
+    this.saverSeen = !!this.settings.dataSaver;
+    document.addEventListener("visibilitychange", this.onVisibility);
+    if (document.hidden) this.hiddenAt = Date.now();
+    this.mq = window.matchMedia("(prefers-color-scheme: light)");
+    this.mq.addEventListener("change", this.onMqChange);
+    this.resolveTheme();
     this.render();
-    this.empty.syncWakeLock();
+    this.syncWakeLock();
     this.pixelShift.start();
     if (this.bootShown) {
       this.root.querySelector(".boot")?.remove();
+      queueMicrotask(() => this.emitBootDone());
     } else {
       this.bootShown = true;
       this.boot = startBootScreen(this.root);
     }
     this.profileControl.start();
     this.wire();
-    this.theme.wire();
-    this.feed?.wire();
-    this.bomb?.wire();
     this.pool.setRelays(onRelays(this.settings));
     this.identity.applyFeed();
-    this.empty.update();
     this.cardStage.start();
-    this.boot?.finish(
-      Promise.all([
-        this.profiles.ready(),
-        this.relayLists.ready(),
-        (this.flavor.bootReady ?? Promise.resolve()).then(() => this.identity.whenImportSettled()),
-      ]),
-    );
+    this.emitCardsChanged();
+    const bootReady = Promise.all([
+      this.profiles.ready(),
+      this.relayLists.ready(),
+      (this.runtime.bootReady ?? Promise.resolve()).then(() => this.identity.whenImportSettled()),
+    ]);
+    this.boot?.finish(bootReady);
+    void Promise.race([
+      bootReady
+        .catch(() => {})
+        .then(() => new Promise((resolve) => setTimeout(resolve, BOOT_MIN_MS + BOOT_FADE_MS))),
+      new Promise((resolve) => setTimeout(resolve, BOOT_MAX_MS)),
+    ]).then(() => this.emitBootDone());
     this.startObservers();
     this.live = true;
-    window.addEventListener("storage", this.onStorage);
-    try {
-      this.clearChannel = new BroadcastChannel("tentacle-local-data");
-      this.clearChannel.onmessage = (e: MessageEvent) => {
-        if (!this.clearing)
-          void this.queueClear(true, !!(e.data as { official?: boolean })?.official);
-      };
-    } catch {}
-    this.identity.resumeImport();
     this.buzz.sync();
-    if (this.keyMode === "session") this.session.start();
-    if (recovering) this.emitPubkeyChange();
     if (!this.localeRefreshing && !recovering) {
       if (this.clearing) this.readyDeferred = true;
       else this.emitReady();
@@ -339,11 +302,38 @@ export class TentacleViewer extends HTMLElement {
   private emitReady() {
     this.dispatchEvent(
       new CustomEvent("tentacle-ready", {
-        detail: {
-          pubkey: this.settings.pubkey ?? null,
-          keyMode: this.keyMode,
-          relays: onRelays(this.settings),
-        },
+        detail: { relays: onRelays(this.settings) },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private setBusy(busy: boolean, source: string) {
+    const was = this.busySources.size > 0;
+    if (busy) this.busySources.add(source);
+    else this.busySources.delete(source);
+    this.loader.setBusy(busy, source);
+    if (was === this.busySources.size > 0) return;
+    this.dispatchEvent(
+      new CustomEvent("tentacle-busy-change", {
+        detail: { busy: this.busySources.size > 0 },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private emitBootDone() {
+    if (this.bootDoneEmitted) return;
+    this.bootDoneEmitted = true;
+    this.dispatchEvent(new CustomEvent("tentacle-boot-done", { bubbles: true, composed: true }));
+  }
+
+  private emitCardsChanged() {
+    this.dispatchEvent(
+      new CustomEvent("tentacle-cards-change", {
+        detail: { count: this.wired?.cardStage.totalCount() ?? 0 },
         bubbles: true,
         composed: true,
       }),
@@ -354,6 +344,7 @@ export class TentacleViewer extends HTMLElement {
     const invalid: string[] = [];
     if (parseRelaysAttribute(this.getAttribute("relays")) === null) invalid.push("relays");
     if (parseThemeAttribute(this.getAttribute("theme")) === null) invalid.push("theme");
+    if (parseFeedAttribute(this.getAttribute("feed")) === null) invalid.push("feed");
     return invalid;
   }
 
@@ -372,69 +363,24 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private readAttributes() {
-    const theme = parseThemeAttribute(this.getAttribute("theme"));
-    if (theme) this.host.theme = theme;
-    else delete this.host.theme;
-    const relays = parseRelaysAttribute(this.getAttribute("relays"));
-    if (relays) {
-      this.host.relays = cloneRelays(relays);
-      this.settings.relays = cloneRelays(relays);
-    } else if (this.host.relays) {
-      delete this.host.relays;
-      this.settings.relays = cloneRelays(this.stored.relays);
+    this.settings.theme = parseThemeAttribute(this.getAttribute("theme")) ?? undefined;
+    this.settings.feed = parseFeedAttribute(this.getAttribute("feed")) ?? undefined;
+    this.settings.dataSaver = this.hasAttribute("data-saver") ? true : undefined;
+    this.settings.relays = parseRelaysAttribute(this.getAttribute("relays")) ?? [];
+    const pk = parsePubkeyAttribute(this.getAttribute("pubkey"));
+    if ((pk ?? undefined) !== this.settings.pubkey) {
+      this.identity.reset();
+      if (pk) this.settings.pubkey = pk;
+      else delete this.settings.pubkey;
+      delete this.settings.followees;
     }
-  }
-
-  private applyThemeAttribute(value: string | null) {
-    const theme = parseThemeAttribute(value);
-    if (theme === null || this.host.theme === theme) return;
-    if (theme) this.host.theme = theme;
-    else {
-      delete this.host.theme;
-      this.stored = loadSettings();
-      this.settings.theme = this.stored.theme;
-      this.settings.customTheme = this.stored.customTheme;
-    }
-    this.theme?.resolve();
-    this.theme?.refresh();
-  }
-
-  private applyRelaysAttribute(value: string | null) {
-    const relays = parseRelaysAttribute(value);
-    if (relays === null) return;
-    if (!relays) {
-      if (!this.host.relays) return;
-      delete this.host.relays;
-      this.stored = loadSettings();
-      this.settings.positions = { ...this.stored.positions, ...this.settings.positions };
-      this.replaceRelaySet(this.stored.relays);
-      return;
-    }
-    if (
-      this.host.relays &&
-      sameUrls(
-        this.host.relays.map((r) => r.url),
-        relays.map((r) => r.url),
-      )
-    )
-      return;
-    if (!this.host.relays)
-      this.stored = { ...this.stored, relays: cloneRelays(this.settings.relays) };
-    this.host.relays = cloneRelays(relays);
-    this.replaceRelaySet(relays);
   }
 
   private replaceRelaySet(relays: RelayEntry[]) {
     const before = onRelays(this.settings);
-    this.settings.relays = cloneRelays(relays);
+    this.settings.relays = relays.map((r) => ({ ...r }));
     const next = onRelays(this.settings);
-    this.stage.classList.toggle("relays-fixed", !!this.host.relays);
-    this.panel.renderChips();
-    this.panel.syncImport();
-    if (sameUrls(before, next)) {
-      this.empty.update();
-      return;
-    }
+    if (sameUrls(before, next)) return;
     before
       .filter((url) => !next.includes(url))
       .forEach((url) => {
@@ -445,110 +391,42 @@ export class TentacleViewer extends HTMLElement {
     next.filter((url) => !before.includes(url)).forEach((url) => this.nodeControl.mount(url));
     this.cardStage.ownRelaysChanged();
     this.pool.setRelays(next);
-    this.empty.update();
+    this.syncWakeLock();
     this.buzz.sync();
+    this.emitCardsChanged();
   }
 
-  private syncKeyModeOnConnect() {
-    this.keyMode = this.getAttribute("pubkey") === "session" ? "session" : "pubkey";
-    if (this.keyMode === "pubkey") {
-      this.session.stop();
-      this.syncPubkeyAttribute();
-    } else if (!this.localeRefreshing) {
-      this.dropPubkey();
+  private syncWakeLock() {
+    const wanted = onRelays(this.settings).length > 0 || this.runtime.wakeLockAlways;
+    if (wanted && !this.stopWakeLock) this.stopWakeLock = keepScreenAwake();
+    if (!wanted && this.stopWakeLock) {
+      this.stopWakeLock();
+      this.stopWakeLock = null;
     }
   }
 
-  private syncKeyModeOnRecovery() {
-    const attr = this.getAttribute("pubkey");
-    if (attr === "session") {
-      if (this.keyMode !== "session") {
-        this.keyMode = "session";
-        this.dropPubkey();
-        this.session.start();
-      }
-      return;
+  private resolveTheme() {
+    const want = this.settings.theme;
+    if (want === "custom") {
+      const c = this.settings.customTheme ?? DEFAULT_CUSTOM_THEME;
+      const tokens = deriveCustomTokens(c);
+      Object.entries(tokens).forEach(([k, v]) => this.style.setProperty(k, v));
+      this.style.setProperty("color-scheme", customColorScheme(c));
+      this.removeAttribute("data-theme");
+      this.appliedTokens = Object.keys(tokens);
+    } else {
+      this.appliedTokens.forEach((k) => this.style.removeProperty(k));
+      this.style.removeProperty("color-scheme");
+      this.appliedTokens = [];
+      const light =
+        want === "light" ||
+        (want !== "dark" && window.matchMedia("(prefers-color-scheme: light)").matches);
+      if (light) this.setAttribute("data-theme", "light");
+      else this.removeAttribute("data-theme");
     }
-    if (this.keyMode === "session") {
-      this.session.stop();
-      this.keyMode = "pubkey";
-    }
-    this.syncPubkeyAttribute();
   }
 
-  private dropPubkey() {
-    if (this.settings.pubkey) this.identity.reset();
-    delete this.settings.pubkey;
-    delete this.settings.followees;
-  }
-
-  private syncPubkeyAttribute() {
-    const pk = parsePubkeyAttribute(this.getAttribute("pubkey"));
-    if ((pk ?? undefined) === this.settings.pubkey) return;
-    this.identity.reset();
-    if (pk) this.settings.pubkey = pk;
-    else delete this.settings.pubkey;
-    delete this.settings.followees;
-  }
-
-  private startControls() {
-    this.bomb =
-      this.flavor.login || (this.flavor.hosted && this.flavor.hasStorage)
-        ? new BombControl({
-            root: this.root,
-            onClear: () => void this.clearLocalData(),
-          })
-        : null;
-    this.feed = new FeedControl({
-      root: this.root,
-      settings: this.settings,
-      save: () => this.save(),
-      onChange: () => {
-        this.identity.applyFeed();
-        this.buzz.sync();
-        this.empty.update();
-      },
-      buzzEnabled: () => !this.flavor.hosted,
-      clearing: () => this.editBlocked,
-      showLogin: () => this.showLogin,
-      onLogin: () => this.flavor.login?.launch(),
-      onLogout: () => {
-        this.flavor.login?.logout();
-        this.settings.feed = undefined;
-        this.save();
-        this.identity.applyFeed();
-        this.buzz.sync();
-        this.feed?.refresh();
-        this.empty.update();
-      },
-    });
-    this.theme = new ThemeControl({
-      host: this,
-      root: this.root,
-      settings: this.settings,
-      save: () => this.save(),
-      override: () => this.host.theme,
-      clearing: () => this.editBlocked,
-    });
-    this.theme.start();
-    document.addEventListener("visibilitychange", this.onVisibility);
-    if (document.hidden) this.hiddenAt = Date.now();
-  }
-
-  private startObservers() {
-    this.resizeObs = new ResizeObserver(() => {
-      this.nodeControl.placeAll();
-      this.cardStage.pokeEdges(true);
-    });
-    this.resizeObs.observe(this.stage);
-    this.langObs = new MutationObserver(() => this.refreshLocale());
-    this.langObs.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["lang"],
-    });
-  }
-
-  static observedAttributes = ["lang", "pubkey", "relays", "theme"];
+  static observedAttributes = ["lang", "pubkey", "relays", "theme", "feed", "data-saver"];
 
   attributeChangedCallback(name: string, _oldValue: string | null, newValue: string | null) {
     if (this.inert) return;
@@ -556,7 +434,7 @@ export class TentacleViewer extends HTMLElement {
       if (!this.isConnected) return;
       const invalid = this.invalidAttributes();
       if (invalid.length) {
-        if (name === "relays" || name === "theme") this.enterInvalid(invalid);
+        if (name === "relays" || name === "theme" || name === "feed") this.enterInvalid(invalid);
         return;
       }
       this.invalid = false;
@@ -570,29 +448,32 @@ export class TentacleViewer extends HTMLElement {
       return;
     }
     if (name === "relays") {
-      this.applyRelaysAttribute(newValue);
+      this.replaceRelaySet(parseRelaysAttribute(newValue) ?? []);
       return;
     }
     if (name === "theme") {
-      this.applyThemeAttribute(newValue);
+      this.settings.theme = parseThemeAttribute(newValue) ?? undefined;
+      this.resolveTheme();
+      return;
+    }
+    if (name === "feed") {
+      this.settings.feed = parseFeedAttribute(newValue) ?? undefined;
+      this.identity.applyFeed();
+      this.buzz.sync();
+      this.emitCardsChanged();
+      return;
+    }
+    if (name === "data-saver") {
+      this.settings.dataSaver = this.hasAttribute("data-saver") ? true : undefined;
+      this.syncSaver();
       return;
     }
     if (name === "pubkey") {
-      if (newValue === "session") {
-        if (this.keyMode === "session") return;
-        this.keyMode = "session";
-        this.applyPubkey(null);
-        this.refreshIdentityUi();
-        this.session.start();
-        return;
-      }
-      if (this.keyMode === "session") {
-        this.session.stop();
-        this.keyMode = "pubkey";
-      }
       const pk = parsePubkeyAttribute(newValue);
-      this.applyPubkey(pk);
-      this.refreshIdentityUi();
+      if ((pk ?? undefined) !== this.settings.pubkey) {
+        if (pk) this.identity.setPubkey(pk);
+        else this.identity.clearPubkey();
+      }
       return;
     }
     this.refreshLocale();
@@ -618,16 +499,13 @@ export class TentacleViewer extends HTMLElement {
     if (this.invalid && !this.live) {
       if (activeViewer.current === this) activeViewer.current = null;
       this.invalidRecovery = false;
-      this.session.stop();
       return;
     }
     this.teardown(true);
   }
 
   private teardown(clearActive: boolean) {
-    this.lifecycleGeneration += 1;
     if (clearActive && activeViewer.current === this) activeViewer.current = null;
-    if (!this.localeRefreshing && clearActive) this.session.stop();
     this.live = false;
     this.langObs?.disconnect();
     this.langObs = null;
@@ -637,18 +515,15 @@ export class TentacleViewer extends HTMLElement {
     this.boot = null;
     this.identity.stop();
     this.pixelShift.stop();
-    this.egg.stop();
     this.profileControl.stop();
-    this.bomb?.stop();
     this.about?.stop();
     this.nodeControl.stop();
     this.wired?.cardStage.stop();
-    this.theme?.stop();
-    this.empty.stop();
+    this.stopWakeLock?.();
+    this.stopWakeLock = null;
+    this.mq?.removeEventListener("change", this.onMqChange);
+    this.mq = null;
     document.removeEventListener("visibilitychange", this.onVisibility);
-    window.removeEventListener("storage", this.onStorage);
-    this.clearChannel?.close();
-    this.clearChannel = null;
     this.resizeObs?.disconnect();
     this.pool.stop();
   }
@@ -664,34 +539,32 @@ export class TentacleViewer extends HTMLElement {
     this.hiddenAt = 0;
   };
 
-  private save() {
-    if (!this.live || this.invalid) return;
+  private startObservers() {
+    this.resizeObs = new ResizeObserver(() => {
+      this.nodeControl.placeAll();
+      this.cardStage.pokeEdges(true);
+    });
+    this.resizeObs.observe(this.stage);
+    this.langObs = new MutationObserver(() => this.refreshLocale());
+    this.langObs.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["lang"],
+    });
+  }
+
+  private syncSaver() {
     const saver = !!this.settings.dataSaver;
     if (saver !== this.saverSeen) {
       this.saverSeen = saver;
       this.buzz.cancelFetch();
       if (this.live) this.buzz.sync();
     }
-    if (!this.clearing) {
-      this.stored = loadSettings();
-      const persisted = persistedSettings(this.settings, this.host, this.stored);
-      try {
-        localStorage.setItem(SETTINGS_KEY, JSON.stringify(persisted));
-        this.stored = persisted;
-      } catch (error) {
-        console.warn("tentacle-viewer: failed to save settings", error);
-      }
-    }
     this.syncLivePlan();
     this.updateReactionTargets();
   }
 
   private syncLivePlan() {
-    const mode: LiveFeedMode = feedMode(
-      this.settings,
-      this.buzz.active(),
-      followAvailable(this.settings, this.showLogin),
-    );
+    const mode: LiveFeedMode = feedMode(this.settings, this.runtime.buzzEnabled);
     this.pool.setLivePlan(mode, !!this.settings.dataSaver);
   }
 
@@ -704,26 +577,38 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private render() {
-    this.root.innerHTML = shellHtml(!this.flavor.hosted ? t().emptyHint : "", this.flavor.hosted);
+    this.root.innerHTML = shellHtml();
     const stage = this.root.querySelector(".stage") as HTMLElement;
-    if (this.flavor.hosted) stage.classList.add("hosted");
-    if (this.flavor.hasStorage) stage.classList.add("stored");
-    stage.classList.toggle("relays-fixed", !!this.host.relays);
+    stage.classList.toggle("egg", this.eggOn);
     const svg = this.root.querySelector("svg.edges") as unknown as SVGSVGElement;
     this.wired = { stage, svg, cardStage: this.createCardStage(stage, svg) };
     this.about = new AboutControl(
       this.root,
-      () => this.egg.toggle(),
-      () => this.egg.on,
+      () => {
+        this.eggOn = !this.eggOn;
+        stage.classList.toggle("egg", this.eggOn);
+        this.dispatchEvent(
+          new CustomEvent("tentacle-about-activate", {
+            detail: { egg: this.eggOn },
+            bubbles: true,
+            composed: true,
+          }),
+        );
+      },
+      () => this.eggOn,
       licenses,
-      this.flavor.openExternal,
-      this.flavor.buildLabel,
+      this.runtime.openExternal,
+      this.runtime.buildLabel,
+      (open) =>
+        this.dispatchEvent(
+          new CustomEvent("tentacle-about-change", {
+            detail: { open },
+            bubbles: true,
+            composed: true,
+          }),
+        ),
     );
     this.about.wire();
-    this.wireRelayPopover();
-    this.panel.renderChips();
-    this.panel.wireImport();
-    this.panel.wireSaver();
     onRelays(this.settings).forEach((url) => this.nodeControl.mount(url));
   }
 
@@ -741,232 +626,59 @@ export class TentacleViewer extends HTMLElement {
       markDeliveredBy: (deliveredBy) => this.nodeControl.markDeliveredBy(deliveredBy),
       pulseNode: (url) => this.nodeControl.pulse(url),
       onCardsChanged: () => {
-        this.empty.update();
+        this.emitCardsChanged();
         this.updateReactionTargets();
       },
-      resolveImage: this.flavor.resolveImage,
+      resolveImage: this.runtime.resolveImage,
     });
   }
 
-  private wireRelayPopover() {
-    const pop = this.root.querySelector("ui-popover") as HTMLElement;
-    pop.addEventListener("openchange", (e) => {
-      const btn = pop.querySelector(".toolbtn") as HTMLElement;
-      const open = (e as CustomEvent).detail.value as boolean;
-      btn.innerHTML = open ? "×" : toolbarRelayIcon;
-      this.relayPopOpen = open;
-      this.empty.update();
-    });
-  }
-
-  private get showLogin(): boolean {
-    return !!this.flavor.login && this.keyMode === "pubkey";
-  }
-
-  private emitPubkeyChange(_prev?: string | undefined) {
-    if (this.settings.pubkey === this.lastPubkeyNotified) return;
-    this.lastPubkeyNotified = this.settings.pubkey;
-    this.dispatchEvent(
-      new CustomEvent("tentacle-pubkey-change", {
-        detail: { pubkey: this.settings.pubkey ?? null },
-        bubbles: true,
-        composed: true,
-      }),
-    );
-  }
-
-  private refreshIdentityUi() {
-    this.panel.syncImport();
-    this.feed?.refresh();
-    this.empty.update();
-  }
-
-  private applyPubkey(pk: string | null) {
-    if ((pk ?? undefined) === this.settings.pubkey) return;
-    const prev = this.settings.pubkey;
-    if (pk) this.identity.setPubkey(pk);
-    else this.identity.clearPubkey();
-    this.refreshIdentityUi();
-    this.emitPubkeyChange(prev);
-  }
-
-  private applySessionPubkey(value: string) {
-    if (this.keyMode !== "session") return;
-    const pk = parsePubkey(value);
-    if (this.invalid) {
-      if ((pk ?? undefined) !== this.settings.pubkey) {
-        this.identity.reset();
-        if (pk) this.settings.pubkey = pk;
-        else delete this.settings.pubkey;
-        delete this.settings.followees;
-      }
-      return;
-    }
-    this.applyPubkey(pk);
-  }
-
-  private clearSessionPubkey() {
-    if (this.keyMode !== "session") return;
-    if (this.invalid) {
-      if (this.settings.pubkey) this.identity.reset();
-      delete this.settings.pubkey;
-      delete this.settings.followees;
-      return;
-    }
-    this.applyPubkey(null);
-  }
-
-  clearLocalData(): Promise<void> {
-    if (this.inert) return Promise.resolve();
-    if (!this.live && !this.isConnected) throw new Error("tentacle-viewer: not connected yet");
-    return this.queueClear(false);
-  }
-
-  private queueClear(external: boolean, official = false): Promise<void> {
-    this.clearPending += 1;
-    const run = this.clearQueue.then(
-      () => this.clearLocalDataNow(external, official),
-      () => this.clearLocalDataNow(external, official),
-    );
-    this.clearQueue = run.catch(() => {});
-    return run.finally(() => {
-      this.clearPending -= 1;
-    });
-  }
-
-  private removeSavedSettings() {
-    try {
-      localStorage.removeItem(SETTINGS_KEY);
-    } catch (error) {
-      console.warn("tentacle-viewer: failed to delete saved settings", error);
-    }
-  }
-
-  private async clearLocalDataNow(external = false, official = false) {
-    const prevPubkey = this.settings.pubkey;
-    const beforeRelays = onRelays(this.settings);
-    if (!external) {
-      this.flavor.onClearLocalData?.();
-      try {
-        this.clearChannel?.postMessage({ type: "clear", official: !!this.flavor.login });
-      } catch {}
-    } else if (official && this.flavor.login) {
-      this.flavor.onClearLocalData?.();
-    }
+  private async clearCacheNow() {
     this.pool.clearWants();
     this.buzz.cancelFetch();
     this.identity.cancelImport();
     this.profileControl.cancel();
     this.profiles.suspend();
     this.relayLists.suspend();
-    this.removeSavedSettings();
-    if (this.live) beforeRelays.forEach((url) => this.nodeControl.remove(url));
-    await Promise.all([this.profiles.clear(), this.relayLists.clear(), this.clearShellCache()]);
-    const relaysAttr = parseRelaysAttribute(this.getAttribute("relays"));
-    if (relaysAttr) this.host.relays = cloneRelays(relaysAttr);
-    else delete this.host.relays;
-    const themeAttr = parseThemeAttribute(this.getAttribute("theme"));
-    if (themeAttr) this.host.theme = themeAttr;
-    else delete this.host.theme;
-    const pubkeyAttr = this.getAttribute("pubkey");
-    const currentPubkey =
-      pubkeyAttr === "session"
-        ? this.keyMode === "session"
-          ? this.settings.pubkey
-          : undefined
-        : (parsePubkey(pubkeyAttr ?? "") ?? undefined);
-    const bag = this.settings as unknown as Record<string, unknown>;
-    Object.keys(bag).forEach((k) => delete bag[k]);
-    Object.assign(this.settings, {
-      relays: this.host.relays ? cloneRelays(this.host.relays) : [],
-      positions: {},
-      ...(currentPubkey ? { pubkey: currentPubkey } : {}),
-    });
-    this.stored = { relays: [], positions: {} };
-    this.saverSeen = false;
-    this.buzz.reset("", 0);
-    this.identity.reset();
-    this.identity.cancelImport();
-    this.removeSavedSettings();
     try {
-      if (!external || official || this.flavor.hosted) await this.flavor.onClearLocalData?.();
+      await Promise.all([this.profiles.clear(), this.relayLists.clear()]);
     } finally {
       this.profiles.resume();
       this.relayLists.resume();
     }
+    this.buzz.reset("", 0);
+    this.identity.reset();
     if (!this.live) {
       this.readyDeferred = false;
       this.pool.clearWants();
       return;
     }
-    const nextRelays = onRelays(this.settings);
-    this.nodeControl
-      .urls()
-      .filter((url) => !nextRelays.includes(url) && !this.flavor.hosted)
-      .forEach((url) => this.nodeControl.remove(url));
-    beforeRelays
-      .filter((url) => !nextRelays.includes(url))
-      .forEach((url) => {
-        this.aggregator.removeRelay(url);
-        this.cardStage.removeRelay(url);
-      });
-    nextRelays.forEach((url) => {
-      this.nodeControl.remove(url);
-      this.nodeControl.mount(url);
-    });
-    this.cardStage.ownRelaysChanged();
     this.cardStage.retainAuthors(new Set());
     this.identity.applyFeed();
     this.buzz.sync();
-    this.theme?.resolve();
-    this.theme?.refresh();
-    this.feed?.refresh();
-    this.panel.renderChips();
-    this.panel.syncSaverState();
-    this.panel.syncImport();
-    this.pool.setRelays(nextRelays);
     this.syncLivePlan();
-    this.empty.update();
-    this.emitPubkeyChange(prevPubkey);
+    this.emitCardsChanged();
     if (this.readyDeferred) {
       this.readyDeferred = false;
       this.emitReady();
     }
-    if (!this.flavor.hosted && !this.host.relays && !nextRelays.length) this.openRelaySettings();
-  }
-
-  private async clearShellCache() {
-    if (this.flavor.hosted || typeof caches === "undefined") return;
-    try {
-      const keys = await caches.keys();
-      await Promise.all(keys.filter((k) => k.startsWith("tentacle-")).map((k) => caches.delete(k)));
-    } catch (error) {
-      console.warn("tentacle-viewer: failed to delete the app cache", error);
-    }
-  }
-
-  private openRelaySettings() {
-    if (this.relayPopOpen) return;
-    (this.root.querySelector(".toolbar .toolbtn") as HTMLElement | null)?.click();
   }
 
   private wire() {
-    this.wirePool();
-    this.wireAggregator();
-  }
-
-  private wirePool() {
     this.pool.onStatus = (url, s) => {
-      if (this.flavor.hosted && !this.nodeControl.has(url) && s === "open") {
+      if (this.runtime.autoMountNodes && !this.nodeControl.has(url) && s === "open") {
         this.nodeControl.mount(url);
         this.cardStage.ownRelaysChanged();
       }
-      const chip = this.root.querySelector(`.chip[data-url="${CSS.escape(url)}"]`);
-      const dot = chip?.querySelector("[data-dot]") as HTMLElement | null;
-      if (dot) dot.className = `dot ${s}`;
-      if (chip) chip.classList.toggle("down", s === "closed" || s === "error");
       const node = this.nodeControl.get(url);
       if (node) node.dataset.status = s;
+      this.dispatchEvent(
+        new CustomEvent("tentacle-relay-status", {
+          detail: { url, status: s },
+          bubbles: true,
+          composed: true,
+        }),
+      );
     };
     this.pool.onProfile = (ev) => this.profiles.put(ev);
     this.pool.onProfileSettled = (settled) => {
@@ -993,9 +705,6 @@ export class TentacleViewer extends HTMLElement {
       const target = reactionTargetId(ev);
       if (target) this.cardStage.burstReaction(target, ev);
     };
-  }
-
-  private wireAggregator() {
     this.aggregator.canShow = () => this.cardStage.activeCount() < this.buzz.maxCards();
     this.aggregator.onShow = (item) => {
       const token = this.buzz.reservation(item.event.id);
@@ -1015,11 +724,14 @@ export class TentacleViewer extends HTMLElement {
 // allow-comment
 // A tag must not be defined twice: customElements.define throws, so
 // registration always goes through this guard, never a bare define call.
-export function defineViewer(flavor: ViewerFlavor, tag = "tentacle-viewer"): void {
+export function defineViewer(
+  runtime: ViewerRuntime = browserRuntime,
+  tag = "tentacle-viewer",
+): void {
   if (customElements.get(tag)) return;
   class DefinedViewer extends TentacleViewer {
     constructor() {
-      super(flavor);
+      super(runtime);
     }
   }
   customElements.define(tag, DefinedViewer);

@@ -1,0 +1,102 @@
+import { init, launch, logout } from "nostr-login";
+import { BOOT_AUTH_WAIT_MS, DISPOSABLE_LOGOUT_EXPIRY_MS } from "../constants";
+import { parsePubkey } from "../core/text";
+import { browserRuntime } from "../viewer/runtime";
+import { defineHost, type TentacleHost } from "./host";
+import { localSettingsStore } from "./settings";
+
+const SAVED_PUBKEY_KEY = "tentacle-pubkey";
+
+interface Nip07 {
+  getPublicKey(): Promise<string>;
+}
+
+export function defineOfficialHost(tag = "tentacle-host"): void {
+  void init({ darkMode: true, theme: "ocean", noBanner: true }).catch(() => {});
+  const initialAuth = new Promise<void>((resolve) => {
+    const done = () => resolve();
+    document.addEventListener("nlAuth", done, { once: true });
+    window.setTimeout(done, BOOT_AUTH_WAIT_MS);
+  });
+  const authState = { ownLogout: false, timer: 0, generation: 0 };
+  defineHost(
+    {
+      settingsStore: localSettingsStore,
+      hasStorage: true,
+      syncClear: true,
+      ownsShellCache: true,
+      onClear: () => {
+        authState.generation += 1;
+      },
+      login: {
+        launch: () => void launch("welcome-login").catch(() => {}),
+      },
+      pubkeyStore: {
+        load() {
+          try {
+            return parsePubkey(localStorage.getItem(SAVED_PUBKEY_KEY) ?? "");
+          } catch {
+            return null;
+          }
+        },
+        save(pk) {
+          try {
+            if (pk) localStorage.setItem(SAVED_PUBKEY_KEY, pk);
+            else localStorage.removeItem(SAVED_PUBKEY_KEY);
+          } catch (error) {
+            console.warn(
+              pk
+                ? "tentacle-viewer: failed to save the login key"
+                : "tentacle-viewer: failed to delete the saved login key",
+              error,
+            );
+          }
+        },
+      },
+    },
+    { ...browserRuntime, bootReady: initialAuth },
+    tag,
+  );
+
+  const host = () => document.querySelector(tag) as TentacleHost | null;
+  const nlStyle = document.createElement("style");
+  nlStyle.textContent = "dialog:has(> nl-auth) { padding:0; border:0; background:transparent; }";
+  document.head.appendChild(nlStyle);
+
+  window.addEventListener("storage", (e) => {
+    if (e.key === SAVED_PUBKEY_KEY && e.newValue === null && e.oldValue !== null) {
+      authState.generation += 1;
+      host()?.applyPubkey(null);
+    }
+  });
+
+  document.addEventListener("nlAuth", async (e) => {
+    const detail = (e as CustomEvent).detail as { type?: string } | undefined;
+    if (!host()?.isConnected) return;
+    if (detail?.type === "login" || detail?.type === "signup") {
+      const nostr = (window as unknown as { nostr?: Nip07 }).nostr;
+      if (!nostr) return;
+      const generation = authState.generation;
+      try {
+        const pk = await nostr.getPublicKey();
+        if (pk && generation === authState.generation) {
+          host()?.applyPubkey(pk);
+          authState.ownLogout = true;
+          window.clearTimeout(authState.timer);
+          authState.timer = window.setTimeout(() => {
+            authState.ownLogout = false;
+          }, DISPOSABLE_LOGOUT_EXPIRY_MS);
+          void logout().catch(() => {});
+        }
+      } catch {}
+    } else if (detail?.type === "logout") {
+      authState.generation += 1;
+      if (authState.ownLogout) {
+        authState.ownLogout = false;
+        window.clearTimeout(authState.timer);
+        return;
+      }
+      host()?.applyPubkey(null);
+    }
+  });
+}

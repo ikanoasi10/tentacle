@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = process.cwd();
-const seeds = ["nostr-tools", "@ui-sdk/web", "@ui-sdk/core"];
+const seeds = ["nostr-tools", "nostr-login", "@ui-sdk/web", "@ui-sdk/core"];
 const seen = new Map();
 
 function licenseName(pkg) {
@@ -32,7 +32,7 @@ function visit(name) {
     name: pkg.name ?? name,
     version: pkg.version ?? "",
     license: licenseName(pkg),
-    text: licenseText(dir),
+    text: licenseText(dir) || licenseName(pkg),
   });
   Object.keys(pkg.dependencies ?? {}).forEach(visit);
 }
@@ -40,7 +40,7 @@ function visit(name) {
 seeds.forEach(visit);
 
 const list = [...seen.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-const out = `import type { HostLicense } from "./flavor";
+const out = `import type { HostLicense } from "./runtime";
 
 export const licenses: HostLicense[] = ${JSON.stringify(list, null, 2)};
 `;
