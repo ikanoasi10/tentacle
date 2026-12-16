@@ -16,7 +16,7 @@
     "where": "src/core/buzz.ts:266:7 excess <= 0 -> false"
   },
   "12kb1xxclqb": {
-    "reason": "the placeholder is not a valid relay URL, so it never matches an own relay key and hintless events still fall through to the unknown relay",
+    "reason": "the placeholder is not a valid relay URL and own relays are normalized before they reach setRelays, so it never matches an own relay key and hintless events still fall through to the unknown relay",
     "where": "src/napplet/nap-pool.ts:287:61 [] -> [\"Stryker was here!\"]"
   },
   "143tqupa5bs": {
@@ -99,10 +99,6 @@
     "reason": "every pubkey change or clearing increments contactsGeneration, so a lookup finishing for a different pubkey already fails the generation check",
     "where": "src/viewer/identity.ts:269:51 this.settings.pubkey !== pk -> false"
   },
-  "1aupsxjvt58": {
-    "reason": "memory is trimmed to the cap on every insertion and this branch only replaces the same key, so this trim can never evict",
-    "where": "src/core/stores.ts:281:38 (r) => r.fetchedAt -> undefined"
-  },
   "1b8np77spj3": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
     "where": "src/viewer/identity.ts:106:58 \"tried\" -> \"\""
@@ -134,10 +130,6 @@
   "1fdxi6idfqk": {
     "reason": "the placeholder string joins the field list and is destructured as a pair whose key is S, a key no reader looks up",
     "where": "src/core/text.ts:324:25 [] -> [\"Stryker was here!\"]"
-  },
-  "1fkb1sx9htl": {
-    "reason": "memory is trimmed to the cap on every insertion and this branch only replaces the same key, so this trim can never evict",
-    "where": "src/core/stores.ts:445:13 trimMem(this.mem, (r) => r.fetchedAt) -> ;"
   },
   "1flr9scaxie": {
     "reason": "settled starts undefined instead of false, both falsy, and the first settle sets it true identically",
@@ -271,10 +263,6 @@
     "reason": "channel inputs are 8-bit integers over 255, so s never equals the 0.03928 threshold",
     "where": "src/viewer/theme/custom-theme.ts:53:12 s <= 0.03928 -> s < 0.03928"
   },
-  "1nx5958zwq2": {
-    "reason": "memory is trimmed to the cap on every insertion and this branch only replaces the same key, so this trim can never evict",
-    "where": "src/core/stores.ts:445:38 (r) => r.fetchedAt -> undefined"
-  },
   "1ohsw9s08sn": {
     "reason": "a generation mismatch implies clear already emptied memory so the record is no longer current, a null database throws into the empty catch, and a superseded record is overwritten by the newer put",
     "where": "src/core/stores.ts:263:11 !db || generation !== this.generation || this.mem.get(ev.pubkey) !== rec -> ((!db || generation !== this.generation) && this.mem.get(ev.pubkey) !== rec)"
@@ -402,10 +390,6 @@
   "21j9m9njsnj": {
     "reason": "at excess 0 the eviction slice is empty either way, so the looser comparison deletes nothing extra",
     "where": "src/core/pool.ts:395:11 excess > 0 -> excess >= 0"
-  },
-  "21qcw9hwpug": {
-    "reason": "the fallback applies only when no relay hints exist, and hintless deliveries are treated as the unknown relay whatever string stands there",
-    "where": "src/napplet/nap-pool.ts:286:61 [] -> [\"Stryker was here!\"]"
   },
   "21yq9mkm3xk": {
     "reason": "the guard above returns unless the pubkey is still pk and no await intervenes, so this arm is always true here",
@@ -611,10 +595,6 @@
     "reason": "an empty cache entry never matches the generation check, so the identical plan is recomputed",
     "where": "src/core/pool.ts:476:30 { generation: this.planGeneration, plan } -> {}"
   },
-  "91z49z2e7": {
-    "reason": "memory is trimmed to the cap on every insertion and this branch only replaces the same key, so this trim can never evict",
-    "where": "src/core/stores.ts:281:13 trimMem(this.mem, (r) => r.fetchedAt) -> ;"
-  },
   "99lvhgkxc8": {
     "reason": "at or under the cap there is no overflow to prune, and expired records are removed by the ready-time prune either way",
     "where": "src/core/stores.ts:109:9 count.result <= STORE_CACHE_CAP -> false"
@@ -630,10 +610,6 @@
   "armdcwx1if": {
     "reason": "with an empty emoji map every lookup misses and yields no hit, so entering the branch adds nothing",
     "where": "src/core/text.ts:431:9 emojis.size -> true"
-  },
-  "asju3nuse6": {
-    "reason": "only buzz narrows the main kinds, so an empty initial mode derives the same plan as public until setLivePlan runs",
-    "where": "src/core/pool.ts:513:36 \"public\" -> \"\""
   },
   "b3nzsixbtf": {
     "reason": "after stop the reaction timer callback checks target count and setReactionTargets replaces the list, so the sentinel is never subscribed",
@@ -671,10 +647,6 @@
     "reason": "at exactly 180 degrees both ramp directions reach the same endpoint and the antipodal direction is arbitrary",
     "where": "src/viewer/theme/custom-theme.ts:128:14 dhRaw > 180 -> dhRaw >= 180"
   },
-  "f31izfsoh9": {
-    "reason": "any non-buzz mode value yields the same subscription plan, so an empty initial marker behaves identically to public",
-    "where": "src/napplet/nap-pool.ts:50:36 \"public\" -> \"\""
-  },
   "ffhzhu1hxi": {
     "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
     "where": "src/core/stores.ts:224:16 generation !== this.generation -> false"
@@ -695,10 +667,6 @@
     "reason": "queue guard: entering the branch at or below the cap splices zero items, identical behavior",
     "where": "src/core/aggregator.ts:100:9 this.queue.length > QUEUE_MAX -> this.queue.length >= QUEUE_MAX"
   },
-  "hmmpzl4peu": {
-    "reason": "stop also empties reactionTargets, so a late timer callback subscribes to nothing",
-    "where": "src/napplet/nap-pool.ts:84:5 clearTimeout(this.reactionTimer); -> ;"
-  },
   "i5tjjstqhq": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
     "where": "src/viewer/identity.ts:337:56 \"tried\" -> \"\""
@@ -714,10 +682,6 @@
   "j89xgro9kr": {
     "reason": "the i === j case returns earlier in the same reducer, so the equality arm is unreachable",
     "where": "src/viewer/stage.ts:77:46 i < j -> i <= j"
-  },
-  "jab9h9twqs": {
-    "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey decrements it again before a stale result can apply",
-    "where": "src/viewer/identity.ts:303:7 this.contactsGeneration++ -> this.contactsGeneration--"
   },
   "jd2b6ikuhl": {
     "reason": "the deadline timer is only armed for stamped authors and is cleared or re-armed on every reset, so expiry always has an expired author; an empty settled call would be a no-op for the viewer anyway",

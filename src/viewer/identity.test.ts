@@ -1980,4 +1980,36 @@ describe("IdentityControl import cancellation and timeout", () => {
     await flush();
     expect(settings.followees).toBeUndefined();
   });
+
+  it("drops a contacts lookup from before a clear and restore", async () => {
+    let releaseFirst: (ev: unknown) => void = () => {};
+    let releaseSecond: (ev: unknown) => void = () => {};
+    lookups.contactsGate = new Promise((resolve) => {
+      releaseFirst = resolve;
+    });
+    const { identity, settings } = harness([]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    await flush();
+    identity.clearPubkey();
+    lookups.contactsGate = new Promise((resolve) => {
+      releaseSecond = resolve;
+    });
+    identity.setPubkey(PK);
+    await flush();
+    releaseFirst({
+      id: "c1",
+      pubkey: PK,
+      created_at: 100,
+      kind: 3,
+      tags: [["p", "b".repeat(64)]],
+      content: "",
+      sig: "s",
+    });
+    await flush();
+    expect(settings.followees).toBeUndefined();
+    releaseSecond(null);
+    lookups.contactsGate = null;
+    await flush();
+  });
 });
