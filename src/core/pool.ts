@@ -38,7 +38,7 @@ class RelayConnection {
   private connectTimer: number | undefined;
   private retryCount = 0;
   private closedByUs = false;
-  lastAuthId = "";
+  lastAuthId: string | null = null;
   maxSubs: number | null = null;
   private infoStarted = false;
   mainAttempts = 0;
