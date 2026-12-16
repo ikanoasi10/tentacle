@@ -438,12 +438,12 @@ describe("NapPool mutation-gap coverage", () => {
     expect(settled).toBe(0);
   });
 
-  it("settles only after every chunk has been delivered", async () => {
+  it("settles each chunk as it is delivered", async () => {
     const outbox = new DeferredOutbox();
     const pool = new NapPool(outbox);
     const log: string[] = [];
     pool.onProfile = (e) => log.push(e.id);
-    pool.onProfileSettled = () => log.push("settled");
+    pool.onProfileSettled = (pks) => log.push(`settled:${pks.length}`);
     const keys = Array.from({ length: 501 }, (_, i) => pk(i + 1));
     pool.wantProfiles(keys);
     await flush();
@@ -452,10 +452,46 @@ describe("NapPool mutation-gap coverage", () => {
     outbox.resolveNext([{ event: ev(0, "p1") }]);
     await flush();
     expect(outbox.queries.length).toBe(2);
-    expect(log).toEqual(["p1"]);
+    expect(log).toEqual(["p1", "settled:500"]);
     outbox.resolveNext([{ event: ev(0, "p2") }]);
     await flush();
-    expect(log).toEqual(["p1", "p2", "settled"]);
+    expect(log).toEqual(["p1", "settled:500", "p2", "settled:1"]);
+  });
+
+  it("settles 8 seconds after the profile query and still delivers a late profile", async () => {
+    vi.useFakeTimers();
+    try {
+      const outbox = new DeferredOutbox();
+      const pool = new NapPool(outbox);
+      const settled: string[][] = [];
+      const seen: string[] = [];
+      pool.onProfile = (e) => seen.push(e.id);
+      pool.onProfileSettled = (pks) => settled.push(pks);
+      pool.wantProfiles([pk(1)]);
+      await vi.advanceTimersByTimeAsync(7999);
+      expect(settled).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toEqual([[pk(1)]]);
+      outbox.resolveNext([{ event: ev(0, "late") }]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(seen).toEqual(["late"]);
+      expect(settled).toEqual([[pk(1)]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("settles when the profile query fails", async () => {
+    const outbox = new FakeOutbox();
+    outbox.queryImpl = () => {
+      throw new Error("boom");
+    };
+    const pool = new NapPool(outbox);
+    const settled: string[][] = [];
+    pool.onProfileSettled = (pks) => settled.push(pks);
+    pool.wantProfiles([pk(1)]);
+    await flush();
+    expect(settled).toEqual([[pk(1)]]);
   });
 
   it("asks for the latest event with an exact one-shot filter", async () => {

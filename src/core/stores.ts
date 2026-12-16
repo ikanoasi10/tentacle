@@ -415,13 +415,13 @@ export class ProfileStore extends BaseStore {
   }
 
   async putMiss(pubkey: string) {
-    if (this.suspended) return;
+    if (this.suspended || this.mem.has(pubkey)) return;
     const generation = this.generation;
     const at = Date.now();
     this.missMem.set(pubkey, at);
     const evicted = trimMem(this.missMem, (v) => v);
     const db = await this.open();
-    if (!db || generation !== this.generation) return;
+    if (!db || generation !== this.generation || this.mem.has(pubkey)) return;
     try {
       const store = db.transaction("misses", "readwrite").objectStore("misses");
       evicted.forEach((k) => store.delete(k));

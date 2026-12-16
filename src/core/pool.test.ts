@@ -591,6 +591,109 @@ describe("RelayPool profile subscriptions", () => {
     expect(settled).toBe(1);
   });
 
+  it("settles 8 seconds after the profile REQ when a relay stays silent", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const settled: string[][] = [];
+    pool.onProfileSettled = (pks) => settled.push(pks);
+    pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
+    const [ws1, ws2] = FakeWS.instances;
+    open(ws1);
+    open(ws2);
+    pool.wantProfiles([PK_A]);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(profReqs(ws1)).toHaveLength(1);
+    eose(ws1, "tentacle-prof-0");
+    await vi.advanceTimersByTimeAsync(7999);
+    expect(settled).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toEqual([[PK_A]]);
+    pool.setRelays([]);
+  });
+
+  it("does not extend an author deadline when later authors re-issue the REQ", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const settled: string[][] = [];
+    pool.onProfileSettled = (pks) => settled.push(pks);
+    pool.setRelays(["wss://r1.example.com"]);
+    open(FakeWS.instances[0]);
+    pool.wantProfiles([PK_A]);
+    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(4000);
+    pool.wantProfiles([PK_B]);
+    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(3699);
+    expect(settled).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toEqual([[PK_A]]);
+    await vi.advanceTimersByTimeAsync(4299);
+    expect(settled).toEqual([[PK_A]]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toEqual([[PK_A], [PK_B]]);
+    pool.setRelays([]);
+  });
+
+  it("still delivers a profile that arrives after the settle deadline", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const settled: string[][] = [];
+    const profiles: string[] = [];
+    pool.onProfileSettled = (pks) => settled.push(pks);
+    pool.onProfile = (ev) => profiles.push(ev.pubkey);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    const late = finalizeEvent(
+      { kind: 0, created_at: 100, tags: [], content: "{}" },
+      generateSecretKey(),
+    );
+    pool.wantProfiles([late.pubkey]);
+    await vi.advanceTimersByTimeAsync(8300);
+    expect(settled).toEqual([[late.pubkey]]);
+    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-prof-0", late]) });
+    expect(profiles).toEqual([late.pubkey]);
+    pool.setRelays([]);
+  });
+
+  it("does not settle at the deadline after EOSE already settled", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const settled: string[][] = [];
+    pool.onProfileSettled = (pks) => settled.push(pks);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantProfiles([PK_A]);
+    await vi.advanceTimersByTimeAsync(300);
+    eose(ws, "tentacle-prof-0");
+    expect(settled).toEqual([[PK_A]]);
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(settled).toEqual([[PK_A]]);
+    pool.setRelays([]);
+  });
+
+  it("restarts the deadline when every relay closes and one reconnects", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const settled: string[][] = [];
+    pool.onProfileSettled = (pks) => settled.push(pks);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantProfiles([PK_A]);
+    await vi.advanceTimersByTimeAsync(300);
+    ws.onclose?.();
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(settled).toEqual([]);
+    open(FakeWS.instances[1]);
+    await vi.advanceTimersByTimeAsync(7999);
+    expect(settled).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toEqual([[PK_A]]);
+    pool.setRelays([]);
+  });
+
   it("asks relays that connect later for already-wanted authors", async () => {
     FakeWS.instances = [];
     const pool = new RelayPool();

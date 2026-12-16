@@ -6,6 +6,7 @@ import {
   KIND_REACTION,
   KIND_RELAY_LIST,
   NAP_PROFILE_CHUNK,
+  PROFILE_SETTLED_TIMEOUT_MS,
   REACTION_TARGET_DEBOUNCE_MS,
 } from "../constants";
 import {
@@ -30,7 +31,7 @@ export class NapPool implements PoolLike {
   onEvent: (ev: NostrEvent, relay: string) => void = () => {};
   onDelete: (eventId: string, pubkey: string) => void = () => {};
   onProfile: (ev: NostrEvent) => void = () => {};
-  onProfileSettled: () => void = () => {};
+  onProfileSettled: (pubkeys: string[]) => void = () => {};
   onRelayList: (ev: NostrEvent) => void = () => {};
   onContacts: (ev: NostrEvent) => void = () => {};
   onReaction: (ev: NostrEvent) => void = () => {};
@@ -43,6 +44,7 @@ export class NapPool implements PoolLike {
   private known = new Set<string>();
   private own = new Map<string, string>();
   private wantedProfiles = new Set<string>();
+  private profileSettleTimers = new Set<ReturnType<typeof setTimeout>>();
   private generation = 0;
   private reactionTargets: string[] = [];
   private reactionSub: NappletOutboxSubscription | null = null;
@@ -77,6 +79,7 @@ export class NapPool implements PoolLike {
     this.started = false;
     this.generation++;
     this.wantedProfiles.clear();
+    this.clearProfileSettleTimers();
     this.reactionTargets = [];
     this.since = Math.floor(Date.now() / 1000);
     this.sub?.close();
@@ -128,21 +131,41 @@ export class NapPool implements PoolLike {
       const run = async (rest: string[][]): Promise<void> => {
         const [chunk, ...tail] = rest;
         if (chunk === undefined) return;
-        const result = await this.outbox!.query(
-          [{ kinds: [KIND_PROFILE, KIND_RELAY_LIST], authors: chunk }],
-          {
-            authors: chunk,
-          },
-        );
-        if (gen !== this.generation) return;
-        result.events.forEach((r) => {
-          if (r.event.kind === KIND_PROFILE) this.onProfile(r.event);
-          else if (r.event.kind === KIND_RELAY_LIST) this.onRelayList(r.event);
-        });
+        const settleState = { settled: false };
+        const settle = () => {
+          if (settleState.settled || gen !== this.generation) return;
+          settleState.settled = true;
+          this.onProfileSettled(chunk);
+        };
+        const timer = setTimeout(() => {
+          this.profileSettleTimers.delete(timer);
+          settle();
+        }, PROFILE_SETTLED_TIMEOUT_MS);
+        this.profileSettleTimers.add(timer);
+        try {
+          const result = await this.outbox!.query(
+            [{ kinds: [KIND_PROFILE, KIND_RELAY_LIST], authors: chunk }],
+            {
+              authors: chunk,
+            },
+          );
+          if (gen !== this.generation) return;
+          result.events.forEach((r) => {
+            if (r.event.kind === KIND_PROFILE) this.onProfile(r.event);
+            else if (r.event.kind === KIND_RELAY_LIST) this.onRelayList(r.event);
+          });
+        } catch {
+          // allow-comment
+          // A failed query settles like an empty one: the miss is
+          // recorded and a later arrival still overwrites it.
+        } finally {
+          clearTimeout(timer);
+          this.profileSettleTimers.delete(timer);
+          settle();
+        }
         await run(tail);
       };
       await run(chunks);
-      if (gen === this.generation) this.onProfileSettled();
     })();
   }
 
@@ -161,7 +184,13 @@ export class NapPool implements PoolLike {
   clearWants(): void {
     this.generation++;
     this.wantedProfiles.clear();
+    this.clearProfileSettleTimers();
     this.setReactionTargets([]);
+  }
+
+  private clearProfileSettleTimers(): void {
+    this.profileSettleTimers.forEach((timer) => clearTimeout(timer));
+    this.profileSettleTimers.clear();
   }
 
   setReactionTargets(ids: string[]): void {

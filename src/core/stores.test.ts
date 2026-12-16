@@ -1445,6 +1445,18 @@ describe("store mutation churn coverage", () => {
     ]);
   });
 
+  it("does not record a miss when the profile arrives while the miss is being written", async () => {
+    const fake = installFakeDb(true);
+    const store = new ProfileStore();
+    const recording = store.putMiss("late-prof-miss");
+    store.put(profFor("late-prof-miss", "ev-late", 100, "lena"));
+    fake.releaseOpen();
+    await recording;
+    await flush();
+    expect(store.get("late-prof-miss")?.name).toBe("lena");
+    expect(fake.calls.filter((c) => c[0] === "put" && c[1] === "misses")).toEqual([]);
+  });
+
   it("does not write a relay list whose database check finishes after clear", async () => {
     const fake = installFakeDb();
     const store = new RelayListStore();

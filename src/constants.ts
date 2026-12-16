@@ -25,6 +25,7 @@ export const OUTBOX_CONCURRENCY = 8;
 export const RELAY_LIST_TIMEOUT_MS = 6000;
 export const ARMED_IMPORT_TIMEOUT_MS = 120000;
 export const PROFILE_TIMEOUT_MS = 8000;
+export const PROFILE_SETTLED_TIMEOUT_MS = 8000;
 export const RELAY_INFO_TIMEOUT_MS = 5000;
 export const OUTBOX_TOP_RELAYS = 30;
 export const AGGREGATION_WINDOW_MS = 400;

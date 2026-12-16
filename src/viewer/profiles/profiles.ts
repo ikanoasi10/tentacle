@@ -27,9 +27,9 @@ export class ProfileControl {
   private stopped = false;
   private generation = 0;
 
-  drainAwaiting(): string[] {
-    const pubkeys = [...this.awaiting];
-    this.awaiting.clear();
+  drainAwaiting(settled: string[]): string[] {
+    const pubkeys = settled.filter((pk) => this.awaiting.has(pk));
+    pubkeys.forEach((pk) => this.awaiting.delete(pk));
     return pubkeys;
   }
 
