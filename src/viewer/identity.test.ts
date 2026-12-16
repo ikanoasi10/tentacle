@@ -1206,6 +1206,7 @@ describe("IdentityControl bootstrap state and waiters", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     lookups.relayListEv = null;
+    lookups.relayListGate = null;
   });
 
   it("runs lookup on a direct bootstrap from the initial state", async () => {
@@ -1277,6 +1278,68 @@ describe("IdentityControl bootstrap state and waiters", () => {
     identity.applyRelayList(listEv("ev2", 200, ["wss://listed.example.com"]));
     expect(adds).toHaveLength(2);
     expect(adds.at(-1)).toEqual({ url: "wss://listed.example.com", manual: true });
+  });
+
+  it("settles an awaiting import back to armed when bootstrap is already running", async () => {
+    let resolveLookup: (ev: unknown) => void = () => {};
+    lookups.relayListGate = new Promise((resolve) => {
+      resolveLookup = resolve;
+    });
+    const { identity, relayListWants } = harness([]);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    expect(relayListWants).toEqual([PK]);
+    await identity.bootstrapFromLookup(PK);
+    identity.resumeImport();
+    expect(relayListWants).toEqual([PK, PK]);
+    resolveLookup(null);
+    lookups.relayListGate = null;
+    await flush();
+  });
+
+  it("ends bootstrap busy when the pubkey changes during the lookup", async () => {
+    let resolveLookup: (ev: unknown) => void = () => {};
+    lookups.relayListGate = new Promise((resolve) => {
+      resolveLookup = resolve;
+    });
+    const { identity } = harness([]);
+    const boot = identity.bootstrapFromLookup(PK);
+    let settled = false;
+    void identity.whenImportSettled().then(() => {
+      settled = true;
+    });
+    identity.setPubkey("b".repeat(64));
+    resolveLookup(null);
+    await boot;
+    await flush();
+    expect(settled).toBe(true);
+  });
+
+  it("does not arm an idle import when an older list arrives", () => {
+    const { identity, relayListWants } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev2", 200, ["wss://listed.example.com"]));
+    identity.applyRelayList(listEv("ev1", 100, ["wss://old.example.com"]));
+    identity.resumeImport();
+    expect(relayListWants).toEqual([]);
+  });
+
+  it("resumes an import armed by beginImport", () => {
+    const { identity, settings, relayListWants } = harness(["wss://own.example.com"]);
+    settings.pubkey = PK;
+    identity.beginImport();
+    identity.resumeImport();
+    expect(relayListWants).toEqual([PK]);
+  });
+
+  it("resumes a manual import kept armed across reset", () => {
+    const { identity, relayListWants } = harness(["wss://own.example.com"]);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    expect(relayListWants).toEqual([PK]);
+    identity.reset();
+    identity.resumeImport();
+    expect(relayListWants).toEqual([PK, PK]);
   });
 });
 
