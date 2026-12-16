@@ -345,7 +345,7 @@
   },
   "1w0fg6zdt6n": {
     "reason": "skipping the plan cache only recomputes the identical plan; the difference is performance, not behavior",
-    "where": "src/core/pool.ts:517:9 cached && cached.generation === this.planGeneration -> false"
+    "where": "src/core/pool.ts:524:9 cached && cached.generation === this.planGeneration -> false"
   },
   "1wdyze7czlm": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
@@ -353,7 +353,7 @@
   },
   "1wecvlz1gid": {
     "reason": "with no open connection the timer only calls sendReactionReq on connections that return at once, and the next open issues the reaction req",
-    "where": "src/core/pool.ts:668:56 conn.status === \"open\" -> true"
+    "where": "src/core/pool.ts:771:56 conn.status === \"open\" -> true"
   },
   "1x3h3j85zo7": {
     "reason": "an empty input still fails URL parsing once the scheme is prepended, and returns null",
@@ -444,8 +444,8 @@
     "where": "src/core/pool.ts:677:63 [] -> [\"Stryker was here!\"]"
   },
   "26c53h3f9cd": {
-    "reason": "the url comes from the map own keys in the same synchronous pass, so the entry always exists",
-    "where": "src/core/pool.ts:446:11 conn?.close() -> conn.close()"
+    "reason": "a nested setRelays that deletes the entry also bumps the generation, so the outer removal loop returns before reaching this line with a missing entry",
+    "where": "src/core/pool.ts:450:11 conn?.close() -> conn.close()"
   },
   "26ldb0wrf1m": {
     "reason": "with zero relays the distribution is an empty array either way, since Array.from with length zero ignores the division",
@@ -485,7 +485,7 @@
   },
   "2a0ma69wdgn": {
     "reason": "when reactions are off or no targets are set the reaction allowance is zero, so the allowance check closes the subscription either way",
-    "where": "src/core/pool.ts:678:7 !this.plan.reactions || !this.reactionTargets.length -> false"
+    "where": "src/core/pool.ts:781:7 !this.plan.reactions || !this.reactionTargets.length -> false"
   },
   "2a79mnr5oq1": {
     "reason": "no 8-bit hex color has luminance exactly 0.35, so < and <= coincide",
@@ -573,7 +573,7 @@
   },
   "4ehqlo3sk6": {
     "reason": "when exactly one of reactions-off or no-targets holds the reaction allowance is zero, so the allowance check closes the subscription either way",
-    "where": "src/core/pool.ts:678:7 !this.plan.reactions || !this.reactionTargets.length -> (!this.plan.reactions && !this.reactionTargets.length)"
+    "where": "src/core/pool.ts:781:7 !this.plan.reactions || !this.reactionTargets.length -> (!this.plan.reactions && !this.reactionTargets.length)"
   },
   "5d23vdcna5": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey increments it again before a stale result can apply",
@@ -737,11 +737,11 @@
   },
   "m74lu23w81": {
     "reason": "with no open connection the timer only calls sendReactionReq on connections that return at once, and the next open issues the reaction req",
-    "where": "src/core/pool.ts:668:9 ![...this.connections.values()].some((conn) => conn.status === \"open\") -> false"
+    "where": "src/core/pool.ts:771:9 ![...this.connections.values()].some((conn) => conn.status === \"open\") -> false"
   },
   "maq2p37x5y": {
     "reason": "split always returns at least one element, so the fallback never applies",
-    "where": "src/core/pool.ts:241:47 \"\" -> \"Stryker was here!\""
+    "where": "src/core/pool.ts:273:47 \"\" -> \"Stryker was here!\""
   },
   "mbay0g6ov6": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put, so neither arm is observable",

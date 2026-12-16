@@ -1777,13 +1777,81 @@ describe("RelayPool connection lifecycle", () => {
   it("does not reconnect when removed during the connecting timeout notification", () => {
     FakeWS.instances = [];
     const pool = new RelayPool();
+    const seen: string[] = [];
     pool.onStatus = (_url, st) => {
+      seen.push(st);
       if (st === "closed") pool.setRelays([]);
     };
     pool.setRelays(["wss://r1.example.com"]);
     vi.advanceTimersByTime(10000);
     vi.advanceTimersByTime(60000);
     expect(FakeWS.instances).toHaveLength(1);
+    expect(seen).toEqual(["connecting", "closed"]);
+  });
+
+  it("does not reconnect when removed during the close notification", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const seen: string[] = [];
+    pool.onStatus = (_url, st) => {
+      seen.push(st);
+      if (st === "closed") pool.setRelays([]);
+    };
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    ws.onclose?.();
+    vi.advanceTimersByTime(60000);
+    expect(FakeWS.instances).toHaveLength(1);
+    expect(seen).toEqual(["connecting", "open", "closed"]);
+  });
+
+  it("lets a nested relay change supersede a bulk addition", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.onStatus = (url, st) => {
+      if (url === "wss://r1.example.com" && st === "connecting") pool.setRelays([]);
+    };
+    pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
+    expect(FakeWS.instances).toHaveLength(0);
+    expect(pool.statusOf("wss://r2.example.com")).toBe("closed");
+    vi.advanceTimersByTime(60000);
+    expect(FakeWS.instances).toHaveLength(0);
+  });
+
+  it("lets a nested relay change supersede a bulk removal", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const seen: [string, string][] = [];
+    pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
+    pool.onStatus = (url, st) => {
+      seen.push([url, st]);
+      if (url === "wss://r1.example.com" && st === "closed")
+        pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
+    };
+    pool.setRelays([]);
+    expect(pool.statusOf("wss://r1.example.com")).toBe("connecting");
+    expect(pool.statusOf("wss://r2.example.com")).toBe("connecting");
+    expect(FakeWS.instances).toHaveLength(3);
+    expect(seen.filter(([, st]) => st === "closed")).toHaveLength(1);
+    pool.setRelays([]);
+  });
+
+  it("removes every relay when removal is repeated during a close notification", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const seen: [string, string][] = [];
+    pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
+    pool.onStatus = (url, st) => {
+      seen.push([url, st]);
+      if (url === "wss://r1.example.com" && st === "closed") pool.setRelays([]);
+    };
+    pool.setRelays([]);
+    expect(pool.statusOf("wss://r1.example.com")).toBe("closed");
+    expect(pool.statusOf("wss://r2.example.com")).toBe("closed");
+    expect(seen.filter(([, st]) => st === "closed")).toHaveLength(2);
+    vi.advanceTimersByTime(60000);
+    expect(FakeWS.instances).toHaveLength(2);
   });
 
   it("does not create a socket when removed during the connecting notification", () => {

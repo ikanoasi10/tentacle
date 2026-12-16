@@ -165,6 +165,7 @@ class RelayConnection {
   }
 
   private setStatus(s: RelayStatus) {
+    if (this.status === s) return;
     this.status = s;
     this.pool.onStatus(this.url, s);
   }
@@ -366,6 +367,7 @@ export class RelayPool implements PoolLike {
   readonly secretKey = generateSecretKey();
   readonly publicKey = getPublicKey(this.secretKey);
   private connections = new Map<string, RelayConnection>();
+  private relaysGeneration = 0;
   private profileAuthors: string[] = [];
   private profileAuthorSet = new Set<string>();
   private authorSources = new Map<string, Set<string>>();
@@ -437,20 +439,23 @@ export class RelayPool implements PoolLike {
   }
 
   setRelays(urls: string[]) {
+    const generation = ++this.relaysGeneration;
     const unique = [...new Set(urls)];
     const removed = [...this.connections.keys()].filter((url) => !unique.includes(url));
     const added = unique.filter((url) => !this.connections.has(url));
     removed.forEach((url) => {
+      if (generation !== this.relaysGeneration) return;
       const conn = this.connections.get(url);
       this.connections.delete(url);
       conn?.close();
     });
     added.forEach((url) => {
+      if (generation !== this.relaysGeneration) return;
       const conn = new RelayConnection(url, this);
       this.connections.set(url, conn);
       conn.connect();
     });
-    if (removed.length + added.length > 0) {
+    if (generation === this.relaysGeneration && removed.length + added.length > 0) {
       this.invalidatePlans();
       this.scheduleProfileSubs();
     }
