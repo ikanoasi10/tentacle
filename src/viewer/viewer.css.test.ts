@@ -158,6 +158,48 @@ describe("viewer css", () => {
     expect(frame).not.toContain("height:");
   });
 
+  it("stops hit-testing cards once they start leaving", () => {
+    expect(css).toMatch(
+      /\.cards \{ position:absolute; inset:0; z-index:20; pointer-events:none;\n {2}\.card:not\(\.leaving\) \{ pointer-events:auto; \} \}/,
+    );
+    expect(css).toMatch(/\.aboutlayer \{[^}]*pointer-events:none;/);
+    expect(css).toMatch(
+      /\.card \{\n {2}&\.about \{[\s\S]*?\}\n {2}&\.about:not\(\.leaving\) \{ pointer-events:auto; \} \}/,
+    );
+    expect(css.match(/pointer-events/gi)).toHaveLength(18);
+    const values = [...css.matchAll(/pointer-events\s*:\s*([a-z-]+)/gi)].map((m) =>
+      (m[1] as string).toLowerCase(),
+    );
+    expect(values).toHaveLength(18);
+    expect(values.filter((v) => v === "auto")).toHaveLength(6);
+    expect(values.every((v) => v === "auto" || v === "none")).toBe(true);
+    expect(css).not.toMatch(/pointer-events[^;}]*!important/i);
+    expect(css).not.toMatch(/\ball\s*:/i);
+    expect(css).not.toContain("/*");
+    expect(css).not.toContain("\\");
+    const autoSelectors = [...css.matchAll(/pointer-events\s*:\s*auto/gi)]
+      .map((m) => {
+        const before = css.slice(0, m.index);
+        const open = before.lastIndexOf("{");
+        const head = before.slice(0, open);
+        const boundary = Math.max(
+          head.lastIndexOf("}"),
+          head.lastIndexOf(";"),
+          head.lastIndexOf("{"),
+        );
+        return head.slice(boundary + 1).trim();
+      })
+      .sort();
+    expect(autoSelectors).toEqual([
+      "&.about:not(.leaving)",
+      ".bar",
+      ".card:not(.leaving)",
+      ".hintlink",
+      ".licpanel",
+      ".themepanel, .feedpanel, .bombpanel",
+    ]);
+  });
+
   it("caps the relay panel height and scrolls it without layout shift", () => {
     const bar = css.match(/\.bar \{[^}]*\}/)?.[0] ?? "";
     expect(bar).toContain("max-height:min(75vh, var(--sz-panel-h))");

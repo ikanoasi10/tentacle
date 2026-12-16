@@ -207,6 +207,9 @@ describe("TentacleViewer card lifecycle (characterization)", () => {
     expect(panel?.hidden).toBe(false);
     expect(panel?.textContent).toContain("nostr-tools");
     btn?.click();
+    expect(el.shadowRoot?.querySelector(".card.about.leaving")).not.toBeNull();
+    row?.click();
+    expect(el.shadowRoot?.querySelector(".licpanel")).toBeNull();
     await waitFor(() => el.shadowRoot?.querySelector(".card.about") === null);
     expect(el.shadowRoot?.querySelector(".licpanel")).toBeNull();
   }, 20000);
@@ -220,6 +223,8 @@ describe("TentacleViewer card lifecycle (characterization)", () => {
     av?.click();
     expect(el.shadowRoot?.querySelector(".stage")?.classList.contains("egg")).toBe(true);
     btn?.click();
+    av?.click();
+    expect(el.shadowRoot?.querySelector(".stage")?.classList.contains("egg")).toBe(true);
     await waitFor(() => el.shadowRoot?.querySelector(".card.about") === null);
     const hint = el.shadowRoot?.querySelector(".hint") as HTMLElement | null;
     expect(hint?.hidden).toBe(false);
