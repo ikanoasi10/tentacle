@@ -359,10 +359,6 @@
     "reason": "an empty input still fails URL parsing once the scheme is prepended, and returns null",
     "where": "src/core/text.ts:51:7 !trimmed -> false"
   },
-  "1xkjrpptrbb": {
-    "reason": "the url comes from the map's own keys in the same synchronous pass, so the entry always exists",
-    "where": "src/core/pool.ts:414:32 this.connections.get(url)?.close() -> this.connections.get(url).close()"
-  },
   "1yhc5ehkg78": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put, so neither arm is observable",
     "where": "src/core/stores.ts:430:11 !db || generation !== this.generation || this.mem.get(ev.pubkey) !== rec -> (!db && generation !== this.generation || this.mem.get(ev.pubkey) !== rec)"
@@ -446,6 +442,10 @@
   "268194qozdl": {
     "reason": "an open connection always has a profile subscription entry, so the fallback array is never spread",
     "where": "src/core/pool.ts:677:63 [] -> [\"Stryker was here!\"]"
+  },
+  "26c53h3f9cd": {
+    "reason": "the url comes from the map own keys in the same synchronous pass, so the entry always exists",
+    "where": "src/core/pool.ts:446:11 conn?.close() -> conn.close()"
   },
   "26ldb0wrf1m": {
     "reason": "with zero relays the distribution is an empty array either way, since Array.from with length zero ignores the division",
