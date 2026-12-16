@@ -891,6 +891,89 @@ describe("RelayPool profile subscriptions", () => {
     expect(settled).toEqual([[PK_A]]);
   });
 
+  it("expires issued authors while a newer author is still unissued", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const settled: string[][] = [];
+    pool.onProfileSettled = (pks) => settled.push(pks);
+    pool.setRelays(["wss://r1.example.com"]);
+    open(FakeWS.instances[0]);
+    pool.wantProfiles([PK_A]);
+    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(7900);
+    pool.wantProfiles([PK_B]);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(settled).toEqual([[PK_A]]);
+    await vi.advanceTimersByTimeAsync(8200);
+    expect(settled).toEqual([[PK_A], [PK_B]]);
+    pool.setRelays([]);
+  });
+
+  it("settles a stamped author evicted past the cap at its deadline", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const settled: string[][] = [];
+    pool.onProfileSettled = (pks) => settled.push(pks);
+    pool.setRelays(["wss://r1.example.com"]);
+    open(FakeWS.instances[0]);
+    const list = Array.from({ length: 1000 }, (_, i) => i.toString(16).padStart(64, "0"));
+    pool.wantProfiles(list);
+    await vi.advanceTimersByTimeAsync(300);
+    pool.wantProfiles(["f".repeat(64)]);
+    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(settled.flat()).toHaveLength(1001);
+    expect(settled.flat()).toContain(list[0]);
+    pool.setRelays([]);
+  });
+
+  it("clears the settle timer on EOSE and on losing every relay", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantProfiles([PK_A]);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(vi.getTimerCount()).toBe(1);
+    eose(ws, "tentacle-prof-0");
+    expect(vi.getTimerCount()).toBe(0);
+    pool.wantProfiles([PK_B]);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(vi.getTimerCount()).toBe(1);
+    ws.onclose?.();
+    expect(vi.getTimerCount()).toBe(1);
+    pool.setRelays([]);
+  });
+
+  it("settles on EOSE after a late-issued author is promoted", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const settled: string[][] = [];
+    pool.onProfileSettled = (pks) => settled.push(pks);
+    pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
+    const [ws1, ws2] = FakeWS.instances;
+    open(ws1);
+    open(ws2);
+    const note = finalizeEvent(
+      { kind: 1, created_at: 100, tags: [], content: "hi" },
+      generateSecretKey(),
+    );
+    ws1.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", note]) });
+    ws1.onclose?.();
+    pool.wantProfiles([note.pubkey]);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(profReqs(ws2)).toHaveLength(0);
+    expect(settled.flat()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(5000);
+    const ws1b = FakeWS.instances[2];
+    open(ws1b);
+    expect(profReqs(ws1b)).toHaveLength(1);
+    eose(ws1b, "tentacle-prof-0");
+    expect(settled.flat()).toEqual([note.pubkey]);
+    pool.setRelays([]);
+  });
+
   it("asks relays that connect later for already-wanted authors", async () => {
     FakeWS.instances = [];
     const pool = new RelayPool();

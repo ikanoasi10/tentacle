@@ -199,6 +199,10 @@
     "reason": "the only difference is +0 versus -0, which no rendering or arithmetic consumer can observe",
     "where": "src/viewer/stage.ts:90:8 Math.round(Math.sin(angle) * PIXEL_SHIFT_PX) + 0 -> Math.round(Math.sin(angle) * PIXEL_SHIFT_PX) - 0"
   },
+  "1l2xhq9r84m": {
+    "reason": "every handle in the set was just cleared, so retaining the cleared handles only keeps dead entries until the next clear",
+    "where": "src/napplet/nap-pool.ts:204:5 this.profileSettleTimers.clear(); -> ;"
+  },
   "1ldeiv5jti7": {
     "reason": "the pending entry is deleted on the next line, so if the timer still fires, release finds no entry and returns at once",
     "where": "src/core/aggregator.ts:131:7 window.clearTimeout(entry.timer); -> ;"
@@ -406,6 +410,10 @@
   "25c29nckpaz": {
     "reason": "the meta?.width check short-circuits first: when it is falsy height is never evaluated, and when it is truthy meta is defined",
     "where": "src/viewer/image-block.ts:16:26 meta?.height -> meta.height"
+  },
+  "25k0bqlkkcr": {
+    "reason": "nothing follows the await inside the void IIFE, so dropping it changes no observable ordering",
+    "where": "src/napplet/nap-pool.ts:179:7 await run(chunks) -> run(chunks)"
   },
   "25p2w1w5hkt": {
     "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
@@ -663,6 +671,10 @@
     "reason": "the i === j case returns earlier in the same reducer, so the equality arm is unreachable",
     "where": "src/viewer/stage.ts:77:46 i < j -> i <= j"
   },
+  "jkj6e0pkt9": {
+    "reason": "the handle was just cleared, so retaining it in the set only keeps a dead entry until stop or clearWants",
+    "where": "src/napplet/nap-pool.ts:150:13 this.profileSettleTimers.delete(timer); -> ;"
+  },
   "kfkq5sd5sd": {
     "reason": "the generation is only compared for equality and never repeats a previous value in either direction",
     "where": "src/core/pool.ts:466:5 this.planGeneration++ -> this.planGeneration--"
@@ -690,6 +702,10 @@
   "mbay0g6ov6": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put, so neither arm is observable",
     "where": "src/core/stores.ts:219:11 !db || generation !== this.generation || this.mem.get(ev.pubkey) !== rec -> (!db && generation !== this.generation || this.mem.get(ev.pubkey) !== rec)"
+  },
+  "mrg7jbtdqh": {
+    "reason": "the deadline promise executor runs synchronously and overwrites clearDeadline before any use, and an undefined settled flag is falsy like false",
+    "where": "src/napplet/nap-pool.ts:134:27 { settled: false, clearDeadline: () => {} } -> {}"
   },
   "mrssnkuj56": {
     "reason": "the shown rung is only reached when no unseen entry by a different author exists, so including unseen entries adds nothing the author filter would keep",
@@ -742,6 +758,10 @@
   "vnz3cxbfa2": {
     "reason": "an empty catch block returns undefined implicitly, which is exactly what the explicit return produces",
     "where": "src/core/query.ts:40:11 { return undefined; } -> {}"
+  },
+  "wlgemoqfvg": {
+    "reason": "the timer already fired, so retaining its handle in the set only keeps a dead entry until stop or clearWants",
+    "where": "src/napplet/nap-pool.ts:143:13 this.profileSettleTimers.delete(timer); -> ;"
   },
   "y5lryhzcmd": {
     "reason": "memory is trimmed to the cap on every insertion, so the prune-time trim returns before mapping any entries",
