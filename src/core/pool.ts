@@ -1,4 +1,5 @@
 import {
+  CONNECT_TIMEOUT_MS,
   FEED_APPLY_DELAY_MS,
   KIND_CONTACTS,
   KIND_DELETE,
@@ -34,6 +35,7 @@ class RelayConnection {
   ws: WebSocket | null = null;
   status: RelayStatus = "closed";
   private retry: number | undefined;
+  private connectTimer: number | undefined;
   private retryCount = 0;
   private closedByUs = false;
   lastAuthId = "";
@@ -64,14 +66,32 @@ class RelayConnection {
       });
     }
     this.setStatus("connecting");
-    try {
-      this.ws = new WebSocket(this.url);
-    } catch {
+    const ws = ((): WebSocket | null => {
+      try {
+        return new WebSocket(this.url);
+      } catch {
+        return null;
+      }
+    })();
+    if (!ws) {
       this.setStatus("error");
       this.scheduleRetry();
       return;
     }
-    this.ws.onopen = () => {
+    this.ws = ws;
+    this.connectTimer = window.setTimeout(() => {
+      if (this.ws !== ws) return;
+      this.ws = null;
+      try {
+        ws.close();
+      } catch {}
+      this.setStatus("closed");
+      this.pool.connClosed(this);
+      this.scheduleRetry();
+    }, CONNECT_TIMEOUT_MS);
+    ws.onopen = () => {
+      if (this.ws !== ws) return;
+      window.clearTimeout(this.connectTimer);
       this.setStatus("open");
       this.retryCount = 0;
       this.mainAttempts = 0;
@@ -83,9 +103,16 @@ class RelayConnection {
       this.pool.flushRelayList(this);
       this.pool.flushContacts(this);
     };
-    this.ws.onmessage = (msg) => this.onMessage(String(msg.data));
-    this.ws.onerror = () => this.setStatus("error");
-    this.ws.onclose = () => {
+    ws.onmessage = (msg) => {
+      if (this.ws === ws) this.onMessage(String(msg.data));
+    };
+    ws.onerror = () => {
+      if (this.ws === ws) this.setStatus("error");
+    };
+    ws.onclose = () => {
+      if (this.ws !== ws) return;
+      window.clearTimeout(this.connectTimer);
+      this.ws = null;
       this.setStatus("closed");
       this.pool.connClosed(this);
       if (!this.closedByUs) this.scheduleRetry();
@@ -95,11 +122,13 @@ class RelayConnection {
   close() {
     this.closedByUs = true;
     window.clearTimeout(this.retry);
+    window.clearTimeout(this.connectTimer);
     window.clearTimeout(this.resubTimer);
-    try {
-      this.ws?.close();
-    } catch {}
+    const ws = this.ws;
     this.ws = null;
+    try {
+      ws?.close();
+    } catch {}
     this.setStatus("closed");
     this.pool.connClosed(this);
   }

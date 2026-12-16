@@ -686,7 +686,7 @@ describe("RelayPool profile subscriptions", () => {
     ws.onclose?.();
     await vi.advanceTimersByTimeAsync(20000);
     expect(settled).toEqual([]);
-    open(FakeWS.instances[1]);
+    open(FakeWS.instances[FakeWS.instances.length - 1]);
     await vi.advanceTimersByTimeAsync(7999);
     expect(settled).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
@@ -1599,6 +1599,178 @@ describe("RelayPool connection lifecycle", () => {
     } finally {
       rand.mockRestore();
       vi.useRealTimers();
+    }
+  });
+
+  it("closes a connection still connecting after 10 seconds and reconnects with backoff", () => {
+    const rand = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      FakeWS.instances = [];
+      const pool = new RelayPool();
+      pool.setRelays(["wss://r1.example.com"]);
+      const ws = FakeWS.instances[0];
+      vi.advanceTimersByTime(9999);
+      expect(pool.statusOf("wss://r1.example.com")).toBe("connecting");
+      expect(ws.readyState).toBe(0);
+      vi.advanceTimersByTime(1);
+      expect(pool.statusOf("wss://r1.example.com")).toBe("closed");
+      expect(ws.readyState).toBe(3);
+      expect(FakeWS.instances).toHaveLength(1);
+      vi.advanceTimersByTime(999);
+      expect(FakeWS.instances).toHaveLength(1);
+      vi.advanceTimersByTime(1);
+      expect(FakeWS.instances).toHaveLength(2);
+      expect(pool.statusOf("wss://r1.example.com")).toBe("connecting");
+      vi.advanceTimersByTime(10000);
+      expect(pool.statusOf("wss://r1.example.com")).toBe("closed");
+      vi.advanceTimersByTime(1999);
+      expect(FakeWS.instances).toHaveLength(2);
+      vi.advanceTimersByTime(1);
+      expect(FakeWS.instances).toHaveLength(3);
+      pool.setRelays([]);
+    } finally {
+      rand.mockRestore();
+    }
+  });
+
+  it("does not time out a connection that opened, even if it stays silent", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    vi.advanceTimersByTime(60000);
+    expect(pool.statusOf("wss://r1.example.com")).toBe("open");
+    expect(ws.readyState).toBe(1);
+    ws.onerror?.();
+    vi.advanceTimersByTime(60000);
+    expect(ws.readyState).toBe(1);
+    expect(FakeWS.instances).toHaveLength(1);
+    pool.setRelays([]);
+  });
+
+  it("times out a connection that errored before opening without closing", () => {
+    const rand = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      FakeWS.instances = [];
+      const pool = new RelayPool();
+      pool.setRelays(["wss://r1.example.com"]);
+      const ws = FakeWS.instances[0];
+      ws.onerror?.();
+      expect(pool.statusOf("wss://r1.example.com")).toBe("error");
+      vi.advanceTimersByTime(9999);
+      expect(ws.readyState).toBe(0);
+      vi.advanceTimersByTime(1);
+      expect(pool.statusOf("wss://r1.example.com")).toBe("closed");
+      expect(ws.readyState).toBe(3);
+      vi.advanceTimersByTime(1000);
+      expect(FakeWS.instances).toHaveLength(2);
+      pool.setRelays([]);
+    } finally {
+      rand.mockRestore();
+    }
+  });
+
+  it("ignores late events from a timed-out socket after reconnecting", () => {
+    const rand = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      FakeWS.instances = [];
+      const pool = new RelayPool();
+      pool.setRelays(["wss://r1.example.com"]);
+      const ws = FakeWS.instances[0];
+      vi.advanceTimersByTime(11000);
+      expect(FakeWS.instances).toHaveLength(2);
+      const ws2 = FakeWS.instances[1];
+      open(ws2);
+      const sent = ws2.sent.length;
+      open(ws);
+      ws.onerror?.();
+      ws.onmessage?.({ data: JSON.stringify(["AUTH", "challenge"]) });
+      ws.onclose?.();
+      expect(pool.statusOf("wss://r1.example.com")).toBe("open");
+      expect(ws2.sent).toHaveLength(sent);
+      expect(ws.sent).toHaveLength(0);
+      vi.advanceTimersByTime(60000);
+      expect(FakeWS.instances).toHaveLength(2);
+      expect(pool.statusOf("wss://r1.example.com")).toBe("open");
+      pool.setRelays([]);
+    } finally {
+      rand.mockRestore();
+    }
+  });
+
+  it("does not resurrect a connection from a late open after it closed", () => {
+    const rand = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      FakeWS.instances = [];
+      const pool = new RelayPool();
+      pool.setRelays(["wss://r1.example.com"]);
+      const ws = FakeWS.instances[0];
+      ws.onclose?.();
+      open(ws);
+      expect(pool.statusOf("wss://r1.example.com")).toBe("closed");
+      expect(ws.sent).toHaveLength(0);
+      vi.advanceTimersByTime(1000);
+      expect(FakeWS.instances).toHaveLength(2);
+      expect(pool.statusOf("wss://r1.example.com")).toBe("connecting");
+      pool.setRelays([]);
+    } finally {
+      rand.mockRestore();
+    }
+  });
+
+  it("cancels the connecting timeout when a relay is removed", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const seen: string[] = [];
+    pool.onStatus = (_url, st) => seen.push(st);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    ws.close = () => {
+      ws.readyState = 3;
+      ws.onclose?.();
+    };
+    pool.setRelays([]);
+    expect(ws.readyState).toBe(3);
+    expect(seen).toEqual(["connecting", "closed"]);
+    open(ws);
+    ws.onerror?.();
+    ws.onclose?.();
+    vi.advanceTimersByTime(60000);
+    expect(FakeWS.instances).toHaveLength(1);
+    expect(seen).toEqual(["connecting", "closed"]);
+  });
+
+  it("reconnects after a connecting timeout even if closing throws or closes synchronously", () => {
+    const rand = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      FakeWS.instances = [];
+      const pool = new RelayPool();
+      const seen: string[] = [];
+      pool.onStatus = (_url, st) => seen.push(st);
+      pool.setRelays(["wss://r1.example.com"]);
+      const ws = FakeWS.instances[0];
+      ws.close = () => {
+        throw new Error("close failed");
+      };
+      vi.advanceTimersByTime(10000);
+      expect(pool.statusOf("wss://r1.example.com")).toBe("closed");
+      vi.advanceTimersByTime(1000);
+      expect(FakeWS.instances).toHaveLength(2);
+      const ws2 = FakeWS.instances[1];
+      ws2.close = () => {
+        ws2.readyState = 3;
+        ws2.onclose?.();
+      };
+      vi.advanceTimersByTime(10000);
+      expect(seen.filter((st) => st === "closed")).toHaveLength(2);
+      vi.advanceTimersByTime(1999);
+      expect(FakeWS.instances).toHaveLength(2);
+      vi.advanceTimersByTime(1);
+      expect(FakeWS.instances).toHaveLength(3);
+      pool.setRelays([]);
+    } finally {
+      rand.mockRestore();
     }
   });
 
