@@ -875,6 +875,10 @@ describe("TentacleViewer cache clear", () => {
     localStorage.setItem("tentacle-settings", "{}");
     await second.clearLocalData();
     expect(localStorage.getItem("tentacle-settings")).toBe("{}");
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      "tentacle-viewer: only one viewer per page; this element stays inert",
+    );
     warn.mockRestore();
     second.remove();
     el.remove();
@@ -1346,31 +1350,32 @@ describe("app cache deletion failure", () => {
   it("warns when the app cache cannot be deleted, and not when clearing succeeds", async () => {
     const { el } = await mount();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const deleted: string[] = [];
+    const state = { fail: true };
     Object.defineProperty(globalThis, "caches", {
       configurable: true,
       value: {
-        keys: async () => {
-          throw new Error("no cache");
+        keys: async () => ["tentacle-test", "other"],
+        delete: async (name: string) => {
+          deleted.push(name);
+          if (state.fail) throw new Error("no cache");
+          return true;
         },
-        delete: async () => true,
       },
     });
     try {
       await el.clearLocalData();
+      expect(deleted).toEqual(["tentacle-test"]);
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledWith(
         "tentacle-viewer: failed to delete the app cache",
         expect.objectContaining({ message: "no cache" }),
       );
-      Object.defineProperty(globalThis, "caches", {
-        configurable: true,
-        value: {
-          keys: async () => ["tentacle-test", "other"],
-          delete: async () => true,
-        },
-      });
+      state.fail = false;
+      deleted.length = 0;
       warn.mockClear();
       await el.clearLocalData();
+      expect(deleted).toEqual(["tentacle-test"]);
       expect(warn).not.toHaveBeenCalled();
       expect(localStorage.getItem("tentacle-settings")).toBeNull();
     } finally {

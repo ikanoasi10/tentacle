@@ -65,6 +65,8 @@ function relayEntries(raw: RelayEntry[]): RelayEntry[] {
   });
 }
 
+const scrubWarning = { shown: false };
+
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
@@ -102,8 +104,12 @@ export function loadSettings(): Settings {
               SETTINGS_KEY,
               JSON.stringify(persistedSettings(loaded, {}, loaded)),
             );
+            scrubWarning.shown = false;
           } catch (error) {
-            console.warn("tentacle-viewer: failed to save settings", error);
+            if (!scrubWarning.shown) {
+              scrubWarning.shown = true;
+              console.warn("tentacle-viewer: failed to save settings", error);
+            }
           }
         }
         return loaded;

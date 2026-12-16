@@ -552,6 +552,7 @@ describe("stores mutation-gap coverage", () => {
 
   afterEach(() => {
     globalThis.indexedDB = realIDB;
+    vi.restoreAllMocks();
   });
 
   const tracked = <T>(p: Promise<T>) => {
@@ -638,10 +639,12 @@ describe("stores mutation-gap coverage", () => {
     });
 
   it("resolves ready when the database open request fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     failingDb();
     const state = tracked(new ProfileStore().ready());
     await flush();
     expect(state.done).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it("resolves when opening the database throws", async () => {
@@ -943,6 +946,31 @@ describe("stores mutation-gap coverage", () => {
       "tentacle-viewer: failed to delete cached data",
       expect.objectContaining({ message: "no transaction" }),
     );
+    warn.mockRestore();
+  });
+
+  it("warns when the database cannot be opened for clear, but not when it is absent", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    failingDb();
+    await new RelayListStore().clear();
+    await new ProfileStore().clear();
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledWith("tentacle-viewer: failed to delete cached data", undefined);
+    globalThis.indexedDB = {
+      open: () => {
+        throw new Error("denied");
+      },
+    } as unknown as IDBFactory;
+    await new RelayListStore().clear();
+    expect(warn).toHaveBeenCalledTimes(3);
+    expect(warn).toHaveBeenCalledWith(
+      "tentacle-viewer: failed to delete cached data",
+      expect.objectContaining({ message: "denied" }),
+    );
+    globalThis.indexedDB = undefined as unknown as IDBFactory;
+    await new RelayListStore().clear();
+    await new ProfileStore().clear();
+    expect(warn).toHaveBeenCalledTimes(3);
     warn.mockRestore();
   });
 });
