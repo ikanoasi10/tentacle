@@ -125,9 +125,16 @@ function clearStores(db: IDBDatabase, names: string[]): Promise<void> {
       const tx = db.transaction(names, "readwrite");
       names.forEach((name) => tx.objectStore(name).clear());
       tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-      tx.onabort = () => resolve();
-    } catch {
+      tx.onerror = () => {
+        console.warn("tentacle-viewer: failed to delete cached data", tx.error);
+        resolve();
+      };
+      tx.onabort = () => {
+        console.warn("tentacle-viewer: failed to delete cached data", tx.error);
+        resolve();
+      };
+    } catch (error) {
+      console.warn("tentacle-viewer: failed to delete cached data", error);
       resolve();
     }
   });

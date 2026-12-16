@@ -134,6 +134,10 @@ function edges(el: ViewerEl) {
   return el.shadowRoot?.querySelectorAll("svg.edges path[data-card]") ?? [];
 }
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 beforeEach(() => {
   FakeWS.instances = [];
   localStorage.clear();
@@ -1324,6 +1328,7 @@ describe("settings deletion failure", () => {
     });
     try {
       await el.clearLocalData();
+      expect(warn).toHaveBeenCalledTimes(2);
       expect(warn).toHaveBeenCalledWith(
         "tentacle-viewer: failed to delete saved settings",
         expect.objectContaining({ message: "denied" }),
@@ -1331,6 +1336,45 @@ describe("settings deletion failure", () => {
       expect(localStorage.getItem("tentacle-settings")).not.toBeNull();
     } finally {
       removeItem.mockRestore();
+      warn.mockRestore();
+      el.remove();
+    }
+  });
+});
+
+describe("app cache deletion failure", () => {
+  it("warns when the app cache cannot be deleted, and not when clearing succeeds", async () => {
+    const { el } = await mount();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    Object.defineProperty(globalThis, "caches", {
+      configurable: true,
+      value: {
+        keys: async () => {
+          throw new Error("no cache");
+        },
+        delete: async () => true,
+      },
+    });
+    try {
+      await el.clearLocalData();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        "tentacle-viewer: failed to delete the app cache",
+        expect.objectContaining({ message: "no cache" }),
+      );
+      Object.defineProperty(globalThis, "caches", {
+        configurable: true,
+        value: {
+          keys: async () => ["tentacle-test", "other"],
+          delete: async () => true,
+        },
+      });
+      warn.mockClear();
+      await el.clearLocalData();
+      expect(warn).not.toHaveBeenCalled();
+      expect(localStorage.getItem("tentacle-settings")).toBeNull();
+    } finally {
+      delete (globalThis as { caches?: unknown }).caches;
       warn.mockRestore();
       el.remove();
     }

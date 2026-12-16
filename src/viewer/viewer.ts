@@ -936,11 +936,13 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private async clearShellCache() {
-    if (this.flavor.hosted) return;
+    if (this.flavor.hosted || typeof caches === "undefined") return;
     try {
       const keys = await caches.keys();
       await Promise.all(keys.filter((k) => k.startsWith("tentacle-")).map((k) => caches.delete(k)));
-    } catch {}
+    } catch (error) {
+      console.warn("tentacle-viewer: failed to delete the app cache", error);
+    }
   }
 
   private openRelaySettings() {

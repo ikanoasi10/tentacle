@@ -852,6 +852,7 @@ describe("stores mutation-gap coverage", () => {
   });
 
   it("clears the lists store in a readwrite transaction", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const calls: unknown[][] = [];
     installDb({
       transaction: (...args: unknown[]) => {
@@ -871,6 +872,8 @@ describe("stores mutation-gap coverage", () => {
       },
     });
     await new RelayListStore().clear();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
     expect(calls).toEqual([
       ["transaction", ["lists"], "readwrite"],
       ["objectStore", "lists"],
@@ -879,6 +882,7 @@ describe("stores mutation-gap coverage", () => {
   });
 
   it("waits for the clear transaction to finish, fail, or abort", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     for (const handler of ["oncomplete", "onerror", "onabort"] as const) {
       let tx: Record<string, unknown> = {};
       installDb({
@@ -894,7 +898,15 @@ describe("stores mutation-gap coverage", () => {
       (tx[handler] as () => void)();
       await pending;
       expect(state.done).toBe(true);
+      expect(warn).toHaveBeenCalledTimes(handler === "oncomplete" ? 0 : 1);
+      if (handler !== "oncomplete")
+        expect(warn).toHaveBeenCalledWith(
+          "tentacle-viewer: failed to delete cached data",
+          undefined,
+        );
+      warn.mockClear();
     }
+    warn.mockRestore();
   });
 
   it("waits for the profile clear transaction to finish", async () => {
@@ -918,6 +930,7 @@ describe("stores mutation-gap coverage", () => {
   });
 
   it("resolves clear when the transaction cannot start", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     installDb({
       transaction: () => {
         throw new Error("no transaction");
@@ -925,6 +938,12 @@ describe("stores mutation-gap coverage", () => {
     });
     await expect(new RelayListStore().clear()).resolves.toBeUndefined();
     await expect(new ProfileStore().clear()).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledWith(
+      "tentacle-viewer: failed to delete cached data",
+      expect.objectContaining({ message: "no transaction" }),
+    );
+    warn.mockRestore();
   });
 });
 

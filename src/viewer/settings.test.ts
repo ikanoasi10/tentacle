@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 import { SETTINGS_KEY } from "../constants";
 import {
@@ -178,11 +182,13 @@ describe("feedMode", () => {
 
 describe("legacy pubkey preservation", () => {
   it("scrubs legacy followees and unknown fields on load", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     localStorage.setItem(
       SETTINGS_KEY,
       JSON.stringify({ relays: [], positions: {}, followees: ["a".repeat(64)], unknown: 1 }),
     );
     loadSettings();
+    expect(warn).not.toHaveBeenCalled();
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}")).not.toHaveProperty("followees");
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}")).not.toHaveProperty("unknown");
     localStorage.removeItem(SETTINGS_KEY);
