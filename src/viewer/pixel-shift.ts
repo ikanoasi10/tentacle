@@ -11,7 +11,7 @@ export class PixelShiftControl {
     this.stop();
     this.timer = window.setInterval(() => {
       if (document.hidden) return;
-      this.step = Math.floor(Date.now() / PIXEL_SHIFT_MS);
+      this.step += 1;
       const offset = pixelShiftOffset(this.step);
       const el = this.stage();
       if (el) el.style.transform = `translate(${offset.x}px, ${offset.y}px)`;

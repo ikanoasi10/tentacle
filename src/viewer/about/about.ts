@@ -1,5 +1,5 @@
 import { iconElement } from "../../assets/icons";
-import { createToolButton } from "../../ui/tool-button.view";
+import { createToolButton } from "../tool-button.view";
 import { t } from "../../core/i18n";
 import {
   EDGE_DRAW_MS,
@@ -8,9 +8,9 @@ import {
   EXIT_SHRINK_MS,
   PACKET_MS,
 } from "../../constants";
-import { withTooltip } from "../../ui/tooltip.view";
+import { withTooltip } from "../tooltip.view";
 import { aboutIcon, createAboutCard, createLicensesPanel } from "./about.view";
-import type { HostLicense } from "../runtime";
+import type { HostLicense } from "../flavor";
 import { createPacket } from "../cards/cards.view";
 import { arcPath } from "../stage";
 
@@ -40,7 +40,6 @@ export class AboutControl {
     private licenses?: HostLicense[],
     private openExternal?: (url: string, label?: string) => void,
     private buildLabel?: string,
-    private onOpenChange: (open: boolean) => void = () => {},
   ) {}
 
   private later(fn: () => void, ms: number) {
@@ -52,7 +51,6 @@ export class AboutControl {
   }
 
   stop() {
-    if (this.card) this.onOpenChange(false);
     this.timers.forEach((id) => window.clearTimeout(id));
     this.timers.clear();
     window.removeEventListener("resize", this.onResize);
@@ -83,7 +81,6 @@ export class AboutControl {
     );
     layer.appendChild(card);
     this.card = card;
-    this.onOpenChange(true);
     const av = card.querySelector("ui-avatar");
     av?.addEventListener("click", () => {
       if (!this.closing) this.onAvatarTap();
@@ -206,6 +203,5 @@ export class AboutControl {
       this.line = null;
     }
     this.closing = false;
-    this.onOpenChange(false);
   }
 }

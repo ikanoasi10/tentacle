@@ -1,0 +1,78 @@
+import { createToolButton } from "../tool-button.view";
+import { createSegmented } from "../segmented.view";
+import { createPopover } from "../popover.view";
+import {
+  dropletIcon,
+  iconElement,
+  layers1Icon,
+  layers2Icon,
+  layers3Icon,
+  monitorIcon,
+  moonIcon,
+  paletteIcon,
+  sunIcon,
+} from "../../assets/icons";
+import { t } from "../../core/i18n";
+import { withTooltip } from "../tooltip.view";
+
+export function themeButtonIcon(): SVGElement {
+  return iconElement(paletteIcon);
+}
+
+const LAYER_ICONS = [layers1Icon, layers2Icon, layers3Icon] as const;
+
+function layerIcon(count: number): SVGElement {
+  const wrap = document.createElement("span");
+  wrap.innerHTML = LAYER_ICONS[count - 1] ?? layers1Icon;
+  return wrap.firstElementChild as SVGElement;
+}
+
+const SEGMENT_ITEMS = [
+  ["light", "themeLight", sunIcon],
+  ["dark", "themeDark", moonIcon],
+  ["default", "themeDefault", monitorIcon],
+  ["custom", "themeCustom", dropletIcon],
+] as const;
+
+export function createThemeControl(): {
+  pop: HTMLElement;
+  btn: HTMLButtonElement;
+  seg: HTMLElement;
+  customBox: HTMLElement;
+  inputs: Record<"bg" | "surface" | "accent", HTMLInputElement>;
+} {
+  const { pop, trigger, content } = createPopover("themepanel", "end");
+  const { wrap, btn } = createToolButton("themebtn", t().theme, themeButtonIcon());
+  trigger.appendChild(wrap);
+  const seg = createSegmented(t().theme, SEGMENT_ITEMS);
+  const customBox = document.createElement("div");
+  customBox.className = "customtheme";
+  customBox.hidden = true;
+  const inputs = {} as Record<"bg" | "surface" | "accent", HTMLInputElement>;
+  (
+    [
+      ["accent", "colorAccent", 3],
+      ["surface", "colorSurface", 2],
+      ["bg", "colorBg", 1],
+    ] as const
+  ).forEach(([key, labelKey, count]) => {
+    const label = t()[labelKey];
+    const row = document.createElement("label");
+    row.className = "customrow";
+    row.title = label;
+    const span = document.createElement("span");
+    span.appendChild(layerIcon(count));
+    const input = document.createElement("input");
+    input.type = "color";
+    input.setAttribute("aria-label", label);
+    inputs[key] = input;
+    row.appendChild(span);
+    row.appendChild(input);
+    customBox.appendChild(row);
+  });
+  content.appendChild(seg);
+  content.appendChild(customBox);
+  pop.appendChild(withTooltip(trigger, t().theme, "bottom"));
+  pop.appendChild(content);
+  return { pop, btn, seg, customBox, inputs };
+}

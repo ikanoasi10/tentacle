@@ -12,7 +12,7 @@ import {
 import iconUrl from "../../assets/app-icon.webp";
 import { createCardElement, ensureAvatarImage } from "../cards/cards.view";
 import { aboutIcon } from "../../assets/icons";
-import type { HostLicense } from "../runtime";
+import type { HostLicense } from "../flavor";
 
 export { aboutIcon };
 
