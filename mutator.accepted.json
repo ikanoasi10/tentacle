@@ -301,7 +301,7 @@
   },
   "1qj5trb1ge8": {
     "reason": "at overflow 0 the guarded splice removes zero items, so entering the block changes nothing",
-    "where": "src/core/pool.ts:477:9 overflow > 0 -> overflow >= 0"
+    "where": "src/core/pool.ts:484:9 overflow > 0 -> overflow >= 0"
   },
   "1qocea3717x": {
     "reason": "an open connection always has a profileSubs entry, set when it opens and deleted only as it closes, so the guard never fires for an open connection",
@@ -461,7 +461,7 @@
   },
   "275tin8mhpc": {
     "reason": "send itself drops frames unless the socket is open, and opening re-issues the reaction req, so issuing early only flips the issued flag",
-    "where": "src/core/pool.ts:774:9 conn.status !== \"open\" -> false"
+    "where": "src/core/pool.ts:779:9 conn.status !== \"open\" -> false"
   },
   "27gjcfxu0or": {
     "reason": "the call sits in a try with an empty catch, so dereferencing a null socket lands in the same empty catch",
