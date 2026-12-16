@@ -25,7 +25,7 @@
   },
   "14avslenm2t": {
     "reason": "hue is taken modulo 360, so adding or subtracting 360 gives the same hue",
-    "where": "src/viewer/theme/custom-theme.ts:132:9 a.h + dh * t + 360 -> a.h + dh * t - 360"
+    "where": "src/viewer/custom-theme.ts:132:9 a.h + dh * t + 360 -> a.h + dh * t - 360"
   },
   "14quliry38n": {
     "reason": "events.length >= undefined is false, so dropping the undefined check never finishes early without a cap",
@@ -53,7 +53,7 @@
   },
   "16dts8kashd": {
     "reason": "no hex pair has contrast exactly 2.5, so >= and > coincide",
-    "where": "src/viewer/theme/custom-theme.ts:143:21 contrastRatio(cand, bgHex) >= 2.5 -> contrastRatio(cand, bgHex) > 2.5"
+    "where": "src/viewer/custom-theme.ts:143:21 contrastRatio(cand, bgHex) >= 2.5 -> contrastRatio(cand, bgHex) > 2.5"
   },
   "17oqr7v7mfx": {
     "reason": "equal ids mean the same reaction event, so picking either side of the tie returns the same event and < and <= coincide",
@@ -65,7 +65,7 @@
   },
   "197fthe0vrx": {
     "reason": "no hex pair has contrast exactly 2.5, so >= and > coincide",
-    "where": "src/viewer/theme/custom-theme.ts:137:7 contrastRatio(accentHex, bgHex) >= 2.5 -> contrastRatio(accentHex, bgHex) > 2.5"
+    "where": "src/viewer/custom-theme.ts:137:7 contrastRatio(accentHex, bgHex) >= 2.5 -> contrastRatio(accentHex, bgHex) > 2.5"
   },
   "19eqlnqcooo": {
     "reason": "not storing the plan only recomputes the identical plan next time; the difference is performance, not behavior",
@@ -113,7 +113,7 @@
   },
   "1dofbiaja2e": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does",
-    "where": "src/viewer/identity.ts:321:5 this.relayListGeneration++ -> this.relayListGeneration--"
+    "where": "src/viewer/identity.ts:264:5 this.relayListGeneration++ -> this.relayListGeneration--"
   },
   "1eg4ytsy4zj": {
     "reason": "a nested setRelays that deletes the entry also bumps the generation, so the outer removal loop returns before reaching this line with a missing entry",
@@ -133,7 +133,7 @@
   },
   "1fqzla4e44x": {
     "reason": "both encoding branches agree at the 0.0031308 threshold, so the rounded byte is identical",
-    "where": "src/viewer/theme/custom-theme.ts:117:30 cl <= 0.0031308 -> cl < 0.0031308"
+    "where": "src/viewer/custom-theme.ts:117:30 cl <= 0.0031308 -> cl < 0.0031308"
   },
   "1ftrcuamov3": {
     "reason": "a field starting with a space splits into an empty key, and no reader looks up an empty key",
@@ -166,10 +166,6 @@
   "1i7jkyqqor7": {
     "reason": "with no open connection the timer only re-issues to sockets whose send drops frames while closed, and the next open sends the current plan anyway",
     "where": "src/core/pool.ts:577:56 conn.status === \"open\" -> true"
-  },
-  "1iaw0ev03wi": {
-    "reason": "armImportTimeout clears the previous timer itself when the import stays armed, and an idle import has no pending timer, so clearing in reset changes nothing",
-    "where": "src/viewer/identity.ts:326:5 this.clearImportTimer(); -> ;"
   },
   "1ig6yfdrxzh": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does",
@@ -217,7 +213,7 @@
   },
   "1lnjejadxem": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey increments it again before a stale result can apply",
-    "where": "src/viewer/identity.ts:322:5 this.contactsGeneration++ -> this.contactsGeneration--"
+    "where": "src/viewer/identity.ts:265:5 this.contactsGeneration++ -> this.contactsGeneration--"
   },
   "1lnr19ev6bt": {
     "reason": "the memory-identity arm already returns whenever clear changed the generation because clear empties memory, and a null database throws into the empty catch",
@@ -257,7 +253,7 @@
   },
   "1np60rxujq6": {
     "reason": "channel inputs are 8-bit integers over 255, so s never equals the 0.03928 threshold",
-    "where": "src/viewer/theme/custom-theme.ts:53:12 s <= 0.03928 -> s < 0.03928"
+    "where": "src/viewer/custom-theme.ts:53:12 s <= 0.03928 -> s < 0.03928"
   },
   "1ohsw9s08sn": {
     "reason": "a generation mismatch implies clear already emptied memory so the record is no longer current, a null database throws into the empty catch, and a superseded record is overwritten by the newer put",
@@ -361,7 +357,7 @@
   },
   "1zig25lyuhw": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
-    "where": "src/viewer/identity.ts:304:58 \"tried\" -> \"\""
+    "where": "src/viewer/identity.ts:254:58 \"tried\" -> \"\""
   },
   "1zpa00vm91a": {
     "reason": "reaction allowance is allocated last and sendReactionReq rechecks plan and targets, so counting a need when only one side holds changes no issued subscription",
@@ -461,7 +457,7 @@
   },
   "28at007ipnz": {
     "reason": "accentText is contrast-floored against bg, so its luminance never equals the background luminance",
-    "where": "src/viewer/theme/custom-theme.ts:222:25 luminance(accentText) < luminance(c.bg) -> luminance(accentText) <= luminance(c.bg)"
+    "where": "src/viewer/custom-theme.ts:222:25 luminance(accentText) < luminance(c.bg) -> luminance(accentText) <= luminance(c.bg)"
   },
   "28yolqq8mq3": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put",
@@ -469,7 +465,7 @@
   },
   "29vcbstwvhf": {
     "reason": "channel inputs are 8-bit integers over 255, so s never equals the 0.04045 threshold",
-    "where": "src/viewer/theme/custom-theme.ts:89:12 s <= 0.04045 -> s < 0.04045"
+    "where": "src/viewer/custom-theme.ts:89:12 s <= 0.04045 -> s < 0.04045"
   },
   "2a0ma69wdgn": {
     "reason": "when reactions are off or no targets are set the reaction allowance is zero, so the allowance check closes the subscription either way",
@@ -477,7 +473,7 @@
   },
   "2a79mnr5oq1": {
     "reason": "no 8-bit hex color has luminance exactly 0.35, so < and <= coincide",
-    "where": "src/viewer/theme/custom-theme.ts:59:10 luminance(c.bg) < 0.35 -> luminance(c.bg) <= 0.35"
+    "where": "src/viewer/custom-theme.ts:57:10 luminance(c.bg) < 0.35 -> luminance(c.bg) <= 0.35"
   },
   "2aamghfapqo": {
     "reason": "settled starts undefined instead of false, both falsy, and the first settle sets it true identically",
@@ -493,7 +489,7 @@
   },
   "2bobrq0vmuk": {
     "reason": "at exactly -180 degrees both ramp directions reach the same endpoint and the antipodal direction is arbitrary",
-    "where": "src/viewer/theme/custom-theme.ts:128:42 dhRaw < -180 -> dhRaw <= -180"
+    "where": "src/viewer/custom-theme.ts:128:42 dhRaw < -180 -> dhRaw <= -180"
   },
   "2ccl8yfajjl": {
     "reason": "release only runs from the pending timer and every removal path clears that timer, so entry always exists",
@@ -545,7 +541,7 @@
   },
   "2imokknhr6": {
     "reason": "an empty string falls back to black when parsed as a color, so it is indistinguishable from the black candidate",
-    "where": "src/viewer/theme/custom-theme.ts:74:30 \"#000000\" -> \"\""
+    "where": "src/viewer/custom-theme.ts:74:30 \"#000000\" -> \"\""
   },
   "2nj4xh4bjm": {
     "reason": "size above the cap guarantees a first key exists, so the undefined guard is unobservable",
@@ -641,7 +637,7 @@
   },
   "ert8ewjlq0": {
     "reason": "at exactly 180 degrees both ramp directions reach the same endpoint and the antipodal direction is arbitrary",
-    "where": "src/viewer/theme/custom-theme.ts:128:14 dhRaw > 180 -> dhRaw >= 180"
+    "where": "src/viewer/custom-theme.ts:128:14 dhRaw > 180 -> dhRaw >= 180"
   },
   "ffhzhu1hxi": {
     "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
@@ -665,7 +661,7 @@
   },
   "i5tjjstqhq": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
-    "where": "src/viewer/identity.ts:337:56 \"tried\" -> \"\""
+    "where": "src/viewer/identity.ts:276:56 \"tried\" -> \"\""
   },
   "iciejnko6p": {
     "reason": "the sentinel is an internal key only ever compared against itself and never displayed, so its exact value is not behavior",
@@ -673,7 +669,7 @@
   },
   "ido6ffp3zd": {
     "reason": "the fallback timer re-checks that no contacts have arrived before acting, so firing after arrival is a no-op",
-    "where": "src/viewer/identity.ts:287:5 window.clearTimeout(this.contacts.timer); -> ;"
+    "where": "src/viewer/identity.ts:239:5 window.clearTimeout(this.contacts.timer); -> ;"
   },
   "j89xgro9kr": {
     "reason": "the i === j case returns earlier in the same reducer, so the equality arm is unreachable",
@@ -705,7 +701,7 @@
   },
   "lq99dmes57": {
     "reason": "tied candidate scores meet the same best contrast, so picking the later tied candidate is equivalent",
-    "where": "src/viewer/theme/custom-theme.ts:79:38 s.score > best.score -> s.score >= best.score"
+    "where": "src/viewer/custom-theme.ts:79:38 s.score > best.score -> s.score >= best.score"
   },
   "m3vjbpvy3v": {
     "reason": "the placeholder is stored as a deleting pubkey, which no candidate author (a hex pubkey) can equal",
@@ -745,7 +741,7 @@
   },
   "qxjvu7zlrt": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey increments it again before a stale result can apply",
-    "where": "src/viewer/identity.ts:336:5 this.contactsGeneration++ -> this.contactsGeneration--"
+    "where": "src/viewer/identity.ts:275:5 this.contactsGeneration++ -> this.contactsGeneration--"
   },
   "r4oaprbcai": {
     "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
@@ -753,7 +749,7 @@
   },
   "s58s183qoa": {
     "reason": "adding a null pubkey to the keep set never matches any author string, so retention is unchanged",
-    "where": "src/viewer/identity.ts:234:7 if (this.settings.pubkey) -> if (true)"
+    "where": "src/viewer/identity.ts:187:7 if (this.settings.pubkey) -> if (true)"
   },
   "sen646i1c4": {
     "reason": "a generation mismatch implies clear already emptied memory so the record is no longer current, a null database throws into the empty catch, and a superseded record is overwritten by the newer put",

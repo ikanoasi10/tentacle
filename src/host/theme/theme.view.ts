@@ -1,4 +1,4 @@
-import { createToolButton } from "../tool-button.view";
+import { createToolButton } from "../../ui/tool-button.view";
 import { createSegmented } from "../segmented.view";
 import { createPopover } from "../popover.view";
 import {
@@ -13,7 +13,7 @@ import {
   sunIcon,
 } from "../../assets/icons";
 import { t } from "../../core/i18n";
-import { withTooltip } from "../tooltip.view";
+import { withTooltip } from "../../ui/tooltip.view";
 
 export function themeButtonIcon(): SVGElement {
   return iconElement(paletteIcon);

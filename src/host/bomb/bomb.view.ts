@@ -1,8 +1,8 @@
-import { createToolButton } from "../tool-button.view";
+import { createToolButton } from "../../ui/tool-button.view";
 import { createPopover } from "../popover.view";
 import { t } from "../../core/i18n";
 import { bombIcon as bombSvg, burstIcon as burstSvg, iconElement } from "../../assets/icons";
-import { withTooltip } from "../tooltip.view";
+import { withTooltip } from "../../ui/tooltip.view";
 
 export function bombIcon(size: number): SVGElement {
   return iconElement(bombSvg, size);

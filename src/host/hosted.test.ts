@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { nappletFlavor } from "../napplet/flavor";
-import { installJsdomStubs } from "./test-stubs";
-import { defineViewer } from "./viewer";
 import { flush } from "../test-helpers";
+import { installJsdomStubs } from "../viewer/test-stubs";
+import { defineHost } from "./host";
+import { emptySettings, type SettingsStore } from "./settings";
 
 installJsdomStubs();
 window.matchMedia = (q: string) =>
@@ -14,15 +14,25 @@ window.matchMedia = (q: string) =>
     removeEventListener() {},
   }) as MediaQueryList;
 
-defineViewer(nappletFlavor());
+const memoryStore: SettingsStore = {
+  load: () => emptySettings(),
+  save: () => {},
+  clear: () => {},
+};
 
-describe("hosted mode", () => {
-  it("shows no relay-settings hint on the empty stage", async () => {
-    const el = document.createElement("tentacle-viewer");
+defineHost({
+  settingsStore: memoryStore,
+  initialSettings: emptySettings(),
+  hasStorage: false,
+  relayListOnly: true,
+  buzzEnabled: false,
+});
+
+describe("napplet host", () => {
+  it("shows the relay list without editing or a settings hint", async () => {
+    const el = document.createElement("tentacle-host");
     document.body.appendChild(el);
     await flush();
-    const stage = el.shadowRoot?.querySelector(".stage");
-    expect(stage?.classList.contains("hosted")).toBe(true);
     expect(el.shadowRoot?.querySelector(".themebar ui-popover")).not.toBeNull();
     expect(el.shadowRoot?.querySelector(".hint")?.textContent).toBe("");
     expect(el.shadowRoot?.querySelector(".toolbar .toolbtn")?.getAttribute("aria-label")).toBe(
@@ -43,8 +53,8 @@ describe("hosted mode", () => {
     el.remove();
   });
 
-  it("never rings the relay button in hosted mode", async () => {
-    const el = document.createElement("tentacle-viewer");
+  it("never rings the relay button", async () => {
+    const el = document.createElement("tentacle-host");
     document.body.appendChild(el);
     await flush();
     expect(el.shadowRoot?.querySelector(".toolbar .toolbtn")?.classList.contains("attention")).toBe(
@@ -53,28 +63,22 @@ describe("hosted mode", () => {
     el.remove();
   });
 
-  it("connects with a multi-word stage class when the shell offers storage", async () => {
-    (window as { napplet?: unknown }).napplet = {
-      relay: {
-        subscribe: () => ({ close() {} }),
-        query: () => Promise.resolve([]),
+  it("shows the bomb when the shell offers storage", async () => {
+    defineHost(
+      {
+        settingsStore: memoryStore,
+        initialSettings: emptySettings(),
+        hasStorage: true,
+        relayListOnly: true,
+        buzzEnabled: false,
       },
-      storage: {
-        getItem: () => Promise.resolve(null),
-        setItem: () => Promise.resolve(),
-        removeItem: () => Promise.resolve(),
-        keys: () => Promise.resolve([]),
-      },
-    };
-    defineViewer(nappletFlavor(), "tentacle-viewer-stored");
-    const el = document.createElement("tentacle-viewer-stored");
+      undefined,
+      "tentacle-host-stored",
+    );
+    const el = document.createElement("tentacle-host-stored");
     document.body.appendChild(el);
     await flush();
-    const stage = el.shadowRoot?.querySelector(".stage");
-    expect(stage?.classList.contains("hosted")).toBe(true);
-    expect(stage?.classList.contains("stored")).toBe(true);
     expect(el.shadowRoot?.querySelector(".bombbtn")).not.toBeNull();
     el.remove();
-    delete (window as { napplet?: unknown }).napplet;
   });
 });

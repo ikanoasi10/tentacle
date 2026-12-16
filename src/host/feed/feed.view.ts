@@ -1,9 +1,9 @@
-import { createToolButton } from "../tool-button.view";
+import { createToolButton } from "../../ui/tool-button.view";
 import { createSegmented } from "../segmented.view";
 import { createPopover } from "../popover.view";
 import { t } from "../../core/i18n";
 import { buzzIcon, globeIcon, iconElement, keyIcon, peopleIcon } from "../../assets/icons";
-import { withTooltip } from "../tooltip.view";
+import { withTooltip } from "../../ui/tooltip.view";
 
 export function feedButtonIcon(feed: string): SVGElement {
   return iconElement(feed === "follow" ? peopleIcon : feed === "buzz" ? buzzIcon : globeIcon);

@@ -1,6 +1,6 @@
 import { t } from "../../core/i18n";
 import { pubkeyColor } from "../../core/pubkey-color";
-import { feedMode, followAvailable, type Settings } from "../settings";
+import type { Settings } from "../settings";
 import { createFeedControl, feedButtonIcon } from "./feed.view";
 
 interface FeedDeps {
@@ -29,11 +29,13 @@ export class FeedControl {
   constructor(private deps: FeedDeps) {}
 
   private followEnabled(): boolean {
-    return followAvailable(this.deps.settings, this.deps.showLogin());
+    return this.deps.showLogin() || !!this.deps.settings.pubkey;
   }
 
   private current(): string {
-    return feedMode(this.deps.settings, this.deps.buzzEnabled(), this.followEnabled());
+    if (this.deps.settings.feed === "follow" && this.followEnabled()) return "follow";
+    if (this.deps.settings.feed === "buzz" && this.deps.buzzEnabled()) return "buzz";
+    return "public";
   }
 
   refresh() {

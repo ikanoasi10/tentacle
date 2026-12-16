@@ -23,7 +23,7 @@ const LIGHT: CustomTheme = {
 
 describe("custom theme derivation", () => {
   it("derives exactly the tokens the stylesheet defines", () => {
-    const css = readFileSync(fileURLToPath(new URL("../viewer.css.ts", import.meta.url)), "utf8");
+    const css = readFileSync(fileURLToPath(new URL("./shared.css.ts", import.meta.url)), "utf8");
     const block = /:host \{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
     const defined = new Set([...block.matchAll(/--t-[a-z0-9-]+/g)].map((m) => m[0]));
     expect(defined.size).toBeGreaterThan(30);

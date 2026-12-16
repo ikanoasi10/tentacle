@@ -1,42 +1,37 @@
 import { IME_PROCESS_KEY_CODE } from "../../constants";
-import type { PoolLike } from "../../core/pool";
+import type { RelayStatus } from "../../core/pool";
 import { onRelays, type Settings } from "../settings";
 import { createAddBox, createChip } from "./panel.view";
 
 interface PanelDeps {
   root: ShadowRoot;
   settings: Settings;
-  pool: PoolLike;
+  statusOf: (url: string) => RelayStatus;
   addRelay: (url: string, manual?: boolean) => boolean;
   removeRelay: (url: string) => void;
-  importRelays: () => void;
-  beginImport: () => void;
+  onEasyAdd: () => void;
   save: () => void;
   readOnly?: () => boolean;
-  hosted?: () => boolean;
   clearing?: () => boolean;
   showLogin: () => boolean;
-  launchLogin: () => void;
 }
 
 export class SettingsPanel {
   private root: ShadowRoot;
   private settings: Settings;
-  private pool: PoolLike;
+  private statusOf: (url: string) => RelayStatus;
   private addRelayFn: (url: string, manual?: boolean) => boolean;
   private removeRelayFn: (url: string) => void;
-  private importRelaysFn: () => void;
-  private beginImportFn: () => void;
+  private onEasyAddFn: () => void;
   private saveFn: () => void;
 
   constructor(private deps: PanelDeps) {
     this.root = deps.root;
     this.settings = deps.settings;
-    this.pool = deps.pool;
+    this.statusOf = deps.statusOf;
     this.addRelayFn = deps.addRelay;
     this.removeRelayFn = deps.removeRelay;
-    this.importRelaysFn = deps.importRelays;
-    this.beginImportFn = deps.beginImport;
+    this.onEasyAddFn = deps.onEasyAdd;
     this.saveFn = deps.save;
   }
 
@@ -86,10 +81,7 @@ export class SettingsPanel {
   syncImport() {
     const el = this.importEl();
     if (el)
-      el.hidden =
-        !!this.deps.hosted?.() ||
-        !!this.deps.readOnly?.() ||
-        !(this.deps.showLogin() || this.settings.pubkey);
+      el.hidden = !!this.deps.readOnly?.() || !(this.deps.showLogin() || this.settings.pubkey);
   }
 
   wireImport() {
@@ -97,22 +89,10 @@ export class SettingsPanel {
     easy?.addEventListener("action", () => {
       if (this.deps.clearing?.())
         throw new Error("tentacle-viewer: easy add is not available while clearing local data");
-      if (
-        this.deps.hosted?.() ||
-        this.deps.readOnly?.() ||
-        !(this.deps.showLogin() || this.settings.pubkey)
-      )
+      if (this.deps.readOnly?.() || !(this.deps.showLogin() || this.settings.pubkey))
         throw new Error("tentacle-viewer: easy add is not available");
-      if (this.settings.pubkey) this.importRelaysFn();
-      else {
-        this.beginImportFn();
-        this.launchLogin();
-      }
+      this.onEasyAddFn();
     });
-  }
-
-  launchLogin() {
-    this.deps.launchLogin();
   }
 
   renderChips() {
@@ -120,9 +100,9 @@ export class SettingsPanel {
     const box = this.chipsBox();
     if (!box) return;
     box.innerHTML = "";
-    if (this.deps.readOnly?.() || this.deps.hosted?.()) {
+    if (this.deps.readOnly?.()) {
       onRelays(this.settings).forEach((url) => {
-        const chip = createChip(url, this.pool.statusOf(url));
+        const chip = createChip(url, this.statusOf(url));
         chip.removeButton.remove();
         box.appendChild(chip.el);
       });
@@ -130,8 +110,6 @@ export class SettingsPanel {
     }
     const add = createAddBox();
     const submit = () => {
-      if (this.deps.hosted?.())
-        throw new Error("tentacle-viewer: relays are not editable in hosted mode");
       if (this.deps.readOnly?.())
         throw new Error("tentacle-viewer: relays are fixed by the relays attribute");
       const v = add.input.value.trim();
@@ -147,10 +125,8 @@ export class SettingsPanel {
     });
     box.appendChild(add.el);
     onRelays(this.settings).forEach((url) => {
-      const chip = createChip(url, this.pool.statusOf(url));
+      const chip = createChip(url, this.statusOf(url));
       chip.removeButton.addEventListener("action", () => {
-        if (this.deps.hosted?.())
-          throw new Error("tentacle-viewer: relays are not editable in hosted mode");
         if (this.deps.readOnly?.())
           throw new Error("tentacle-viewer: relays are fixed by the relays attribute");
         this.removeRelayFn(url);

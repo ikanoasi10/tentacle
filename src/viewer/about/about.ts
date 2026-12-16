@@ -1,5 +1,5 @@
 import { iconElement } from "../../assets/icons";
-import { createToolButton } from "../tool-button.view";
+import { createToolButton } from "../../ui/tool-button.view";
 import { t } from "../../core/i18n";
 import {
   EDGE_DRAW_MS,
@@ -8,9 +8,9 @@ import {
   EXIT_SHRINK_MS,
   PACKET_MS,
 } from "../../constants";
-import { withTooltip } from "../tooltip.view";
+import { withTooltip } from "../../ui/tooltip.view";
 import { aboutIcon, createAboutCard, createLicensesPanel } from "./about.view";
-import type { HostLicense } from "../flavor";
+import type { HostLicense } from "../runtime";
 import { createPacket } from "../cards/cards.view";
 import { arcPath } from "../stage";
 

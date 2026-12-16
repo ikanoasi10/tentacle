@@ -1,7 +1,7 @@
-import { nappletFlavor } from "./flavor";
-import { installNappletStorage } from "./storage-bridge";
+import { defineHost } from "../host/host";
+import { NapPool } from "./nap-pool";
+import { nappletSettingsStore } from "./storage";
 
-await installNappletStorage(window.napplet?.storage);
 Object.defineProperty(window, "indexedDB", {
   value: {
     open: () => {
@@ -11,13 +11,32 @@ Object.defineProperty(window, "indexedDB", {
   configurable: true,
 });
 
-const { defineViewer } = await import("../viewer/viewer");
-defineViewer(nappletFlavor());
+const { store, flush } = nappletSettingsStore(window.napplet?.storage);
+const initialSettings = await store.load();
+const link = window.napplet?.link;
+const resource = window.napplet?.resource;
+defineHost(
+  {
+    settingsStore: store,
+    initialSettings,
+    hasStorage: Boolean(window.napplet?.storage),
+    relayListOnly: true,
+    buzzEnabled: false,
+    getPubkey: async () => (await window.napplet?.identity?.getPublicKey()) ?? null,
+    onClear: () => flush(),
+  },
+  {
+    createPool: () => new NapPool(window.napplet?.outbox),
+    hosted: true,
+    openExternal: link
+      ? (url, label) => {
+          void link.open(url, { label });
+        }
+      : undefined,
+    resolveImage: resource
+      ? async (url) => URL.createObjectURL(await resource.bytes(url))
+      : undefined,
+    buildLabel: "napplet",
+  },
+);
 document.getElementById("boot")?.remove();
-
-void window.napplet?.identity
-  ?.getPublicKey()
-  .then((pk) => {
-    if (pk) document.querySelector("tentacle-viewer")?.setAttribute("pubkey", pk);
-  })
-  .catch(() => {});

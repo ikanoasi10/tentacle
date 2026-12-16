@@ -1,16 +1,16 @@
 import { DRAG_MAX_X, DRAG_MAX_Y, DRAG_MIN_X, DRAG_MIN_Y, NODE_ANCHOR_Y } from "../../constants";
-import type { Settings } from "../settings";
+import type { ViewerState } from "../state";
 import { defaultPos, relaxNodes } from "../stage";
 import { createNodeElement } from "./nodes.view";
 
 export interface NodeDeps {
   root: () => ShadowRoot;
   stage: () => HTMLElement;
-  settings: () => Settings;
+  settings: () => ViewerState;
   relayCount: () => number;
   clearing?: () => boolean;
   pokeEdges: () => void;
-  save: () => void;
+  onMove: (url: string, pos: { x: number; y: number }) => void;
 }
 
 export class NodeControl {
@@ -142,7 +142,8 @@ export class NodeControl {
       const frac = this.nodeFrac.get(url);
       if (frac) this.deps.settings().positions[url] = { ...frac };
       this.deps.pokeEdges();
-      this.deps.save();
+      const frac2 = this.nodeFrac.get(url);
+      if (frac2) this.deps.onMove(url, { ...frac2 });
     };
     const cleanup = () => {
       window.removeEventListener("pointermove", move);

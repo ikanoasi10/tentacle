@@ -1,8 +1,6 @@
-export interface CustomTheme {
-  bg: string;
-  surface: string;
-  accent: string;
-}
+import type { CustomTheme } from "./state";
+
+export type { CustomTheme };
 
 export const DEFAULT_CUSTOM_THEME: CustomTheme = {
   bg: "#07090f",

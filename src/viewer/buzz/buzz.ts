@@ -20,7 +20,7 @@ import {
 import type { Aggregator } from "../../core/aggregator";
 import type { NostrEvent } from "../../types";
 import type { CardStage } from "../cards/cards";
-import { feedMode, onRelays, type Settings } from "../settings";
+import { feedMode, onRelays, type ViewerState } from "../state";
 import {
   BUZZ_BACKFILL_BELOW,
   BUZZ_BUSY_RETRY_MS,
@@ -42,7 +42,7 @@ import {
 } from "../../constants";
 
 interface BuzzDeps {
-  settings: Settings;
+  settings: ViewerState;
   live: () => boolean;
   hosted: () => boolean;
   aggregator: Aggregator;
