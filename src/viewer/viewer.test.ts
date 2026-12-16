@@ -1044,6 +1044,60 @@ describe("relay add button", () => {
     const chips = root.querySelectorAll(".chips .chip");
     expect(chips).toHaveLength(1);
     expect(chips[0]?.textContent).toContain("added.example.com");
+    expect(input.value).toBe("");
+    const fresh = root.querySelector(".addbox input") as HTMLInputElement;
+    expect(fresh.value).toBe("");
+  });
+
+  it("keeps the typed text when the relay cannot be added", async () => {
+    const { el } = await mount(0);
+    const root = el.shadowRoot as ShadowRoot;
+    const input = root.querySelector(".addbox input") as HTMLInputElement;
+    input.value = "  https://relay.example.com  ";
+    const before = root.querySelector(".chips")?.textContent;
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(input.value).toBe("  https://relay.example.com  ");
+    expect(root.querySelectorAll(".chips .chip")).toHaveLength(0);
+    expect(root.querySelector(".chips")?.textContent).toBe(before);
+    const button = root.querySelector(".addbox ui-button") as HTMLElement;
+    button.dispatchEvent(new Event("action"));
+    expect(input.value).toBe("  https://relay.example.com  ");
+    expect(root.querySelectorAll(".chips .chip")).toHaveLength(0);
+    expect(root.querySelector(".chips")?.textContent).toBe(before);
+  });
+
+  it("clears the typed text when a removed relay is added back", async () => {
+    const { el } = await mount(1);
+    const root = el.shadowRoot as ShadowRoot;
+    el.relayControl.remove("wss://r0.example.com");
+    expect(root.querySelectorAll(".chips .chip")).toHaveLength(0);
+    const input = root.querySelector(".addbox input") as HTMLInputElement;
+    input.value = "r0.example.com/";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(input.value).toBe("");
+    const chips = root.querySelectorAll(".chips .chip");
+    expect(chips).toHaveLength(1);
+    expect(chips[0]?.textContent).toContain("r0.example.com");
+  });
+
+  it("clears whitespace-only text", async () => {
+    const { el } = await mount(0);
+    const root = el.shadowRoot as ShadowRoot;
+    const input = root.querySelector(".addbox input") as HTMLInputElement;
+    input.value = "   ";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(input.value).toBe("");
+    expect(root.querySelectorAll(".chips .chip")).toHaveLength(0);
+  });
+
+  it("clears the typed text when the relay is already added", async () => {
+    const { el } = await mount(1);
+    const root = el.shadowRoot as ShadowRoot;
+    const input = root.querySelector(".addbox input") as HTMLInputElement;
+    input.value = "wss://r0.example.com";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(input.value).toBe("");
+    expect(root.querySelectorAll(".chips .chip")).toHaveLength(1);
   });
 });
 
