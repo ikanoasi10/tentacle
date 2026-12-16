@@ -1,4 +1,5 @@
 import {
+  CONNECT_TIMEOUT_MS,
   FEED_APPLY_DELAY_MS,
   KIND_CONTACTS,
   KIND_DELETE,
@@ -34,6 +35,7 @@ class RelayConnection {
   ws: WebSocket | null = null;
   status: RelayStatus = "closed";
   private retry: number | undefined;
+  private connectTimer: number | undefined;
   private retryCount = 0;
   private closedByUs = false;
   lastAuthId = "";
@@ -64,14 +66,33 @@ class RelayConnection {
       });
     }
     this.setStatus("connecting");
-    try {
-      this.ws = new WebSocket(this.url);
-    } catch {
+    if (this.closedByUs) return;
+    const ws = ((): WebSocket | null => {
+      try {
+        return new WebSocket(this.url);
+      } catch {
+        return null;
+      }
+    })();
+    if (!ws) {
       this.setStatus("error");
-      this.scheduleRetry();
+      if (!this.closedByUs) this.scheduleRetry();
       return;
     }
-    this.ws.onopen = () => {
+    this.ws = ws;
+    this.connectTimer = window.setTimeout(() => {
+      if (this.ws !== ws) return;
+      this.ws = null;
+      try {
+        ws.close();
+      } catch {}
+      this.setStatus("closed");
+      this.pool.connClosed(this);
+      if (!this.closedByUs) this.scheduleRetry();
+    }, CONNECT_TIMEOUT_MS);
+    ws.onopen = () => {
+      if (this.ws !== ws) return;
+      window.clearTimeout(this.connectTimer);
       this.setStatus("open");
       this.retryCount = 0;
       this.mainAttempts = 0;
@@ -83,9 +104,16 @@ class RelayConnection {
       this.pool.flushRelayList(this);
       this.pool.flushContacts(this);
     };
-    this.ws.onmessage = (msg) => this.onMessage(String(msg.data));
-    this.ws.onerror = () => this.setStatus("error");
-    this.ws.onclose = () => {
+    ws.onmessage = (msg) => {
+      if (this.ws === ws) this.onMessage(String(msg.data));
+    };
+    ws.onerror = () => {
+      if (this.ws === ws) this.setStatus("error");
+    };
+    ws.onclose = () => {
+      if (this.ws !== ws) return;
+      window.clearTimeout(this.connectTimer);
+      this.ws = null;
       this.setStatus("closed");
       this.pool.connClosed(this);
       if (!this.closedByUs) this.scheduleRetry();
@@ -95,11 +123,13 @@ class RelayConnection {
   close() {
     this.closedByUs = true;
     window.clearTimeout(this.retry);
+    window.clearTimeout(this.connectTimer);
     window.clearTimeout(this.resubTimer);
-    try {
-      this.ws?.close();
-    } catch {}
+    const ws = this.ws;
     this.ws = null;
+    try {
+      ws?.close();
+    } catch {}
     this.setStatus("closed");
     this.pool.connClosed(this);
   }
@@ -135,6 +165,7 @@ class RelayConnection {
   }
 
   private setStatus(s: RelayStatus) {
+    if (this.status === s) return;
     this.status = s;
     this.pool.onStatus(this.url, s);
   }
@@ -336,6 +367,7 @@ export class RelayPool implements PoolLike {
   readonly secretKey = generateSecretKey();
   readonly publicKey = getPublicKey(this.secretKey);
   private connections = new Map<string, RelayConnection>();
+  private relaysGeneration = 0;
   private profileAuthors: string[] = [];
   private profileAuthorSet = new Set<string>();
   private authorSources = new Map<string, Set<string>>();
@@ -407,14 +439,18 @@ export class RelayPool implements PoolLike {
   }
 
   setRelays(urls: string[]) {
+    const generation = ++this.relaysGeneration;
     const unique = [...new Set(urls)];
     const removed = [...this.connections.keys()].filter((url) => !unique.includes(url));
     const added = unique.filter((url) => !this.connections.has(url));
     removed.forEach((url) => {
-      this.connections.get(url)?.close();
+      if (generation !== this.relaysGeneration) return;
+      const conn = this.connections.get(url);
       this.connections.delete(url);
+      conn?.close();
     });
     added.forEach((url) => {
+      if (generation !== this.relaysGeneration) return;
       const conn = new RelayConnection(url, this);
       this.connections.set(url, conn);
       conn.connect();
