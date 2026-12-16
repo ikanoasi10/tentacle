@@ -987,7 +987,7 @@ describe("host and viewer cache clear", () => {
     const el = document.createElement("tentacle-viewer") as ViewerEl;
     expect(() => el.clearCache()).toThrow(/not connected/);
     expect(() => el.fetchReadRelays()).toThrow(/not connected/);
-    expect(el.relayStatus("wss://r0.example.com")).toBe("closed");
+    expect(() => el.relayStatus("wss://r0.example.com")).toThrow(/not connected/);
   });
 
   it("does nothing for clear on inert viewer and host elements", async () => {

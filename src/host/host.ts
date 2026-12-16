@@ -444,6 +444,7 @@ export class TentacleHost extends HTMLElement {
   }
 
   private clearAll(external: boolean, official = false): Promise<void> {
+    this.clearing = true;
     const run = this.clearQueue.then(() => this.clearOnce(external, official));
     this.clearQueue = run.catch(() => {});
     return run;
@@ -484,7 +485,9 @@ export class TentacleHost extends HTMLElement {
         const keys = await caches.keys().catch(() => [] as string[]);
         await Promise.all(
           keys.filter((key) => key.startsWith("tentacle-")).map((key) => caches.delete(key)),
-        ).catch(() => {});
+        ).catch((error: unknown) => {
+          console.warn("tentacle-viewer: failed to delete the app cache", error);
+        });
       }
       this.applyAll();
       this.theme?.resolve();
