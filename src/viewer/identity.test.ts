@@ -1206,6 +1206,7 @@ describe("IdentityControl bootstrap state and waiters", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     lookups.relayListEv = null;
+    lookups.relayListGate = null;
   });
 
   it("runs lookup on a direct bootstrap from the initial state", async () => {
@@ -1303,17 +1304,23 @@ describe("IdentityControl bootstrap state and waiters", () => {
     });
     const { identity } = harness([]);
     const boot = identity.bootstrapFromLookup(PK);
-    identity.setPubkey("b".repeat(64));
     let settled = false;
     void identity.whenImportSettled().then(() => {
       settled = true;
     });
-    await flush();
-    expect(settled).toBe(true);
+    identity.setPubkey("b".repeat(64));
     resolveLookup(null);
-    lookups.relayListGate = null;
     await boot;
     await flush();
+    expect(settled).toBe(true);
+  });
+
+  it("resumes an import armed by beginImport", () => {
+    const { identity, settings, relayListWants } = harness(["wss://own.example.com"]);
+    settings.pubkey = PK;
+    identity.beginImport();
+    identity.resumeImport();
+    expect(relayListWants).toEqual([PK]);
   });
 
   it("resumes a manual import kept armed across reset", () => {

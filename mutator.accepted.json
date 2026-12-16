@@ -53,7 +53,7 @@
   },
   "15rpeu9zy82": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
-    "where": "src/viewer/identity.ts:294:56 \"tried\" -> \"\""
+    "where": "src/viewer/identity.ts:294:58 \"tried\" -> \"\""
   },
   "15zwbvrx3mw": {
     "reason": "memory is trimmed to the cap on every insertion and this branch only replaces the same key, so this trim can never evict",
@@ -299,10 +299,6 @@
     "reason": "the guard above returns unless the pubkey is still pk and no await intervenes, so this arm is always true here",
     "where": "src/viewer/identity.ts:265:9 this.settings.pubkey === pk -> true"
   },
-  "1sgqhxcl1e8": {
-    "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
-    "where": "src/viewer/identity.ts:294:30 \"tried\" -> \"\""
-  },
   "1srg09o6tfw": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
     "where": "src/viewer/identity.ts:208:22 \"tried\" -> \"\""
@@ -383,10 +379,6 @@
     "reason": "REPO_URL is unset in every environment the mutator runs in, so the condition is always falsy there and forcing it false is indistinguishable",
     "where": "src/constants.ts:105:48 REPO_URL -> false"
   },
-  "2279l3npui2": {
-    "reason": "import phase is only compared against idle/awaiting, so an empty armed marker is manual-armed and not awaiting identically",
-    "where": "src/viewer/identity.ts:317:43 \"armed\" -> \"\""
-  },
   "22qlfx5v3xm": {
     "reason": "the tag name imeta contains no space, so including it among the fields changes nothing: the key/value split drops it like any other spaceless field",
     "where": "src/core/text.ts:147:18 t.slice(1) -> t"
@@ -398,10 +390,6 @@
   "23hfz1wk56m": {
     "reason": "the only caller uses the result as a boolean condition, so falling through to undefined on a decode failure is indistinguishable from returning false",
     "where": "src/core/text.ts:195:11 { return false; } -> {}"
-  },
-  "243r5mwpu66": {
-    "reason": "import phase is only compared against idle/awaiting, so an empty armed marker is manual-armed and not awaiting identically",
-    "where": "src/viewer/identity.ts:147:57 \"armed\" -> \"\""
   },
   "246tx7v8jfa": {
     "reason": "with no database the transaction call throws inside the try and the empty catch swallows it, so falling through matches the early return",
@@ -659,17 +647,9 @@
     "reason": "the fallback timer re-checks that no contacts have arrived before acting, so firing after arrival is a no-op",
     "where": "src/viewer/identity.ts:278:5 window.clearTimeout(this.contacts.timer); -> ;"
   },
-  "igw36hpxpu": {
-    "reason": "import phase is only compared against idle/awaiting, so an empty armed marker is manual-armed and not awaiting identically",
-    "where": "src/viewer/identity.ts:168:24 \"armed\" -> \"\""
-  },
   "j89xgro9kr": {
     "reason": "the i === j case returns earlier in the same reducer, so the equality arm is unreachable",
     "where": "src/viewer/stage.ts:77:46 i < j -> i <= j"
-  },
-  "jiw8s6z1z0": {
-    "reason": "bootstrap running check in applyPubkey: not running is the common path and resetting to not-tried is then overwritten by the manual-armed import start",
-    "where": "src/viewer/identity.ts:294:11 this.bootstrap === \"running\" -> false"
   },
   "jm00v8sm69": {
     "reason": "from idle or armed the settle reassigns the same phase, and waiters stay held while bootstrap is running",
