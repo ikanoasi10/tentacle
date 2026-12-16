@@ -377,7 +377,7 @@
   },
   "21qcw9hwpug": {
     "reason": "the fallback applies only when no relay hints exist, and hintless deliveries are treated as the unknown relay whatever string stands there",
-    "where": "src/napplet/nap-pool.ts:243:61 [] -> [\"Stryker was here!\"]"
+    "where": "src/napplet/nap-pool.ts:272:61 [] -> [\"Stryker was here!\"]"
   },
   "21yq9mkm3xk": {
     "reason": "the guard above returns unless the pubkey is still pk and no await intervenes, so this arm is always true here",
@@ -425,7 +425,7 @@
   },
   "275tin8mhpc": {
     "reason": "send itself drops frames unless the socket is open, and opening re-issues the reaction req, so issuing early only flips the issued flag",
-    "where": "src/core/pool.ts:673:9 conn.status !== \"open\" -> false"
+    "where": "src/core/pool.ts:723:9 conn.status !== \"open\" -> false"
   },
   "284qlok7gtt": {
     "reason": "the only caller tests the result for falsiness, and an implicit undefined return is as falsy as the explicit null",
@@ -653,7 +653,7 @@
   },
   "iciejnko6p": {
     "reason": "the sentinel is an internal key only ever compared against itself and never displayed, so its exact value is not behavior",
-    "where": "src/core/pool.ts:306:30 \"unknown\" -> \"\""
+    "where": "src/core/pool.ts:307:30 \"unknown\" -> \"\""
   },
   "ido6ffp3zd": {
     "reason": "the fallback timer re-checks that no contacts have arrived before acting, so firing after arrival is a no-op",
