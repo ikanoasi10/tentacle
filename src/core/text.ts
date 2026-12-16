@@ -6,6 +6,8 @@ import {
   HOLD_PER_CHAR_MS,
   NPUB_PREFIX_LEN,
   NPUB_SUFFIX_LEN,
+  URL_DISPLAY_MAX_CHARS,
+  URL_HOST_MAX_CHARS,
 } from "../constants";
 import { decode, npubEncode } from "nostr-tools/nip19";
 import { type NostrEvent } from "../types";
@@ -13,7 +15,10 @@ import { type NostrEvent } from "../types";
 function segmentLength(seg: Segment, nameOf: (pubkey: string) => string | null): number {
   switch (seg.type) {
     case "text":
-      return [...seg.text.replace(URL_RE, "")].length;
+      return splitBodyText(seg.text).reduce(
+        (n, part) => n + (part.type === "text" ? [...part.text].length : 0),
+        0,
+      );
     case "mention":
       return 1 + (nameOf(seg.pubkey) ?? shortNpub(seg.pubkey)).length;
     case "emoji":
@@ -131,7 +136,7 @@ export function isLocalRelayUrl(raw: string): boolean {
 export type BodyPart = { type: "text"; text: string } | { type: "image"; url: string };
 
 const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif)(\?\S*)?$/i;
-const TRAILING_PUNCT = /[)\]」』、。]+$/;
+const TRAILING_PUNCT = /[)\]」』、。,.!?;:']+$/;
 
 const UNSAFE_NAME_CHARS = /[\p{Cc}\u061C\u200B\u200E\u200F\u2028-\u202E\u2066-\u2069\uFEFF]/gu;
 
@@ -141,12 +146,52 @@ export function sanitizeName(name: unknown): string | undefined {
   return cleaned === "" ? undefined : cleaned;
 }
 
+const graphemeSegmenter =
+  typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined) : null;
+
+function graphemes(text: string): string[] {
+  return graphemeSegmenter
+    ? [...graphemeSegmenter.segment(text)].map((part) => part.segment)
+    : [...text];
+}
+
+export function shortenUrlForDisplay(url: string): string {
+  const rest = url.slice(url.toLowerCase().startsWith("https://") ? 8 : 7);
+  const authorityEnd = rest.search(/[/?#\\]/);
+  const authority = authorityEnd === -1 ? rest : rest.slice(0, authorityEnd);
+  const tail = authorityEnd === -1 ? "" : rest.slice(authorityEnd);
+  const rawHost = authority.slice(authority.lastIndexOf("@") + 1);
+  const host =
+    rawHost &&
+    [...rawHost].length <= URL_HOST_MAX_CHARS &&
+    (/^\[[^\]]+\](:\d+)?$/.test(rawHost) || !rawHost.includes(":") || /^[^:]+:\d+$/.test(rawHost))
+      ? rawHost.toLowerCase()
+      : "";
+  const shownTail = tail === "/" ? "" : tail;
+  const display = host ? `${host}${shownTail}` : `…${shownTail}`;
+  const parts = graphemes(display);
+  if (parts.length <= URL_DISPLAY_MAX_CHARS || !shownTail) return display;
+  const cut = Math.max(URL_DISPLAY_MAX_CHARS - 1, graphemes(host).length);
+  return `${parts.slice(0, cut).join("")}…`;
+}
+
+function peelTrailingPunct(match: string): { url: string; tail: string } {
+  const t = match.match(TRAILING_PUNCT);
+  const tail = t ? t[0] : "";
+  return { url: match.slice(0, match.length - tail.length), tail };
+}
+
+export function shortenUrlsForDisplay(text: string): string {
+  return text.replace(URL_RE, (m) => {
+    const { url, tail } = peelTrailingPunct(m);
+    return `${shortenUrlForDisplay(url)}${tail}`;
+  });
+}
+
 export function splitBodyText(text: string): BodyPart[] {
   const scan = [...text.matchAll(URL_RE)].reduce<{ parts: BodyPart[]; pos: number }>(
     (st, m) => {
-      const t = m[0].match(TRAILING_PUNCT);
-      const tail = t ? t[0] : "";
-      const url = tail ? m[0].slice(0, m[0].length - tail.length) : m[0];
+      const { url, tail } = peelTrailingPunct(m[0]);
       if (!IMAGE_RE.test(url)) return st;
       const before: BodyPart[] =
         m.index > st.pos ? [{ type: "text", text: text.slice(st.pos, m.index) }] : [];
@@ -162,7 +207,10 @@ export function splitBodyText(text: string): BodyPart[] {
     scan.pos < text.length
       ? [...scan.parts, { type: "text", text: text.slice(scan.pos) }]
       : scan.parts;
-  return parts.length ? parts : [{ type: "text", text }];
+  const displayParts = parts.map((part): BodyPart =>
+    part.type === "text" ? { type: "text", text: shortenUrlsForDisplay(part.text) } : part,
+  );
+  return displayParts.length ? displayParts : [{ type: "text", text }];
 }
 
 // allow-comment
@@ -286,7 +334,7 @@ function isQuoteUri(bech: string): boolean {
 }
 const TAG_RE = /#\[(\d+)\]/g;
 const EMOJI_RE = /:([A-Za-z0-9_-]+):/g;
-const URL_RE = /https?:\/\/[^\s]+/g;
+const URL_RE = /https?:\/\/[^\s。、！？：；・…〜｜「」『』【】（）"<>`]+/gi;
 
 export function followeesOf(ev: NostrEvent): string[] {
   const pks = ev.tags

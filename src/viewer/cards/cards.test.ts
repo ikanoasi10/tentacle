@@ -1429,7 +1429,7 @@ describe("CardStage splat", () => {
   });
 });
 
-describe("CardStage quote badge", () => {
+describe("CardStage quote badge and URL shortening", () => {
   function setup() {
     const host = document.createElement("div");
     const root = host.attachShadow({ mode: "open" });
@@ -1500,6 +1500,32 @@ describe("CardStage quote badge", () => {
     expect(at).toBeGreaterThan(0);
     expect(nodes[at - 1]?.textContent).toContain("look");
     expect(nodes[at + 1]?.textContent).toContain("this");
+  });
+
+  it("shows a long URL shortened in the body, not in full", async () => {
+    const { root, stage_ } = setup();
+    const url = `https://example.com/${"a".repeat(100)}`;
+    stage_.show(item(`see ${url} ok`));
+    await waitFor(() => root.querySelector(".card") !== null);
+    const body = root.querySelector(".card .body");
+    expect(body?.textContent).toBe(`see example.com/${"a".repeat(19)}… ok`);
+  });
+
+  it("shortens a URL in the content-warning reason too", async () => {
+    const { root, stage_ } = setup();
+    stage_.show(
+      item("hidden", [["content-warning", `see https://user:pass@example.com/${"a".repeat(100)}`]]),
+    );
+    await waitFor(() => root.querySelector(".card") !== null);
+    const body = root.querySelector(".card .body");
+    expect(body?.textContent).toBe(`⚠ content-warning: see example.com/${"a".repeat(19)}…`);
+  });
+
+  it("shows a bare content-warning label when the reason is empty", async () => {
+    const { root, stage_ } = setup();
+    stage_.show(item("hidden", [["content-warning"]]));
+    await waitFor(() => root.querySelector(".card") !== null);
+    expect(root.querySelector(".card .body")?.textContent).toBe("⚠ content-warning");
   });
 
   it("places one badge only when a q tag accompanies the URI", async () => {
