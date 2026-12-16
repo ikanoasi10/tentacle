@@ -1,5 +1,23 @@
-// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+class MemoryStorage {
+  private data = new Map<string, string>();
+  getItem(key: string) {
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string) {
+    this.data.set(key, value);
+  }
+  removeItem(key: string) {
+    this.data.delete(key);
+  }
+}
+Object.defineProperty(globalThis, "Storage", { configurable: true, value: MemoryStorage });
+Object.defineProperty(globalThis, "localStorage", {
+  configurable: true,
+  value: new MemoryStorage(),
+});
+
 
 afterEach(() => {
   vi.restoreAllMocks();
