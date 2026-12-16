@@ -82,7 +82,9 @@ export class AboutControl {
     layer.appendChild(card);
     this.card = card;
     const av = card.querySelector("ui-avatar");
-    av?.addEventListener("click", () => this.onAvatarTap());
+    av?.addEventListener("click", () => {
+      if (!this.closing) this.onAvatarTap();
+    });
     this.root.addEventListener("pointerdown", this.onOutside);
     if (this.btn) this.btn.textContent = "×";
     this.btn?.setAttribute("aria-expanded", "true");
@@ -129,7 +131,7 @@ export class AboutControl {
   }
 
   private toggleLicenses() {
-    if (!this.licenses || this.licenses.length === 0) return;
+    if (this.closing || !this.licenses || this.licenses.length === 0) return;
     if (!this.licPanel) {
       const stage = this.stageEl();
       if (!stage) return;

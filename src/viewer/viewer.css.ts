@@ -168,7 +168,7 @@ export const css = `
   &::before { content:""; position:absolute; top:0; left:0; right:0; height:env(safe-area-inset-top);
     background:var(--t-statusbar-bg); z-index:25; pointer-events:none; } }
 .cards { position:absolute; inset:0; z-index:20; pointer-events:none;
-  .card { pointer-events:auto; } }
+  .card:not(.leaving) { pointer-events:auto; } }
 svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:2;
   path { fill:none; stroke:var(--t-accent); stroke-width:1.2; opacity:.75;
     &.weak { stroke:var(--t-muted); stroke-width:.7; opacity:.5; }
@@ -357,9 +357,9 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
 .aboutlayer { position:absolute; inset:0; z-index:30; pointer-events:none; }
 .card {
   &.about { left:calc(${STAGE_CENTER_X} * 100%); top:calc(${STAGE_CENTER_Y} * 100%);
-    pointer-events:auto;
     footer { display:none; }
-    .body a { color:var(--t-accent); } } }
+    .body a { color:var(--t-accent); } }
+  &.about:not(.leaving) { pointer-events:auto; } }
 .empty { position:absolute; inset:0; display:flex; flex-direction:column; gap:var(--sp-12); pointer-events:none;
   align-items:center; justify-content:center; z-index:1; transition:opacity .6s ease;
   &.hidden { opacity:0; } }
