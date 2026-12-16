@@ -1624,6 +1624,15 @@ describe("CardStage quote badge and URL shortening", () => {
     expect(body?.textContent).toBe(`⚠ content-warning: see example.com/${"a".repeat(19)}…`);
   });
 
+  it("shows the content-warning reason when the content is empty", async () => {
+    const { root, stage_ } = setup();
+    stage_.show(item("", [["content-warning", "spoilers"]]));
+    await waitFor(() => root.querySelector(".card") !== null);
+    const body = root.querySelector(".card .body");
+    expect(body?.textContent).toBe("⚠ content-warning: spoilers");
+    expect(body?.classList.contains("cw")).toBe(true);
+  });
+
   it("shows a bare content-warning label when the reason is empty", async () => {
     const { root, stage_ } = setup();
     stage_.show(item("hidden", [["content-warning"]]));

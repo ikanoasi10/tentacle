@@ -311,6 +311,18 @@ describe("TentacleViewer card lifecycle (characterization)", () => {
     expect(body?.textContent).not.toContain("secret body");
   }, 20000);
 
+  it("shows the content-warning reason when the content is empty", async () => {
+    const a = makeAuthor();
+    const { el, sockets } = await mount();
+    sockets[0].push([
+      "EVENT",
+      "tentacle-main",
+      signed(a, 1, "", [["content-warning", "spoilers"]]),
+    ]);
+    await waitFor(() => cards(el).length === 1);
+    expect(cards(el)[0].querySelector(".body")?.textContent).toBe("⚠ content-warning: spoilers");
+  }, 20000);
+
   it("renders an image URL as a thumbnail block", async () => {
     const a = makeAuthor();
     const { el, sockets } = await mount();
