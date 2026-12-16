@@ -734,6 +734,29 @@ describe("CardStage declared (dotted) edges", () => {
     }
   });
 
+  it("removes dotted edges and weak marks when the author's list becomes unknown", async () => {
+    let list: ReadonlySet<string> | null = new Set([A, C]);
+    const { root, stage_, restore } = setup(
+      () => list,
+      () => new Set([A, B, C]),
+    );
+    try {
+      stage_.show(item("evt-stale", "pk-author", [A, B]));
+      await waitFor(() => root.querySelectorAll("svg.edges path").length === 3);
+      expect(root.querySelector(`path[data-relay="${B}"]`)?.classList.contains("weak")).toBe(true);
+      expect(root.querySelector(`path[data-relay="${C}"]`)?.classList.contains("dotted")).toBe(
+        true,
+      );
+      list = null;
+      stage_.authorListUpdated("pk-author");
+      await waitFor(() => root.querySelectorAll("svg.edges path").length === 2);
+      expect(root.querySelectorAll("svg.edges path.dotted").length).toBe(0);
+      expect(root.querySelectorAll("svg.edges path.weak").length).toBe(0);
+    } finally {
+      restore();
+    }
+  });
+
   it("upgrades a dotted edge to solid when the relay delivers late", async () => {
     const { root, stage_, restore } = setup(
       () => new Set([A, C]),

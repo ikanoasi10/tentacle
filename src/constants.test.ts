@@ -6,6 +6,7 @@ import {
   ABOUT_LICENSE_PATH,
   ABOUT_NAME,
   ABOUT_VERSION_LABEL,
+  AUTHOR_LIST_FRESH_MS,
   COMMIT_SHA,
   COMMIT_URL,
   DB_NAME,
@@ -94,6 +95,10 @@ describe("constants", () => {
 
   it("sets the profile cache TTL to 24 hours", () => {
     expect(PROFILE_TTL_MS).toBe(86_400_000);
+  });
+
+  it("sets the author list freshness window for line judgement to 7 days", () => {
+    expect(AUTHOR_LIST_FRESH_MS).toBe(604_800_000);
   });
 
   it("sets the profile miss TTL to 6 hours", () => {

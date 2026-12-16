@@ -33,7 +33,7 @@ import {
   type HostConfig,
   type RelayEntry,
 } from "./settings";
-import { ProfileStore, RelayListStore } from "../core/stores";
+import { ProfileStore, RelayListStore, authorRelaysForLines } from "../core/stores";
 import { normalizeRelayUrl, parsePubkey } from "../core/text";
 import { BombControl } from "./bomb/bomb";
 import { browserFlavor } from "./browser-flavor";
@@ -722,10 +722,7 @@ export class TentacleViewer extends HTMLElement {
       svg,
       profiles: this.profiles,
       aggregator: this.aggregator,
-      authorRelays: (pubkey) => {
-        const rec = this.relayLists.get(pubkey);
-        return rec ? new Set(rec.relays) : null;
-      },
+      authorRelays: (pubkey) => authorRelaysForLines(this.relayLists.get(pubkey), Date.now()),
       ownRelays: () => new Set(onRelays(this.settings)),
       dataSaver: () => !!this.settings.dataSaver,
       nodeCenter: (url) => this.nodeControl.center(url),

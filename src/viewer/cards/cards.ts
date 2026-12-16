@@ -856,6 +856,15 @@ export class CardStage {
     this.cards.forEach((card) => {
       if (card.pubkey !== pubkey || isExiting(card)) return;
       card.authorSet = this.deps.authorRelays(pubkey);
+      [...card.declared].forEach((url) => {
+        const key = normalizeRelayUrl(url) ?? url;
+        const declared = [...(card.authorSet ?? [])].some(
+          (u) => (normalizeRelayUrl(u) ?? u) === key,
+        );
+        if (declared) return;
+        card.declared.delete(url);
+        this.removeEdge(card.id, url);
+      });
       card.deliveredBy.forEach((url) => {
         this.edgeEl(card.id, url)?.classList.toggle("weak", this.weakFor(card, url));
       });

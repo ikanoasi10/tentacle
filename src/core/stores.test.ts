@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ProfileStore,
   RelayListStore,
+  authorRelaysForLines,
   cacheKeysToPrune,
   isNewerReplaceable,
   normalizedRelayUrls,
@@ -36,6 +37,39 @@ describe("isNewerReplaceable (NIP-01 replaceable rule)", () => {
     expect(isNewerReplaceable({ created_at: 2, id: "b" }, { createdAt: 2, eventId: "a" })).toBe(
       false,
     );
+  });
+});
+
+describe("authorRelaysForLines", () => {
+  const rec = (fetchedAt: number, relays = ["wss://w1.example.com"]) => ({
+    pubkey: "pk",
+    relays,
+    createdAt: 100,
+    eventId: "ev-l",
+    fetchedAt,
+  });
+  const now = 1_700_000_000_000;
+  const sevenDays = 7 * 24 * 3600 * 1000;
+
+  it("returns the write relays of a list fetched within 7 days", () => {
+    expect(authorRelaysForLines(rec(now), now)).toEqual(new Set(["wss://w1.example.com"]));
+    expect(authorRelaysForLines(rec(now - sevenDays), now)).toEqual(
+      new Set(["wss://w1.example.com"]),
+    );
+  });
+
+  it("treats a list fetched more than 7 days ago as unknown", () => {
+    expect(authorRelaysForLines(rec(now - sevenDays - 1), now)).toBeNull();
+    expect(authorRelaysForLines(rec(0), now)).toBeNull();
+  });
+
+  it("treats a missing list or an unusable fetchedAt as unknown", () => {
+    expect(authorRelaysForLines(undefined, now)).toBeNull();
+    expect(authorRelaysForLines(rec(Number.NaN), now)).toBeNull();
+  });
+
+  it("keeps a fresh empty list known, so every delivered edge is weak", () => {
+    expect(authorRelaysForLines(rec(now, []), now)).toEqual(new Set());
   });
 });
 

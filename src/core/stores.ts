@@ -1,4 +1,5 @@
 import {
+  AUTHOR_LIST_FRESH_MS,
   CACHE_RETENTION_MS,
   DB_NAME,
   DB_VERSION,
@@ -66,6 +67,14 @@ export interface StoredRelayList {
   eventId: string;
   fetchedAt: number;
   expiresAt?: number;
+}
+
+export function authorRelaysForLines(
+  rec: StoredRelayList | undefined,
+  now: number,
+): Set<string> | null {
+  if (!rec || !(now - rec.fetchedAt <= AUTHOR_LIST_FRESH_MS)) return null;
+  return new Set(rec.relays);
 }
 
 export function cacheKeysToPrune(
