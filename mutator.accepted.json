@@ -794,5 +794,21 @@
   "yhqcljqpf6": {
     "reason": "a token cannot start exactly at a URL span's end because the URL pattern consumes every non-space character, so the boundary is unreachable and < and <= coincide",
     "where": "src/core/text.ts:408:69 s < b -> s <= b"
+  },
+  "6owb281vmq": {
+    "reason": "bootstrap state is only compared against not-tried before a lookup, so leaving it running blocks a re-bootstrap exactly as marking it tried does; reset is the only path back to not-tried",
+    "where": "src/viewer/identity.ts:276:56 \"running\" -> \"\""
+  },
+  "23qx1v89s9e": {
+    "reason": "bootstrap state is only compared against not-tried before a lookup, so leaving it running blocks a re-bootstrap exactly as marking it tried does; reset is the only path back to not-tried",
+    "where": "src/viewer/identity.ts:276:9 this.bootstrap === \"running\" -> false"
+  },
+  "2c9flvrzv2b": {
+    "reason": "bootstrap state is only compared against not-tried before a lookup, so leaving it running blocks a re-bootstrap exactly as marking it tried does; reset is the only path back to not-tried",
+    "where": "src/viewer/identity.ts:156:56 \"tried\" -> \"\""
+  },
+  "1x55cmwb7t3": {
+    "reason": "bootstrap state is only compared against not-tried before a lookup, so leaving it running blocks a re-bootstrap exactly as marking it tried does; reset is the only path back to not-tried",
+    "where": "src/viewer/identity.ts:91:11 this.bootstrap === \"running\" -> true"
   }
 }

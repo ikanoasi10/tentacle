@@ -40,7 +40,7 @@ function visit(name) {
 seeds.forEach(visit);
 
 const list = [...seen.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-const out = `import type { HostLicense } from "./flavor";
+const out = `import type { HostLicense } from "./runtime";
 
 export const licenses: HostLicense[] = ${JSON.stringify(list, null, 2)};
 `;

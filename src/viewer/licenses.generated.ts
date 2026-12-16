@@ -1,4 +1,4 @@
-import type { HostLicense } from "./flavor";
+import type { HostLicense } from "./runtime";
 
 export const licenses: HostLicense[] = [
   {

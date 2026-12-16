@@ -24,7 +24,7 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 ></tentacle-viewer>
 ```
 
-公式ページと同じ操作 UI（フィード、リレー設定、テーマ、ログイン、同一オリジンへの設定保存）付きで埋め込む場合は、代わりに `tentacle-host.js` を読み込んで `<tentacle-host>` 要素を置いてください。ホストがビューワーを内包し、その UI をすべて提供します。
+公式ページと同じ操作 UI（フィード、リレー設定、テーマ、ログイン、同一オリジンへの設定保存）付きで埋め込む場合は、代わりに `tentacle-host.js` を読み込んで `<tentacle-host>` 要素を置いてください。ホストがビューワーを内包し、ログイン画面を含めその UI をすべて提供します。高さの指定が必要で、`lang` 属性を受け付け、`clearLocalData()` メソッドで保存した設定・ログイン鍵・キャッシュを消せます。`<tentacle-host>` と `<tentacle-viewer>` は1ページに1つだけ置いてください。2個目は inert になり警告が出ます。
 
 ライブラリ（`build:lib` で生成）は依存パッケージを含む自己完結したファイルです。同梱したライブラリのライセンスは、ビューアの About カードから確認できます。
 
@@ -64,7 +64,7 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 
 - `fetchReadRelays()`: `pubkey` のユーザーの kind:10002 の読み取りリレーを取得し、正規化した URL の配列で返します。リレー集合は変更しません。取り込み方（ローカルリレーをどこまで受け入れるかを含む）はホストが決めます。公開鍵がない場合や取得できない場合は空配列を返します
 - `relayStatus(url)`: リレーの接続状態（`connecting`、`open`、`closed`、`error`）を返します
-- `clearCache()`: ビューワー自身のキャッシュ（IndexedDB `tentacle` のプロフィール・プロフィールのミス・リレーリストと、Cache Storage `tentacle-*` のアプリシェル）を消します。設定と鍵はホストのものなので触りません。消去が終わると解決する Promise を返します
+- `clearCache()`: ビューワー自身のキャッシュ（IndexedDB `tentacle` のプロフィール・プロフィールのミス・リレーリスト）を消します。設定と鍵はホストのものなので触りません。消去が終わると解決する Promise を返します
 
 ### イベント
 
@@ -75,6 +75,9 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 - `tentacle-relay-move`: リレーノードがドラッグで移動したときに発火します。`detail: { url, x, y }`
 - `tentacle-cards-change`: カードの数が変わったときに発火します。`detail: { count }`
 - `tentacle-about-activate`: About カードのアバターがタップされたときに発火します。`detail: { egg }`
+- `tentacle-about-change`: About カードが開閉したときに発火します。`detail: { open }`
+- `tentacle-boot-done`: 起動画面が終わったときに発火します
+- `tentacle-busy-change`: 読み込み表示が切り替わったときに発火します。`detail: { busy }`
 
 ## Develop
 

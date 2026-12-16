@@ -14,7 +14,11 @@ export interface HostLicense {
 // as attributes, properties, methods, and events only.
 export interface ViewerRuntime {
   createPool: () => PoolLike;
-  hosted: boolean;
+  buzzEnabled: boolean;
+  lookupEnabled: boolean;
+  directProfileFetch: boolean;
+  wakeLockAlways: boolean;
+  autoMountNodes: boolean;
   openExternal?: (url: string, label?: string) => void;
   buildLabel?: string;
   resolveImage?: (url: string) => Promise<string>;
@@ -23,5 +27,9 @@ export interface ViewerRuntime {
 
 export const browserRuntime: ViewerRuntime = {
   createPool: () => new RelayPool(),
-  hosted: false,
+  buzzEnabled: true,
+  lookupEnabled: true,
+  directProfileFetch: true,
+  wakeLockAlways: false,
+  autoMountNodes: false,
 };

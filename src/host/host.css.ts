@@ -4,7 +4,10 @@ export const hostCss = `${sharedCss}
 :host { display:block; position:relative; overflow:hidden; background:var(--t-bg); color:var(--t-text); font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
 tentacle-viewer { position:absolute; inset:0; display:block; }
 .hoststage { position:absolute; inset:0; pointer-events:none; }
-.hoststage.booting, .hoststage.loading { visibility:hidden; }
+.hoststage.booting, .hoststage.loading { opacity:.35; filter:blur(var(--bw-2)); }
+.hoststage.booting :is(.toolbtn, .bar), .hoststage.loading :is(.toolbtn, .bar) { pointer-events:none; }
+.hoststage.relay-list-only .chip .dot { display:none; }
+.hoststage.relay-list-only .chip.down { opacity:1; }
 .hoststage .toolbtn, .hoststage .bar, .hoststage .themepanel, .hoststage .feedpanel, .hoststage .bombpanel { pointer-events:auto; }
 .themepanel, .feedpanel, .bombpanel { display:none; background:var(--t-panel-bg); border:var(--bw-1) solid var(--t-border);
   border-radius:var(--r-12); padding:var(--sp-8); box-shadow:0 10px 30px var(--t-shadow); pointer-events:auto;
@@ -74,7 +77,6 @@ tentacle-viewer { position:absolute; inset:0; display:block; }
     background:var(--t-muted); transition:left .15s ease, background .15s ease; }
   &[data-checked] { background:var(--t-accent-bg); border-color:transparent;
     .knob { left:calc(var(--sz-switch) - var(--bw-1) * 2 - var(--sz-knob) - var(--sp-2)); background:var(--t-on-accent); } } }
-@keyframes spin { to { transform:rotate(360deg); } }
 .chip { display:inline-flex; gap:var(--sp-6); align-items:center; background:var(--t-chip-bg); color:var(--t-chip-text);
   border:var(--bw-1) solid var(--t-border); border-radius:var(--r-pill); padding:var(--sp-4) var(--sp-8); font-size:var(--fs-12);
   .dot { width:var(--sp-8); height:var(--sp-8); border-radius:50%; background:var(--t-dot-off);

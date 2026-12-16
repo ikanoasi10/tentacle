@@ -27,7 +27,11 @@ defineHost(
   },
   {
     createPool: () => new NapPool(window.napplet?.outbox),
-    hosted: true,
+    buzzEnabled: false,
+    lookupEnabled: false,
+    directProfileFetch: false,
+    wakeLockAlways: true,
+    autoMountNodes: true,
     openExternal: link
       ? (url, label) => {
           void link.open(url, { label });

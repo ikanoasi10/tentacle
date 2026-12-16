@@ -11,6 +11,11 @@ window.matchMedia = (q: string) =>
     removeEventListener() {},
   }) as MediaQueryList;
 vi.mock("./pwa", () => ({ registerServiceWorker: vi.fn() }));
+vi.mock("nostr-login", () => ({
+  init: vi.fn(async () => {}),
+  launch: vi.fn(async () => {}),
+  logout: vi.fn(async () => {}),
+}));
 
 type HostEl = HTMLElement & {
   clearLocalData: () => Promise<void>;

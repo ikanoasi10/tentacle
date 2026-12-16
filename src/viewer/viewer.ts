@@ -33,6 +33,7 @@ import {
 import {
   AGGREGATION_WINDOW_MS,
   BOOT_FADE_MS,
+  BOOT_MAX_MS,
   BOOT_MIN_MS,
   RESUME_DROP_AFTER_MS,
 } from "../constants";
@@ -83,7 +84,7 @@ export class TentacleViewer extends HTMLElement {
     profiles: this.profiles,
     relayLists: this.relayLists,
     pool: () => this.pool,
-    directProfileFetch: () => !this.runtime.hosted,
+    directProfileFetch: () => this.runtime.directProfileFetch,
     relays: () => onRelays(this.settings),
     onRelayList: (pubkey) => this.wired?.cardStage.authorListUpdated(pubkey),
   });
@@ -124,7 +125,10 @@ export class TentacleViewer extends HTMLElement {
     return this.wired.stage;
   }
   private pixelShift = new PixelShiftControl(() => this.stage);
-  private loader = new LoaderControl(() => this.root);
+  private loader = new LoaderControl(
+    () => this.root,
+    (source) => this.setBusy(false, source),
+  );
   private resizeObs: ResizeObserver | null = null;
   private live = false;
   private localeRefreshing = false;
@@ -134,7 +138,7 @@ export class TentacleViewer extends HTMLElement {
   private buzz = new BuzzControl({
     settings: this.settings,
     live: () => this.live,
-    hosted: () => this.runtime.hosted,
+    buzzEnabled: () => this.runtime.buzzEnabled,
     aggregator: this.aggregator,
     cardStage: () => this.cardStage,
     ensureProfile: (pubkey) => this.profileControl.ensure(pubkey),
@@ -159,7 +163,7 @@ export class TentacleViewer extends HTMLElement {
       dropBacklog: () => this.aggregator.dropBacklog(),
       onImportBusy: (busy) => this.setBusy(busy, "import"),
       onRelayList: (pubkey) => this.wired?.cardStage.authorListUpdated(pubkey),
-      hosted: () => this.runtime.hosted,
+      lookupEnabled: () => this.runtime.lookupEnabled,
     });
   }
 
@@ -175,6 +179,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   set customTheme(value: CustomTheme | undefined) {
+    if (this.inert) return;
     this.settings.customTheme = isValidCustomTheme(value) ? { ...value } : undefined;
     if (this.live) this.resolveTheme();
   }
@@ -186,15 +191,18 @@ export class TentacleViewer extends HTMLElement {
   }
 
   set relayPositions(value: Record<string, { x: number; y: number }>) {
+    if (this.inert) return;
     this.settings.positions = Object.fromEntries(
       Object.entries(value ?? {})
         .filter(([, pos]) => pos && Number.isFinite(pos.x) && Number.isFinite(pos.y))
         .map(([url, pos]) => [url, { x: pos.x, y: pos.y }]),
     );
-    if (this.live) this.nodeControl.placeAll();
+    if (this.live) this.nodeControl.applyPositions(this.settings.positions);
   }
 
   relayStatus(url: string): RelayStatus {
+    if (this.inert) return "closed";
+    if (!this.live && !this.isConnected) throw new Error("tentacle-viewer: not connected yet");
     const normalized = normalizeRelayUrl(url);
     return normalized ? this.pool.statusOf(normalized) : "closed";
   }
@@ -202,12 +210,20 @@ export class TentacleViewer extends HTMLElement {
   fetchReadRelays(): Promise<string[]> {
     if (this.inert) return Promise.resolve([]);
     if (!this.live && !this.isConnected) throw new Error("tentacle-viewer: not connected yet");
-    return this.identity.fetchReadRelays();
+    if (this.invalid)
+      throw new Error("tentacle-viewer: not available while attributes are invalid");
+    return this.identity
+      .fetchReadRelays()
+      .then((urls) => [
+        ...new Set(urls.map((url) => normalizeRelayUrl(url)).filter((url) => url !== null)),
+      ]);
   }
 
   clearCache(): Promise<void> {
     if (this.inert) return Promise.resolve();
     if (!this.live && !this.isConnected) throw new Error("tentacle-viewer: not connected yet");
+    if (this.invalid)
+      throw new Error("tentacle-viewer: not available while attributes are invalid");
     this.clearPending += 1;
     const run = this.clearQueue.then(
       () => this.clearCacheNow(),
@@ -265,10 +281,12 @@ export class TentacleViewer extends HTMLElement {
       (this.runtime.bootReady ?? Promise.resolve()).then(() => this.identity.whenImportSettled()),
     ]);
     this.boot?.finish(bootReady);
-    void bootReady
-      .catch(() => {})
-      .then(() => new Promise((resolve) => setTimeout(resolve, BOOT_MIN_MS + BOOT_FADE_MS)))
-      .then(() => this.emitBootDone());
+    void Promise.race([
+      bootReady
+        .catch(() => {})
+        .then(() => new Promise((resolve) => setTimeout(resolve, BOOT_MIN_MS + BOOT_FADE_MS))),
+      new Promise((resolve) => setTimeout(resolve, BOOT_MAX_MS)),
+    ]).then(() => this.emitBootDone());
     this.startObservers();
     this.live = true;
     this.buzz.sync();
@@ -372,7 +390,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private syncWakeLock() {
-    const wanted = onRelays(this.settings).length > 0 || this.runtime.hosted;
+    const wanted = onRelays(this.settings).length > 0 || this.runtime.wakeLockAlways;
     if (wanted && !this.stopWakeLock) this.stopWakeLock = keepScreenAwake();
     if (!wanted && this.stopWakeLock) {
       this.stopWakeLock();
@@ -539,7 +557,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private syncLivePlan() {
-    const mode: LiveFeedMode = feedMode(this.settings, !this.runtime.hosted);
+    const mode: LiveFeedMode = feedMode(this.settings, this.runtime.buzzEnabled);
     this.pool.setLivePlan(mode, !!this.settings.dataSaver);
   }
 
@@ -574,6 +592,14 @@ export class TentacleViewer extends HTMLElement {
       licenses,
       this.runtime.openExternal,
       this.runtime.buildLabel,
+      (open) =>
+        this.dispatchEvent(
+          new CustomEvent("tentacle-about-change", {
+            detail: { open },
+            bubbles: true,
+            composed: true,
+          }),
+        ),
     );
     this.about.wire();
     onRelays(this.settings).forEach((url) => this.nodeControl.mount(url));
@@ -608,7 +634,7 @@ export class TentacleViewer extends HTMLElement {
     this.profiles.suspend();
     this.relayLists.suspend();
     try {
-      await Promise.all([this.profiles.clear(), this.relayLists.clear(), this.clearShellCache()]);
+      await Promise.all([this.profiles.clear(), this.relayLists.clear()]);
     } finally {
       this.profiles.resume();
       this.relayLists.resume();
@@ -631,19 +657,9 @@ export class TentacleViewer extends HTMLElement {
     }
   }
 
-  private async clearShellCache() {
-    if (this.runtime.hosted || typeof caches === "undefined") return;
-    try {
-      const keys = await caches.keys();
-      await Promise.all(keys.filter((k) => k.startsWith("tentacle-")).map((k) => caches.delete(k)));
-    } catch (error) {
-      console.warn("tentacle-viewer: failed to delete the app cache", error);
-    }
-  }
-
   private wire() {
     this.pool.onStatus = (url, s) => {
-      if (this.runtime.hosted && !this.nodeControl.has(url) && s === "open") {
+      if (this.runtime.autoMountNodes && !this.nodeControl.has(url) && s === "open") {
         this.nodeControl.mount(url);
         this.cardStage.ownRelaysChanged();
       }

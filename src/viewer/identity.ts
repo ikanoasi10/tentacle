@@ -14,7 +14,7 @@ export interface IdentityDeps {
   dropBacklog: () => void;
   onImportBusy?: (busy: boolean) => void;
   onRelayList: (pubkey: string) => void;
-  hosted?: () => boolean;
+  lookupEnabled?: () => boolean;
 }
 
 interface Watermark {
@@ -158,7 +158,7 @@ export class IdentityControl {
   }
 
   async bootstrapFromLookup(pk: string) {
-    if (this.deps.hosted?.()) {
+    if (this.deps.lookupEnabled && !this.deps.lookupEnabled()) {
       this.resolveFetch([]);
       return;
     }
@@ -201,7 +201,7 @@ export class IdentityControl {
 
   private ensureContacts(pk: string) {
     this.pool.wantContacts(pk);
-    if (this.deps.hosted?.()) return;
+    if (this.deps.lookupEnabled && !this.deps.lookupEnabled()) return;
     if (!onRelays(this.settings).length) {
       void this.contactsFromLookup(pk);
       return;
@@ -214,7 +214,7 @@ export class IdentityControl {
   }
 
   private async contactsFromLookup(pk: string) {
-    if (this.deps.hosted?.()) return;
+    if (this.deps.lookupEnabled && !this.deps.lookupEnabled()) return;
     if (this.contacts.triedFor === pk) return;
     this.contacts.triedFor = pk;
     const generation = this.contactsGeneration;

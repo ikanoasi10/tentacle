@@ -195,7 +195,7 @@ describe("viewer and host css", () => {
       };
     };
     expect(counts(css)).toEqual({ total: 13, auto: 3, onlyAutoNone: true });
-    expect(counts(hostCss)).toEqual({ total: 9, auto: 4, onlyAutoNone: true });
+    expect(counts(hostCss)).toEqual({ total: 10, auto: 4, onlyAutoNone: true });
     for (const sheet of [css, hostCss]) {
       expect(sheet).not.toMatch(/pointer-events[^;}]*!important/i);
       expect(sheet).not.toMatch(/\ball\s*:/i);

@@ -6,6 +6,7 @@ import "@ui-sdk/web/switch";
 import "@ui-sdk/web/tooltip";
 import { ARMED_IMPORT_TIMEOUT_MS, SETTINGS_KEY } from "../constants";
 import { locale, resolveLocale, setLocale, t } from "../core/i18n";
+import { PixelShiftControl } from "../viewer/pixel-shift";
 import { parsePubkey } from "../core/text";
 import { toolbarRelayIcon } from "../viewer/nodes/nodes.view";
 import { browserRuntime, type ViewerRuntime } from "../viewer/runtime";
@@ -57,12 +58,22 @@ export class TentacleHost extends HTMLElement {
   private importTimer: number | undefined;
   private langObs: MutationObserver | null = null;
   private clearChannel: BroadcastChannel | null = null;
+  private aboutOpen = false;
+  private pubkeyGeneration = 0;
+  private clearQueue: Promise<void> = Promise.resolve();
+  private readyResolve: (() => void) | null = null;
+  private readyPromise: Promise<void> | null = null;
+  private loading = false;
+  private pixelShift = new PixelShiftControl(
+    () => this.root.querySelector(".hoststage") as HTMLElement | null,
+  );
   private relayControl = new RelayControl({
     settings: () => this.settings,
     clearing: () => this.clearing,
     save: () => this.save(),
     onChanged: () => {
       this.applyRelays();
+      if (this.viewer) this.viewer.relayPositions = this.settings.positions;
       this.panel?.renderChips();
       this.empty?.update();
     },
@@ -76,6 +87,7 @@ export class TentacleHost extends HTMLElement {
   }
 
   private save() {
+    if (!this.live && !this.clearing && !this.loading) return;
     this.config.settingsStore.save(this.settings);
   }
 
@@ -91,6 +103,10 @@ export class TentacleHost extends HTMLElement {
     }
     activeHost.current = this;
     this.inert = false;
+    this.totalCount = 0;
+    this.aboutOpen = false;
+    this.readyPromise = new Promise((resolve) => (this.readyResolve = resolve));
+    this.loading = true;
     this.settings = this.config.initialSettings ?? (await this.config.settingsStore.load());
     if (!this.isConnected) return;
     const saved = this.config.pubkeyStore?.load();
@@ -103,9 +119,13 @@ export class TentacleHost extends HTMLElement {
       delete this.settings.legacyPubkey;
       this.save();
     }
+    this.loading = false;
     setLocale(resolveLocale(this));
     this.render();
     this.live = true;
+    this.pixelShift.start();
+    this.readyResolve?.();
+    this.readyResolve = null;
     this.startObservers();
     if (this.config.getPubkey) {
       void this.config
@@ -131,6 +151,10 @@ export class TentacleHost extends HTMLElement {
     if (this.inert) return;
     if (activeHost.current === this) activeHost.current = null;
     this.live = false;
+    this.pendingImport = false;
+    this.totalCount = 0;
+    this.aboutOpen = false;
+    this.pixelShift.stop();
     this.langObs?.disconnect();
     this.langObs = null;
     this.theme?.stop();
@@ -178,10 +202,12 @@ export class TentacleHost extends HTMLElement {
     this.root.innerHTML = hostShellHtml(
       !!this.config.relayListOnly,
       this.config.relayListOnly ? "" : t().emptyHint,
-    );
-    this.viewer = this.root.querySelector("tentacle-viewer") as TentacleViewer;
-    this.wireViewer();
+    ).replace("<tentacle-viewer></tentacle-viewer>", "");
+    const viewer = document.createElement("tentacle-viewer") as TentacleViewer;
+    this.viewer = viewer;
     this.applyAll();
+    this.wireViewer();
+    this.root.insertBefore(viewer, this.root.querySelector(".hoststage"));
     this.renderChrome();
   }
 
@@ -190,6 +216,7 @@ export class TentacleHost extends HTMLElement {
     if (!stage) return;
     const booting = stage.classList.contains("booting");
     const loading = stage.classList.contains("loading");
+    const eggOn = this.egg?.on ?? false;
     const viewer = this.viewer;
     stage.outerHTML = hostShellHtml(
       !!this.config.relayListOnly,
@@ -198,11 +225,13 @@ export class TentacleHost extends HTMLElement {
     const nextStage = this.root.querySelector(".hoststage");
     nextStage?.classList.toggle("booting", booting);
     nextStage?.classList.toggle("loading", loading);
+    nextStage?.classList.toggle("relay-list-only", !!this.config.relayListOnly);
     this.theme?.stop();
     this.bomb?.stop();
     this.egg?.stop();
     this.empty?.stop();
     this.egg = new EggControl({
+      initialOn: eggOn,
       hint: () => this.root.querySelector(".hint") as HTMLElement | null,
       emptyHint: () => !this.config.relayListOnly,
       updateEmpty: () => this.empty?.update(),
@@ -214,7 +243,7 @@ export class TentacleHost extends HTMLElement {
         eggOn: this.egg?.on ?? false,
         relayListOnly: !!this.config.relayListOnly,
         relayPopOpen: this.relayPopOpen,
-        totalCount: this.totalCount,
+        totalCount: this.totalCount + (this.aboutOpen ? 1 : 0),
         showLogin: this.showLogin,
       }),
       launchLogin: () => {
@@ -324,6 +353,10 @@ export class TentacleHost extends HTMLElement {
       const busy = (e as CustomEvent).detail.busy as boolean;
       this.root.querySelector(".hoststage")?.classList.toggle("loading", busy);
     });
+    viewer.addEventListener("tentacle-about-change", (e) => {
+      this.aboutOpen = (e as CustomEvent).detail.open as boolean;
+      this.empty?.update();
+    });
     viewer.addEventListener("tentacle-about-activate", (e) => {
       const on = (e as CustomEvent).detail.egg as boolean;
       if (this.egg && this.egg.on !== on) this.egg.toggle();
@@ -331,7 +364,7 @@ export class TentacleHost extends HTMLElement {
   }
 
   private applyAll() {
-    const lang = this.getAttribute("lang");
+    const lang = this.getAttribute("lang") ?? document.documentElement.lang;
     if (lang) this.viewer?.setAttribute("lang", lang);
     this.applyRelays();
     this.applyFeed();
@@ -364,6 +397,8 @@ export class TentacleHost extends HTMLElement {
   }
 
   applyPubkey(value: string | null) {
+    if (this.inert) return;
+    this.pubkeyGeneration += 1;
     const pk = value ? parsePubkey(value) : null;
     this.config.pubkeyStore?.save(pk);
     if (pk) this.settings.pubkey = pk;
@@ -408,9 +443,17 @@ export class TentacleHost extends HTMLElement {
     return this.clearAll(false);
   }
 
-  private async clearAll(external: boolean, official = false) {
-    if (this.clearing) return;
+  private clearAll(external: boolean, official = false): Promise<void> {
+    const run = this.clearQueue.then(() => this.clearOnce(external, official));
+    this.clearQueue = run.catch(() => {});
+    return run;
+  }
+
+  private async clearOnce(external: boolean, official = false) {
+    if (this.readyPromise && !this.live) await this.readyPromise;
     this.clearing = true;
+    this.pendingImport = false;
+    window.clearTimeout(this.importTimer);
     try {
       if (!external) {
         try {
@@ -418,6 +461,7 @@ export class TentacleHost extends HTMLElement {
         } catch {}
       }
       const pubkey = this.settings.pubkey;
+      const generation = this.pubkeyGeneration;
       await this.config.settingsStore.clear();
       const fresh = emptySettings();
       this.settings.relays = fresh.relays;
@@ -426,14 +470,22 @@ export class TentacleHost extends HTMLElement {
       this.settings.theme = undefined;
       this.settings.customTheme = undefined;
       this.settings.dataSaver = undefined;
-      if (!external || official || this.config.relayListOnly) {
+      if (!external || official) {
         await this.config.onClear?.();
-        if (this.config.login || this.config.relayListOnly) this.applyPubkey(null);
-        else if (pubkey) this.settings.pubkey = pubkey;
-      } else if (pubkey) {
+        if (this.config.login) this.applyPubkey(null);
+        else if (pubkey && generation === this.pubkeyGeneration) this.settings.pubkey = pubkey;
+      } else if (pubkey && generation === this.pubkeyGeneration) {
         this.settings.pubkey = pubkey;
       }
-      await this.viewer?.clearCache();
+      try {
+        await this.viewer?.clearCache();
+      } catch {}
+      if (typeof caches !== "undefined") {
+        const keys = await caches.keys().catch(() => [] as string[]);
+        await Promise.all(
+          keys.filter((key) => key.startsWith("tentacle-")).map((key) => caches.delete(key)),
+        ).catch(() => {});
+      }
       this.applyAll();
       this.theme?.resolve();
       this.theme?.refresh();

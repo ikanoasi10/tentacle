@@ -24,7 +24,7 @@ The viewer can be embedded in any page as a Web Component (the `<tentacle-viewer
 ></tentacle-viewer>
 ```
 
-To embed it with the official page's chrome (feed, relay settings, theme, login, and settings saved on the same origin), load `tentacle-host.js` instead and place a `<tentacle-host>` element. The host contains the viewer and provides all of that UI.
+To embed it with the official page's chrome (feed, relay settings, theme, login, and settings saved on the same origin), load `tentacle-host.js` instead and place a `<tentacle-host>` element. The host contains the viewer and provides all of that UI, including the login dialog. It also needs an explicit height, accepts a `lang` attribute, and its `clearLocalData()` method deletes the saved settings, the saved login key, and the caches. Place only one of `<tentacle-host>` / `<tentacle-viewer>` per page; a second element stays inert and logs a warning.
 
 The library (built with `build:lib`) is self-contained including its dependencies. Licenses of the bundled libraries can be checked from the viewer's About card.
 
@@ -64,7 +64,7 @@ Call methods after the element is connected; calling them before connection thro
 
 - `fetchReadRelays()`: fetch the `pubkey` user's kind:10002 read relays and return them as normalized URLs, without changing the relay set; merging them (including which local relays to accept) is the host's decision. Returns an empty array when no public key is set or the list cannot be fetched
 - `relayStatus(url)`: the connection status of a relay (`connecting`, `open`, `closed`, or `error`)
-- `clearCache()`: delete the viewer's own caches (profiles, profile misses, and relay lists in IndexedDB `tentacle`, and the app shell in Cache Storage `tentacle-*`). Settings and keys belong to the host and are not touched. Returns a promise that resolves when deletion finishes
+- `clearCache()`: delete the viewer's own caches (profiles, profile misses, and relay lists in IndexedDB `tentacle`, ). Settings and keys belong to the host and are not touched. Returns a promise that resolves when deletion finishes
 
 ### Events
 
@@ -75,6 +75,9 @@ All events bubble and are composed.
 - `tentacle-relay-move`: fired when a relay node is dragged to a new position, with `detail: { url, x, y }`
 - `tentacle-cards-change`: fired when the number of cards changes, with `detail: { count }`
 - `tentacle-about-activate`: fired when the About card's avatar is tapped, with `detail: { egg }`
+- `tentacle-about-change`: fired when the About card opens or closes, with `detail: { open }`
+- `tentacle-boot-done`: fired when the boot screen has finished
+- `tentacle-busy-change`: fired when the loading indicator turns on or off, with `detail: { busy }`
 
 ## Develop
 

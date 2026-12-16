@@ -44,7 +44,7 @@ import {
 interface BuzzDeps {
   settings: ViewerState;
   live: () => boolean;
-  hosted: () => boolean;
+  buzzEnabled: () => boolean;
   aggregator: Aggregator;
   cardStage: () => CardStage;
   ensureProfile: (pubkey: string) => Promise<void>;
@@ -109,7 +109,7 @@ export class BuzzControl {
   }
 
   active(): boolean {
-    return this.deps.live() && feedMode(this.deps.settings, !this.deps.hosted()) === "buzz";
+    return this.deps.live() && feedMode(this.deps.settings, this.deps.buzzEnabled()) === "buzz";
   }
 
   cancelFetch() {

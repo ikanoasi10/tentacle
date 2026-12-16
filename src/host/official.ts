@@ -1,3 +1,4 @@
+import { init, launch, logout } from "nostr-login";
 import { BOOT_AUTH_WAIT_MS, DISPOSABLE_LOGOUT_EXPIRY_MS } from "../constants";
 import { parsePubkey } from "../core/text";
 import { browserRuntime } from "../viewer/runtime";
@@ -11,6 +12,7 @@ interface Nip07 {
 }
 
 export function defineOfficialHost(tag = "tentacle-host"): void {
+  void init({ darkMode: true, theme: "ocean", noBanner: true }).catch(() => {});
   const initialAuth = new Promise<void>((resolve) => {
     const done = () => resolve();
     document.addEventListener("nlAuth", done, { once: true });
@@ -26,8 +28,7 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
         authState.generation += 1;
       },
       login: {
-        launch: () =>
-          document.dispatchEvent(new CustomEvent("nlLaunch", { detail: "welcome-login" })),
+        launch: () => void launch("welcome-login").catch(() => {}),
       },
       pubkeyStore: {
         load() {
@@ -84,7 +85,7 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
           authState.timer = window.setTimeout(() => {
             authState.ownLogout = false;
           }, DISPOSABLE_LOGOUT_EXPIRY_MS);
-          document.dispatchEvent(new Event("nlLogout"));
+          void logout().catch(() => {});
         }
       } catch {}
     } else if (detail?.type === "logout") {

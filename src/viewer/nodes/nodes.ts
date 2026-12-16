@@ -40,6 +40,19 @@ export class NodeControl {
     this.nodeFrac.delete(url);
   }
 
+  applyPositions(positions: Record<string, { x: number; y: number }>) {
+    this.nodes.forEach((_el, url) => {
+      const pos = positions[url];
+      if (pos) this.nodeFrac.set(url, { ...pos });
+      else
+        this.nodeFrac.set(
+          url,
+          defaultPos([...this.nodes.keys()].indexOf(url), this.deps.relayCount()),
+        );
+    });
+    this.placeAll();
+  }
+
   placeAll() {
     this.relax();
     this.nodes.forEach((_el, url) => this.place(url));

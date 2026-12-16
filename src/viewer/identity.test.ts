@@ -67,7 +67,7 @@ function harness(relays: string[], withBusy = true, hosted?: boolean | (() => bo
     onRelayList: (pubkey: string) => listUpdates.push(pubkey),
     ...(hosted === undefined
       ? {}
-      : { hosted: typeof hosted === "function" ? hosted : () => hosted }),
+      : { lookupEnabled: () => !(typeof hosted === "function" ? hosted() : hosted) }),
     ...(withBusy ? { onImportBusy: (b: boolean) => busy.push(b) } : {}),
   });
   return {

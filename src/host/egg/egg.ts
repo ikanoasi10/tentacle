@@ -2,6 +2,7 @@ import { EGG_FADE_MS, EGG_MESSAGE_MS } from "../../constants";
 import { t } from "../../core/i18n";
 
 interface EggDeps {
+  initialOn?: boolean;
   hint: () => HTMLElement | null;
   emptyHint: () => boolean;
   updateEmpty: () => void;
@@ -13,7 +14,13 @@ export class EggControl {
   private swapTimer: number | null = null;
   private index = -1;
 
-  constructor(private deps: EggDeps) {}
+  constructor(private deps: EggDeps) {
+    if (deps.initialOn) {
+      this.on = true;
+      this.rotate(true);
+      this.timer = window.setInterval(() => this.rotate(), EGG_MESSAGE_MS);
+    }
+  }
 
   stop() {
     this.on = false;
