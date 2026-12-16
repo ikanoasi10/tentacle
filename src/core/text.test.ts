@@ -3,7 +3,16 @@ import { hex64 } from "../test-helpers";
 
 import { neventEncode, noteEncode } from "nostr-tools/nip19";
 
-import { contentWarning, expirationAt, hasQuoteTag, isExpiredAt, parseImeta } from "./text";
+import {
+  contentWarning,
+  expirationAt,
+  hasQuoteTag,
+  isExpiredAt,
+  isHttpUrl,
+  isImetaImage,
+  mediaUrlKey,
+  parseImeta,
+} from "./text";
 
 import { type NostrEvent } from "../types";
 
@@ -293,6 +302,26 @@ describe("readableLength", () => {
     );
   });
 
+  it("does not count an imeta image URL without an image extension", () => {
+    const tags = [["imeta", "url https://example.com/blob", "m image/png"]];
+    expect(readableLength("look https://example.com/blob now", tags, () => null)).toBe(
+      "look  now".length,
+    );
+  });
+
+  it("counts an imeta video URL as its shortened display text", () => {
+    const tags = [["imeta", "url https://example.com/a.png", "m video/mp4"]];
+    expect(readableLength("look https://example.com/a.png now", tags, () => null)).toBe(
+      "look example.com/a.png now".length,
+    );
+  });
+
+  it("does not count a fragment image URL shown as an image", () => {
+    expect(readableLength("look https://example.com/a.png#part now", [], () => null)).toBe(
+      "look  now".length,
+    );
+  });
+
   it("counts a mention as its display label", () => {
     const content = `hi nostr:${npubEncode(PK)}`;
     expect(readableLength(content, [], () => "alice")).toBe(3 + "@alice".length);
@@ -463,6 +492,70 @@ describe("splitBodyText", () => {
     ]);
     expect(splitBodyText("see https://example.com/page")).toEqual([
       { type: "text", text: "see example.com/page" },
+    ]);
+  });
+
+  it("shows an imeta image URL without an image extension as an image", () => {
+    const imeta = parseImeta([["imeta", "url https://example.com/blob", "m image/png"]]);
+    expect(splitBodyText("look https://example.com/blob now", imeta)).toEqual([
+      { type: "text", text: "look " },
+      { type: "image", url: "https://example.com/blob" },
+      { type: "text", text: " now" },
+    ]);
+  });
+
+  it("keeps an imeta video URL as text even with an image extension", () => {
+    const imeta = parseImeta([["imeta", "url https://example.com/a.png", "m video/mp4"]]);
+    expect(splitBodyText("look https://example.com/a.png now", imeta)).toEqual([
+      { type: "text", text: "look example.com/a.png now" },
+    ]);
+  });
+
+  it("shows a fragment image URL as an image without imeta", () => {
+    expect(splitBodyText("look https://example.com/a.png#part now")).toEqual([
+      { type: "text", text: "look " },
+      { type: "image", url: "https://example.com/a.png#part" },
+      { type: "text", text: " now" },
+    ]);
+  });
+
+  it("matches imeta by canonical URL, ignoring host case and fragment", () => {
+    const imeta = parseImeta([["imeta", "url https://example.com/blob", "m image/png"]]);
+    expect(splitBodyText("look https://EXAMPLE.com/blob#part now", imeta)).toEqual([
+      { type: "text", text: "look " },
+      { type: "image", url: "https://EXAMPLE.com/blob#part" },
+      { type: "text", text: " now" },
+    ]);
+  });
+
+  it("does not match imeta across a different query", () => {
+    const imeta = parseImeta([["imeta", "url https://example.com/a.png", "m video/mp4"]]);
+    expect(splitBodyText("look https://example.com/a.png?w=100 now", imeta)).toEqual([
+      { type: "text", text: "look " },
+      { type: "image", url: "https://example.com/a.png?w=100" },
+      { type: "text", text: " now" },
+    ]);
+  });
+
+  it("keeps an svg imeta URL as text through the parser", () => {
+    const imeta = parseImeta([["imeta", "url https://example.com/a.png", "m image/svg+xml"]]);
+    expect(splitBodyText("look https://example.com/a.png now", imeta)).toEqual([
+      { type: "text", text: "look example.com/a.png now" },
+    ]);
+  });
+
+  it("shows an image URL with an empty fragment as an image", () => {
+    expect(splitBodyText("look https://example.com/a.png# now")).toEqual([
+      { type: "text", text: "look " },
+      { type: "image", url: "https://example.com/a.png#" },
+      { type: "text", text: " now" },
+    ]);
+  });
+
+  it("keeps a digit-led video mime URL as text", () => {
+    const imeta = parseImeta([["imeta", "url https://example.com/a.png", "m video/3gpp"]]);
+    expect(splitBodyText("look https://example.com/a.png now", imeta)).toEqual([
+      { type: "text", text: "look example.com/a.png now" },
     ]);
   });
 
@@ -890,6 +983,7 @@ describe("parseImeta (NIP-92)", () => {
       [
         "imeta",
         "url https://example.com/a.png",
+        "m image/png",
         "dim 400x300",
         "alt a cat",
         "fallback https://example.com/b.png",
@@ -897,6 +991,7 @@ describe("parseImeta (NIP-92)", () => {
       ],
     ]);
     expect(map.get("https://example.com/a.png")).toEqual({
+      mime: "image/png",
       width: 400,
       height: 300,
       alt: "a cat",
@@ -953,6 +1048,65 @@ describe("parseImeta (NIP-92)", () => {
     });
     const empty = parseImeta([["imeta", "url https://example.com/a.png", "alt "]]);
     expect(empty.get("https://example.com/a.png")).toEqual({ fallbacks: [] });
+  });
+
+  it("normalizes the mime type and lets the last valid one win", () => {
+    const map = parseImeta([
+      ["imeta", "url https://example.com/blob", "m VIDEO/MP4", "m Image/PNG; charset=binary"],
+    ]);
+    expect(map.get("https://example.com/blob")?.mime).toBe("image/png");
+  });
+
+  it("trims before mime parameters and keeps a valid mime after a malformed one", () => {
+    const map = parseImeta([
+      ["imeta", "url https://example.com/blob", "m image/png ; charset=binary", "m bogus"],
+    ]);
+    expect(map.get("https://example.com/blob")?.mime).toBe("image/png");
+  });
+
+  it("keeps mime types with token punctuation", () => {
+    const map = parseImeta([
+      ["imeta", "url https://example.com/blob", "m image/vnd.example-test+png_!#$&^x"],
+    ]);
+    expect(map.get("https://example.com/blob")?.mime).toBe("image/vnd.example-test+png_!#$&^x");
+  });
+
+  it("accepts an uppercase scheme and canonicalizes the key", () => {
+    const map = parseImeta([
+      [
+        "imeta",
+        "url HTTPS://EXAMPLE.com:443/blob#part",
+        "m image/png",
+        "fallback HTTPS://example.com/fallback.png",
+      ],
+    ]);
+    expect([...map.keys()]).toEqual(["https://example.com/blob"]);
+    expect(map.get("https://example.com/blob")?.fallbacks).toEqual([
+      "HTTPS://example.com/fallback.png",
+    ]);
+  });
+
+  it("keys imeta by canonical URL and keeps the first canonical duplicate", () => {
+    const map = parseImeta([
+      ["imeta", "url https://EXAMPLE.com:443/blob#part", "m video/mp4"],
+      ["imeta", "url https://example.com/blob", "m image/png"],
+    ]);
+    expect([...map.keys()]).toEqual(["https://example.com/blob"]);
+    expect(map.get("https://example.com/blob")?.mime).toBe("video/mp4");
+  });
+
+  it("ignores a malformed mime type", () => {
+    for (const mime of [
+      "image",
+      "image/",
+      "/png",
+      "image / png",
+      "image/png/extra",
+      "image/-png",
+    ]) {
+      const map = parseImeta([["imeta", "url https://example.com/a.png", `m ${mime}`]]);
+      expect(map.get("https://example.com/a.png")).toEqual({ fallbacks: [] });
+    }
   });
 
   it("does not let a spaceless field shadow the url", () => {
@@ -1132,7 +1286,7 @@ describe("text mutation-gap coverage", () => {
 
 describe("text mutation-gap coverage (image set and imeta precedence)", () => {
   it("treats every supported image extension as an image", () => {
-    for (const ext of ["png", "jpg", "jpeg", "gif", "webp", "avif"]) {
+    for (const ext of ["png", "apng", "jpg", "jpeg", "gif", "webp", "avif"]) {
       expect(splitBodyText(`see https://a.example/b.${ext}`)).toEqual([
         { type: "text", text: "see " },
         { type: "image", url: `https://a.example/b.${ext}` },
@@ -1146,6 +1300,68 @@ describe("text mutation-gap coverage (image set and imeta precedence)", () => {
     ]);
     expect(map.size).toBe(1);
     expect(map.has("https://a.example/2.png")).toBe(true);
+  });
+});
+
+describe("isHttpUrl", () => {
+  it("accepts http and https regardless of scheme case", () => {
+    expect(isHttpUrl("https://example.com/a.png")).toBe(true);
+    expect(isHttpUrl("HTTPS://example.com/a.png")).toBe(true);
+    expect(isHttpUrl("http://example.com/a.png")).toBe(true);
+    expect(isHttpUrl("HTTP://example.com/a.png")).toBe(true);
+  });
+
+  it("rejects other schemes and non-strings", () => {
+    expect(isHttpUrl("ftp://example.com/a.png")).toBe(false);
+    expect(isHttpUrl("https:/example.com/a.png")).toBe(false);
+    expect(isHttpUrl("httpsx://example.com/a.png")).toBe(false);
+    expect(isHttpUrl(undefined)).toBe(false);
+    expect(isHttpUrl(42)).toBe(false);
+  });
+});
+
+describe("mediaUrlKey", () => {
+  it("normalizes scheme, host, default port and fragment", () => {
+    expect(mediaUrlKey("HTTPS://EXAMPLE.com:443/Blob#part")).toBe("https://example.com/Blob");
+  });
+
+  it("keeps query and path case distinct", () => {
+    expect(mediaUrlKey("https://example.com/a.png?w=100")).toBe("https://example.com/a.png?w=100");
+    expect(mediaUrlKey("https://example.com/A.png")).not.toBe(
+      mediaUrlKey("https://example.com/a.png"),
+    );
+  });
+
+  it("returns an unparseable URL unchanged", () => {
+    expect(mediaUrlKey("not a url")).toBe("not a url");
+  });
+});
+
+describe("isImetaImage", () => {
+  it("accepts every supported image mime type without an extension", () => {
+    for (const mime of [
+      "image/png",
+      "image/apng",
+      "image/jpeg",
+      "image/gif",
+      "image/webp",
+      "image/avif",
+    ]) {
+      expect(isImetaImage("https://example.com/blob", { mime, fallbacks: [] })).toBe(true);
+    }
+  });
+
+  it("rejects video and other non-image mime types", () => {
+    for (const mime of ["video/mp4", "audio/mpeg", "image/svg+xml", "image/tiff"]) {
+      expect(isImetaImage("https://example.com/a.png", { mime, fallbacks: [] })).toBe(false);
+    }
+  });
+
+  it("falls back to the URL extension without a mime type", () => {
+    expect(isImetaImage("https://example.com/a.png", { fallbacks: [] })).toBe(true);
+    expect(isImetaImage("https://example.com/a.png#part", { fallbacks: [] })).toBe(true);
+    expect(isImetaImage("https://example.com/blob", { fallbacks: [] })).toBe(false);
+    expect(isImetaImage("https://example.com/a.mp4", { fallbacks: [] })).toBe(false);
   });
 });
 
