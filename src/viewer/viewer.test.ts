@@ -249,6 +249,7 @@ defineHost({
   settingsStore: localSettingsStore,
   hasStorage: true,
   syncClear: true,
+  ownsShellCache: true,
   login: officialLogin,
   pubkeyStore,
   onClear: officialClear,

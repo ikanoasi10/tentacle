@@ -32,7 +32,7 @@ function visit(name) {
     name: pkg.name ?? name,
     version: pkg.version ?? "",
     license: licenseName(pkg),
-    text: licenseText(dir),
+    text: licenseText(dir) || licenseName(pkg),
   });
   Object.keys(pkg.dependencies ?? {}).forEach(visit);
 }
