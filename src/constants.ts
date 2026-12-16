@@ -45,6 +45,7 @@ export const NPUB_PREFIX_LEN = 12;
 export const NPUB_SUFFIX_LEN = 4;
 export const HEX_PREFIX_LEN = 8;
 export const PROFILE_TTL_MS = 24 * 3600 * 1000;
+export const AUTHOR_LIST_FRESH_MS = 7 * 24 * 3600 * 1000;
 export const REVALIDATE_INTERVAL_MS = 5000;
 export const REVALIDATE_SESSION_CAP = 300;
 export const MISS_TTL_MS = 6 * 3600 * 1000;

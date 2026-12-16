@@ -1,10 +1,82 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { PoolLike } from "../../core/pool";
 import type { ProfileStore, RelayListStore } from "../../core/stores";
+import type { NostrEvent } from "../../types";
 import { ProfileControl } from "./profiles";
+
+const outbox = vi.hoisted(() => ({
+  listEv: null as NostrEvent | null,
+}));
+
+vi.mock("../../core/query", () => ({
+  fetchProfilesViaOutbox: async (
+    _bootstrap: string[],
+    _pubkeys: string[],
+    _onProfile: (ev: NostrEvent) => void,
+    _cachedLists: unknown,
+    onList?: (ev: NostrEvent) => void,
+  ) => {
+    if (outbox.listEv) onList?.(outbox.listEv);
+    return { lists: 1, profiles: 0 };
+  },
+}));
 
 beforeAll(() => {
   (globalThis as unknown as { window: unknown }).window = globalThis;
+});
+
+describe("ProfileControl relay list notification", () => {
+  it("notifies on cache load and on outbox arrival", async () => {
+    const pk = "a".repeat(64);
+    const rec = {
+      pubkey: pk,
+      relays: ["wss://w1.example.com"],
+      createdAt: 100,
+      eventId: "ev-old",
+      fetchedAt: Date.now() - 8 * 24 * 3600 * 1000,
+    };
+    outbox.listEv = {
+      id: "ev-new",
+      pubkey: pk,
+      created_at: 200,
+      kind: 10002,
+      tags: [["r", "wss://w1.example.com"]],
+      content: "",
+      sig: "s",
+    };
+    const notified: string[] = [];
+    const put = vi.fn();
+    const control = new ProfileControl({
+      profiles: {
+        get: () => ({
+          pubkey: pk,
+          name: "Alice",
+          createdAt: 100,
+          eventId: "ev-p",
+          fetchedAt: Date.now(),
+        }),
+        load: async () => undefined,
+        missAt: async () => undefined,
+      } as unknown as ProfileStore,
+      relayLists: {
+        get: () => rec,
+        load: async () => rec,
+        put,
+      } as unknown as RelayListStore,
+      pool: () => ({ wantProfiles: () => {} }) as unknown as PoolLike,
+      directProfileFetch: () => true,
+      relays: () => ["wss://r0.example.com"],
+      onRelayList: (pubkey) => notified.push(pubkey),
+    });
+    try {
+      await control.ensure(pk);
+      await vi.waitFor(() => expect(notified).toEqual([pk, pk]), { timeout: 5000, interval: 50 });
+      expect(put).toHaveBeenCalledWith(outbox.listEv);
+    } finally {
+      outbox.listEv = null;
+      control.stop();
+    }
+  });
 });
 
 describe("ProfileControl drainAwaiting", () => {

@@ -442,9 +442,11 @@ export class CardStage {
   extraCopy(id: string, relay: string) {
     const card = this.cards.get(id);
     if (card && !isExiting(card) && !card.deliveredBy.has(relay)) {
+      this.refreshAuthorSet(card);
       this.dropDeclared(card, relay);
       card.deliveredBy.add(relay);
       this.drawEdgesFor(card, true);
+      this.drawDeclaredFor(card);
       if (this.focusCard === card) this.syncMarks();
       const f = footerSpan(card);
       if (f) f.textContent = foundText(card.deliveredBy);
@@ -855,17 +857,29 @@ export class CardStage {
   authorListUpdated(pubkey: string) {
     this.cards.forEach((card) => {
       if (card.pubkey !== pubkey || isExiting(card)) return;
-      card.authorSet = this.deps.authorRelays(pubkey);
-      card.deliveredBy.forEach((url) => {
-        this.edgeEl(card.id, url)?.classList.toggle("weak", this.weakFor(card, url));
-      });
+      this.refreshAuthorSet(card);
       this.drawDeclaredFor(card);
+    });
+  }
+
+  private refreshAuthorSet(card: CardState) {
+    card.authorSet = this.deps.authorRelays(card.pubkey);
+    [...card.declared].forEach((url) => {
+      const key = normalizeRelayUrl(url) ?? url;
+      const declared = [...(card.authorSet ?? [])].some((u) => (normalizeRelayUrl(u) ?? u) === key);
+      if (declared) return;
+      card.declared.delete(url);
+      this.removeEdge(card.id, url);
+    });
+    card.deliveredBy.forEach((url) => {
+      this.edgeEl(card.id, url)?.classList.toggle("weak", this.weakFor(card, url));
     });
   }
 
   ownRelaysChanged() {
     this.cards.forEach((card) => {
       if (isExiting(card)) return;
+      this.refreshAuthorSet(card);
       const own = new Set([...this.deps.ownRelays()].map((u) => normalizeRelayUrl(u) ?? u));
       [...card.declared].forEach((url) => {
         if (own.has(normalizeRelayUrl(url) ?? url)) return;

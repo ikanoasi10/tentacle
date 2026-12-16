@@ -1,4 +1,5 @@
 import {
+  AUTHOR_LIST_FRESH_MS,
   CACHE_RETENTION_MS,
   DB_NAME,
   DB_VERSION,
@@ -66,6 +67,16 @@ export interface StoredRelayList {
   eventId: string;
   fetchedAt: number;
   expiresAt?: number;
+}
+
+export function authorRelaysForLines(
+  rec: StoredRelayList | undefined,
+  now: number,
+): Set<string> | null {
+  if (!rec) return null;
+  const age = now - rec.fetchedAt;
+  if (!(age >= 0 && age <= AUTHOR_LIST_FRESH_MS)) return null;
+  return new Set(rec.relays);
 }
 
 export function cacheKeysToPrune(
@@ -192,6 +203,7 @@ abstract class BaseStore {
 }
 
 export class RelayListStore extends BaseStore {
+  onUpdate: (pubkey: string) => void = () => {};
   private mem = new Map<string, StoredRelayList>();
 
   get(pubkey: string): StoredRelayList | undefined {
@@ -240,7 +252,9 @@ export class RelayListStore extends BaseStore {
     if (this.suspended) return;
     if (ev.kind !== 10002) return;
     if (isExpiredAt(ev, Date.now() / 1000)) return;
-    if (!isNewerReplaceable(ev, this.get(ev.pubkey))) return;
+    const memCur = this.get(ev.pubkey);
+    const sameVersion = !!memCur && ev.id === memCur.eventId && ev.created_at === memCur.createdAt;
+    if (!isNewerReplaceable(ev, memCur) && !sameVersion) return;
     const generation = this.generation;
     const rec = relayListFromEvent(ev, Date.now());
     this.mem.set(ev.pubkey, rec);
@@ -258,12 +272,14 @@ export class RelayListStore extends BaseStore {
             rawCur && !recordExpired(rawCur)
               ? { ...rawCur, expiresAt: validExpiresAt(rawCur.expiresAt) }
               : undefined;
-          if (isNewerReplaceable(ev, cur)) {
+          const sameStored = !!cur && ev.id === cur.eventId && ev.created_at === cur.createdAt;
+          if (isNewerReplaceable(ev, cur) || sameStored) {
             store.put(rec);
             pruneStoreInTx<StoredRelayList>(store, (r) => r.fetchedAt ?? 0, CACHE_RETENTION_MS);
           } else if (cur) {
             this.mem.set(ev.pubkey, cur);
             trimMem(this.mem, (r) => r.fetchedAt);
+            this.onUpdate(ev.pubkey);
           }
         };
       } catch {}

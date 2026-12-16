@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ProfileStore,
   RelayListStore,
+  authorRelaysForLines,
   cacheKeysToPrune,
   isNewerReplaceable,
   normalizedRelayUrls,
@@ -36,6 +37,41 @@ describe("isNewerReplaceable (NIP-01 replaceable rule)", () => {
     expect(isNewerReplaceable({ created_at: 2, id: "b" }, { createdAt: 2, eventId: "a" })).toBe(
       false,
     );
+  });
+});
+
+describe("authorRelaysForLines", () => {
+  const rec = (fetchedAt: number, relays = ["wss://w1.example.com"]) => ({
+    pubkey: "pk",
+    relays,
+    createdAt: 100,
+    eventId: "ev-l",
+    fetchedAt,
+  });
+  const now = 1_700_000_000_000;
+  const sevenDays = 7 * 24 * 3600 * 1000;
+
+  it("returns the write relays of a list fetched within 7 days", () => {
+    expect(authorRelaysForLines(rec(now), now)).toEqual(new Set(["wss://w1.example.com"]));
+    expect(authorRelaysForLines(rec(now - sevenDays), now)).toEqual(
+      new Set(["wss://w1.example.com"]),
+    );
+  });
+
+  it("treats a list fetched more than 7 days ago as unknown", () => {
+    expect(authorRelaysForLines(rec(now - sevenDays - 1), now)).toBeNull();
+    expect(authorRelaysForLines(rec(0), now)).toBeNull();
+  });
+
+  it("treats a missing list or an unusable fetchedAt as unknown", () => {
+    expect(authorRelaysForLines(undefined, now)).toBeNull();
+    expect(authorRelaysForLines(rec(Number.NaN), now)).toBeNull();
+    expect(authorRelaysForLines(rec(now + 1), now)).toBeNull();
+    expect(authorRelaysForLines(rec(Number.POSITIVE_INFINITY), now)).toBeNull();
+  });
+
+  it("keeps a fresh empty list known, so every delivered edge is weak", () => {
+    expect(authorRelaysForLines(rec(now, []), now)).toEqual(new Set());
   });
 });
 
@@ -320,6 +356,133 @@ describe("RelayListStore IndexedDB round-trip", () => {
     await vi.waitFor(() => expect(b.get("rt-old-list")?.relays).toEqual(["wss://new.example.com"]));
     const c = new RelayListStore();
     expect((await c.load("rt-old-list"))?.relays).toEqual(["wss://new.example.com"]);
+  });
+
+  it("refreshes fetchedAt when the same list version is fetched again", async () => {
+    const start = Date.now();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(start);
+    try {
+      const store = new RelayListStore();
+      const ev = listEv("rt-refetch", "ev-l", 100, [["r", "wss://w1.example.com"]]);
+      store.put(ev);
+      await flush();
+      const eightDays = 8 * 24 * 3600 * 1000;
+      expect(authorRelaysForLines(store.get("rt-refetch"), start + eightDays)).toBeNull();
+      nowSpy.mockReturnValue(start + eightDays);
+      store.put(ev);
+      expect(store.get("rt-refetch")?.fetchedAt).toBe(start + eightDays);
+      expect(authorRelaysForLines(store.get("rt-refetch"), start + eightDays)).toEqual(
+        new Set(["wss://w1.example.com"]),
+      );
+      await vi.waitFor(async () =>
+        expect((await new RelayListStore().load("rt-refetch"))?.fetchedAt).toBe(start + eightDays),
+      );
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("does not refresh fetchedAt when an older list version arrives again", async () => {
+    const start = Date.now();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(start);
+    try {
+      const store = new RelayListStore();
+      store.put(listEv("rt-older", "ev-new", 200, [["r", "wss://new.example.com"]]));
+      await flush();
+      nowSpy.mockReturnValue(start + 8 * 24 * 3600 * 1000);
+      store.put(listEv("rt-older", "ev-old", 100, [["r", "wss://old.example.com"]]));
+      expect(store.get("rt-older")?.fetchedAt).toBe(start);
+      expect(store.get("rt-older")?.relays).toEqual(["wss://new.example.com"]);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("does not treat a different version as the same version in memory", async () => {
+    const start = Date.now();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(start);
+    try {
+      const store = new RelayListStore();
+      store.put(listEv("rt-version", "ev-a", 200, [["r", "wss://new.example.com"]]));
+      await flush();
+      nowSpy.mockReturnValue(start + 8 * 24 * 3600 * 1000);
+      store.put(listEv("rt-version", "ev-a", 100, [["r", "wss://old.example.com"]]));
+      expect(store.get("rt-version")?.fetchedAt).toBe(start);
+      expect(store.get("rt-version")?.relays).toEqual(["wss://new.example.com"]);
+      store.put(listEv("rt-version", "ev-b", 200, [["r", "wss://other.example.com"]]));
+      expect(store.get("rt-version")?.fetchedAt).toBe(start);
+      expect(store.get("rt-version")?.relays).toEqual(["wss://new.example.com"]);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("refreshes the stored fetchedAt when a fresh instance refetches the same version", async () => {
+    const start = Date.now();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(start);
+    try {
+      const ev = listEv("rt-refetch-db", "ev-l", 100, [["r", "wss://w1.example.com"]]);
+      new RelayListStore().put(ev);
+      await vi.waitFor(async () =>
+        expect((await new RelayListStore().load("rt-refetch-db"))?.fetchedAt).toBe(start),
+      );
+      const later = start + 8 * 24 * 3600 * 1000;
+      nowSpy.mockReturnValue(later);
+      const fresh = new RelayListStore();
+      fresh.put(ev);
+      await vi.waitFor(() => expect(fresh.get("rt-refetch-db")?.fetchedAt).toBe(later));
+      await vi.waitFor(async () =>
+        expect((await new RelayListStore().load("rt-refetch-db"))?.fetchedAt).toBe(later),
+      );
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("does not let a different version overwrite the stored list from a fresh instance", async () => {
+    const start = Date.now();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(start);
+    try {
+      new RelayListStore().put(
+        listEv("rt-version-db", "ev-a", 200, [["r", "wss://new.example.com"]]),
+      );
+      await vi.waitFor(async () =>
+        expect((await new RelayListStore().load("rt-version-db"))?.relays).toEqual([
+          "wss://new.example.com",
+        ]),
+      );
+      nowSpy.mockReturnValue(start + 8 * 24 * 3600 * 1000);
+      const older = new RelayListStore();
+      older.put(listEv("rt-version-db", "ev-a", 100, [["r", "wss://old.example.com"]]));
+      await vi.waitFor(() =>
+        expect(older.get("rt-version-db")?.relays).toEqual(["wss://new.example.com"]),
+      );
+      expect(older.get("rt-version-db")?.fetchedAt).toBe(start);
+      const tieLoser = new RelayListStore();
+      tieLoser.put(listEv("rt-version-db", "ev-b", 200, [["r", "wss://other.example.com"]]));
+      await vi.waitFor(() =>
+        expect(tieLoser.get("rt-version-db")?.relays).toEqual(["wss://new.example.com"]),
+      );
+      expect(tieLoser.get("rt-version-db")?.fetchedAt).toBe(start);
+      expect((await new RelayListStore().load("rt-version-db"))?.fetchedAt).toBe(start);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("notifies when the stored list reverts a superseded put in memory", async () => {
+    new RelayListStore().put(listEv("rt-revert", "ev-new", 200, [["r", "wss://new.example.com"]]));
+    await vi.waitFor(async () =>
+      expect((await new RelayListStore().load("rt-revert"))?.relays).toEqual([
+        "wss://new.example.com",
+      ]),
+    );
+    const fresh = new RelayListStore();
+    const updates: string[] = [];
+    fresh.onUpdate = (pubkey) => updates.push(pubkey);
+    fresh.put(listEv("rt-revert", "ev-old", 100, [["r", "wss://old.example.com"]]));
+    await vi.waitFor(() => expect(updates).toEqual(["rt-revert"]));
+    expect(fresh.get("rt-revert")?.relays).toEqual(["wss://new.example.com"]);
   });
 
   it("ignores events that are not kind:10002", () => {

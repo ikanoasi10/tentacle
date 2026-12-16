@@ -33,7 +33,7 @@ import {
   type HostConfig,
   type RelayEntry,
 } from "./settings";
-import { ProfileStore, RelayListStore } from "../core/stores";
+import { ProfileStore, RelayListStore, authorRelaysForLines } from "../core/stores";
 import { normalizeRelayUrl, parsePubkey } from "../core/text";
 import { BombControl } from "./bomb/bomb";
 import { browserFlavor } from "./browser-flavor";
@@ -89,6 +89,7 @@ export class TentacleViewer extends HTMLElement {
     pool: () => this.pool,
     directProfileFetch: () => !this.flavor.hosted && !this.host.relays,
     relays: () => onRelays(this.settings),
+    onRelayList: (pubkey) => this.wired?.cardStage.authorListUpdated(pubkey),
   });
   private panel: SettingsPanel;
   private identity: IdentityControl;
@@ -151,6 +152,7 @@ export class TentacleViewer extends HTMLElement {
       this.pool.setRelays(urls);
       this.aggregator.removeRelay(url);
       this.cardStage.removeRelay(url);
+      this.cardStage.ownRelaysChanged();
       this.empty.update();
       this.buzz.sync();
     },
@@ -241,6 +243,7 @@ export class TentacleViewer extends HTMLElement {
       retainAuthors: (authors) => this.cardStage.retainAuthors(authors),
       dropBacklog: () => this.aggregator.dropBacklog(),
       onImportBusy: (busy) => this.loader.setBusy(busy),
+      onRelayList: (pubkey) => this.wired?.cardStage.authorListUpdated(pubkey),
       hosted: () => this.flavor.hosted,
       relaysFixed: () => !!this.host.relays,
       followAvailable: () => followAvailable(this.settings, this.showLogin),
@@ -722,10 +725,7 @@ export class TentacleViewer extends HTMLElement {
       svg,
       profiles: this.profiles,
       aggregator: this.aggregator,
-      authorRelays: (pubkey) => {
-        const rec = this.relayLists.get(pubkey);
-        return rec ? new Set(rec.relays) : null;
-      },
+      authorRelays: (pubkey) => authorRelaysForLines(this.relayLists.get(pubkey), Date.now()),
       ownRelays: () => new Set(onRelays(this.settings)),
       dataSaver: () => !!this.settings.dataSaver,
       nodeCenter: (url) => this.nodeControl.center(url),
@@ -961,10 +961,10 @@ export class TentacleViewer extends HTMLElement {
     };
     this.pool.onRelayList = (ev) => {
       this.identity.applyRelayList(ev);
-      this.cardStage.authorListUpdated(ev.pubkey);
     };
     this.pool.onContacts = (ev) => this.identity.applyContacts(ev);
     this.profiles.onUpdate = (pubkey, p) => this.cardStage.fillAuthor(pubkey, p.name, p.picture);
+    this.relayLists.onUpdate = (pubkey) => this.cardStage.authorListUpdated(pubkey);
     this.pool.onEvent = (ev, relay) => {
       if (this.buzz.active()) return;
       this.aggregator.push(ev, relay);

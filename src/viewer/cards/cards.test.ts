@@ -734,6 +734,109 @@ describe("CardStage declared (dotted) edges", () => {
     }
   });
 
+  it("removes dotted edges and weak marks when the author's list becomes unknown", async () => {
+    let list: ReadonlySet<string> | null = new Set([A, C]);
+    const { root, stage_, restore } = setup(
+      () => list,
+      () => new Set([A, B, C]),
+    );
+    try {
+      stage_.show(item("evt-stale", "pk-author", [A, B]));
+      await waitFor(() => root.querySelectorAll("svg.edges path").length === 3);
+      expect(root.querySelector(`path[data-relay="${B}"]`)?.classList.contains("weak")).toBe(true);
+      expect(root.querySelector(`path[data-relay="${C}"]`)?.classList.contains("dotted")).toBe(
+        true,
+      );
+      list = null;
+      stage_.authorListUpdated("pk-author");
+      await waitFor(() => root.querySelectorAll("svg.edges path").length === 2);
+      expect(root.querySelectorAll("svg.edges path.dotted").length).toBe(0);
+      expect(root.querySelectorAll("svg.edges path.weak").length).toBe(0);
+    } finally {
+      restore();
+    }
+  });
+
+  it("drops only the dotted edge when the author's list shrinks", async () => {
+    let list: ReadonlySet<string> | null = new Set([A, C]);
+    const { root, stage_, restore } = setup(
+      () => list,
+      () => new Set([A, B, C]),
+    );
+    try {
+      stage_.show(item("evt-list-shrink", "pk-author", [A, B]));
+      await waitFor(() => root.querySelectorAll("svg.edges path").length === 3);
+      list = new Set([A]);
+      stage_.authorListUpdated("pk-author");
+      await waitFor(() => root.querySelectorAll("svg.edges path").length === 2);
+      expect(root.querySelectorAll("svg.edges path.dotted").length).toBe(0);
+      expect(root.querySelector(`path[data-relay="${B}"]`)?.classList.contains("weak")).toBe(true);
+    } finally {
+      restore();
+    }
+  });
+
+  it("re-evaluates the author's list when the viewer's own relays change", async () => {
+    let list: ReadonlySet<string> | null = new Set([A, C]);
+    let own: ReadonlySet<string> = new Set([A, B]);
+    const { root, stage_, restore } = setup(
+      () => list,
+      () => own,
+    );
+    try {
+      stage_.show(item("evt-own-reeval", "pk-author", [A, B]));
+      await waitFor(() => root.querySelectorAll("svg.edges path").length === 2);
+      expect(root.querySelector(`path[data-relay="${B}"]`)?.classList.contains("weak")).toBe(true);
+      list = null;
+      own = new Set([A, B, C]);
+      stage_.ownRelaysChanged();
+      await waitFor(() => root.querySelectorAll("svg.edges path.weak").length === 0);
+      expect(root.querySelectorAll("svg.edges path").length).toBe(2);
+      expect(root.querySelectorAll("svg.edges path.dotted").length).toBe(0);
+    } finally {
+      restore();
+    }
+  });
+
+  it("re-evaluates the author's list when a late copy arrives", async () => {
+    let list: ReadonlySet<string> | null = new Set([A]);
+    const { root, stage_, restore } = setup(
+      () => list,
+      () => new Set([A, B]),
+    );
+    try {
+      stage_.show(item("evt-late-reeval", "pk-author", [A]));
+      await waitFor(() => root.querySelectorAll("svg.edges path").length === 1);
+      list = null;
+      stage_.extraCopy("evt-late-reeval", B);
+      await waitFor(() => root.querySelectorAll("svg.edges path").length === 2);
+      expect(root.querySelector(`path[data-relay="${B}"]`)?.classList.contains("weak")).toBe(false);
+    } finally {
+      restore();
+    }
+  });
+
+  it("draws dotted edges on a late copy when the author's list became known", async () => {
+    let list: ReadonlySet<string> | null = null;
+    const { root, stage_, restore } = setup(
+      () => list,
+      () => new Set([A, B, C]),
+    );
+    try {
+      stage_.show(item("evt-late-known", "pk-author", [A]));
+      await waitFor(() => root.querySelectorAll("svg.edges path").length === 1);
+      list = new Set([A, C]);
+      stage_.extraCopy("evt-late-known", B);
+      await waitFor(() => root.querySelectorAll("svg.edges path").length === 3);
+      expect(root.querySelector(`path[data-relay="${B}"]`)?.classList.contains("weak")).toBe(true);
+      expect(root.querySelector(`path[data-relay="${C}"]`)?.classList.contains("dotted")).toBe(
+        true,
+      );
+    } finally {
+      restore();
+    }
+  });
+
   it("upgrades a dotted edge to solid when the relay delivers late", async () => {
     const { root, stage_, restore } = setup(
       () => new Set([A, C]),
