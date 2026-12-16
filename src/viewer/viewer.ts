@@ -142,6 +142,8 @@ export class TentacleViewer extends HTMLElement {
   private saverSeen = false;
   private busySources = new Set<string>();
   private bootDoneEmitted = false;
+  private relaysFromProperty = false;
+  private reflectingRelays = false;
   private appliedTokens: string[] = [];
   private mq: MediaQueryList | null = null;
   private onMqChange = () => this.resolveTheme();
@@ -207,16 +209,19 @@ export class TentacleViewer extends HTMLElement {
       return;
     }
     const entries = [...new Set(urls as string[])].map((url) => ({ url, on: true }));
+    this.relaysFromProperty = true;
     if (this.invalid) {
       this.settings.relays = entries;
       if (this.isConnected && !this.invalidAttributes().length) {
         this.invalid = false;
         this.connectedCallback();
       }
-      return;
-    }
-    if (this.live) this.replaceRelaySet(entries);
+    } else if (this.live) this.replaceRelaySet(entries);
     else this.settings.relays = entries;
+    this.reflectingRelays = true;
+    if (entries.some((entry) => entry.url.includes(","))) this.removeAttribute("relays");
+    else this.setAttribute("relays", entries.map((entry) => entry.url).join(","));
+    this.reflectingRelays = false;
   }
 
   closeAbout() {
@@ -384,6 +389,7 @@ export class TentacleViewer extends HTMLElement {
     this.settings.dataSaver = this.hasAttribute("data-saver") ? true : undefined;
     const relaysAttr = this.getAttribute("relays");
     if (relaysAttr !== null) this.settings.relays = parseRelaysAttribute(relaysAttr) ?? [];
+    else if (!this.relaysFromProperty) this.settings.relays = [];
     const pk = parsePubkeyAttribute(this.getAttribute("pubkey"));
     if ((pk ?? undefined) !== this.settings.pubkey) {
       this.identity.reset();
@@ -465,6 +471,8 @@ export class TentacleViewer extends HTMLElement {
       return;
     }
     if (name === "relays") {
+      if (this.reflectingRelays) return;
+      this.relaysFromProperty = false;
       this.replaceRelaySet(parseRelaysAttribute(newValue) ?? []);
       return;
     }
