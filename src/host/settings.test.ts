@@ -367,3 +367,38 @@ describe("localSettingsStore", () => {
     expect(load()).toEqual({ relays: [], positions: {} });
   });
 });
+
+describe("parseSettings shape guards", () => {
+  it("rejects relay entries that are not objects with string url and boolean on", () => {
+    for (const relays of [
+      [null],
+      ["wss://r.example.com"],
+      [{ url: 1, on: true }],
+      [{ url: "wss://r.example.com", on: "yes" }],
+    ]) {
+      expect(parseSettings(JSON.stringify({ relays, positions: {} })).settings).toEqual(
+        emptySettings(),
+      );
+    }
+  });
+
+  it("drops positions that are not objects with finite coordinates", () => {
+    const parsed = parseSettings(
+      JSON.stringify({
+        relays: [{ url: "wss://r.example.com", on: true }],
+        positions: {
+          "wss://r.example.com": { x: 0.5, y: 0.25 },
+          "wss://a.example.com": null,
+          "wss://b.example.com": "here",
+          "wss://c.example.com": { x: "0.5", y: 0.25 },
+        },
+      }),
+    );
+    expect(parsed.settings.positions).toEqual({ "wss://r.example.com": { x: 0.5, y: 0.25 } });
+    for (const positions of [null, "here", 1]) {
+      expect(
+        parseSettings(JSON.stringify({ relays: [], positions })).settings.positions,
+      ).toEqual({});
+    }
+  });
+});
