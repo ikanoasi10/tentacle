@@ -106,6 +106,35 @@ describe("napplet storage bridge", () => {
     expect(localStorage.getItem("tentacle-settings")).toBe("{}");
   });
 
+  it("warns when writing or removing the shell copy fails", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const storage: NappletStorage = {
+      getItem: () => Promise.resolve(null),
+      setItem: () => Promise.reject(new Error("full")),
+      removeItem: () => Promise.reject(new Error("gone")),
+      keys: () => Promise.resolve([]),
+    };
+    try {
+      await installNappletStorage(storage);
+      localStorage.setItem("tentacle-settings", "{}");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(warn).toHaveBeenCalledWith(
+        "tentacle-viewer: failed to save settings",
+        expect.objectContaining({ message: "full" }),
+      );
+      localStorage.removeItem("tentacle-settings");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(warn).toHaveBeenCalledWith(
+        "tentacle-viewer: failed to save settings",
+        expect.objectContaining({ message: "gone" }),
+      );
+      expect(warn).toHaveBeenCalledTimes(2);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("still installs a working store when the seed read fails", async () => {
     const storage: NappletStorage = {
       getItem: () => Promise.reject(new Error("no")),

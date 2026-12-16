@@ -1044,7 +1044,9 @@ describe("one viewer per page", () => {
     expect(second.shadowRoot!.innerHTML).toBe("");
     second.setAttribute("relays", "wss://x.example.com");
     expect(FakeWS.instances.length).toBe(socketsBefore);
-    expect(warn).toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      "tentacle-viewer: only one viewer per page; this element stays inert",
+    );
     warn.mockRestore();
     el.remove();
     const third = await mount();
@@ -1237,6 +1239,29 @@ describe("dynamic host attributes", () => {
       el.remove();
     } finally {
       error.mockRestore();
+    }
+  });
+});
+
+describe("settings save failure", () => {
+  it("warns when settings cannot be saved and keeps working in memory", async () => {
+    const { el } = await mount();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    try {
+      el.relayControl.add("wss://new.example.com", true);
+      await flush();
+      expect(warn).toHaveBeenCalledWith(
+        "tentacle-viewer: failed to save settings",
+        expect.objectContaining({ message: "quota" }),
+      );
+      expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(2);
+    } finally {
+      setItem.mockRestore();
+      warn.mockRestore();
+      el.remove();
     }
   });
 });
@@ -2017,6 +2042,35 @@ describe("TentacleViewer key modes and events", () => {
     ]);
     changes.stop();
     el.remove();
+  });
+
+  it("warns for an invalid pubkey attribute and treats it as no key set", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const el = await mountKey({ pubkey: "not-a-key" });
+      expect(accountHidden(el)).toBe(true);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        "tentacle-viewer: invalid pubkey attribute value; treated as no public key set",
+      );
+      el.setAttribute("pubkey", "also-not-a-key");
+      await flush();
+      expect(accountHidden(el)).toBe(true);
+      expect(warn).toHaveBeenCalledTimes(2);
+      el.setAttribute("pubkey", "  ");
+      await flush();
+      const attr = makeAuthor();
+      el.setAttribute("pubkey", attr.pk);
+      await flush();
+      expect(keyColor(el)).toBe(rgbOf(attr.pk));
+      el.removeAttribute("pubkey");
+      await flush();
+      expect(accountHidden(el)).toBe(true);
+      expect(warn).toHaveBeenCalledTimes(2);
+      el.remove();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("removing the attribute while disconnected clears its key on reconnect", async () => {

@@ -73,6 +73,14 @@ function cloneRelays(relays: RelayEntry[]): RelayEntry[] {
   return relays.map((r) => ({ ...r }));
 }
 
+function parsePubkeyAttribute(value: string | null): string | null {
+  if (!value || value.trim() === "") return null;
+  const pk = parsePubkey(value);
+  if (!pk)
+    console.warn("tentacle-viewer: invalid pubkey attribute value; treated as no public key set");
+  return pk;
+}
+
 export class TentacleViewer extends HTMLElement {
   private root = this.attachShadow({ mode: "open" });
   private settings = loadSettings();
@@ -475,8 +483,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private syncPubkeyAttribute() {
-    const attr = this.getAttribute("pubkey");
-    const pk = attr ? parsePubkey(attr) : null;
+    const pk = parsePubkeyAttribute(this.getAttribute("pubkey"));
     if ((pk ?? undefined) === this.settings.pubkey) return;
     this.identity.reset();
     if (pk) this.settings.pubkey = pk;
@@ -583,7 +590,7 @@ export class TentacleViewer extends HTMLElement {
         this.session.stop();
         this.keyMode = "pubkey";
       }
-      const pk = newValue ? parsePubkey(newValue) : null;
+      const pk = parsePubkeyAttribute(newValue);
       this.applyPubkey(pk);
       this.refreshIdentityUi();
       return;
@@ -671,7 +678,9 @@ export class TentacleViewer extends HTMLElement {
       try {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(persisted));
         this.stored = persisted;
-      } catch {}
+      } catch (error) {
+        console.warn("tentacle-viewer: failed to save settings", error);
+      }
     }
     this.syncLivePlan();
     this.updateReactionTargets();

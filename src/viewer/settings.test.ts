@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { SETTINGS_KEY } from "../constants";
 import {
@@ -186,6 +186,32 @@ describe("legacy pubkey preservation", () => {
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}")).not.toHaveProperty("followees");
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}")).not.toHaveProperty("unknown");
     localStorage.removeItem(SETTINGS_KEY);
+  });
+
+  it("warns and keeps the loaded settings when scrubbing cannot be saved", () => {
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({
+        relays: [{ url: "wss://a.example.com", on: true }],
+        positions: {},
+        unknown: 1,
+      }),
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    try {
+      expect(loadSettings().relays).toEqual([{ url: "wss://a.example.com", on: true }]);
+      expect(warn).toHaveBeenCalledWith(
+        "tentacle-viewer: failed to save settings",
+        expect.objectContaining({ message: "quota" }),
+      );
+    } finally {
+      setItem.mockRestore();
+      warn.mockRestore();
+      localStorage.removeItem(SETTINGS_KEY);
+    }
   });
 
   it("keeps a pre-migration pubkey through an embed save", () => {

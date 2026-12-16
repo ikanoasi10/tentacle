@@ -34,7 +34,9 @@ export async function installNappletStorage(storage: NappletStorage | undefined)
         if (v === null) await storage.removeItem(SETTINGS_KEY);
         else await storage.setItem(SETTINGS_KEY, v);
       })
-      .catch(() => {});
+      .catch((error: unknown) => {
+        console.warn("tentacle-viewer: failed to save settings", error);
+      });
   };
   const persist = (v: string | null) => {
     if (!storage) return;

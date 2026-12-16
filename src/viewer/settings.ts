@@ -96,8 +96,16 @@ export function loadSettings(): Settings {
           "customTheme",
           "dataSaver",
         ]);
-        if (Object.keys(p).some((k) => !known.has(k)))
-          localStorage.setItem(SETTINGS_KEY, JSON.stringify(persistedSettings(loaded, {}, loaded)));
+        if (Object.keys(p).some((k) => !known.has(k))) {
+          try {
+            localStorage.setItem(
+              SETTINGS_KEY,
+              JSON.stringify(persistedSettings(loaded, {}, loaded)),
+            );
+          } catch (error) {
+            console.warn("tentacle-viewer: failed to save settings", error);
+          }
+        }
         return loaded;
       }
     }
