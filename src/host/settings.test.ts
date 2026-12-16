@@ -164,6 +164,9 @@ describe("parseSettings pubkey and positions", () => {
     expect(settings.legacyPubkey).toBeUndefined();
     expect(settings.positions).toEqual({ "wss://a.example.com": { x: 1, y: 2 } });
 
+    expect(parseSettings(JSON.stringify({ relays: [], pubkey: "a".repeat(64) })).scrub).toBe(
+      false,
+    );
     const pk = "a".repeat(64);
     const migrated = parseSettings(JSON.stringify({ relays: [], pubkey: pk })).settings;
     expect(migrated.pubkey).toBeUndefined();
@@ -395,6 +398,7 @@ describe("parseSettings shape guards", () => {
       }),
     );
     expect(parsed.settings.positions).toEqual({ "wss://r.example.com": { x: 0.5, y: 0.25 } });
+    expect(parsed.settings.relays).toEqual([{ url: "wss://r.example.com", on: true }]);
     for (const positions of [null, "here", 1]) {
       expect(parseSettings(JSON.stringify({ relays: [], positions })).settings.positions).toEqual(
         {},
