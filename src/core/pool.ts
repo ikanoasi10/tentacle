@@ -384,7 +384,7 @@ export class RelayPool implements PoolLike {
   }
   private profileSubs = new Map<RelayConnection, { issued: Set<string>; eosed: Set<string> }>();
   private profileTimer: number | undefined;
-  private profilePending = new Map<string, number | undefined>();
+  private profilePending = new Map<string, { at: number; issued: boolean } | undefined>();
   private profileSettleTimer: number | undefined;
 
   onEvent: (ev: NostrEvent, relay: string) => void = () => {};
@@ -436,7 +436,10 @@ export class RelayPool implements PoolLike {
     }, false);
     const overflow = this.profileAuthors.length - PROFILE_AUTHOR_CAP;
     if (overflow > 0) {
-      this.profileAuthors.splice(0, overflow).forEach((old) => this.profileAuthorSet.delete(old));
+      this.profileAuthors.splice(0, overflow).forEach((old) => {
+        this.profileAuthorSet.delete(old);
+        if (this.profilePending.get(old) === undefined) this.profilePending.delete(old);
+      });
     }
     if (changed) {
       this.invalidatePlans();
@@ -505,12 +508,13 @@ export class RelayPool implements PoolLike {
       conn.send(["REQ", subId, { kinds: [KIND_PROFILE], authors: chunk }]),
     );
     const now = Date.now();
-    chunks.forEach(({ chunk }) =>
-      chunk.forEach((pk) => {
-        if (this.profilePending.get(pk) === undefined && this.profilePending.has(pk))
-          this.profilePending.set(pk, now);
-      }),
-    );
+    const issuedAuthors = new Set(chunks.flatMap(({ chunk }) => chunk));
+    [...this.profilePending].forEach(([pk, pending]) => {
+      if (pending === undefined)
+        this.profilePending.set(pk, { at: now, issued: issuedAuthors.has(pk) });
+      else if (!pending.issued && issuedAuthors.has(pk))
+        this.profilePending.set(pk, { at: pending.at, issued: true });
+    });
     this.profileSubs.set(conn, { issued, eosed: new Set() });
     this.scheduleProfileSettleDeadline();
     this.checkProfileSettled();
@@ -629,11 +633,11 @@ export class RelayPool implements PoolLike {
   private scheduleProfileSettleDeadline() {
     window.clearTimeout(this.profileSettleTimer);
     this.profileSettleTimer = undefined;
-    const issuedAts = [...this.profilePending.values()].filter(
-      (at): at is number => at !== undefined,
-    );
-    if (issuedAts.length === 0) return;
-    const delay = Math.min(...issuedAts) + PROFILE_SETTLED_TIMEOUT_MS - Date.now();
+    const ats = [...this.profilePending.values()]
+      .filter((pending) => pending !== undefined)
+      .map((pending) => pending.at);
+    if (ats.length === 0) return;
+    const delay = Math.min(...ats) + PROFILE_SETTLED_TIMEOUT_MS - Date.now();
     this.profileSettleTimer = window.setTimeout(
       () => this.expireProfilePending(),
       Math.max(0, delay),
@@ -644,9 +648,7 @@ export class RelayPool implements PoolLike {
     this.profileSettleTimer = undefined;
     const now = Date.now();
     const expired = [...this.profilePending].filter(
-      ([pk, at]) =>
-        !this.profileAuthorSet.has(pk) ||
-        (at !== undefined && now - at >= PROFILE_SETTLED_TIMEOUT_MS),
+      ([, pending]) => pending !== undefined && now - pending.at >= PROFILE_SETTLED_TIMEOUT_MS,
     );
     expired.forEach(([pk]) => this.profilePending.delete(pk));
     this.scheduleProfileSettleDeadline();
@@ -661,10 +663,11 @@ export class RelayPool implements PoolLike {
       return st !== undefined && [...st.issued].every((id) => st.eosed.has(id));
     });
     if (open.length > 0 && settled) {
-      const pubkeys = [...this.profilePending.keys()];
-      this.profilePending.clear();
-      window.clearTimeout(this.profileSettleTimer);
-      this.profileSettleTimer = undefined;
+      const pubkeys = [...this.profilePending]
+        .filter(([, pending]) => pending?.issued)
+        .map(([pk]) => pk);
+      pubkeys.forEach((pk) => this.profilePending.delete(pk));
+      this.scheduleProfileSettleDeadline();
       this.onProfileSettled(pubkeys);
     }
   }
@@ -693,6 +696,10 @@ export class RelayPool implements PoolLike {
     this.invalidatePlans();
     this.relayListAuthor = null;
     this.contactsAuthor = null;
+    window.clearTimeout(this.profileSettleTimer);
+    this.profileSettleTimer = undefined;
+    [...this.profilePending.keys()].forEach((pk) => this.profilePending.set(pk, undefined));
+    this.scheduleProfileSubs();
     this.setReactionTargets([]);
   }
 

@@ -267,6 +267,7 @@ describe("NapPool mutation-gap coverage", () => {
     }[] = [];
     queries: { filters: NappletFilter[]; options?: { authors?: string[] } }[] = [];
     private resolvers: ((r: NappletOutboxResult) => void)[] = [];
+    private rejecters: ((e: Error) => void)[] = [];
 
     subscribe(
       filters: NappletFilter[],
@@ -293,14 +294,22 @@ describe("NapPool mutation-gap coverage", () => {
       options?: { authors?: string[] },
     ): Promise<NappletOutboxResult> {
       this.queries.push({ filters, options });
-      return new Promise((resolve) => {
+      return new Promise((resolve, reject) => {
         this.resolvers.push(resolve);
+        this.rejecters.push(reject);
       });
     }
 
     resolveNext(events: NappletRelayResult[]): void {
       const resolve = this.resolvers.shift();
+      this.rejecters.shift();
       if (resolve) resolve({ events });
+    }
+
+    rejectNext(): void {
+      const reject = this.rejecters.shift();
+      this.resolvers.shift();
+      if (reject) reject(new Error("boom"));
     }
 
     push(result: NappletRelayResult): void {
@@ -492,6 +501,44 @@ describe("NapPool mutation-gap coverage", () => {
     pool.wantProfiles([pk(1)]);
     await flush();
     expect(settled).toEqual([[pk(1)]]);
+  });
+
+  it("starts the next chunk at the deadline when a query hangs", async () => {
+    vi.useFakeTimers();
+    try {
+      const outbox = new DeferredOutbox();
+      const pool = new NapPool(outbox);
+      const settled: string[][] = [];
+      pool.onProfileSettled = (pks) => settled.push(pks);
+      const keys = Array.from({ length: 501 }, (_, i) => pk(i + 1));
+      pool.wantProfiles(keys);
+      expect(outbox.queries).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(settled.map((pks) => pks.length)).toEqual([500]);
+      expect(outbox.queries).toHaveLength(2);
+      outbox.resolveNext([]);
+      outbox.resolveNext([]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled.map((pks) => pks.length)).toEqual([500, 1]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not start the next chunk when a query fails after clearWants", async () => {
+    const outbox = new DeferredOutbox();
+    const pool = new NapPool(outbox);
+    let settled = 0;
+    pool.onProfileSettled = () => {
+      settled++;
+    };
+    const keys = Array.from({ length: 501 }, (_, i) => pk(i + 1));
+    pool.wantProfiles(keys);
+    pool.clearWants();
+    outbox.rejectNext();
+    await flush();
+    expect(outbox.queries).toHaveLength(1);
+    expect(settled).toBe(0);
   });
 
   it("asks for the latest event with an exact one-shot filter", async () => {

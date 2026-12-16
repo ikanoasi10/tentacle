@@ -131,38 +131,48 @@ export class NapPool implements PoolLike {
       const run = async (rest: string[][]): Promise<void> => {
         const [chunk, ...tail] = rest;
         if (chunk === undefined) return;
-        const settleState = { settled: false };
+        const settleState = { settled: false, clearDeadline: () => {} };
         const settle = () => {
           if (settleState.settled || gen !== this.generation) return;
           settleState.settled = true;
           this.onProfileSettled(chunk);
         };
-        const timer = setTimeout(() => {
-          this.profileSettleTimers.delete(timer);
-          settle();
-        }, PROFILE_SETTLED_TIMEOUT_MS);
-        this.profileSettleTimers.add(timer);
-        try {
-          const result = await this.outbox!.query(
-            [{ kinds: [KIND_PROFILE, KIND_RELAY_LIST], authors: chunk }],
-            {
-              authors: chunk,
-            },
-          );
-          if (gen !== this.generation) return;
-          result.events.forEach((r) => {
-            if (r.event.kind === KIND_PROFILE) this.onProfile(r.event);
-            else if (r.event.kind === KIND_RELAY_LIST) this.onRelayList(r.event);
-          });
-        } catch {
-          // allow-comment
-          // A failed query settles like an empty one: the miss is
-          // recorded and a later arrival still overwrites it.
-        } finally {
-          clearTimeout(timer);
-          this.profileSettleTimers.delete(timer);
-          settle();
-        }
+        const deadline = new Promise<void>((resolve) => {
+          const timer = setTimeout(() => {
+            this.profileSettleTimers.delete(timer);
+            settle();
+            resolve();
+          }, PROFILE_SETTLED_TIMEOUT_MS);
+          this.profileSettleTimers.add(timer);
+          settleState.clearDeadline = () => {
+            clearTimeout(timer);
+            this.profileSettleTimers.delete(timer);
+          };
+        });
+        const queried = (async () => {
+          try {
+            const result = await this.outbox!.query(
+              [{ kinds: [KIND_PROFILE, KIND_RELAY_LIST], authors: chunk }],
+              {
+                authors: chunk,
+              },
+            );
+            if (gen !== this.generation) return;
+            result.events.forEach((r) => {
+              if (r.event.kind === KIND_PROFILE) this.onProfile(r.event);
+              else if (r.event.kind === KIND_RELAY_LIST) this.onRelayList(r.event);
+            });
+          } catch {
+            // allow-comment
+            // A failed query settles like an empty one: the miss is
+            // recorded and a later arrival still overwrites it.
+          } finally {
+            settleState.clearDeadline();
+            settle();
+          }
+        })();
+        await Promise.race([queried, deadline]);
+        if (gen !== this.generation) return;
         await run(tail);
       };
       await run(chunks);

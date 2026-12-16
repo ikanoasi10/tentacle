@@ -165,7 +165,7 @@
   },
   "1i7jkyqqor7": {
     "reason": "with no open connection the timer only re-issues to sockets whose send drops frames while closed, and the next open sends the current plan anyway",
-    "where": "src/core/pool.ts:558:56 conn.status === \"open\" -> true"
+    "where": "src/core/pool.ts:574:56 conn.status === \"open\" -> true"
   },
   "1iaw0ev03wi": {
     "reason": "armImportTimeout clears the previous timer itself when the import stays armed, and an idle import has no pending timer, so clearing in reset changes nothing",
@@ -229,7 +229,7 @@
   },
   "1mrvvbpij62": {
     "reason": "the empty string and the placeholder both miss every case and take the same default branch",
-    "where": "src/core/pool.ts:582:63 \"\" -> \"Stryker was here!\""
+    "where": "src/core/pool.ts:598:63 \"\" -> \"Stryker was here!\""
   },
   "1n54wu8xjf": {
     "reason": "falling through after a clear still hits the generation check in the request callback before caching, and a null database throws into the catch that resolves undefined",
@@ -325,7 +325,7 @@
   },
   "1w0fg6zdt6n": {
     "reason": "skipping the plan cache only recomputes the identical plan; the difference is performance, not behavior",
-    "where": "src/core/pool.ts:471:9 cached && cached.generation === this.planGeneration -> false"
+    "where": "src/core/pool.ts:478:9 cached && cached.generation === this.planGeneration -> false"
   },
   "1wdyze7czlm": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
@@ -357,7 +357,7 @@
   },
   "1zpa00vm91a": {
     "reason": "reaction allowance is allocated last and sendReactionReq rechecks plan and targets, so counting a need when only one side holds changes no issued subscription",
-    "where": "src/core/pool.ts:483:14 this.plan.reactions && this.reactionTargets.length -> (this.plan.reactions || this.reactionTargets.length)"
+    "where": "src/core/pool.ts:490:14 this.plan.reactions && this.reactionTargets.length -> (this.plan.reactions || this.reactionTargets.length)"
   },
   "20hkzheoha8": {
     "reason": "clearStores catches the null-database transaction throw and resolves, exactly as the early return does",
@@ -377,7 +377,7 @@
   },
   "21qcw9hwpug": {
     "reason": "the fallback applies only when no relay hints exist, and hintless deliveries are treated as the unknown relay whatever string stands there",
-    "where": "src/napplet/nap-pool.ts:272:61 [] -> [\"Stryker was here!\"]"
+    "where": "src/napplet/nap-pool.ts:282:61 [] -> [\"Stryker was here!\"]"
   },
   "21yq9mkm3xk": {
     "reason": "the guard above returns unless the pubkey is still pk and no await intervenes, so this arm is always true here",
@@ -613,7 +613,7 @@
   },
   "e40cjpwaa7": {
     "reason": "react is the lowest-priority allowance, computed after main, meta and prof, and sendReactionReq is gated on having targets: with no targets it returns regardless of the allowance and with targets the need is 1 either way",
-    "where": "src/core/pool.ts:483:14 this.reactionTargets.length ? 1 : 0 -> true ? 1 : 0"
+    "where": "src/core/pool.ts:490:14 this.reactionTargets.length ? 1 : 0 -> true ? 1 : 0"
   },
   "ert8ewjlq0": {
     "reason": "at exactly 180 degrees both ramp directions reach the same endpoint and the antipodal direction is arbitrary",

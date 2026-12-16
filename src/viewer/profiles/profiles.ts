@@ -90,6 +90,7 @@ export class ProfileControl {
 
   cancel() {
     this.generation += 1;
+    this.awaiting.clear();
     this.revalidatePending.clear();
     window.clearTimeout(this.revalidateTimer);
     this.revalidateTimer = undefined;

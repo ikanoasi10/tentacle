@@ -694,6 +694,90 @@ describe("RelayPool profile subscriptions", () => {
     pool.setRelays([]);
   });
 
+  it("does not settle an author added before its REQ is flushed", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const settled: string[][] = [];
+    pool.onProfileSettled = (pks) => settled.push(pks);
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantProfiles([PK_A]);
+    await vi.advanceTimersByTimeAsync(300);
+    pool.wantProfiles([PK_B]);
+    eose(ws, "tentacle-prof-0");
+    expect(settled).toEqual([[PK_A]]);
+    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(7999);
+    expect(settled).toEqual([[PK_A]]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toEqual([[PK_A], [PK_B]]);
+    pool.setRelays([]);
+  });
+
+  it("settles at the deadline when the allowance leaves no profile slot", async () => {
+    (globalThis as unknown as { fetch: unknown }).fetch = async () => ({
+      ok: true,
+      json: async () => ({ limitation: { max_subscriptions: 1 } }),
+    });
+    try {
+      FakeWS.instances = [];
+      const pool = new RelayPool();
+      const settled: string[][] = [];
+      pool.onProfileSettled = (pks) => settled.push(pks);
+      pool.setRelays(["wss://r1.example.com"]);
+      const ws = FakeWS.instances[0];
+      open(ws);
+      await vi.advanceTimersByTimeAsync(200);
+      pool.wantProfiles([PK_A]);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(profReqs(ws)).toHaveLength(0);
+      expect(settled.flat()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(7999);
+      expect(settled.flat()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled.flat()).toEqual([PK_A]);
+      pool.setRelays([]);
+    } finally {
+      (globalThis as unknown as { fetch: unknown }).fetch = async () => ({ ok: false });
+    }
+  });
+
+  it("does not settle an author evicted past the cap before any REQ", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const settled: string[][] = [];
+    pool.onProfileSettled = (pks) => settled.push(pks);
+    pool.setRelays(["wss://r1.example.com"]);
+    open(FakeWS.instances[0]);
+    const list = Array.from({ length: 1001 }, (_, i) => i.toString(16).padStart(64, "0"));
+    pool.wantProfiles(list);
+    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(settled.flat()).toHaveLength(1000);
+    expect(settled.flat()).not.toContain(list[0]);
+    pool.setRelays([]);
+  });
+
+  it("restarts the deadline after clearWants", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const settled: string[][] = [];
+    pool.onProfileSettled = (pks) => settled.push(pks);
+    pool.setRelays(["wss://r1.example.com"]);
+    open(FakeWS.instances[0]);
+    pool.wantProfiles([PK_A]);
+    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(4000);
+    pool.clearWants();
+    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(7999);
+    expect(settled).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toEqual([[PK_A]]);
+    pool.setRelays([]);
+  });
+
   it("asks relays that connect later for already-wanted authors", async () => {
     FakeWS.instances = [];
     const pool = new RelayPool();
