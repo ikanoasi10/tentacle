@@ -1903,7 +1903,8 @@ describe("RelayPool connection lifecycle", () => {
     await vi.advanceTimersByTimeAsync(300);
     expect(profReqs(ws2)).toHaveLength(1);
     pool.onStatus = (url, st) => {
-      if (url === "wss://r1.example.com" && st === "closed") pool.setRelays(["wss://r2.example.com"]);
+      if (url === "wss://r1.example.com" && st === "closed")
+        pool.setRelays(["wss://r2.example.com"]);
     };
     pool.setRelays([]);
     expect(pool.statusOf("wss://r2.example.com")).toBe("open");
