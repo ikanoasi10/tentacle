@@ -59,6 +59,7 @@ function harness(
   const puts: string[] = [];
   const drops: number[] = [];
   const busy: boolean[] = [];
+  const listUpdates: string[] = [];
   const feedAuthors: (string[] | null)[] = [];
   const followState = { available: true };
   const identity = new IdentityControl({
@@ -80,6 +81,7 @@ function harness(
     retainAuthors: (authors: Set<string>) => retains.push([...authors].sort()),
     dropBacklog: () => drops.push(1),
     followAvailable: () => followState.available,
+    onRelayList: (pubkey: string) => listUpdates.push(pubkey),
     ...(hosted === undefined
       ? {}
       : { hosted: typeof hosted === "function" ? hosted : () => hosted }),
@@ -101,6 +103,7 @@ function harness(
     puts,
     drops,
     busy,
+    listUpdates,
   };
 }
 
@@ -115,7 +118,7 @@ describe("IdentityControl importRelays", () => {
   it("imports as manual with a pubkey and reports busy", async () => {
     lookups.relayList = 0;
     lookups.relayListEv = listEv("ev1", 100, ["wss://listed.example.com"]);
-    const { identity, settings, adds, relayListWants, busy } = harness([]);
+    const { identity, settings, adds, relayListWants, busy, listUpdates } = harness([]);
     settings.pubkey = PK;
     identity.importRelays();
     expect(relayListWants).toEqual([PK]);
@@ -123,8 +126,21 @@ describe("IdentityControl importRelays", () => {
     await flush();
     expect(lookups.relayList).toBe(1);
     expect(adds).toEqual([{ url: "wss://listed.example.com", manual: true }]);
+    expect(listUpdates).toEqual([PK]);
     expect(busy.at(-1)).toBe(false);
     lookups.relayListEv = null;
+  });
+});
+
+describe("IdentityControl relay list notification", () => {
+  it("notifies for a list that adds no relays and is not the user's own", () => {
+    const { identity, adds, listUpdates } = harness(["wss://own.example.com"]);
+    identity.applyRelayList({
+      ...listEv("ev-other", 100, []),
+      pubkey: "b".repeat(64),
+    });
+    expect(adds).toEqual([]);
+    expect(listUpdates).toEqual(["b".repeat(64)]);
   });
 });
 

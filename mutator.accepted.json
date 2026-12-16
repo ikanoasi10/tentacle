@@ -49,7 +49,7 @@
   },
   "15rpeu9zy82": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
-    "where": "src/viewer/identity.ts:302:58 \"tried\" -> \"\""
+    "where": "src/viewer/identity.ts:304:58 \"tried\" -> \"\""
   },
   "15zwbvrx3mw": {
     "reason": "memory is trimmed to the cap on every insertion and this branch only replaces the same key, so this trim can never evict",
@@ -61,7 +61,7 @@
   },
   "16b5b2mpmei": {
     "reason": "the watermark id is only compared when created_at equals -1, which no real event has",
-    "where": "src/viewer/identity.ts:28:50 \"\" -> \"Stryker was here!\""
+    "where": "src/viewer/identity.ts:29:50 \"\" -> \"Stryker was here!\""
   },
   "16dts8kashd": {
     "reason": "no hex pair has contrast exactly 2.5, so >= and > coincide",
@@ -73,7 +73,7 @@
   },
   "193tl3vmrr1": {
     "reason": "generation is only equality-compared and every invalidation also increments, so decrementing at bootstrap start still mismatches after any invalidation",
-    "where": "src/viewer/identity.ts:209:24 ++this.relayListGeneration -> --this.relayListGeneration"
+    "where": "src/viewer/identity.ts:211:24 ++this.relayListGeneration -> --this.relayListGeneration"
   },
   "197fthe0vrx": {
     "reason": "no hex pair has contrast exactly 2.5, so >= and > coincide",
@@ -101,7 +101,7 @@
   },
   "1ahbbipwjwj": {
     "reason": "every pubkey change or clearing increments contactsGeneration, so a lookup finishing for a different pubkey already fails the generation check",
-    "where": "src/viewer/identity.ts:267:51 this.settings.pubkey !== pk -> false"
+    "where": "src/viewer/identity.ts:269:51 this.settings.pubkey !== pk -> false"
   },
   "1aupsxjvt58": {
     "reason": "memory is trimmed to the cap on every insertion and this branch only replaces the same key, so this trim can never evict",
@@ -109,7 +109,7 @@
   },
   "1b8np77spj3": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
-    "where": "src/viewer/identity.ts:105:58 \"tried\" -> \"\""
+    "where": "src/viewer/identity.ts:106:58 \"tried\" -> \"\""
   },
   "1csl1vjncqi": {
     "reason": "a hostname ending in four numeric labels is parsed as an IPv4 address by the URL parser, so the match cannot start mid-hostname",
@@ -121,7 +121,7 @@
   },
   "1dofbiaja2e": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does",
-    "where": "src/viewer/identity.ts:319:5 this.relayListGeneration++ -> this.relayListGeneration--"
+    "where": "src/viewer/identity.ts:321:5 this.relayListGeneration++ -> this.relayListGeneration--"
   },
   "1eqkl569o7x": {
     "reason": "looking up a boolean key in the notes map finds nothing, so the reaction is skipped exactly as with a null target",
@@ -169,11 +169,11 @@
   },
   "1iaw0ev03wi": {
     "reason": "armImportTimeout clears the previous timer itself when the import stays armed, and an idle import has no pending timer, so clearing in reset changes nothing",
-    "where": "src/viewer/identity.ts:324:5 this.clearImportTimer(); -> ;"
+    "where": "src/viewer/identity.ts:326:5 this.clearImportTimer(); -> ;"
   },
   "1ig6yfdrxzh": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does",
-    "where": "src/viewer/identity.ts:136:5 this.relayListGeneration++ -> this.relayListGeneration--"
+    "where": "src/viewer/identity.ts:137:5 this.relayListGeneration++ -> this.relayListGeneration--"
   },
   "1igfapybdd3": {
     "reason": "the tombstone added on the same path blocks any later push of this id before the pending lookup, and the cleared timer cannot release it, so the stale entry is unreachable",
@@ -213,7 +213,7 @@
   },
   "1lnjejadxem": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey increments it again before a stale result can apply",
-    "where": "src/viewer/identity.ts:320:5 this.contactsGeneration++ -> this.contactsGeneration--"
+    "where": "src/viewer/identity.ts:322:5 this.contactsGeneration++ -> this.contactsGeneration--"
   },
   "1lnr19ev6bt": {
     "reason": "the memory-identity arm already returns whenever clear changed the generation because clear empties memory, and a null database throws into the empty catch",
@@ -249,7 +249,7 @@
   },
   "1nn98ltrs9p": {
     "reason": "importRelays unconditionally assigns awaiting(true) immediately after, overwriting whatever beginImport set",
-    "where": "src/viewer/identity.ts:160:5 this.beginImport(); -> ;"
+    "where": "src/viewer/identity.ts:161:5 this.beginImport(); -> ;"
   },
   "1np60rxujq6": {
     "reason": "channel inputs are 8-bit integers over 255, so s never equals the 0.03928 threshold",
@@ -301,7 +301,7 @@
   },
   "1r4fyfbqzuv": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey increments it again before a stale result can apply",
-    "where": "src/viewer/identity.ts:301:7 this.contactsGeneration++ -> this.contactsGeneration--"
+    "where": "src/viewer/identity.ts:303:7 this.contactsGeneration++ -> this.contactsGeneration--"
   },
   "1rdnt5havci": {
     "reason": "reapplying the same plan recomputes identical kinds and reactions, so neither reschedule fires and only the plan cache is invalidated",
@@ -313,11 +313,11 @@
   },
   "1s66kg8g40k": {
     "reason": "the guard above returns unless the pubkey is still pk and no await intervenes, so this arm is always true here",
-    "where": "src/viewer/identity.ts:272:9 this.settings.pubkey === pk -> true"
+    "where": "src/viewer/identity.ts:274:9 this.settings.pubkey === pk -> true"
   },
   "1srg09o6tfw": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
-    "where": "src/viewer/identity.ts:215:22 \"tried\" -> \"\""
+    "where": "src/viewer/identity.ts:217:22 \"tried\" -> \"\""
   },
   "1u7wh0rx9kv": {
     "reason": "the placeholder string joins the field list and is destructured as a pair whose key is S, a key no reader looks up",
@@ -341,7 +341,7 @@
   },
   "1wdyze7czlm": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
-    "where": "src/viewer/identity.ts:137:56 \"tried\" -> \"\""
+    "where": "src/viewer/identity.ts:138:56 \"tried\" -> \"\""
   },
   "1wecvlz1gid": {
     "reason": "with no open connection the timer only calls sendReactionReq on connections that return at once, and the next open issues the reaction req",
@@ -397,7 +397,7 @@
   },
   "21yq9mkm3xk": {
     "reason": "the guard above returns unless the pubkey is still pk and no await intervenes, so this arm is always true here",
-    "where": "src/viewer/identity.ts:273:9 this.settings.pubkey === pk -> true"
+    "where": "src/viewer/identity.ts:275:9 this.settings.pubkey === pk -> true"
   },
   "220wtrb07e5": {
     "reason": "REPO_URL is unset in every environment the mutator runs in, so the condition is always falsy there and forcing it false is indistinguishable",
@@ -509,7 +509,7 @@
   },
   "2coyuwvylf3": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does",
-    "where": "src/viewer/identity.ts:300:7 this.relayListGeneration++ -> this.relayListGeneration--"
+    "where": "src/viewer/identity.ts:302:7 this.relayListGeneration++ -> this.relayListGeneration--"
   },
   "2cpg09g8lxn": {
     "reason": "every field starts falsy as undefined and is assigned before it can be read, so the empty object behaves identically",
@@ -565,7 +565,7 @@
   },
   "5d23vdcna5": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey increments it again before a stale result can apply",
-    "where": "src/viewer/identity.ts:136:5 this.contactsGeneration++ -> this.contactsGeneration--"
+    "where": "src/viewer/identity.ts:137:5 this.contactsGeneration++ -> this.contactsGeneration--"
   },
   "5heegq36i0": {
     "reason": "after close() the socket is null and the connection is not reused, so a late timer cannot send anything",
@@ -601,7 +601,7 @@
   },
   "aqex07f0i7": {
     "reason": "generation is only equality-compared; a stale lookup still mismatches because invalidation increments past the captured value",
-    "where": "src/viewer/identity.ts:211:9 generation !== this.relayListGeneration -> false"
+    "where": "src/viewer/identity.ts:213:9 generation !== this.relayListGeneration -> false"
   },
   "armdcwx1if": {
     "reason": "with an empty emoji map every lookup misses and yields no hit, so entering the branch adds nothing",
@@ -681,7 +681,7 @@
   },
   "i5tjjstqhq": {
     "reason": "bootstrap state is only compared against not-tried/running, so an empty tried marker blocks re-bootstrap identically",
-    "where": "src/viewer/identity.ts:335:56 \"tried\" -> \"\""
+    "where": "src/viewer/identity.ts:337:56 \"tried\" -> \"\""
   },
   "iciejnko6p": {
     "reason": "the sentinel is an internal key only ever compared against itself and never displayed, so its exact value is not behavior",
@@ -689,7 +689,7 @@
   },
   "ido6ffp3zd": {
     "reason": "the fallback timer re-checks that no contacts have arrived before acting, so firing after arrival is a no-op",
-    "where": "src/viewer/identity.ts:285:5 window.clearTimeout(this.contacts.timer); -> ;"
+    "where": "src/viewer/identity.ts:287:5 window.clearTimeout(this.contacts.timer); -> ;"
   },
   "j89xgro9kr": {
     "reason": "the i === j case returns earlier in the same reducer, so the equality arm is unreachable",
@@ -713,7 +713,7 @@
   },
   "lhye04y8jt": {
     "reason": "awaiting and a finished bootstrap do not coexist through public paths: importRelays resets bootstrap before awaiting",
-    "where": "src/viewer/identity.ts:200:7 settleAwaitingList() -> ;"
+    "where": "src/viewer/identity.ts:202:7 settleAwaitingList() -> ;"
   },
   "lq99dmes57": {
     "reason": "tied candidate scores meet the same best contrast, so picking the later tied candidate is equivalent",
@@ -753,7 +753,7 @@
   },
   "qxjvu7zlrt": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey increments it again before a stale result can apply",
-    "where": "src/viewer/identity.ts:334:5 this.contactsGeneration++ -> this.contactsGeneration--"
+    "where": "src/viewer/identity.ts:336:5 this.contactsGeneration++ -> this.contactsGeneration--"
   },
   "r4oaprbcai": {
     "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
@@ -761,7 +761,7 @@
   },
   "s58s183qoa": {
     "reason": "adding a null pubkey to the keep set never matches any author string, so retention is unchanged",
-    "where": "src/viewer/identity.ts:232:7 if (this.settings.pubkey) -> if (true)"
+    "where": "src/viewer/identity.ts:234:7 if (this.settings.pubkey) -> if (true)"
   },
   "sen646i1c4": {
     "reason": "a generation mismatch implies clear already emptied memory so the record is no longer current, a null database throws into the empty catch, and a superseded record is overwritten by the newer put",

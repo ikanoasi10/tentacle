@@ -243,6 +243,7 @@ export class TentacleViewer extends HTMLElement {
       retainAuthors: (authors) => this.cardStage.retainAuthors(authors),
       dropBacklog: () => this.aggregator.dropBacklog(),
       onImportBusy: (busy) => this.loader.setBusy(busy),
+      onRelayList: (pubkey) => this.wired?.cardStage.authorListUpdated(pubkey),
       hosted: () => this.flavor.hosted,
       relaysFixed: () => !!this.host.relays,
       followAvailable: () => followAvailable(this.settings, this.showLogin),
@@ -960,7 +961,6 @@ export class TentacleViewer extends HTMLElement {
     };
     this.pool.onRelayList = (ev) => {
       this.identity.applyRelayList(ev);
-      this.cardStage.authorListUpdated(ev.pubkey);
     };
     this.pool.onContacts = (ev) => this.identity.applyContacts(ev);
     this.profiles.onUpdate = (pubkey, p) => this.cardStage.fillAuthor(pubkey, p.name, p.picture);
