@@ -42,6 +42,8 @@ import {
   contentWarning,
   hasQuoteTag,
   holdMsForLength,
+  isImetaImage,
+  mediaUrlKey,
   normalizeRelayUrl,
   parseImeta,
   parseMentions,
@@ -49,6 +51,7 @@ import {
   shortNpub,
   shortenUrlsForDisplay,
   splitBodyText,
+  type Imeta,
 } from "../../core/text";
 import { t } from "../../core/i18n";
 import { type NostrEvent, type ShowItem } from "../types";
@@ -607,36 +610,47 @@ export class CardStage {
     } else {
       const segs = parseMentions(item.event.content, item.event.tags);
       const imeta = parseImeta(item.event.tags);
-      const imageTotal = segs.reduce(
-        (n, seg) =>
-          seg.type === "text"
-            ? n + splitBodyText(seg.text).filter((part) => part.type === "image").length
-            : n,
-        0,
+      const segParts = segs.map((seg) =>
+        seg.type === "text" ? splitBodyText(seg.text, imeta) : [],
       );
+      const bodyImageKeys = new Set(
+        segParts.flatMap((parts) =>
+          parts.flatMap((part) => (part.type === "image" ? [mediaUrlKey(part.url)] : [])),
+        ),
+      );
+      const emojiKeys = new Set(
+        segs.flatMap((seg) => (seg.type === "emoji" ? [mediaUrlKey(seg.url)] : [])),
+      );
+      const extraImages = [...imeta].filter(
+        ([url, meta]) => isImetaImage(url, meta) && !bodyImageKeys.has(url) && !emojiKeys.has(url),
+      );
+      const imageTotal = bodyImageKeys.size + extraImages.length;
+      const createFirstImage = (url: string, meta: Imeta | undefined) => {
+        imageWait.pending++;
+        return imageBlock(
+          url,
+          this.deps.resolveImage,
+          adopt,
+          imageTotal > 1 ? extraImagesLabel(imageTotal - 1) : undefined,
+          onImageSettled,
+          meta,
+        );
+      };
       const build: { sawQuote: boolean; imagesShown: number; firstImage: HTMLElement | null } = {
         sawQuote: false,
         imagesShown: 0,
         firstImage: null,
       };
-      segs.forEach((seg) => {
+      segs.forEach((seg, index) => {
         if (seg.type === "text") {
-          splitBodyText(seg.text).forEach((part) => {
+          segParts[index].forEach((part) => {
             if (part.type === "text") {
               bodyEl.appendChild(document.createTextNode(part.text));
             } else {
               if (this.deps.dataSaver?.()) return;
               build.imagesShown++;
               if (build.imagesShown > 1) return;
-              imageWait.pending++;
-              build.firstImage = imageBlock(
-                part.url,
-                this.deps.resolveImage,
-                adopt,
-                imageTotal > 1 ? extraImagesLabel(imageTotal - 1) : undefined,
-                onImageSettled,
-                imeta.get(part.url),
-              );
+              build.firstImage = createFirstImage(part.url, imeta.get(mediaUrlKey(part.url)));
             }
           });
         } else if (seg.type === "quote") {
@@ -663,6 +677,10 @@ export class CardStage {
       });
       if (!build.sawQuote && hasQuoteTag(item.event.tags))
         bodyEl.appendChild(createQuoteBadge(t().quote));
+      if (!build.firstImage && extraImages.length && !this.deps.dataSaver?.()) {
+        const [url, meta] = extraImages[0];
+        build.firstImage = createFirstImage(url, meta);
+      }
       const firstImage = build.firstImage;
       if (firstImage) {
         const row = document.createElement("div");

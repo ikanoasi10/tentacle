@@ -12,10 +12,14 @@ import {
 import { decode, npubEncode } from "nostr-tools/nip19";
 import { type NostrEvent } from "../types";
 
-function segmentLength(seg: Segment, nameOf: (pubkey: string) => string | null): number {
+function segmentLength(
+  seg: Segment,
+  nameOf: (pubkey: string) => string | null,
+  imeta: ReadonlyMap<string, Imeta>,
+): number {
   switch (seg.type) {
     case "text":
-      return splitBodyText(seg.text).reduce(
+      return splitBodyText(seg.text, imeta).reduce(
         (n, part) => n + (part.type === "text" ? [...part.text].length : 0),
         0,
       );
@@ -33,11 +37,13 @@ export function readableLength(
   tags: string[][],
   nameOf: (pubkey: string) => string | null,
 ): number {
-  return parseMentions(content, tags).reduce((n, seg) => n + segmentLength(seg, nameOf), 0);
+  const imeta = parseImeta(tags);
+  return parseMentions(content, tags).reduce((n, seg) => n + segmentLength(seg, nameOf, imeta), 0);
 }
 
 export const isHttpUrl = (v: unknown): v is string =>
-  typeof v === "string" && (v.startsWith("https://") || v.startsWith("http://"));
+  typeof v === "string" &&
+  (v.slice(0, 8).toLowerCase() === "https://" || v.slice(0, 7).toLowerCase() === "http://");
 
 export const isPubkeyHex = (v: unknown): v is string =>
   typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
@@ -135,7 +141,30 @@ export function isLocalRelayUrl(raw: string): boolean {
 
 export type BodyPart = { type: "text"; text: string } | { type: "image"; url: string };
 
-const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif)(\?\S*)?$/i;
+const IMAGE_FORMATS = [
+  ["image/png", ["png"]],
+  ["image/apng", ["apng"]],
+  ["image/jpeg", ["jpg", "jpeg"]],
+  ["image/gif", ["gif"]],
+  ["image/webp", ["webp"]],
+  ["image/avif", ["avif"]],
+] as const;
+const IMAGE_RE = new RegExp(
+  `\\.(${IMAGE_FORMATS.flatMap(([, exts]) => exts).join("|")})([?#]\\S*)?$`,
+  "i",
+);
+const IMAGE_MIME_TYPES = new Set(IMAGE_FORMATS.map(([mime]) => mime));
+
+export function mediaUrlKey(url: string): string {
+  try {
+    const parsed = new URL(url);
+    parsed.hash = "";
+    return parsed.href;
+  } catch {
+    return url;
+  }
+}
+
 const TRAILING_PUNCT = /[)\]」』、。,.!?;:']+$/;
 
 const UNSAFE_NAME_CHARS = /[\p{Cc}\u061C\u200B\u200E\u200F\u2028-\u202E\u2066-\u2069\uFEFF]/gu;
@@ -188,11 +217,15 @@ export function shortenUrlsForDisplay(text: string): string {
   });
 }
 
-export function splitBodyText(text: string): BodyPart[] {
+export function splitBodyText(
+  text: string,
+  imeta: ReadonlyMap<string, Imeta> = new Map(),
+): BodyPart[] {
   const scan = [...text.matchAll(URL_RE)].reduce<{ parts: BodyPart[]; pos: number }>(
     (st, m) => {
       const { url, tail } = peelTrailingPunct(m[0]);
-      if (!IMAGE_RE.test(url)) return st;
+      const meta = imeta.get(mediaUrlKey(url));
+      if (!(meta ? isImetaImage(url, meta) : IMAGE_RE.test(url))) return st;
       const before: BodyPart[] =
         m.index > st.pos ? [{ type: "text", text: text.slice(st.pos, m.index) }] : [];
       const parts: BodyPart[] = [...st.parts, ...before, { type: "image", url }];
@@ -264,10 +297,15 @@ export type Segment =
   | { type: "quote" };
 
 export interface Imeta {
+  mime?: string;
   width?: number;
   height?: number;
   alt?: string;
   fallbacks: string[];
+}
+
+export function isImetaImage(url: string, meta: Imeta): boolean {
+  return meta.mime ? IMAGE_MIME_TYPES.has(meta.mime) : IMAGE_RE.test(url);
 }
 
 export function parseImeta(tags: string[][]): Map<string, Imeta> {
@@ -296,6 +334,9 @@ function parseImetaTag(t: string[]): [string, Imeta] | null {
           acc.width = Number(m[1]);
           acc.height = Number(m[2]);
         }
+      } else if (key === "m") {
+        const mime = value.toLowerCase().split(";")[0].trim();
+        if (/^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/.test(mime)) acc.mime = mime;
       } else if (key === "alt") {
         acc.alt = value;
       } else if (key === "fallback" && isHttpUrl(value)) {
@@ -305,7 +346,7 @@ function parseImetaTag(t: string[]): [string, Imeta] | null {
     },
     { fallbacks: [] },
   );
-  return [url, entry];
+  return [mediaUrlKey(url), entry];
 }
 
 export function emojiUrls(tags: string[][]): Map<string, string> {

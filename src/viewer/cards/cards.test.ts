@@ -1380,7 +1380,9 @@ describe("CardStage image wait", () => {
 });
 
 describe("CardStage imeta", () => {
-  const makeStage = () => {
+  const makeStage = (
+    options: { dataSaver?: boolean; resolveImage?: (url: string) => Promise<string> } = {},
+  ) => {
     const host = document.createElement("div");
     const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<div class="stage"><svg class="edges"></svg><div class="cards"></div></div>`;
@@ -1415,17 +1417,23 @@ describe("CardStage imeta", () => {
       markDeliveredBy: () => {},
       pulseNode: () => {},
       onCardsChanged: () => {},
+      dataSaver: () => options.dataSaver ?? false,
+      resolveImage: options.resolveImage,
     });
     return { root, cardStage };
   };
-  const item = (id: string, tags: string[][]): ShowItem => ({
+  const item = (
+    id: string,
+    tags: string[][],
+    content = "pic https://example.com/a.png",
+  ): ShowItem => ({
     event: {
       id,
       pubkey: `pk-${id}`,
       created_at: 1700000000,
       kind: 1,
       tags,
-      content: "pic https://example.com/a.png",
+      content,
       sig: "sig",
     },
     deliveredBy: ["wss://relay.example.com"],
@@ -1450,6 +1458,290 @@ describe("CardStage imeta", () => {
     );
     await waitFor(() => root.querySelector("img.imgthumb") !== null);
     expect((root.querySelector("img.imgthumb") as HTMLImageElement).alt).toBe("a cat");
+  });
+
+  it("shows an image that only appears in imeta", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(
+      item(
+        "evt-imeta-only",
+        [
+          [
+            "imeta",
+            "url https://example.com/blob",
+            "m image/png",
+            "dim 300x500",
+            "alt a cat",
+            "fallback https://example.com/fallback.png",
+          ],
+        ],
+        "pic",
+      ),
+    );
+    await waitFor(() => root.querySelector("img.imgthumb") !== null);
+    const img = root.querySelector("img.imgthumb") as HTMLImageElement;
+    expect(img.src).toBe("https://example.com/blob");
+    expect(img.alt).toBe("a cat");
+    expect((root.querySelector(".imgframe") as HTMLElement).style.width).toBe("69px");
+    img.dispatchEvent(new Event("error"));
+    expect(img.src).toBe("https://example.com/fallback.png");
+  });
+
+  it("does not show a video that only appears in imeta", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(
+      item(
+        "evt-imeta-video-only",
+        [
+          [
+            "imeta",
+            "url https://example.com/movie.mp4",
+            "m video/mp4",
+            "image https://example.com/poster.png",
+          ],
+        ],
+        "movie",
+      ),
+    );
+    await waitFor(() => root.querySelector(".card") !== null);
+    expect(root.querySelector("img.imgthumb")).toBeNull();
+    expect(root.querySelector("video")).toBeNull();
+    expect(root.querySelector(".body")?.textContent).toBe("movie");
+  });
+
+  it("counts imeta-only images in the badge and skips videos", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(
+      item("evt-imeta-badge", [
+        ["imeta", "url https://example.com/blob", "m image/webp"],
+        ["imeta", "url https://example.com/movie.mp4", "m video/mp4"],
+        ["imeta", "url https://example.com/extra.png"],
+      ]),
+    );
+    await waitFor(() => root.querySelector("img.imgthumb") !== null);
+    expect((root.querySelector("img.imgthumb") as HTMLImageElement).src).toBe(
+      "https://example.com/a.png",
+    );
+    expect(root.querySelector(".imgbadge")?.textContent).toBe("+2");
+  });
+
+  it("shows the first imeta-only image with a badge for the rest", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(
+      item(
+        "evt-imeta-only-badge",
+        [
+          ["imeta", "url https://example.com/first", "m image/png"],
+          ["imeta", "url https://example.com/movie.mp4", "m video/mp4"],
+          ["imeta", "url https://example.com/second.png"],
+        ],
+        "pics",
+      ),
+    );
+    await waitFor(() => root.querySelector("img.imgthumb") !== null);
+    expect((root.querySelector("img.imgthumb") as HTMLImageElement).src).toBe(
+      "https://example.com/first",
+    );
+    expect(root.querySelector(".imgbadge")?.textContent).toBe("+1");
+  });
+
+  it("shows a content imeta image without an extension once", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(
+      item(
+        "evt-imeta-content-blob",
+        [["imeta", "url https://example.com/blob", "m image/png"]],
+        "pic https://example.com/blob",
+      ),
+    );
+    await waitFor(() => root.querySelector("img.imgthumb") !== null);
+    expect((root.querySelector("img.imgthumb") as HTMLImageElement).src).toBe(
+      "https://example.com/blob",
+    );
+    expect(root.querySelector(".body")?.textContent).toBe("pic ");
+    expect(root.querySelector(".imgbadge")).toBeNull();
+  });
+
+  it("keeps a content imeta video as a shortened link", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(
+      item("evt-imeta-content-video", [["imeta", "url https://example.com/a.png", "m video/mp4"]]),
+    );
+    await waitFor(() => root.querySelector(".card") !== null);
+    expect(root.querySelector("img.imgthumb")).toBeNull();
+    expect(root.querySelector(".body")?.textContent).toBe("pic example.com/a.png");
+  });
+
+  it("does not fetch an imeta-only image in data saver mode", async () => {
+    const seen: string[] = [];
+    const { root, cardStage } = makeStage({
+      dataSaver: true,
+      resolveImage: (url) => {
+        seen.push(url);
+        return Promise.resolve("blob:resolved");
+      },
+    });
+    cardStage.show(
+      item(
+        "evt-imeta-only-data-saver",
+        [["imeta", "url https://example.com/blob", "m image/png"]],
+        "pic",
+      ),
+    );
+    await waitFor(() => root.querySelector(".card") !== null);
+    expect(root.querySelector("img.imgthumb")).toBeNull();
+    expect(seen).toEqual([]);
+  });
+
+  it("does not show an imeta-only image behind a content warning", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(
+      item(
+        "evt-imeta-only-cw",
+        [
+          ["content-warning", "nudity"],
+          ["imeta", "url https://example.com/blob", "m image/png"],
+        ],
+        "pic",
+      ),
+    );
+    await waitFor(() => root.querySelector(".card") !== null);
+    expect(root.querySelector("img.imgthumb")).toBeNull();
+    expect(root.querySelector(".body")?.textContent).toContain("content-warning: nudity");
+  });
+
+  it("loads an imeta-only image through the resolver", async () => {
+    const seen: string[] = [];
+    const { root, cardStage } = makeStage({
+      resolveImage: (url) => {
+        seen.push(url);
+        return Promise.resolve("blob:resolved");
+      },
+    });
+    cardStage.show(
+      item(
+        "evt-imeta-only-resolved",
+        [["imeta", "url https://example.com/blob", "m image/png"]],
+        "pic",
+      ),
+    );
+    await waitFor(
+      () => root.querySelector("img.imgthumb")?.getAttribute("src") === "blob:resolved",
+    );
+    expect(seen).toEqual(["https://example.com/blob"]);
+  });
+
+  it("shows an imeta-only image with empty content and drops it when splatted", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(
+      item("evt-imeta-only-empty", [["imeta", "url https://example.com/blob", "m image/png"]], ""),
+    );
+    await waitFor(() => root.querySelector("img.imgthumb") !== null);
+    cardStage.splat("evt-imeta-only-empty", "pk-evt-imeta-only-empty");
+    expect(root.querySelector("img.imgthumb")).toBeNull();
+    expect(root.querySelector(".body")?.textContent).toContain("本人が墨塗りしました");
+  });
+
+  it("does not count the same body image twice in the badge", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(
+      item(
+        "evt-imeta-duplicate-body",
+        [["imeta", "url https://example.com/a.png", "m image/png"]],
+        "pic https://example.com/a.png https://example.com/a.png#part https://example.com/b.png",
+      ),
+    );
+    await waitFor(() => root.querySelector("img.imgthumb") !== null);
+    expect(root.querySelector(".imgbadge")?.textContent).toBe("+1");
+  });
+
+  it("does not double-count a canonical imeta match in the badge", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(
+      item(
+        "evt-imeta-canonical-badge",
+        [["imeta", "url https://example.com/a.png", "m image/png", "alt a cat"]],
+        "pic https://EXAMPLE.com/a.png#part",
+      ),
+    );
+    await waitFor(() => root.querySelector("img.imgthumb") !== null);
+    const img = root.querySelector("img.imgthumb") as HTMLImageElement;
+    expect(img.alt).toBe("a cat");
+    expect(root.querySelector(".imgbadge")).toBeNull();
+    expect(root.querySelector(".body")?.textContent).toBe("pic ");
+  });
+
+  it("does not show an imeta image already shown as a custom emoji", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(
+      item(
+        "evt-imeta-emoji",
+        [
+          ["emoji", "cat", "https://EXAMPLE.com:443/cat.png#part"],
+          ["imeta", "url https://example.com/cat.png", "m image/png"],
+        ],
+        "hi :cat:",
+      ),
+    );
+    await waitFor(() => root.querySelector("img.emoji") !== null);
+    expect(root.querySelector("img.imgthumb")).toBeNull();
+  });
+
+  it("shows an imeta image beside a different custom emoji", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(
+      item(
+        "evt-imeta-emoji-other",
+        [
+          ["emoji", "cat", "https://example.com/cat.png"],
+          ["emoji", "bird", "https://example.com/blob"],
+          ["imeta", "url https://example.com/blob", "m image/png"],
+        ],
+        "hi :cat:",
+      ),
+    );
+    await waitFor(() => root.querySelector("img.imgthumb") !== null);
+    expect(root.querySelector("img.emoji")).not.toBeNull();
+    expect((root.querySelector("img.imgthumb") as HTMLImageElement).src).toBe(
+      "https://example.com/blob",
+    );
+    expect(root.querySelector(".imgbadge")).toBeNull();
+  });
+
+  it("shows an imeta image beside a body video link", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(
+      item(
+        "evt-imeta-image-beside-video",
+        [
+          ["imeta", "url https://example.com/movie.mp4", "m video/mp4"],
+          ["imeta", "url https://example.com/blob", "m image/png"],
+        ],
+        "movie https://example.com/movie.mp4",
+      ),
+    );
+    await waitFor(() => root.querySelector("img.imgthumb") !== null);
+    expect((root.querySelector("img.imgthumb") as HTMLImageElement).src).toBe(
+      "https://example.com/blob",
+    );
+    expect(root.querySelector(".body")?.textContent).toBe("movie example.com/movie.mp4");
+    expect(root.querySelector(".imgbadge")).toBeNull();
+    expect(root.querySelector("video")).toBeNull();
+  });
+
+  it("fetches an imeta-only image from its canonical URL", async () => {
+    const { root, cardStage } = makeStage();
+    cardStage.show(
+      item(
+        "evt-imeta-only-canonical-src",
+        [["imeta", "url HTTPS://EXAMPLE.com:443/blob?w=100#part", "m image/png"]],
+        "pic",
+      ),
+    );
+    await waitFor(() => root.querySelector("img.imgthumb") !== null);
+    expect((root.querySelector("img.imgthumb") as HTMLImageElement).src).toBe(
+      "https://example.com/blob?w=100",
+    );
   });
 
   it("falls back to the imeta fallback url when the image fails", async () => {
