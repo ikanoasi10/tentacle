@@ -235,6 +235,10 @@
     "reason": "the empty string and the placeholder both miss every case and take the same default branch",
     "where": "src/core/pool.ts:598:63 \"\" -> \"Stryker was here!\""
   },
+  "1mtpk90rd1l": {
+    "reason": "an open connection always has a profile subscription entry because opening sends profile subscriptions synchronously",
+    "where": "src/core/pool.ts:674:51 ?. -> ."
+  },
   "1n54wu8xjf": {
     "reason": "falling through after a clear still hits the generation check in the request callback before caching, and a null database throws into the catch that resolves undefined",
     "where": "src/core/stores.ts:395:16 generation !== this.generation -> false"
@@ -418,6 +422,10 @@
   "25p2w1w5hkt": {
     "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
     "where": "src/core/stores.ts:327:9 !db || generation !== this.generation -> (!db && generation !== this.generation)"
+  },
+  "268194qozdl": {
+    "reason": "an open connection always has a profile subscription entry, so the fallback array is never spread",
+    "where": "src/core/pool.ts:674:63 [] -> [\"Stryker was here!\"]"
   },
   "26ldb0wrf1m": {
     "reason": "with zero relays the distribution is an empty array either way, since Array.from with length zero ignores the division",
@@ -671,6 +679,10 @@
     "reason": "the i === j case returns earlier in the same reducer, so the equality arm is unreachable",
     "where": "src/viewer/stage.ts:77:46 i < j -> i <= j"
   },
+  "jd2b6ikuhl": {
+    "reason": "the deadline timer is only armed for stamped authors and is cleared or re-armed on every reset, so expiry always has an expired author; an empty settled call would be a no-op for the viewer anyway",
+    "where": "src/core/pool.ts:662:9 expired.length > 0 -> true"
+  },
   "jkj6e0pkt9": {
     "reason": "the handle was just cleared, so retaining it in the set only keeps a dead entry until stop or clearWants",
     "where": "src/napplet/nap-pool.ts:150:13 this.profileSettleTimers.delete(timer); -> ;"
@@ -758,6 +770,10 @@
   "vnz3cxbfa2": {
     "reason": "an empty catch block returns undefined implicitly, which is exactly what the explicit return produces",
     "where": "src/core/query.ts:40:11 { return undefined; } -> {}"
+  },
+  "w2hgwowg08": {
+    "reason": "the deadline timer is only armed for stamped authors and is cleared or re-armed on every reset, so expiry always has an expired author; an empty settled call would be a no-op for the viewer anyway",
+    "where": "src/core/pool.ts:662:9 expired.length > 0 -> expired.length >= 0"
   },
   "wlgemoqfvg": {
     "reason": "the timer already fired, so retaining its handle in the set only keeps a dead entry until stop or clearWants",

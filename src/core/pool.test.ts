@@ -770,6 +770,7 @@ describe("RelayPool profile subscriptions", () => {
     await vi.advanceTimersByTimeAsync(300);
     await vi.advanceTimersByTimeAsync(4000);
     pool.clearWants();
+    expect(vi.getTimerCount()).toBe(1);
     await vi.advanceTimersByTimeAsync(300);
     await vi.advanceTimersByTimeAsync(7999);
     expect(settled).toEqual([]);
