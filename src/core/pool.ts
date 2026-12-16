@@ -66,6 +66,7 @@ class RelayConnection {
       });
     }
     this.setStatus("connecting");
+    if (this.closedByUs) return;
     const ws = ((): WebSocket | null => {
       try {
         return new WebSocket(this.url);
@@ -75,7 +76,7 @@ class RelayConnection {
     })();
     if (!ws) {
       this.setStatus("error");
-      this.scheduleRetry();
+      if (!this.closedByUs) this.scheduleRetry();
       return;
     }
     this.ws = ws;
@@ -87,7 +88,7 @@ class RelayConnection {
       } catch {}
       this.setStatus("closed");
       this.pool.connClosed(this);
-      this.scheduleRetry();
+      if (!this.closedByUs) this.scheduleRetry();
     }, CONNECT_TIMEOUT_MS);
     ws.onopen = () => {
       if (this.ws !== ws) return;
@@ -440,8 +441,9 @@ export class RelayPool implements PoolLike {
     const removed = [...this.connections.keys()].filter((url) => !unique.includes(url));
     const added = unique.filter((url) => !this.connections.has(url));
     removed.forEach((url) => {
-      this.connections.get(url)?.close();
+      const conn = this.connections.get(url);
       this.connections.delete(url);
+      conn?.close();
     });
     added.forEach((url) => {
       const conn = new RelayConnection(url, this);
