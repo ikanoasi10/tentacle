@@ -1423,6 +1423,34 @@ describe("relay add button", () => {
     expect(fresh.value).toBe("");
   });
 
+  it("does not add the typed relay on Enter while composing", async () => {
+    const { el } = await mount(0);
+    const root = el.shadowRoot as ShadowRoot;
+    const input = root.querySelector(".addbox input") as HTMLInputElement;
+    input.value = "wss://added.example.com";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true }));
+    expect(root.querySelectorAll(".chips .chip")).toHaveLength(0);
+    expect(input.value).toBe("wss://added.example.com");
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", isComposing: false, keyCode: 229 }),
+    );
+    expect(root.querySelectorAll(".chips .chip")).toHaveLength(0);
+    expect(input.value).toBe("wss://added.example.com");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(root.querySelectorAll(".chips .chip")).toHaveLength(1);
+    expect(input.value).toBe("");
+  });
+
+  it("does not add the typed relay on other keys", async () => {
+    const { el } = await mount(0);
+    const root = el.shadowRoot as ShadowRoot;
+    const input = root.querySelector(".addbox input") as HTMLInputElement;
+    input.value = "wss://added.example.com";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+    expect(root.querySelectorAll(".chips .chip")).toHaveLength(0);
+    expect(input.value).toBe("wss://added.example.com");
+  });
+
   it("keeps the typed text when the relay cannot be added", async () => {
     const { el } = await mount(0);
     const root = el.shadowRoot as ShadowRoot;

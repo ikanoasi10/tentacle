@@ -1,3 +1,4 @@
+import { IME_PROCESS_KEY_CODE } from "../../constants";
 import type { PoolLike } from "../../core/pool";
 import { onRelays, type Settings } from "../settings";
 import { createAddBox, createChip } from "./panel.view";
@@ -137,8 +138,12 @@ export class SettingsPanel {
       if (!v || this.addRelayFn(v, true)) add.input.value = "";
     };
     add.addButton.addEventListener("action", submit);
+    // allow-comment
+    // Safari can deliver the confirming Enter after compositionend, when
+    // isComposing is already false, so the IME process key code is checked
+    // too; isComposing alone would submit on that Enter.
     add.input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") submit();
+      if (e.key === "Enter" && !e.isComposing && e.keyCode !== IME_PROCESS_KEY_CODE) submit();
     });
     box.appendChild(add.el);
     onRelays(this.settings).forEach((url) => {
