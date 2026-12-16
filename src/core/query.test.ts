@@ -530,6 +530,63 @@ describe("fetchProfilesViaOutbox", () => {
     await expect(promise).resolves.toEqual({ lists: 0, profiles: 0 });
   });
 
+  it("does not connect to local relays named in a cached author list", async () => {
+    FakeWS.instances = [];
+    const cache = cacheOf([
+      [
+        "pk-1",
+        [
+          "ws://127.0.0.1:7777",
+          "ws://192.168.1.1:7777",
+          "wss://relay.local",
+          "wss://public.example.com",
+        ],
+      ],
+    ]);
+    const promise = fetchProfilesViaOutbox([], ["pk-1"], () => {}, cache);
+    await drain(promise);
+    await promise;
+    expect(FakeWS.instances.map((ws) => ws.url)).toEqual(["wss://public.example.com"]);
+  });
+
+  it("does not connect to local relays named in a fetched author list", async () => {
+    FakeWS.instances = [];
+    const sk = generateSecretKey();
+    const pk = getPublicKey(sk);
+    const list = listEvent(sk, 1000, ["ws://localhost:7777", "wss://public.example.com"]);
+    const promise = fetchProfilesViaOutbox(["wss://b.example.com"], [pk], () => {});
+    await flush();
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["EVENT", "tentacle-oneshot", list]);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    await drain(promise);
+    await promise;
+    expect(FakeWS.instances.map((w) => w.url)).toEqual([
+      "wss://b.example.com",
+      "wss://public.example.com",
+    ]);
+  });
+
+  it("still connects to a local bootstrap relay the user chose", async () => {
+    FakeWS.instances = [];
+    const sk = generateSecretKey();
+    const pk = getPublicKey(sk);
+    const list = listEvent(sk, 1000, ["wss://public.example.com"]);
+    const promise = fetchProfilesViaOutbox(["ws://127.0.0.1:7777"], [pk], () => {});
+    await flush();
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["EVENT", "tentacle-oneshot", list]);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    await drain(promise);
+    await promise;
+    expect(FakeWS.instances.map((w) => w.url)).toEqual([
+      "ws://127.0.0.1:7777",
+      "wss://public.example.com",
+    ]);
+  });
+
   it("asks a relay only for the authors that named it", async () => {
     FakeWS.instances = [];
     const cache = cacheOf([["pk-1", ["wss://a.example.com"]]]);

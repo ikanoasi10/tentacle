@@ -2,7 +2,7 @@ import { CONTACTS_FALLBACK_MS, ARMED_IMPORT_TIMEOUT_MS, RELAY_LIST_TIMEOUT_MS } 
 import type { PoolLike } from "../core/pool";
 import { fetchContactsViaLookup, fetchRelayListViaLookup } from "../core/query";
 import { isNewerReplaceable, type RelayListStore } from "../core/stores";
-import { followeesOf, parsePubkey, readRelaysOf } from "../core/text";
+import { followeesOf, isLocalRelayUrl, parsePubkey, readRelaysOf } from "../core/text";
 import type { NostrEvent } from "../types";
 import { isFollowFeed, onRelays, type Settings } from "./settings";
 
@@ -49,6 +49,7 @@ export class IdentityControl {
   private relayLists: RelayListStore;
   private rlistSeen: Watermark = NO_EVENT;
   private importPhase: ImportPhase = "idle";
+  private localImportAllowed = false;
   private bootstrap: BootstrapState = "not-tried";
   private relayListGeneration = 0;
   private contactsGeneration = 0;
@@ -110,6 +111,7 @@ export class IdentityControl {
   cancelImport() {
     this.clearImportTimer();
     this.importPhase = "idle";
+    this.localImportAllowed = false;
     this.notifyImportWaiters();
   }
 
@@ -143,6 +145,7 @@ export class IdentityControl {
   }
 
   beginImport() {
+    this.localImportAllowed = true;
     this.importPhase = this.isAwaiting() ? "awaiting" : "armed";
     if (!this.isAwaiting()) this.armImportTimeout(ARMED_IMPORT_TIMEOUT_MS);
   }
@@ -180,12 +183,16 @@ export class IdentityControl {
     this.rlistSeen = watermarkOf(ev);
     this.clearImportTimer();
     this.importPhase = "idle";
+    const allowLocal = manual || this.localImportAllowed;
+    this.localImportAllowed = false;
     this.notifyImportWaiters();
-    readRelaysOf(ev).forEach((url) => {
-      try {
-        this.deps.addRelay(url, manual);
-      } catch {}
-    });
+    readRelaysOf(ev)
+      .filter((url) => allowLocal || !isLocalRelayUrl(url))
+      .forEach((url) => {
+        try {
+          this.deps.addRelay(url, manual);
+        } catch {}
+      });
   }
 
   async bootstrapFromLookup(pk: string) {
@@ -287,6 +294,7 @@ export class IdentityControl {
   }
 
   private applyPubkey(pk: string) {
+    if (pk !== this.settings.pubkey && !this.manualArmed) this.localImportAllowed = false;
     if (pk !== this.settings.pubkey) {
       this.rlistSeen = NO_EVENT;
       this.relayListGeneration++;
@@ -314,6 +322,7 @@ export class IdentityControl {
     this.resetContacts();
     this.rlistSeen = NO_EVENT;
     this.clearImportTimer();
+    if (!this.manualArmed) this.localImportAllowed = false;
     this.importPhase = this.manualArmed ? "armed" : "idle";
     if (this.manualArmed) this.armImportTimeout(ARMED_IMPORT_TIMEOUT_MS);
     this.notifyImportWaiters();

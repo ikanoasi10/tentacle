@@ -9,7 +9,7 @@ import {
 } from "../constants";
 import { sharedVerified } from "./verified";
 import { isNewerReplaceable, normalizedRelayUrls } from "./stores";
-import { writeRelaysOf } from "./text";
+import { isLocalRelayUrl, writeRelaysOf } from "./text";
 import { type NostrEvent } from "../types";
 
 async function fetchLatestViaLookup(
@@ -211,11 +211,13 @@ export async function fetchProfilesViaOutbox(
   }
   const byRelay = new Map<string, string[]>();
   usable.forEach((relays, pk) => {
-    relays.forEach((url) => {
-      const arr = byRelay.get(url) ?? [];
-      if (!arr.includes(pk)) arr.push(pk);
-      byRelay.set(url, arr);
-    });
+    relays
+      .filter((url) => !isLocalRelayUrl(url))
+      .forEach((url) => {
+        const arr = byRelay.get(url) ?? [];
+        if (!arr.includes(pk)) arr.push(pk);
+        byRelay.set(url, arr);
+      });
   });
   const targets = [...byRelay.entries()]
     .sort((a, b) => b[1].length - a[1].length)
