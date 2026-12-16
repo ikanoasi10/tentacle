@@ -15,7 +15,7 @@ export interface IdentityDeps {
   retainAuthors: (authors: Set<string>) => void;
   dropBacklog: () => void;
   onImportBusy?: (busy: boolean) => void;
-  onRelayList?: (pubkey: string) => void;
+  onRelayList: (pubkey: string) => void;
   followAvailable: () => boolean;
   hosted?: () => boolean;
   relaysFixed?: () => boolean;
@@ -175,7 +175,7 @@ export class IdentityControl {
 
   applyRelayList(ev: NostrEvent) {
     this.relayLists.put(ev);
-    this.deps.onRelayList?.(ev.pubkey);
+    this.deps.onRelayList(ev.pubkey);
     if (!this.settings.pubkey || ev.pubkey !== this.settings.pubkey) return;
     const manual = this.manualArmed;
     if (!isNewer(ev, this.rlistSeen) && !(isSame(ev, this.rlistSeen) && manual)) {
