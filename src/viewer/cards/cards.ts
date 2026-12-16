@@ -47,6 +47,7 @@ import {
   parseMentions,
   readableLength,
   shortNpub,
+  shortenUrlsForDisplay,
   splitBodyText,
 } from "../../core/text";
 import { t } from "../../core/i18n";
@@ -513,15 +514,15 @@ export class CardStage {
       c.objectUrls.add(u);
       return true;
     };
-    const cw = this.buildBody(item, view.body, imageWait, onImageSettled, adopt);
+    const cwDisplay = this.buildBody(item, view.body, imageWait, onImageSettled, adopt);
     view.npub.textContent = shortNpub(item.event.pubkey);
     view.npubKey.style.color = pubkeyColor(item.event.pubkey);
     view.name.textContent = shortNpub(item.event.pubkey);
     view.time.textContent = new Date(item.event.created_at * 1000).toLocaleTimeString("ja-JP");
     this.positionCard(layer, el, r, cx, cy);
     const readLen =
-      cw !== null
-        ? [...cw].length
+      cwDisplay !== null
+        ? [...cwDisplay].length
         : readableLength(
             item.event.content,
             item.event.tags,
@@ -592,8 +593,14 @@ export class CardStage {
     adopt: (u: string) => boolean,
   ): string | null {
     const cw = contentWarning(item.event);
-    if (cw !== null) {
-      bodyEl.textContent = cw ? `⚠ content-warning: ${cw}` : "⚠ content-warning";
+    const cwDisplay =
+      cw === null
+        ? null
+        : cw
+          ? `⚠ content-warning: ${shortenUrlsForDisplay(cw)}`
+          : "⚠ content-warning";
+    if (cwDisplay !== null) {
+      bodyEl.textContent = cwDisplay;
       bodyEl.classList.add("cw");
     } else {
       const segs = parseMentions(item.event.content, item.event.tags);
@@ -662,7 +669,7 @@ export class CardStage {
         row.append(bodyEl, firstImage);
       }
     }
-    return cw;
+    return cwDisplay;
   }
 
   private positionCard(layer: HTMLElement, el: HTMLElement, r: DOMRect, cx: number, cy: number) {

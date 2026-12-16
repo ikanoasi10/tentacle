@@ -271,8 +271,26 @@ describe("readableLength", () => {
     expect(readableLength("hello world", [], () => null)).toBe(11);
   });
 
-  it("does not count URLs", () => {
-    expect(readableLength("see https://example.com/some/path ok", [], () => null)).toBe(7);
+  it("counts a URL as its shortened display text", () => {
+    expect(readableLength("see https://example.com/some/path ok", [], () => null)).toBe(
+      "see example.com/some/path ok".length,
+    );
+  });
+
+  it("counts a long URL as the capped display text, not the full URL", () => {
+    const url = `https://example.com/${"a".repeat(100)}`;
+    expect(readableLength(url, [], () => null)).toBe(32);
+    expect(readableLength(`x ${url} y`, [], () => null)).toBe(36);
+  });
+
+  it("counts a surrogate pair at the cap as one character", () => {
+    expect(readableLength(`https://example.com/${"a".repeat(18)}😀bbbb`, [], () => null)).toBe(32);
+  });
+
+  it("does not count an image URL shown as an image", () => {
+    expect(readableLength("look https://x.example.com/a.jpg now", [], () => null)).toBe(
+      "look  now".length,
+    );
   });
 
   it("counts a mention as its display label", () => {
@@ -444,7 +462,7 @@ describe("splitBodyText", () => {
       { type: "image", url: "https://x.example.com/a.png?w=100" },
     ]);
     expect(splitBodyText("see https://example.com/page")).toEqual([
-      { type: "text", text: "see https://example.com/page" },
+      { type: "text", text: "see example.com/page" },
     ]);
   });
 
@@ -453,6 +471,215 @@ describe("splitBodyText", () => {
       { type: "text", text: "見て " },
       { type: "image", url: "https://x.example.com/a.jpg" },
       { type: "text", text: "。" },
+    ]);
+  });
+});
+
+import { shortenUrlForDisplay } from "./text";
+
+describe("shortenUrlForDisplay", () => {
+  it("drops the scheme and a lone root slash, keeping path, query and hash", () => {
+    expect(shortenUrlForDisplay("https://example.com/")).toBe("example.com");
+    expect(shortenUrlForDisplay("http://example.com/page?x=1#top")).toBe(
+      "example.com/page?x=1#top",
+    );
+    expect(shortenUrlForDisplay("https://example.com/?x=1")).toBe("example.com/?x=1");
+  });
+
+  it("lowercases the host, drops credentials, and keeps the port as written", () => {
+    expect(shortenUrlForDisplay("https://user:pass@EXAMPLE.com:8443/Page")).toBe(
+      "example.com:8443/Page",
+    );
+  });
+
+  it("cuts domain plus path at the display cap with an ellipsis", () => {
+    const shown = shortenUrlForDisplay(`https://example.com/${"a".repeat(100)}`);
+    expect([...shown]).toHaveLength(32);
+    expect(shown.endsWith("…")).toBe(true);
+    expect(shown.startsWith("example.com/")).toBe(true);
+  });
+
+  it("keeps a display text exactly at the cap and cuts one character over", () => {
+    const atCap = `example.com/${"a".repeat(20)}`;
+    expect([...atCap]).toHaveLength(32);
+    expect(shortenUrlForDisplay(`https://${atCap}`)).toBe(atCap);
+    expect(shortenUrlForDisplay(`https://${atCap}a`)).toBe(`${atCap.slice(0, 31)}…`);
+  });
+
+  it("does not split a surrogate pair at the cap", () => {
+    const shown = shortenUrlForDisplay(`https://example.com/${"a".repeat(18)}😀bbbb`);
+    expect(shown).toBe(`example.com/${"a".repeat(18)}😀…`);
+    expect([...shown]).toHaveLength(32);
+  });
+
+  it("handles a bare host, query-only and hash-only tails, and an uppercase scheme", () => {
+    expect(shortenUrlForDisplay("https://example.com")).toBe("example.com");
+    expect(shortenUrlForDisplay("https://example.com?x=1")).toBe("example.com?x=1");
+    expect(shortenUrlForDisplay("https://example.com#top")).toBe("example.com#top");
+    expect(shortenUrlForDisplay("HTTPS://EXAMPLE.COM/Page")).toBe("example.com/Page");
+  });
+
+  it("drops credentials even when the host is missing or malformed", () => {
+    expect(shortenUrlForDisplay("https:///path")).toBe("…/path");
+    expect(shortenUrlForDisplay("https://user:pass@/path")).toBe("…/path");
+    expect(shortenUrlForDisplay("https://user:pass@")).toBe("…");
+    expect(shortenUrlForDisplay("https://user:pass\\@example.com/path")).toBe(
+      "…\\@example.com/path",
+    );
+    expect([...shortenUrlForDisplay(`https:///${"a".repeat(100)}`)]).toHaveLength(32);
+  });
+
+  it("keeps the whole host even when it alone passes the cap", () => {
+    expect(shortenUrlForDisplay("https://github.com.secure-login-verify.example.com/login")).toBe(
+      "github.com.secure-login-verify.example.com…",
+    );
+    expect(shortenUrlForDisplay(`https://${"a".repeat(40)}.example.com`)).toBe(
+      `${"a".repeat(40)}.example.com`,
+    );
+  });
+
+  it("keeps an IPv6 host with or without a port, and rejects a bracketed non-host", () => {
+    expect(shortenUrlForDisplay("https://[2001:DB8::1]/Path")).toBe("[2001:db8::1]/Path");
+    expect(shortenUrlForDisplay("https://[2001:DB8::1]:8443/Path")).toBe("[2001:db8::1]:8443/Path");
+    expect(shortenUrlForDisplay("https://[user:pass\\@example.com/path")).toBe(
+      "…\\@example.com/path",
+    );
+    expect(shortenUrlForDisplay("https://:8443/path")).toBe("…/path");
+    expect(shortenUrlForDisplay("https://[::1]abc/path")).toBe("…/path");
+    expect(shortenUrlForDisplay("https://x[::1]/path")).toBe("…/path");
+    expect(shortenUrlForDisplay("https://user:pass:123\\@example.com/")).toBe("…\\@example.com/");
+  });
+
+  it("rejects a host longer than a DNS name", () => {
+    expect(shortenUrlForDisplay(`https://${"a".repeat(300)}.example.com/x`)).toBe("…/x");
+    const atCap = `${"a".repeat(241)}.example.com`;
+    expect([...atCap]).toHaveLength(253);
+    expect(shortenUrlForDisplay(`https://${atCap}/x`)).toBe(`${atCap}…`);
+    expect(shortenUrlForDisplay(`https://a${atCap}/x`)).toBe("…/x");
+  });
+
+  it("rejects a non-numeric port on either side of the digits", () => {
+    expect(shortenUrlForDisplay("https://example.com:80abc/path")).toBe("…/path");
+    expect(shortenUrlForDisplay("https://example.com:abc80/path")).toBe("…/path");
+    expect(shortenUrlForDisplay("https://user:pass1\\@example.com/")).toBe("…\\@example.com/");
+    expect(shortenUrlForDisplay("https://user:1pass\\@example.com/")).toBe("…\\@example.com/");
+  });
+
+  it("does not let query, hash or backslash tails impersonate the host", () => {
+    expect(shortenUrlForDisplay("https://example.com?next=@evil.example")).toBe(
+      "example.com?next=@evil.example",
+    );
+    expect(shortenUrlForDisplay("https://example.com#@evil.example")).toBe(
+      "example.com#@evil.example",
+    );
+    expect(shortenUrlForDisplay("https://EXAMPLE.com\\@evil.example/Page")).toBe(
+      "example.com\\@evil.example/Page",
+    );
+    expect(shortenUrlForDisplay("https://example.com/@Alice")).toBe("example.com/@Alice");
+    expect(shortenUrlForDisplay("https://a@b@example.com/")).toBe("example.com");
+  });
+
+  it("cuts on a grapheme boundary", () => {
+    const shown = shortenUrlForDisplay(`https://example.com/${"👨‍👩‍👧‍👦".repeat(30)}`);
+    expect(shown).toBe(`example.com/${"👨‍👩‍👧‍👦".repeat(19)}…`);
+    const flag = shortenUrlForDisplay(`https://example.com/${"🇯🇵".repeat(30)}`);
+    expect(flag).toBe(`example.com/${"🇯🇵".repeat(19)}…`);
+  });
+
+  it("keeps a non-ASCII path as written", () => {
+    expect(shortenUrlForDisplay("https://example.com/パス")).toBe("example.com/パス");
+  });
+
+  it("shortens an uppercase-scheme URL through the body path", () => {
+    const url = `HTTPS://user:pass@EXAMPLE.COM/${"a".repeat(100)}`;
+    expect(splitBodyText(`see ${url} ok`)).toEqual([
+      { type: "text", text: `see example.com/${"a".repeat(19)}… ok` },
+    ]);
+    expect(readableLength(`see ${url} ok`, [], () => null)).toBe(39);
+    expect(splitBodyText("HTTPS://x.example.com/a.jpg")).toEqual([
+      { type: "image", url: "HTTPS://x.example.com/a.jpg" },
+    ]);
+  });
+
+  it("does not swallow the sentence after a URL", () => {
+    const long = `https://example.com/${"a".repeat(100)}`;
+    const shown = `example.com/${"a".repeat(19)}…`;
+    expect(splitBodyText(`見て ${long}。次の文です`)).toEqual([
+      { type: "text", text: `見て ${shown}。次の文です` },
+    ]);
+    expect(splitBodyText(`見て ${long}！すごい`)).toEqual([
+      { type: "text", text: `見て ${shown}！すごい` },
+    ]);
+    expect(splitBodyText(`"${long}" ok`)).toEqual([{ type: "text", text: `"${shown}" ok` }]);
+    expect(splitBodyText(`（${long}）次`)).toEqual([{ type: "text", text: `（${shown}）次` }]);
+    expect(splitBodyText("https://x.example.com/a.jpg?w=100。次の文")).toEqual([
+      { type: "image", url: "https://x.example.com/a.jpg?w=100" },
+      { type: "text", text: "。次の文" },
+    ]);
+  });
+
+  it("does not swallow text after any sentence delimiter", () => {
+    const long = `https://example.com/${"a".repeat(100)}`;
+    const shown = `example.com/${"a".repeat(19)}…`;
+    for (const ch of [
+      "、",
+      "？",
+      "：",
+      "；",
+      "・",
+      "…",
+      "〜",
+      "｜",
+      "「",
+      "」",
+      "『",
+      "』",
+      "【",
+      "】",
+      '"',
+      "<",
+      ">",
+      "`",
+    ]) {
+      expect(splitBodyText(`${long}${ch}次の文`)).toEqual([
+        { type: "text", text: `${shown}${ch}次の文` },
+      ]);
+    }
+  });
+
+  it("keeps a run of trailing punctuation outside a shortened URL and an image", () => {
+    const long = `https://example.com/${"a".repeat(100)}`;
+    expect(splitBodyText(`${long})) next`)).toEqual([
+      { type: "text", text: `example.com/${"a".repeat(19)}…)) next` },
+    ]);
+    expect(splitBodyText("(https://x.example.com/a.jpg))")).toEqual([
+      { type: "text", text: "(" },
+      { type: "image", url: "https://x.example.com/a.jpg" },
+      { type: "text", text: "))" },
+    ]);
+    expect(splitBodyText("https://example.com/don't.jpg")).toEqual([
+      { type: "image", url: "https://example.com/don't.jpg" },
+    ]);
+  });
+
+  it("keeps every trailing punctuation mark outside a shortened URL", () => {
+    const long = `https://example.com/${"a".repeat(100)}`;
+    const shown = `example.com/${"a".repeat(19)}…`;
+    for (const punct of [")", "]", "」", "』", "、", "。", ",", ".", "!", "?", ";", ":", "'"]) {
+      expect(splitBodyText(`${long}${punct} next`)).toEqual([
+        { type: "text", text: `${shown}${punct} next` },
+      ]);
+    }
+  });
+
+  it("shortens URLs in body text and keeps trailing punctuation outside", () => {
+    expect(
+      splitBodyText(`見て https://example.com/${"a".repeat(100)}。 次 https://example.com/page)`),
+    ).toEqual([
+      {
+        type: "text",
+        text: `見て ${shortenUrlForDisplay(`https://example.com/${"a".repeat(100)}`)}。 次 example.com/page)`,
+      },
     ]);
   });
 });
@@ -838,7 +1065,7 @@ describe("text mutation-gap coverage", () => {
 
   it("does not treat a name that merely starts with an image extension as an image", () => {
     expect(splitBodyText("get https://x.example.com/a.png.bak here")).toEqual([
-      { type: "text", text: "get https://x.example.com/a.png.bak here" },
+      { type: "text", text: "get x.example.com/a.png.bak here" },
     ]);
   });
 
