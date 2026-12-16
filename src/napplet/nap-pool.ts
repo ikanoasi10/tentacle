@@ -18,7 +18,7 @@ import {
   type RelayStatus,
 } from "../core/pool";
 import { isNewerReplaceable } from "../core/stores";
-import { normalizeRelayUrl } from "../core/text";
+import { isExpiredAt, normalizeRelayUrl } from "../core/text";
 import type { NostrEvent } from "../types";
 import type {
   NappletFilter,
@@ -160,6 +160,7 @@ export class NapPool implements PoolLike {
             );
             if (gen !== this.generation) return;
             result.events.forEach((r) => {
+              if (isExpiredAt(r.event, Date.now() / 1000)) return;
               if (r.event.kind === KIND_PROFILE) this.onProfile(r.event);
               else if (r.event.kind === KIND_RELAY_LIST) this.onRelayList(r.event);
             });
@@ -228,7 +229,8 @@ export class NapPool implements PoolLike {
       { kinds: [KIND_REACTION], "#e": this.reactionTargets, since: Math.floor(Date.now() / 1000) },
     ]);
     sub.on("event", (result) => {
-      if (result.event.kind === KIND_REACTION) this.onReaction(result.event);
+      if (result.event.kind === KIND_REACTION && !isExpiredAt(result.event, Date.now() / 1000))
+        this.onReaction(result.event);
     });
     this.reactionSub = sub;
   }
@@ -242,6 +244,7 @@ export class NapPool implements PoolLike {
     if (gen !== this.generation) return null;
     return result.events.reduce<NostrEvent | null>(
       (best, r) =>
+        !isExpiredAt(r.event, Date.now() / 1000) &&
         isNewerReplaceable(
           r.event,
           best ? { createdAt: best.created_at, eventId: best.id } : undefined,
@@ -273,6 +276,7 @@ export class NapPool implements PoolLike {
 
   private deliver(result: NappletRelayResult): void {
     const ev = result.event;
+    if (isExpiredAt(ev, Date.now() / 1000)) return;
     if (ev.kind === KIND_DELETE) {
       ev.tags.forEach((t) => {
         if (t[0] === "e" && t[1]) this.onDelete(t[1], ev.pubkey);

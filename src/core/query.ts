@@ -9,7 +9,7 @@ import {
 } from "../constants";
 import { sharedVerified } from "./verified";
 import { isNewerReplaceable, normalizedRelayUrls } from "./stores";
-import { isLocalRelayUrl, writeRelaysOf } from "./text";
+import { isExpiredAt, isLocalRelayUrl, writeRelaysOf } from "./text";
 import { type NostrEvent } from "../types";
 
 async function fetchLatestViaLookup(
@@ -116,7 +116,7 @@ export function oneShotQueryResult(
       if (parsed[0] === "EVENT" && parsed[2] && typeof parsed[2] === "object") {
         const ev = parsed[2] as NostrEvent;
         try {
-          if (sharedVerified.verify(ev)) {
+          if (!isExpiredAt(ev, Date.now() / 1000) && sharedVerified.verify(ev)) {
             events.push(ev);
             if (maxEvents !== undefined && events.length >= maxEvents) finish(true);
           }

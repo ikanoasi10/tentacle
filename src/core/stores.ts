@@ -5,7 +5,14 @@ import {
   MISS_TTL_MS,
   STORE_CACHE_CAP,
 } from "../constants";
-import { isHttpUrl, normalizeRelayUrl, sanitizeName, writeRelaysOf } from "./text";
+import {
+  expirationAt,
+  isExpiredAt,
+  isHttpUrl,
+  normalizeRelayUrl,
+  sanitizeName,
+  writeRelaysOf,
+} from "./text";
 import { type NostrEvent } from "../types";
 
 function openDatabase(): Promise<IDBDatabase | null> {
@@ -40,7 +47,16 @@ export function relayListFromEvent(ev: NostrEvent, fetchedAt: number): StoredRel
     createdAt: ev.created_at,
     eventId: ev.id,
     fetchedAt,
+    expiresAt: expirationAt(ev),
   };
+}
+
+function validExpiresAt(value: unknown): number | undefined {
+  return Number.isFinite(value) && (value as number) >= 0 ? (value as number) : undefined;
+}
+
+function recordExpired(rec: { expiresAt?: number } | undefined): boolean {
+  return (validExpiresAt(rec?.expiresAt) ?? Infinity) <= Date.now() / 1000;
 }
 
 export interface StoredRelayList {
@@ -49,6 +65,7 @@ export interface StoredRelayList {
   createdAt: number;
   eventId: string;
   fetchedAt: number;
+  expiresAt?: number;
 }
 
 export function cacheKeysToPrune(
@@ -137,6 +154,7 @@ abstract class BaseStore {
     name: string,
     atOf: (rec: T) => number,
     retentionMs: number,
+    shouldPrune: (rec: T) => boolean = () => false,
   ): Promise<void> {
     const generation = this.generation;
     const db = await this.open();
@@ -154,7 +172,9 @@ abstract class BaseStore {
             STORE_CACHE_CAP,
             Date.now() - retentionMs,
           );
-          keys.forEach((k) => store.delete(k));
+          [...new Set([...keys, ...records.filter(shouldPrune).map((r) => r.pubkey)])].forEach(
+            (k) => store.delete(k),
+          );
         };
         tx.oncomplete = () => resolve();
         tx.onerror = () => resolve();
@@ -175,7 +195,12 @@ export class RelayListStore extends BaseStore {
   private mem = new Map<string, StoredRelayList>();
 
   get(pubkey: string): StoredRelayList | undefined {
-    return this.mem.get(pubkey);
+    const rec = this.mem.get(pubkey);
+    if (recordExpired(rec)) {
+      this.mem.delete(pubkey);
+      return undefined;
+    }
+    return rec;
   }
 
   async load(pubkey: string): Promise<StoredRelayList | undefined> {
@@ -193,9 +218,13 @@ export class RelayListStore extends BaseStore {
         req.onsuccess = () => {
           if (generation !== this.generation) return resolve(this.get(pubkey));
           const raw = req.result as StoredRelayList | undefined;
-          const cur = this.mem.get(pubkey);
+          if (raw && recordExpired(raw)) {
+            store.delete(pubkey);
+            return resolve(this.get(pubkey));
+          }
+          const cur = this.get(pubkey);
           if (raw && isNewerReplaceable({ created_at: raw.createdAt, id: raw.eventId }, cur)) {
-            this.mem.set(pubkey, raw);
+            this.mem.set(pubkey, { ...raw, expiresAt: validExpiresAt(raw.expiresAt) });
             trimMem(this.mem, (r) => r.fetchedAt).forEach((k) => store.delete(k));
           }
           resolve(this.get(pubkey));
@@ -210,7 +239,8 @@ export class RelayListStore extends BaseStore {
   put(ev: NostrEvent) {
     if (this.suspended) return;
     if (ev.kind !== 10002) return;
-    if (!isNewerReplaceable(ev, this.mem.get(ev.pubkey))) return;
+    if (isExpiredAt(ev, Date.now() / 1000)) return;
+    if (!isNewerReplaceable(ev, this.get(ev.pubkey))) return;
     const generation = this.generation;
     const rec = relayListFromEvent(ev, Date.now());
     this.mem.set(ev.pubkey, rec);
@@ -223,7 +253,11 @@ export class RelayListStore extends BaseStore {
         const get = store.get(ev.pubkey);
         get.onsuccess = () => {
           if (generation !== this.generation) return;
-          const cur = get.result as StoredRelayList | undefined;
+          const rawCur = get.result as StoredRelayList | undefined;
+          const cur =
+            rawCur && !recordExpired(rawCur)
+              ? { ...rawCur, expiresAt: validExpiresAt(rawCur.expiresAt) }
+              : undefined;
           if (isNewerReplaceable(ev, cur)) {
             store.put(rec);
             pruneStoreInTx<StoredRelayList>(store, (r) => r.fetchedAt ?? 0, CACHE_RETENTION_MS);
@@ -247,10 +281,15 @@ export class RelayListStore extends BaseStore {
   protected async prune(): Promise<void> {
     const cutoff = Date.now() - CACHE_RETENTION_MS;
     [...this.mem].forEach(([k, r]) => {
-      if ((r.fetchedAt ?? 0) < cutoff) this.mem.delete(k);
+      if ((r.fetchedAt ?? 0) < cutoff || recordExpired(r)) this.mem.delete(k);
     });
     trimMem(this.mem, (r) => r.fetchedAt);
-    await this.pruneStore<StoredRelayList>("lists", (r) => r.fetchedAt ?? 0, CACHE_RETENTION_MS);
+    await this.pruneStore<StoredRelayList>(
+      "lists",
+      (r) => r.fetchedAt ?? 0,
+      CACHE_RETENTION_MS,
+      recordExpired,
+    );
   }
 }
 
@@ -264,6 +303,7 @@ export interface StoredProfile extends Profile {
   createdAt: number;
   eventId: string;
   fetchedAt: number;
+  expiresAt?: number;
 }
 
 export function isNewerReplaceable(
@@ -295,6 +335,7 @@ export function profileFromEvent(ev: NostrEvent, fetchedAt: number): StoredProfi
     createdAt: ev.created_at,
     eventId: ev.id,
     fetchedAt,
+    expiresAt: expirationAt(ev),
   };
 }
 
@@ -306,6 +347,7 @@ export function storedProfileFromRaw(pubkey: string, raw: Partial<StoredProfile>
     createdAt: raw.createdAt ?? 0,
     eventId: raw.eventId ?? "",
     fetchedAt: raw.fetchedAt ?? 0,
+    expiresAt: validExpiresAt(raw.expiresAt),
   };
 }
 
@@ -315,7 +357,12 @@ export class ProfileStore extends BaseStore {
   onUpdate: (pubkey: string, p: Profile) => void = () => {};
 
   get(pubkey: string): StoredProfile | undefined {
-    return this.mem.get(pubkey);
+    const rec = this.mem.get(pubkey);
+    if (recordExpired(rec)) {
+      this.mem.delete(pubkey);
+      return undefined;
+    }
+    return rec;
   }
 
   async load(pubkey: string): Promise<StoredProfile | undefined> {
@@ -335,9 +382,11 @@ export class ProfileStore extends BaseStore {
           const raw = req.result as Partial<StoredProfile> | undefined;
           if (!raw) return resolve(this.get(pubkey));
           const v = storedProfileFromRaw(pubkey, raw);
-          if (
-            isNewerReplaceable({ created_at: v.createdAt, id: v.eventId }, this.mem.get(pubkey))
-          ) {
+          if (recordExpired(v)) {
+            store.delete(pubkey);
+            return resolve(this.get(pubkey));
+          }
+          if (isNewerReplaceable({ created_at: v.createdAt, id: v.eventId }, this.get(pubkey))) {
             this.mem.set(pubkey, v);
             trimMem(this.mem, (r) => r.fetchedAt).forEach((k) => store.delete(k));
           }
@@ -352,9 +401,10 @@ export class ProfileStore extends BaseStore {
 
   put(ev: NostrEvent) {
     if (this.suspended) return;
+    if (isExpiredAt(ev, Date.now() / 1000)) return;
     const rec = profileFromEvent(ev, Date.now());
     if (!rec) return;
-    if (!isNewerReplaceable(ev, this.mem.get(ev.pubkey))) return;
+    if (!isNewerReplaceable(ev, this.get(ev.pubkey))) return;
     const generation = this.generation;
     this.mem.set(ev.pubkey, rec);
     const evicted = trimMem(this.mem, (r) => r.fetchedAt);
@@ -369,7 +419,8 @@ export class ProfileStore extends BaseStore {
         get.onsuccess = () => {
           if (generation !== this.generation) return;
           const raw = get.result as Partial<StoredProfile> | undefined;
-          const cur = raw ? storedProfileFromRaw(ev.pubkey, raw) : undefined;
+          const storedCur = raw ? storedProfileFromRaw(ev.pubkey, raw) : undefined;
+          const cur = storedCur && !recordExpired(storedCur) ? storedCur : undefined;
           if (isNewerReplaceable(ev, cur)) {
             store.put(rec);
             pruneStoreInTx<StoredProfile>(store, (r) => r.fetchedAt ?? 0, CACHE_RETENTION_MS);
@@ -415,13 +466,13 @@ export class ProfileStore extends BaseStore {
   }
 
   async putMiss(pubkey: string) {
-    if (this.suspended || this.mem.has(pubkey)) return;
+    if (this.suspended || this.get(pubkey)) return;
     const generation = this.generation;
     const at = Date.now();
     this.missMem.set(pubkey, at);
     const evicted = trimMem(this.missMem, (v) => v);
     const db = await this.open();
-    if (!db || generation !== this.generation || this.mem.has(pubkey)) return;
+    if (!db || generation !== this.generation || this.get(pubkey)) return;
     try {
       const store = db.transaction("misses", "readwrite").objectStore("misses");
       evicted.forEach((k) => store.delete(k));
@@ -442,7 +493,7 @@ export class ProfileStore extends BaseStore {
   protected async prune(): Promise<void> {
     const cutoff = Date.now() - CACHE_RETENTION_MS;
     [...this.mem].forEach(([k, r]) => {
-      if ((r.fetchedAt ?? 0) < cutoff) this.mem.delete(k);
+      if ((r.fetchedAt ?? 0) < cutoff || recordExpired(r)) this.mem.delete(k);
     });
     trimMem(this.mem, (r) => r.fetchedAt);
     const missCutoff = Date.now() - MISS_TTL_MS;
@@ -451,7 +502,12 @@ export class ProfileStore extends BaseStore {
     });
     trimMem(this.missMem, (v) => v);
     await Promise.all([
-      this.pruneStore<StoredProfile>("profiles", (r) => r.fetchedAt ?? 0, CACHE_RETENTION_MS),
+      this.pruneStore<StoredProfile>(
+        "profiles",
+        (r) => r.fetchedAt ?? 0,
+        CACHE_RETENTION_MS,
+        recordExpired,
+      ),
       this.pruneStore<{ pubkey: string; at: number }>("misses", (r) => r.at ?? 0, MISS_TTL_MS),
     ]);
   }

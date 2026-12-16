@@ -1651,3 +1651,348 @@ describe("store mutation churn coverage", () => {
     expect(await new ProfileStore().missAt("put-prune-m-new")).toBeTypeOf("number");
   }, 30000);
 });
+
+describe("store expiration (NIP-40)", () => {
+  it("carries the earliest valid expiration into profile and relay-list records", () => {
+    const tags = [
+      ["expiration", "soon"],
+      ["expiration", "3000"],
+      ["expiration", "2000"],
+    ];
+    expect(
+      profileFromEvent({ ...profFor("exp-record-p", "ev-p", 100, "alice"), tags }, 99)?.expiresAt,
+    ).toBe(2000);
+    expect(relayListFromEvent(listEv("exp-record-l", "ev-l", 100, tags), 99).expiresAt).toBe(2000);
+    expect(storedProfileFromRaw("pk", { expiresAt: 2000 }).expiresAt).toBe(2000);
+    expect(
+      storedProfileFromRaw("pk", { expiresAt: "2000" as unknown as number }).expiresAt,
+    ).toBeUndefined();
+    expect(storedProfileFromRaw("pk", { expiresAt: -1 }).expiresAt).toBeUndefined();
+    expect(storedProfileFromRaw("pk", { expiresAt: Infinity }).expiresAt).toBeUndefined();
+  });
+
+  it("does not load a cached profile or relay list after its expiration", async () => {
+    const start = Date.now();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(start);
+    try {
+      const expiration = String(Math.floor(start / 1000) + 60);
+      const profiles = new ProfileStore();
+      profiles.put({
+        ...profFor("exp-cache-p", "ev-p", 100, "alice"),
+        tags: [["expiration", expiration]],
+      });
+      const lists = new RelayListStore();
+      lists.put(
+        listEv("exp-cache-l", "ev-l", 100, [
+          ["r", "wss://w1.example.com"],
+          ["expiration", expiration],
+        ]),
+      );
+      await flush();
+      expect((await new ProfileStore().load("exp-cache-p"))?.name).toBe("alice");
+      expect((await new RelayListStore().load("exp-cache-l"))?.relays).toEqual([
+        "wss://w1.example.com",
+      ]);
+      nowSpy.mockReturnValue(start + 61000);
+      expect(profiles.get("exp-cache-p")).toBeUndefined();
+      expect(lists.get("exp-cache-l")).toBeUndefined();
+      expect(await new ProfileStore().load("exp-cache-p")).toBeUndefined();
+      expect(await new RelayListStore().load("exp-cache-l")).toBeUndefined();
+      expect(await new ProfileStore().load("exp-cache-p")).toBeUndefined();
+      expect(await new RelayListStore().load("exp-cache-l")).toBeUndefined();
+      await profiles.putMiss("exp-cache-p");
+      expect(await profiles.missAt("exp-cache-p")).toBe(start + 61000);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("does not store an already expired profile or relay list", async () => {
+    const expiration = String(Math.floor(Date.now() / 1000) - 60);
+    const profiles = new ProfileStore();
+    profiles.put({
+      ...profFor("exp-put-p", "ev-p", 100, "alice"),
+      tags: [["expiration", expiration]],
+    });
+    const lists = new RelayListStore();
+    lists.put(
+      listEv("exp-put-l", "ev-l", 100, [
+        ["r", "wss://w1.example.com"],
+        ["expiration", expiration],
+      ]),
+    );
+    await flush();
+    expect(profiles.get("exp-put-p")).toBeUndefined();
+    expect(lists.get("exp-put-l")).toBeUndefined();
+    expect(await new ProfileStore().load("exp-put-p")).toBeUndefined();
+    expect(await new RelayListStore().load("exp-put-l")).toBeUndefined();
+  });
+
+  it("does not let an expired newer stored record block an older live put", async () => {
+    const start = Date.now();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(start);
+    try {
+      const expiration = String(Math.floor(start / 1000) + 60);
+      const profiles = new ProfileStore();
+      profiles.put({
+        ...profFor("exp-block-p", "ev-new", 200, "newer"),
+        tags: [["expiration", expiration]],
+      });
+      const lists = new RelayListStore();
+      lists.put(
+        listEv("exp-block-l", "ev-new", 200, [
+          ["r", "wss://new.example.com"],
+          ["expiration", expiration],
+        ]),
+      );
+      await flush();
+      nowSpy.mockReturnValue(start + 61000);
+      new ProfileStore().put(profFor("exp-block-p", "ev-old", 100, "older"));
+      new RelayListStore().put(
+        listEv("exp-block-l", "ev-old", 100, [["r", "wss://old.example.com"]]),
+      );
+      await vi.waitFor(async () =>
+        expect((await new ProfileStore().load("exp-block-p"))?.name).toBe("older"),
+      );
+      await vi.waitFor(async () =>
+        expect((await new RelayListStore().load("exp-block-l"))?.relays).toEqual([
+          "wss://old.example.com",
+        ]),
+      );
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("prunes expired profile and relay-list records on ready", async () => {
+    const past = Math.floor(Date.now() / 1000) - 60;
+    await new Promise<void>((resolve) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(["profiles", "lists"], "readwrite");
+        tx.objectStore("profiles").put({
+          pubkey: "exp-prune-p",
+          name: "alice",
+          createdAt: 100,
+          eventId: "ev-p",
+          fetchedAt: Date.now(),
+          expiresAt: past,
+        });
+        tx.objectStore("lists").put({
+          pubkey: "exp-prune-l",
+          relays: ["wss://w1.example.com"],
+          createdAt: 100,
+          eventId: "ev-l",
+          fetchedAt: Date.now(),
+          expiresAt: past,
+        });
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+      };
+    });
+    await Promise.all([new ProfileStore().ready(), new RelayListStore().ready()]);
+    const raw = await new Promise<unknown[]>((resolve) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(["profiles", "lists"], "readonly");
+        const profileReq = tx.objectStore("profiles").get("exp-prune-p");
+        const listReq = tx.objectStore("lists").get("exp-prune-l");
+        tx.oncomplete = () => {
+          db.close();
+          resolve([profileReq.result, listReq.result]);
+        };
+      };
+    });
+    expect(raw).toEqual([undefined, undefined]);
+  });
+});
+
+describe("store expiration mutation coverage", () => {
+  it("keeps expiresAt 0 and expires exactly at expiresAt", async () => {
+    expect(storedProfileFromRaw("pk", { expiresAt: 0 }).expiresAt).toBe(0);
+    const startSec = Math.floor(Date.now() / 1000);
+    const start = startSec * 1000;
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(start);
+    try {
+      const expiration = String(startSec + 60);
+      const profiles = new ProfileStore();
+      profiles.put({
+        ...profFor("exp-boundary-p", "ev-p", 100, "alice"),
+        tags: [["expiration", expiration]],
+      });
+      const lists = new RelayListStore();
+      lists.put(
+        listEv("exp-boundary-l", "ev-l", 100, [
+          ["r", "wss://w1.example.com"],
+          ["expiration", expiration],
+        ]),
+      );
+      await flush();
+      nowSpy.mockReturnValue(start + 59999);
+      expect(profiles.get("exp-boundary-p")?.name).toBe("alice");
+      expect(lists.get("exp-boundary-l")?.relays).toEqual(["wss://w1.example.com"]);
+      nowSpy.mockReturnValue(start + 60000);
+      expect(profiles.get("exp-boundary-p")).toBeUndefined();
+      expect(lists.get("exp-boundary-l")).toBeUndefined();
+      nowSpy.mockReturnValue(start);
+      expect(profiles.get("exp-boundary-p")).toBeUndefined();
+      expect(lists.get("exp-boundary-l")).toBeUndefined();
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("does not let an expired newer put overwrite a live older record or clear a miss", async () => {
+    const expiration = String(Math.floor(Date.now() / 1000) - 60);
+    const profiles = new ProfileStore();
+    const updates: string[] = [];
+    profiles.onUpdate = (pubkey) => updates.push(pubkey);
+    profiles.put(profFor("exp-overwrite-p", "ev-old", 100, "older"));
+    const lists = new RelayListStore();
+    lists.put(listEv("exp-overwrite-l", "ev-old", 100, [["r", "wss://old.example.com"]]));
+    await profiles.putMiss("exp-miss-p");
+    await flush();
+    profiles.put({
+      ...profFor("exp-overwrite-p", "ev-new", 200, "newer"),
+      tags: [["expiration", expiration]],
+    });
+    lists.put(
+      listEv("exp-overwrite-l", "ev-new", 200, [
+        ["r", "wss://new.example.com"],
+        ["expiration", expiration],
+      ]),
+    );
+    profiles.put({
+      ...profFor("exp-miss-p", "ev-new", 200, "newer"),
+      tags: [["expiration", expiration]],
+    });
+    await flush();
+    expect(updates).toEqual(["exp-overwrite-p"]);
+    expect(profiles.get("exp-overwrite-p")?.name).toBe("older");
+    expect(lists.get("exp-overwrite-l")?.relays).toEqual(["wss://old.example.com"]);
+    expect((await new ProfileStore().load("exp-overwrite-p"))?.name).toBe("older");
+    expect((await new RelayListStore().load("exp-overwrite-l"))?.relays).toEqual([
+      "wss://old.example.com",
+    ]);
+    expect(await profiles.missAt("exp-miss-p")).toBeTypeOf("number");
+  });
+
+  it("keeps expiresAt on a relay list loaded or restored into memory", async () => {
+    const start = Date.now();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(start);
+    try {
+      const expiration = String(Math.floor(start / 1000) + 60);
+      const a = new RelayListStore();
+      a.put(
+        listEv("exp-loaded-l", "ev-l", 100, [
+          ["r", "wss://w1.example.com"],
+          ["expiration", expiration],
+        ]),
+      );
+      a.put(
+        listEv("exp-restored-l", "ev-new", 200, [
+          ["r", "wss://new.example.com"],
+          ["expiration", expiration],
+        ]),
+      );
+      await flush();
+      const loaded = new RelayListStore();
+      expect((await loaded.load("exp-loaded-l"))?.relays).toEqual(["wss://w1.example.com"]);
+      const restored = new RelayListStore();
+      restored.put(listEv("exp-restored-l", "ev-old", 100, [["r", "wss://old.example.com"]]));
+      await vi.waitFor(() =>
+        expect(restored.get("exp-restored-l")?.relays).toEqual(["wss://new.example.com"]),
+      );
+      nowSpy.mockReturnValue(start + 61000);
+      expect(loaded.get("exp-loaded-l")).toBeUndefined();
+      expect(restored.get("exp-restored-l")).toBeUndefined();
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("lets putMiss and an older live put past an expired memory record without a prior get", async () => {
+    const start = Date.now();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(start);
+    try {
+      const expiration = String(Math.floor(start / 1000) + 60);
+      const profiles = new ProfileStore();
+      profiles.put({
+        ...profFor("exp-mem-miss-p", "ev-new", 200, "newer"),
+        tags: [["expiration", expiration]],
+      });
+      profiles.put({
+        ...profFor("exp-mem-put-p", "ev-new", 200, "newer"),
+        tags: [["expiration", expiration]],
+      });
+      const lists = new RelayListStore();
+      lists.put(
+        listEv("exp-mem-put-l", "ev-new", 200, [
+          ["r", "wss://new.example.com"],
+          ["expiration", expiration],
+        ]),
+      );
+      await flush();
+      nowSpy.mockReturnValue(start + 61000);
+      await profiles.putMiss("exp-mem-miss-p");
+      expect(await profiles.missAt("exp-mem-miss-p")).toBe(start + 61000);
+      profiles.put(profFor("exp-mem-put-p", "ev-old", 100, "older"));
+      lists.put(listEv("exp-mem-put-l", "ev-old", 100, [["r", "wss://old.example.com"]]));
+      expect(profiles.get("exp-mem-put-p")?.name).toBe("older");
+      expect(lists.get("exp-mem-put-l")?.relays).toEqual(["wss://old.example.com"]);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("deletes expired raw records when load encounters them", async () => {
+    const past = Math.floor(Date.now() / 1000) - 60;
+    await new Promise<void>((resolve) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(["profiles", "lists"], "readwrite");
+        tx.objectStore("profiles").put({
+          pubkey: "exp-load-delete-p",
+          name: "alice",
+          createdAt: 100,
+          eventId: "ev-p",
+          fetchedAt: Date.now(),
+          expiresAt: past,
+        });
+        tx.objectStore("lists").put({
+          pubkey: "exp-load-delete-l",
+          relays: ["wss://w1.example.com"],
+          createdAt: 100,
+          eventId: "ev-l",
+          fetchedAt: Date.now(),
+          expiresAt: past,
+        });
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+      };
+    });
+    expect(await new ProfileStore().load("exp-load-delete-p")).toBeUndefined();
+    expect(await new RelayListStore().load("exp-load-delete-l")).toBeUndefined();
+    const raw = await new Promise<unknown[]>((resolve) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(["profiles", "lists"], "readonly");
+        const profileReq = tx.objectStore("profiles").get("exp-load-delete-p");
+        const listReq = tx.objectStore("lists").get("exp-load-delete-l");
+        tx.oncomplete = () => {
+          db.close();
+          resolve([profileReq.result, listReq.result]);
+        };
+      };
+    });
+    expect(raw).toEqual([undefined, undefined]);
+  });
+});

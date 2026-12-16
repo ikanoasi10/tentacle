@@ -22,6 +22,7 @@ import {
 } from "../constants";
 import { finalizeEvent, generateSecretKey, getPublicKey } from "nostr-tools/pure";
 import { fetchMaxSubscriptions, subAllowances, type SubNeeds } from "./relay-info";
+import { isExpiredAt } from "./text";
 import { sharedVerified } from "./verified";
 import { type NostrEvent } from "../types";
 
@@ -169,9 +170,11 @@ class RelayConnection {
 
   private onEventMessage(ev: NostrEvent) {
     // allow-comment
-    // Kinds the live plan excludes are dropped before verification, so a
-    // relay still answering a replaced subscription cannot make us pay
-    // signature checks for events that would only be discarded.
+    // Kinds the live plan excludes and events already expired on arrival
+    // are dropped before verification, so a relay still answering a
+    // replaced subscription cannot make us pay signature checks for
+    // events that would only be discarded.
+    if (isExpiredAt(ev, Date.now() / 1000)) return;
     if (ev.kind === KIND_NOTE && !this.pool.acceptsNote(ev.pubkey)) return;
     if (ev.kind === KIND_REACTION && !this.pool.acceptsReaction()) return;
     if (!this.pool.verifyOnce(ev)) return;

@@ -1352,6 +1352,59 @@ describe("RelayPool deletion routing", () => {
   });
 });
 
+describe("RelayPool expiration on arrival", () => {
+  it("drops every kind already expired on arrival and does not note its author source", async () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    const seen: string[] = [];
+    pool.onEvent = (ev) => seen.push(`note:${ev.id}`);
+    pool.onDelete = (id, pubkey) => seen.push(`delete:${id}:${pubkey}`);
+    pool.onReaction = (ev) => seen.push(`reaction:${ev.id}`);
+    pool.onProfile = (ev) => seen.push(`profile:${ev.id}`);
+    pool.onContacts = (ev) => seen.push(`contacts:${ev.id}`);
+    pool.onRelayList = (ev) => seen.push(`list:${ev.id}`);
+    pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
+    const [ws1, ws2] = FakeWS.instances;
+    open(ws1);
+    open(ws2);
+    const sk = generateSecretKey();
+    const now = Math.floor(Date.now() / 1000);
+    const expired = [1, 5, 7, 0, 3, 10002].map((kind) =>
+      finalizeEvent(
+        {
+          kind,
+          created_at: now - 3600,
+          tags: [
+            ["expiration", String(now - 60)],
+            ["e", "a".repeat(64)],
+          ],
+          content: kind === 0 ? "{}" : "",
+        },
+        sk,
+      ),
+    );
+    const push = (ev: unknown) =>
+      ws1.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-main", ev]) });
+    expired.forEach(push);
+    expect(seen).toEqual([]);
+    const live = finalizeEvent(
+      {
+        kind: 1,
+        created_at: now - 3600,
+        tags: [["expiration", String(now + 3600)]],
+        content: "live",
+      },
+      generateSecretKey(),
+    );
+    push(live);
+    expect(seen).toEqual([`note:${live.id}`]);
+    pool.wantProfiles([expired[0].pubkey]);
+    await vi.advanceTimersByTimeAsync(450);
+    expect(profReqs(ws1)).toHaveLength(1);
+    expect(profReqs(ws2)).toHaveLength(1);
+  });
+});
+
 describe("RelayPool profile author cap and chunking", () => {
   const pks = (n: number) => Array.from({ length: n }, (_, i) => i.toString(16).padStart(64, "0"));
   const allAuthors = (ws: FakeWS) =>

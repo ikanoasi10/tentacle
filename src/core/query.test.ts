@@ -785,6 +785,41 @@ describe("oneShotQuery maxEvents", () => {
     expect(ws.closes).toBe(1);
   });
 
+  it("drops events already expired on arrival without counting them toward the cap", async () => {
+    FakeWS.instances = [];
+    const sk = generateSecretKey();
+    const now = Math.floor(Date.now() / 1000);
+    const expired = finalizeEvent(
+      {
+        kind: 1,
+        created_at: 1000,
+        tags: [["expiration", String(now - 60)]],
+        content: "expired",
+      },
+      sk,
+    );
+    const live = finalizeEvent(
+      {
+        kind: 1,
+        created_at: 1001,
+        tags: [["expiration", String(now + 3600)]],
+        content: "live",
+      },
+      sk,
+    );
+    const promise = oneShotQuery("wss://r.example.com", { kinds: [1] }, 60000, 1);
+    const state = tracked(promise);
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["EVENT", "tentacle-oneshot", expired]);
+    await flush();
+    expect(state.done).toBe(false);
+    expect(ws.closes).toBe(0);
+    ws.push(["EVENT", "tentacle-oneshot", live]);
+    await expect(promise).resolves.toEqual([live]);
+    expect(ws.closes).toBe(1);
+  });
+
   it("resolves empty without opening a socket when the cap is zero", async () => {
     FakeWS.instances = [];
     await expect(oneShotQuery("wss://r.example.com", { kinds: [1] }, 60000, 0)).resolves.toEqual(
