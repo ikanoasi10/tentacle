@@ -18,7 +18,6 @@ Object.defineProperty(globalThis, "localStorage", {
   value: new MemoryStorage(),
 });
 
-
 afterEach(() => {
   vi.restoreAllMocks();
   localStorage.removeItem(SETTINGS_KEY);

@@ -147,6 +147,7 @@ export class TentacleViewer extends HTMLElement {
   });
   private saverSeen = false;
   private busySources = new Set<string>();
+  private bootDoneEmitted = false;
   private appliedTokens: string[] = [];
   private mq: MediaQueryList | null = null;
   private onMqChange = () => this.resolveTheme();
@@ -203,6 +204,8 @@ export class TentacleViewer extends HTMLElement {
   relayStatus(url: string): RelayStatus {
     if (this.inert) return "closed";
     if (!this.live && !this.isConnected) throw new Error("tentacle-viewer: not connected yet");
+    if (this.invalid)
+      throw new Error("tentacle-viewer: not available while attributes are invalid");
     const normalized = normalizeRelayUrl(url);
     return normalized ? this.pool.statusOf(normalized) : "closed";
   }
@@ -307,9 +310,11 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private setBusy(busy: boolean, source: string) {
+    const was = this.busySources.size > 0;
     if (busy) this.busySources.add(source);
     else this.busySources.delete(source);
     this.loader.setBusy(busy, source);
+    if (was === this.busySources.size > 0) return;
     this.dispatchEvent(
       new CustomEvent("tentacle-busy-change", {
         detail: { busy: this.busySources.size > 0 },
@@ -320,6 +325,8 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private emitBootDone() {
+    if (this.bootDoneEmitted) return;
+    this.bootDoneEmitted = true;
     this.dispatchEvent(new CustomEvent("tentacle-boot-done", { bubbles: true, composed: true }));
   }
 

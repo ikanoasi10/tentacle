@@ -60,11 +60,11 @@ All attributes are optional. The viewer saves none of them; persistence is the h
 
 ### Methods
 
-Call methods after the element is connected; calling them before connection throws (on an inert second element, they do nothing).
+Call methods after the element is connected; calling them before connection or while an attribute is invalid throws (on an inert second element, they do nothing).
 
 - `fetchReadRelays()`: fetch the `pubkey` user's kind:10002 read relays and return them as normalized URLs, without changing the relay set; merging them (including which local relays to accept) is the host's decision. Returns an empty array when no public key is set or the list cannot be fetched
 - `relayStatus(url)`: the connection status of a relay (`connecting`, `open`, `closed`, or `error`)
-- `clearCache()`: delete the viewer's own caches (profiles, profile misses, and relay lists in IndexedDB `tentacle`, ). Settings and keys belong to the host and are not touched. Returns a promise that resolves when deletion finishes
+- `clearCache()`: delete the viewer's own caches (profiles, profile misses, and relay lists in IndexedDB `tentacle`). Settings and keys belong to the host and are not touched. Returns a promise that resolves when deletion finishes
 
 ### Events
 

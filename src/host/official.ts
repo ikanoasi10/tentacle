@@ -24,6 +24,7 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
       settingsStore: localSettingsStore,
       hasStorage: true,
       syncClear: true,
+      ownsShellCache: true,
       onClear: () => {
         authState.generation += 1;
       },

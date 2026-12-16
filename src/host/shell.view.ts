@@ -7,7 +7,7 @@ export function hostShellHtml(relayListOnly = false, hint = ""): string {
   const relayLabel = relayListOnly ? t().relayList : t().relaySettings;
   return `<style>${hostCss}</style>
     <tentacle-viewer></tentacle-viewer>
-    <div class="hoststage booting">
+    <div class="hoststage booting" inert>
       <div class="empty"><div class="brand">Tentacle</div><div class="hint">${hint}</div></div>
       <div class="bombbar"></div>
       <div class="portal-anchor"></div>

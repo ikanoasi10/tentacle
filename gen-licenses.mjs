@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = process.cwd();
-const seeds = ["nostr-tools", "@ui-sdk/web", "@ui-sdk/core"];
+const seeds = ["nostr-tools", "nostr-login", "@ui-sdk/web", "@ui-sdk/core"];
 const seen = new Map();
 
 function licenseName(pkg) {

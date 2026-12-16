@@ -16,6 +16,7 @@ export interface NodeDeps {
 export class NodeControl {
   private nodes = new Map<string, HTMLElement>();
   private nodeFrac = new Map<string, { x: number; y: number }>();
+  private appliedPositions = new Set<string>();
   private dragging = new Set<string>();
   private dragCleanups = new Set<() => void>();
   private relaxing = false;
@@ -44,12 +45,13 @@ export class NodeControl {
     this.nodes.forEach((_el, url) => {
       const pos = positions[url];
       if (pos) this.nodeFrac.set(url, { ...pos });
-      else
+      else if (this.appliedPositions.has(url))
         this.nodeFrac.set(
           url,
           defaultPos([...this.nodes.keys()].indexOf(url), this.deps.relayCount()),
         );
     });
+    this.appliedPositions = new Set(Object.keys(positions));
     this.placeAll();
   }
 

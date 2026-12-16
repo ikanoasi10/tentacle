@@ -3,9 +3,9 @@ import { sharedCss } from "../viewer/shared.css";
 export const hostCss = `${sharedCss}
 :host { display:block; position:relative; overflow:hidden; background:var(--t-bg); color:var(--t-text); font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
 tentacle-viewer { position:absolute; inset:0; display:block; }
-.hoststage { position:absolute; inset:0; pointer-events:none; }
+.hoststage { position:absolute; inset:0; pointer-events:none; transition:transform 2s linear; }
 .hoststage.booting, .hoststage.loading { opacity:.35; filter:blur(var(--bw-2)); }
-.hoststage.booting :is(.toolbtn, .bar), .hoststage.loading :is(.toolbtn, .bar) { pointer-events:none; }
+.hoststage.booting :is(.toolbtn, .bar, .themepanel, .feedpanel, .bombpanel, .hintlink), .hoststage.loading :is(.toolbtn, .bar, .themepanel, .feedpanel, .bombpanel, .hintlink) { pointer-events:none; }
 .hoststage.relay-list-only .chip .dot { display:none; }
 .hoststage.relay-list-only .chip.down { opacity:1; }
 .hoststage .toolbtn, .hoststage .bar, .hoststage .themepanel, .hoststage .feedpanel, .hoststage .bombpanel { pointer-events:auto; }

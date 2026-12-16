@@ -52,6 +52,7 @@ export class AboutControl {
   }
 
   stop() {
+    if (this.card) this.onOpenChange(false);
     this.timers.forEach((id) => window.clearTimeout(id));
     this.timers.clear();
     window.removeEventListener("resize", this.onResize);

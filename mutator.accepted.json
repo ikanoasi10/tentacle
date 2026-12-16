@@ -796,11 +796,11 @@
     "where": "src/core/text.ts:408:69 s < b -> s <= b"
   },
   "6owb281vmq": {
-    "reason": "bootstrap state is only compared against not-tried before a lookup, so leaving it running blocks a re-bootstrap exactly as marking it tried does; reset is the only path back to not-tried",
+    "reason": "stop() resolves fetch waiters itself, and a later fetch re-checks bootstrap state before lookup; leaving it running only keeps importBusy true until the in-flight lookup settles, which whenImportSettled waiters already tolerate",
     "where": "src/viewer/identity.ts:276:56 \"running\" -> \"\""
   },
   "23qx1v89s9e": {
-    "reason": "bootstrap state is only compared against not-tried before a lookup, so leaving it running blocks a re-bootstrap exactly as marking it tried does; reset is the only path back to not-tried",
+    "reason": "stop() resolves fetch waiters itself, and a later fetch re-checks bootstrap state before lookup; leaving it running only keeps importBusy true until the in-flight lookup settles, which whenImportSettled waiters already tolerate",
     "where": "src/viewer/identity.ts:276:9 this.bootstrap === \"running\" -> false"
   },
   "2c9flvrzv2b": {

@@ -86,8 +86,6 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
     &::before { content:""; position:absolute; inset:calc(var(--bw-1-5) * -1); border-radius:var(--r-12);
       border:var(--bw-1-5) solid var(--t-accent-clear); pointer-events:none; }
     &.pulse::before { animation:nodepulse .55s ease-out; } } }
-@keyframes nodepulse { 0% { border-color:var(--t-accent-fade); transform:scale(1); }
-  100% { border-color:var(--t-accent-clear); transform:scale(1.6); } }
 .card {
   .inner { opacity:0; transform:translateY(var(--sz-rise));
     transition:opacity .45s ease, transform .45s ease; }

@@ -35,6 +35,7 @@ export interface HostConfig {
   getPubkey?: () => Promise<string | null>;
   onClear?: () => Promise<void> | void;
   syncClear?: boolean;
+  ownsShellCache?: boolean;
 }
 
 const activeHost: { current: TentacleHost | null } = { current: null };
@@ -107,8 +108,17 @@ export class TentacleHost extends HTMLElement {
     this.aboutOpen = false;
     this.readyPromise = new Promise((resolve) => (this.readyResolve = resolve));
     this.loading = true;
-    this.settings = this.config.initialSettings ?? (await this.config.settingsStore.load());
-    if (!this.isConnected) return;
+    try {
+      this.settings = this.config.initialSettings ?? (await this.config.settingsStore.load());
+    } catch {
+      this.settings = emptySettings();
+    }
+    if (!this.isConnected) {
+      this.loading = false;
+      this.readyResolve?.();
+      this.readyResolve = null;
+      return;
+    }
     const saved = this.config.pubkeyStore?.load();
     const pk = saved ?? this.settings.legacyPubkey;
     if (pk) {
@@ -151,6 +161,8 @@ export class TentacleHost extends HTMLElement {
     if (this.inert) return;
     if (activeHost.current === this) activeHost.current = null;
     this.live = false;
+    this.readyResolve?.();
+    this.readyResolve = null;
     this.pendingImport = false;
     this.totalCount = 0;
     this.aboutOpen = false;
@@ -347,11 +359,15 @@ export class TentacleHost extends HTMLElement {
       this.empty?.update();
     });
     viewer.addEventListener("tentacle-boot-done", () => {
-      this.root.querySelector(".hoststage")?.classList.remove("booting");
+      const stage = this.root.querySelector(".hoststage") as HTMLElement | null;
+      stage?.classList.remove("booting");
+      if (stage && !stage.classList.contains("loading")) stage.inert = false;
     });
     viewer.addEventListener("tentacle-busy-change", (e) => {
       const busy = (e as CustomEvent).detail.busy as boolean;
-      this.root.querySelector(".hoststage")?.classList.toggle("loading", busy);
+      const stage = this.root.querySelector(".hoststage") as HTMLElement | null;
+      stage?.classList.toggle("loading", busy);
+      if (stage) stage.inert = busy || stage.classList.contains("booting");
     });
     viewer.addEventListener("tentacle-about-change", (e) => {
       this.aboutOpen = (e as CustomEvent).detail.open as boolean;
@@ -481,7 +497,7 @@ export class TentacleHost extends HTMLElement {
       try {
         await this.viewer?.clearCache();
       } catch {}
-      if (typeof caches !== "undefined") {
+      if (this.config.ownsShellCache && typeof caches !== "undefined") {
         const keys = await caches.keys().catch(() => [] as string[]);
         await Promise.all(
           keys.filter((key) => key.startsWith("tentacle-")).map((key) => caches.delete(key)),
