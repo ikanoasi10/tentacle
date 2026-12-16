@@ -65,6 +65,7 @@ export class TentacleHost extends HTMLElement {
   private readyResolve: (() => void) | null = null;
   private readyPromise: Promise<void> | null = null;
   private loading = false;
+  private connectGeneration = 0;
   private pixelShift = new PixelShiftControl(
     () => this.root.querySelector(".hoststage") as HTMLElement | null,
   );
@@ -107,13 +108,14 @@ export class TentacleHost extends HTMLElement {
     this.totalCount = 0;
     this.aboutOpen = false;
     this.readyPromise = new Promise((resolve) => (this.readyResolve = resolve));
+    const generation = ++this.connectGeneration;
     this.loading = true;
     try {
       this.settings = this.config.initialSettings ?? (await this.config.settingsStore.load());
     } catch {
       this.settings = emptySettings();
     }
-    if (!this.isConnected) {
+    if (!this.isConnected || generation !== this.connectGeneration) {
       this.loading = false;
       this.readyResolve?.();
       this.readyResolve = null;
@@ -228,6 +230,7 @@ export class TentacleHost extends HTMLElement {
     if (!stage) return;
     const booting = stage.classList.contains("booting");
     const loading = stage.classList.contains("loading");
+    const transform = stage.style.transform;
     const eggOn = this.egg?.on ?? false;
     const viewer = this.viewer;
     stage.outerHTML = hostShellHtml(
@@ -238,6 +241,10 @@ export class TentacleHost extends HTMLElement {
     nextStage?.classList.toggle("booting", booting);
     nextStage?.classList.toggle("loading", loading);
     nextStage?.classList.toggle("relay-list-only", !!this.config.relayListOnly);
+    if (nextStage) {
+      (nextStage as HTMLElement).inert = booting || loading;
+      (nextStage as HTMLElement).style.transform = transform;
+    }
     this.theme?.stop();
     this.bomb?.stop();
     this.egg?.stop();
