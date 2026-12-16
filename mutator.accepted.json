@@ -651,10 +651,6 @@
     "reason": "the i === j case returns earlier in the same reducer, so the equality arm is unreachable",
     "where": "src/viewer/stage.ts:77:46 i < j -> i <= j"
   },
-  "jm00v8sm69": {
-    "reason": "from idle or armed the settle reassigns the same phase, and waiters stay held while bootstrap is running",
-    "where": "src/viewer/identity.ts:167:9 !this.isAwaiting() -> false"
-  },
   "kfkq5sd5sd": {
     "reason": "the generation is only compared for equality and never repeats a previous value in either direction",
     "where": "src/core/pool.ts:466:5 this.planGeneration++ -> this.planGeneration--"

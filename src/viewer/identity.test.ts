@@ -1315,6 +1315,15 @@ describe("IdentityControl bootstrap state and waiters", () => {
     expect(settled).toBe(true);
   });
 
+  it("does not arm an idle import when an older list arrives", () => {
+    const { identity, relayListWants } = harness(["wss://own.example.com"]);
+    identity.setPubkey(PK);
+    identity.applyRelayList(listEv("ev2", 200, ["wss://listed.example.com"]));
+    identity.applyRelayList(listEv("ev1", 100, ["wss://old.example.com"]));
+    identity.resumeImport();
+    expect(relayListWants).toEqual([]);
+  });
+
   it("resumes an import armed by beginImport", () => {
     const { identity, settings, relayListWants } = harness(["wss://own.example.com"]);
     settings.pubkey = PK;
