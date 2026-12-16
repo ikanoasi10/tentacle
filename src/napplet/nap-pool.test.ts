@@ -109,6 +109,38 @@ describe("NapPool", () => {
     expect(outbox.queries).toHaveLength(2);
   });
 
+  it("forgets in-flight wanted profiles on stop so they can be requested again", async () => {
+    const outbox = new FakeOutbox();
+    const resolvers: ((v: { events: never[] }) => void)[] = [];
+    outbox.query = (filters, options) => {
+      outbox.queries.push({ filters, options });
+      return new Promise((resolve) => {
+        resolvers.push(resolve as (v: { events: never[] }) => void);
+      });
+    };
+    const pool = new NapPool(outbox);
+    pool.setRelays([]);
+    pool.wantProfiles(["a".repeat(64)]);
+    expect(outbox.queries).toHaveLength(1);
+    pool.stop();
+    pool.setRelays([]);
+    pool.wantProfiles(["a".repeat(64)]);
+    expect(outbox.queries).toHaveLength(2);
+    resolvers.forEach((resolve) => resolve({ events: [] }));
+    await flush();
+  });
+
+  it("does not settle profile wants without an outbox", async () => {
+    const pool = new NapPool(undefined);
+    let settled = 0;
+    pool.onProfileSettled = () => {
+      settled++;
+    };
+    pool.wantProfiles(["a".repeat(64)]);
+    await flush();
+    expect(settled).toBe(0);
+  });
+
   it("fans an event out to every relay in its hints and reports new relays", () => {
     const outbox = new FakeOutbox();
     const pool = new NapPool(outbox);
@@ -775,6 +807,29 @@ describe("NapPool reaction partial overlap", () => {
     await vi.advanceTimersByTimeAsync(400);
     expect(outbox.subs).toHaveLength(2);
     expect(outbox.subs[1].filters[0]["#e"]).toEqual(["id-a", "id-c"]);
+  });
+});
+
+describe("NapPool stop reaction state", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("does not revive reaction targets cleared by stop when the plan toggles", async () => {
+    const outbox = new FakeOutbox();
+    const pool = new NapPool(outbox);
+    pool.setRelays([]);
+    pool.setReactionTargets(["a".repeat(64)]);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(outbox.subs).toHaveLength(2);
+    pool.setLivePlan("public", true);
+    pool.stop();
+    pool.setLivePlan("public", false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(outbox.subs).toHaveLength(2);
   });
 });
 

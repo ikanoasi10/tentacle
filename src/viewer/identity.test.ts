@@ -1442,6 +1442,29 @@ describe("IdentityControl bootstrap state and waiters", () => {
     expect(settled).toBe(true);
   });
 
+  it("ignores a bootstrap lookup for the previous pubkey after switching", async () => {
+    let resolveFirst: (ev: unknown) => void = () => {};
+    let resolveSecond: (ev: unknown) => void = () => {};
+    lookups.relayListGate = new Promise((resolve) => {
+      resolveFirst = resolve;
+    });
+    const { identity, puts, listUpdates, adds } = harness([]);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    lookups.relayListGate = new Promise((resolve) => {
+      resolveSecond = resolve;
+    });
+    identity.setPubkey("b".repeat(64));
+    resolveFirst(listEv("ev-stale", 100, ["wss://stale.example.com"]));
+    await flush();
+    expect(puts).toEqual([]);
+    expect(listUpdates).toEqual([]);
+    expect(adds).toEqual([]);
+    resolveSecond(null);
+    lookups.relayListGate = null;
+    await flush();
+  });
+
   it("does not arm an idle import when an older list arrives", () => {
     const { identity, relayListWants } = harness(["wss://own.example.com"]);
     identity.setPubkey(PK);
