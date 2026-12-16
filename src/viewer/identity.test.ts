@@ -1442,6 +1442,29 @@ describe("IdentityControl bootstrap state and waiters", () => {
     expect(settled).toBe(true);
   });
 
+  it("ignores a bootstrap lookup for the previous pubkey after switching", async () => {
+    let resolveFirst: (ev: unknown) => void = () => {};
+    let resolveSecond: (ev: unknown) => void = () => {};
+    lookups.relayListGate = new Promise((resolve) => {
+      resolveFirst = resolve;
+    });
+    const { identity, puts, listUpdates, adds } = harness([]);
+    identity.beginImport();
+    identity.setPubkey(PK);
+    lookups.relayListGate = new Promise((resolve) => {
+      resolveSecond = resolve;
+    });
+    identity.setPubkey("b".repeat(64));
+    resolveFirst(listEv("ev-stale", 100, ["wss://stale.example.com"]));
+    await flush();
+    expect(puts).toEqual([]);
+    expect(listUpdates).toEqual([]);
+    expect(adds).toEqual([]);
+    resolveSecond(null);
+    lookups.relayListGate = null;
+    await flush();
+  });
+
   it("does not arm an idle import when an older list arrives", () => {
     const { identity, relayListWants } = harness(["wss://own.example.com"]);
     identity.setPubkey(PK);
@@ -1956,5 +1979,37 @@ describe("IdentityControl import cancellation and timeout", () => {
     });
     await flush();
     expect(settings.followees).toBeUndefined();
+  });
+
+  it("drops a contacts lookup from before a clear and restore", async () => {
+    let releaseFirst: (ev: unknown) => void = () => {};
+    let releaseSecond: (ev: unknown) => void = () => {};
+    lookups.contactsGate = new Promise((resolve) => {
+      releaseFirst = resolve;
+    });
+    const { identity, settings } = harness([]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    await flush();
+    identity.clearPubkey();
+    lookups.contactsGate = new Promise((resolve) => {
+      releaseSecond = resolve;
+    });
+    identity.setPubkey(PK);
+    await flush();
+    releaseFirst({
+      id: "c1",
+      pubkey: PK,
+      created_at: 100,
+      kind: 3,
+      tags: [["p", "b".repeat(64)]],
+      content: "",
+      sig: "s",
+    });
+    await flush();
+    expect(settings.followees).toBeUndefined();
+    releaseSecond(null);
+    lookups.contactsGate = null;
+    await flush();
   });
 });

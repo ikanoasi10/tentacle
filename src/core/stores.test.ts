@@ -949,6 +949,88 @@ describe("stores mutation-gap coverage", () => {
     warn.mockRestore();
   });
 
+  it("keeps the profile memory cap when a stored newer profile returns after eviction", async () => {
+    let targetReq: { onsuccess: Handler; result: unknown } | undefined;
+    installDb({
+      transaction: () => ({
+        objectStore: () => ({
+          get: (key: string) => {
+            const req = {
+              onsuccess: null as Handler,
+              result:
+                key === "a-target"
+                  ? {
+                      pubkey: "a-target",
+                      name: "newer",
+                      createdAt: 200,
+                      eventId: "ev-new",
+                      fetchedAt: 1,
+                    }
+                  : undefined,
+            };
+            if (key === "a-target") targetReq = req;
+            return req;
+          },
+          delete: () => {},
+          put: () => {},
+        }),
+      }),
+    });
+    const store = new ProfileStore();
+    store.put(profFor("a-target", "ev-old", 100, "older"));
+    await flush();
+    expect(targetReq).toBeDefined();
+    for (let i = 0; i < 1000; i++)
+      store.put(profFor(`z-${String(i).padStart(4, "0")}`, `ev-${i}`, 100, `n${i}`));
+    expect(store.get("a-target")).toBeUndefined();
+    targetReq!.onsuccess?.();
+    expect(store.get("a-target")).toBeUndefined();
+    expect(store.get("z-0000")?.name).toBe("n0");
+    expect(store.get("z-0999")?.name).toBe("n999");
+  });
+
+  it("keeps the relay list memory cap when a stored newer list returns after eviction", async () => {
+    let targetReq: { onsuccess: Handler; result: unknown } | undefined;
+    installDb({
+      transaction: () => ({
+        objectStore: () => ({
+          get: (key: string) => {
+            const req = {
+              onsuccess: null as Handler,
+              result:
+                key === "a-target"
+                  ? {
+                      pubkey: "a-target",
+                      relays: ["wss://newer.example.com"],
+                      createdAt: 200,
+                      eventId: "ev-new",
+                      fetchedAt: 1,
+                    }
+                  : undefined,
+            };
+            if (key === "a-target") targetReq = req;
+            return req;
+          },
+          delete: () => {},
+          put: () => {},
+        }),
+      }),
+    });
+    const store = new RelayListStore();
+    store.put(listEv("a-target", "ev-old", 100, [["r", "wss://older.example.com"]]));
+    await flush();
+    expect(targetReq).toBeDefined();
+    for (let i = 0; i < 1000; i++)
+      store.put(
+        listEv(`z-${String(i).padStart(4, "0")}`, `ev-${i}`, 100, [["r", "wss://w.example.com"]]),
+      );
+    expect(store.get("a-target")).toBeUndefined();
+    targetReq!.onsuccess?.();
+    expect(store.get("a-target")).toBeUndefined();
+    expect(store.get("z-0000")).toBeDefined();
+    expect(store.get("z-0999")).toBeDefined();
+  });
+
   it("warns when the database cannot be opened for clear, but not when it is absent", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     failingDb();
