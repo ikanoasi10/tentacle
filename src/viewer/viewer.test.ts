@@ -418,6 +418,7 @@ describe("TentacleViewer author list freshness", () => {
     name: string,
     listCreatedAt = Math.floor(fetchedAt / 1000),
     relays = ["wss://r0.example.com", "wss://r2.example.com"],
+    profile = true,
   ) {
     const now = Date.now();
     await new Promise<void>((resolve, reject) => {
@@ -435,13 +436,14 @@ describe("TentacleViewer author list freshness", () => {
       req.onsuccess = () => {
         const db = req.result;
         const tx = db.transaction(["profiles", "lists"], "readwrite");
-        tx.objectStore("profiles").put({
-          pubkey: a.pk,
-          name,
-          createdAt: Math.floor(now / 1000),
-          eventId: `prof-${name}`,
-          fetchedAt: now,
-        });
+        if (profile)
+          tx.objectStore("profiles").put({
+            pubkey: a.pk,
+            name,
+            createdAt: Math.floor(now / 1000),
+            eventId: `prof-${name}`,
+            fetchedAt: now,
+          });
         tx.objectStore("lists").put({
           pubkey: a.pk,
           relays,
@@ -586,11 +588,18 @@ describe("TentacleViewer author list freshness", () => {
     }
   }, 20000);
 
-  it("clears lines again when the stored list reverts an older outbox list", async () => {
+  it("clears lines again when the stored list reverts an older list from a relay", async () => {
     const author = makeAuthor();
     const now = Date.now();
     const eightDays = 8 * 24 * 3600 * 1000;
-    await seedAuthor(author, now - eightDays, "Revert", Math.floor(now / 1000));
+    await seedAuthor(
+      author,
+      now - eightDays,
+      "Revert",
+      Math.floor(now / 1000),
+      ["wss://r0.example.com", "wss://r2.example.com"],
+      false,
+    );
     const { el, sockets } = await mount(3);
     const body = "a post long enough to stay on screen while its lines are checked here";
     const ev = signed(author, 1, body);
@@ -598,10 +607,8 @@ describe("TentacleViewer author list freshness", () => {
     sockets[1].push(["EVENT", "tentacle-main", ev]);
     const edgesOf = () =>
       el.shadowRoot?.querySelectorAll(`svg.edges path[data-card="${ev.id}"]`) ?? [];
-    await waitFor(() => cards(el).length === 1);
-    await waitFor(() => FakeWS.instances.some((ws) => !sockets.includes(ws)));
     await waitFor(() => edgesOf().length === 2);
-    const responded = new Set<FakeWS>();
+    expect([...edgesOf()].filter((p) => p.classList.contains("weak"))).toEqual([]);
     const olderList = finalizeEvent(
       {
         kind: 10002,
@@ -614,19 +621,16 @@ describe("TentacleViewer author list freshness", () => {
       },
       author.sk,
     );
-    await waitFor(() => {
-      driveOneShots(sockets, responded, (filter) =>
-        filter.kinds?.includes(10002) ? olderList : undefined,
-      );
-      return (
-        responded.size >= 5 &&
-        FakeWS.instances.filter((ws) => !sockets.includes(ws)).every((ws) => responded.has(ws))
-      );
-    });
-    await sleep(500);
-    expect(edgesOf().length).toBe(2);
-    expect([...edgesOf()].filter((p) => p.classList.contains("weak"))).toEqual([]);
-    expect([...edgesOf()].filter((p) => p.classList.contains("dotted"))).toEqual([]);
+    sockets[0].push(["EVENT", "tentacle-main", olderList]);
+    expect(edgesOf().length).toBe(3);
+    expect([...edgesOf()].filter((p) => p.classList.contains("weak")).length).toBe(1);
+    expect([...edgesOf()].filter((p) => p.classList.contains("dotted")).length).toBe(1);
+    await waitFor(
+      () =>
+        edgesOf().length === 2 &&
+        [...edgesOf()].filter((p) => p.classList.contains("weak")).length === 0 &&
+        [...edgesOf()].filter((p) => p.classList.contains("dotted")).length === 0,
+    );
   }, 20000);
 });
 
