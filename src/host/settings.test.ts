@@ -396,9 +396,9 @@ describe("parseSettings shape guards", () => {
     );
     expect(parsed.settings.positions).toEqual({ "wss://r.example.com": { x: 0.5, y: 0.25 } });
     for (const positions of [null, "here", 1]) {
-      expect(
-        parseSettings(JSON.stringify({ relays: [], positions })).settings.positions,
-      ).toEqual({});
+      expect(parseSettings(JSON.stringify({ relays: [], positions })).settings.positions).toEqual(
+        {},
+      );
     }
   });
 });
