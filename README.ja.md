@@ -28,22 +28,23 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
   document.addEventListener("tentacle-cards-change", (e) => console.log(e.detail.count));
 </script>
 <script type="module" src="https://ikanoasi10.github.io/tentacle/tentacle-viewer.js"></script>
+<!-- 属性はすべて省略可能です。feed: public（既定） | follow | buzz、
+     theme: light | dark | custom（省略時はシステムに従う）、lang: ja | en -->
+<!-- pubkey は64文字の小文字 hex / nprofile1... も可、
+     custom-theme は背景、地色、アクセント、data-saver はあれば有効 -->
 <tentacle-viewer
   id="viewer"
   style="height: 100vh"
   relays="wss://relay.example.com,wss://relay2.example.com"
+  pubkey="npub1..."
+  feed="follow"
+  theme="custom"
+  custom-theme="#101418,#1b222b,#57a7ff"
+  lang="en"
+  data-saver
 ></tentacle-viewer>
 <script type="module">
   const viewer = document.querySelector("#viewer");
-  // 属性はすべて省略可で、マークアップに書くか、このように設定します:
-  viewer.setAttribute("pubkey", "npub1..."); // 64文字の小文字 hex / nprofile1... でも可
-  viewer.setAttribute("feed", "follow"); // public（既定） | follow | buzz
-  viewer.setAttribute("theme", "custom"); // light | dark | custom。省略時はシステムに従う
-  viewer.setAttribute("custom-theme", "#101418,#1b222b,#57a7ff"); // 背景、地色、アクセント
-  viewer.setAttribute("lang", "en"); // ja | en。省略時は最も近い lang、次にブラウザ、最後に日本語
-  viewer.toggleAttribute("data-saver", true); // あれば有効で、値は問いません
-  viewer.removeAttribute("feed"); // 既定に戻す
-
   const status = viewer.relayStatus("wss://relay.example.com");
   await viewer.clearCache();
 </script>

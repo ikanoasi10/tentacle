@@ -28,22 +28,23 @@ Place one `<tentacle-viewer>` on a page. Apart from its About card (app informat
   document.addEventListener("tentacle-cards-change", (e) => console.log(e.detail.count));
 </script>
 <script type="module" src="https://ikanoasi10.github.io/tentacle/tentacle-viewer.js"></script>
+<!-- All attributes are optional. feed: public (default) | follow | buzz;
+     theme: light | dark | custom (omitted follows the system); lang: ja | en -->
+<!-- pubkey also takes 64-character lowercase hex / nprofile1...;
+     custom-theme is background,surface,accent; data-saver is on when present -->
 <tentacle-viewer
   id="viewer"
   style="height: 100vh"
   relays="wss://relay.example.com,wss://relay2.example.com"
+  pubkey="npub1..."
+  feed="follow"
+  theme="custom"
+  custom-theme="#101418,#1b222b,#57a7ff"
+  lang="en"
+  data-saver
 ></tentacle-viewer>
 <script type="module">
   const viewer = document.querySelector("#viewer");
-  // All attributes are optional; set them in markup or like this:
-  viewer.setAttribute("pubkey", "npub1..."); // or 64-character lowercase hex / nprofile1...
-  viewer.setAttribute("feed", "follow"); // public (default) | follow | buzz
-  viewer.setAttribute("theme", "custom"); // light | dark | custom; omitted follows the system
-  viewer.setAttribute("custom-theme", "#101418,#1b222b,#57a7ff"); // background, surface, accent
-  viewer.setAttribute("lang", "en"); // ja | en; omitted: nearest lang, then browser, then Japanese
-  viewer.toggleAttribute("data-saver", true); // present means on, whatever the value
-  viewer.removeAttribute("feed"); // back to the default
-
   const status = viewer.relayStatus("wss://relay.example.com");
   await viewer.clearCache();
 </script>
