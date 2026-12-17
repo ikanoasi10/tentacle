@@ -104,9 +104,8 @@ describe("viewer and host css", () => {
     expect(hostCss).toMatch(
       /tentacle-viewer \{[^}]*background:transparent;[^}]*pointer-events:none;/,
     );
-    expect(hostCss).toMatch(
-      /\.empty \{[^}]*&\.hidden \{[^}]*\.hintlink \{ pointer-events:none; \}/,
-    );
+    expect(css).toMatch(/\.empty \{[^}]*&\.hidden \{[^}]*\.hintlink \{ pointer-events:none; \}/);
+    expect(hostCss).not.toMatch(/\.empty(?![\w-])/);
   });
 
   it("fades the boot screen out over the stage", () => {
@@ -205,8 +204,8 @@ describe("viewer and host css", () => {
         onlyAutoNone: values.every((v) => v === "auto" || v === "none"),
       };
     };
-    expect(counts(css)).toEqual({ total: 15, auto: 5, onlyAutoNone: true });
-    expect(counts(hostCss)).toEqual({ total: 13, auto: 4, onlyAutoNone: true });
+    expect(counts(css)).toEqual({ total: 19, auto: 6, onlyAutoNone: true });
+    expect(counts(hostCss)).toEqual({ total: 10, auto: 4, onlyAutoNone: true });
     for (const sheet of [css, hostCss]) {
       expect(sheet).not.toMatch(/pointer-events[^;}]*!important/i);
       expect(sheet).not.toMatch(/\ball\s*:/i);
@@ -231,6 +230,7 @@ describe("viewer and host css", () => {
       "&.about:not(.leaving)",
       ".aboutbar",
       ".card:not(.leaving)",
+      ".hintlink",
       ".licpanel",
       ".node",
     ]);

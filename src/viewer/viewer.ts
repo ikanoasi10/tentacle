@@ -6,9 +6,10 @@ import "@ui-sdk/web/progress";
 import "@ui-sdk/web/tooltip";
 import { Aggregator } from "../core/aggregator";
 import { reactionTargetId } from "../core/reactions";
-import { locale, resolveLocale, setLocale } from "../core/i18n";
+import { locale, resolveLocale, setLocale, t } from "../core/i18n";
 import type { LiveFeedMode, PoolLike, RelayStatus } from "../core/pool";
 import { AboutControl } from "./about/about";
+import { EggControl } from "./egg/egg";
 import { CardStage } from "./cards/cards";
 import { NodeControl } from "./nodes/nodes";
 import { type BootScreen, startBootScreen } from "./boot";
@@ -74,15 +75,18 @@ function parsePubkeyAttribute(value: string | null): string | null {
   return pk;
 }
 
+export type EmptyGuide = "none" | "blank" | "relay" | "login";
+
 export interface ViewerHooks {
   onBootDone?: () => void;
   onBusyChange?: (busy: boolean) => void;
-  onAboutActivate?: (egg: boolean) => void;
+  onEmptyLogin?: () => void;
 }
 
 export interface ViewerInternal {
   setRelays: (urls: string[]) => void;
   setPositions: (positions: Record<string, { x: number; y: number }>) => void;
+  setEmptyGuide: (guide: EmptyGuide) => void;
   setHooks: (hooks: ViewerHooks) => void;
 }
 
@@ -122,7 +126,12 @@ export class TentacleViewer extends HTMLElement {
   private clearPending = 0;
   private readyDeferred = false;
   private about: AboutControl | null = null;
-  private eggOn = false;
+  private egg = new EggControl({
+    hint: () => this.root.querySelector(".hint") as HTMLElement | null,
+    updateEmpty: () => this.updateEmpty(),
+  });
+  private emptyGuide: EmptyGuide = "none";
+  private renderedGuide: EmptyGuide | null = null;
   private stopWakeLock: (() => void) | null = null;
   private nodeControl = new NodeControl({
     root: () => this.root,
@@ -202,6 +211,11 @@ export class TentacleViewer extends HTMLElement {
     viewerInternals.set(this, {
       setRelays: (urls) => this.#setRelaysInternal(urls),
       setPositions: (positions) => this.#setPositionsInternal(positions),
+      setEmptyGuide: (guide) => {
+        if (this.inert) return;
+        this.emptyGuide = guide;
+        this.updateEmpty();
+      },
       setHooks: (hooks) => {
         this.hooks = hooks;
       },
@@ -352,6 +366,7 @@ export class TentacleViewer extends HTMLElement {
     if (busy) this.busySources.add(source);
     else this.busySources.delete(source);
     this.loader.setBusy(busy, source);
+    this.updateEmpty();
     if (was === this.busySources.size > 0) return;
     this.hooks.onBusyChange?.(this.busySources.size > 0);
   }
@@ -362,7 +377,35 @@ export class TentacleViewer extends HTMLElement {
     this.hooks.onBootDone?.();
   }
 
+  private updateEmpty() {
+    const empty = this.root.querySelector(".empty") as HTMLElement | null;
+    if (!empty) return;
+    empty.classList.toggle("hidden", (this.wired?.cardStage.totalCount() ?? 0) > 0);
+    empty.classList.toggle("loading", this.busySources.size > 0);
+    this.root.querySelector(".stage")?.classList.toggle("egg", this.egg.on);
+    const hint = empty.querySelector(".hint") as HTMLElement | null;
+    if (!hint) return;
+    hint.hidden = !this.egg.on && this.emptyGuide === "none";
+    if (this.egg.on) {
+      this.renderedGuide = null;
+      return;
+    }
+    if (this.renderedGuide === this.emptyGuide) return;
+    this.renderedGuide = this.emptyGuide;
+    if (this.emptyGuide === "login") {
+      const [before, after] = t().followGuide.split("{login}");
+      const link = document.createElement("button");
+      link.className = "hintlink";
+      link.textContent = t().loginLabel;
+      const wrap = document.createElement("ui-button");
+      wrap.appendChild(link);
+      wrap.addEventListener("action", () => this.hooks.onEmptyLogin?.());
+      hint.replaceChildren(before ?? "", wrap, after ?? "");
+    } else hint.textContent = this.emptyGuide === "relay" ? t().emptyHint : "";
+  }
+
   private emitCardsChanged() {
+    this.updateEmpty();
     this.dispatchEvent(
       new CustomEvent("tentacle-cards-change", {
         detail: { count: this.wired?.cardStage.totalCount() ?? 0 },
@@ -573,6 +616,7 @@ export class TentacleViewer extends HTMLElement {
     this.pixelShift.stop();
     this.profileControl.stop();
     this.about?.stop();
+    this.egg.stop();
     this.nodeControl.stop();
     this.wired?.cardStage.stop();
     this.stopWakeLock?.();
@@ -634,23 +678,22 @@ export class TentacleViewer extends HTMLElement {
 
   private render() {
     this.root.innerHTML = shellHtml();
+    this.renderedGuide = null;
     const stage = this.root.querySelector(".stage") as HTMLElement;
-    stage.classList.toggle("egg", this.eggOn);
+    stage.classList.toggle("egg", this.egg.on);
     const svg = this.root.querySelector("svg.edges") as unknown as SVGSVGElement;
     this.wired = { stage, svg, cardStage: this.createCardStage(stage, svg) };
     this.about = new AboutControl(
       this.root,
-      () => {
-        this.eggOn = !this.eggOn;
-        stage.classList.toggle("egg", this.eggOn);
-        this.hooks.onAboutActivate?.(this.eggOn);
-      },
-      () => this.eggOn,
+      () => this.egg.toggle(),
+      () => this.egg.on,
       licenses,
       this.runtime.openExternal,
       this.runtime.buildLabel,
     );
     this.about.wire();
+    this.updateEmpty();
+    this.egg.start();
     onRelays(this.settings).forEach((url) => this.nodeControl.mount(url));
   }
 

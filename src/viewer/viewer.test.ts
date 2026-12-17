@@ -353,6 +353,41 @@ describe("TentacleViewer card lifecycle (characterization)", () => {
     expect(t().loadingMessages).not.toContain(hint?.textContent);
   }, 20000);
 
+  it("shows the brand on an empty embed stage and egg messages from about", async () => {
+    const el = await mountViewer();
+    const root = el.shadowRoot as ShadowRoot;
+    expect(root.querySelector(".brand")?.textContent).toBe("Tentacle");
+    expect(root.querySelector(".empty")?.classList.contains("hidden")).toBe(false);
+    const hint = root.querySelector(".hint") as HTMLElement;
+    expect(hint.hidden).toBe(true);
+    const btn = root.querySelector(".aboutbtn") as HTMLElement;
+    btn.click();
+    (root.querySelector(".card.about ui-avatar") as HTMLElement).click();
+    btn.click();
+    await waitFor(() => root.querySelector(".card.about") === null);
+    expect(hint.hidden).toBe(false);
+    expect(t().loadingMessages).toContain(hint.textContent);
+    btn.click();
+    (root.querySelector(".card.about ui-avatar") as HTMLElement).click();
+    btn.click();
+    await waitFor(() => root.querySelector(".card.about") === null);
+    expect(hint.hidden).toBe(true);
+    el.remove();
+  }, 20000);
+
+  it("hides the empty brand once a card is shown on an embed", async () => {
+    const el = await mountViewer({ relays: "wss://r0.example.com" });
+    const root = el.shadowRoot as ShadowRoot;
+    expect(root.querySelector(".empty")?.classList.contains("hidden")).toBe(false);
+    const ws = FakeWS.instances.at(-1) as FakeWS;
+    ws.open();
+    const a = makeAuthor();
+    ws.push(["EVENT", "tentacle-main", signed(a, 1, "hello tentacle")]);
+    await waitFor(() => cards(el).length === 1);
+    expect(root.querySelector(".empty")?.classList.contains("hidden")).toBe(true);
+    el.remove();
+  }, 20000);
+
   it("closes the about card on an outside tap, not on a card tap", async () => {
     const { el } = await mount(0);
     const btn = el.shadowRoot?.querySelector(".aboutbtn") as HTMLElement | null;
@@ -974,7 +1009,8 @@ describe("host and viewer cache clear", () => {
     expect(root.querySelectorAll(".node")).toHaveLength(1);
     expect(root.querySelectorAll(".chip")).toHaveLength(0);
     expect(root.querySelector(".addbox")).toBeNull();
-    expect(root.querySelector(".hint")).toBeNull();
+    expect(root.querySelector(".brand")?.textContent).toBe("Tentacle");
+    expect((root.querySelector(".hint") as HTMLElement | null)?.hidden).toBe(true);
     expect(root.querySelector(".toolbar")).toBeNull();
     el.remove();
   });

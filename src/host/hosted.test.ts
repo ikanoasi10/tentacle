@@ -34,7 +34,9 @@ describe("napplet host", () => {
     document.body.appendChild(el);
     await flush();
     expect(el.shadowRoot?.querySelector(".themebar ui-popover")).not.toBeNull();
-    expect(el.shadowRoot?.querySelector(".hint")?.textContent).toBe("");
+    const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+    expect(viewer.shadowRoot?.querySelector(".brand")?.textContent).toBe("Tentacle");
+    expect(viewer.shadowRoot?.querySelector(".hint")?.textContent).toBe("");
     expect(el.shadowRoot?.querySelector(".toolbar .toolbtn")?.getAttribute("aria-label")).toBe(
       "Relay list",
     );
@@ -128,7 +130,8 @@ describe("napplet host", () => {
       await flush();
       const root = el.shadowRoot;
       expect(root?.querySelectorAll(".hoststage")).toHaveLength(1);
-      expect(root?.querySelectorAll(".emptystage")).toHaveLength(1);
+      const viewer = root?.querySelector("tentacle-viewer") as HTMLElement;
+      expect(viewer.shadowRoot?.querySelectorAll(".empty")).toHaveLength(1);
       expect(root?.querySelector(".feedbar ui-popover")).not.toBeNull();
       expect(root?.querySelector(".themebar ui-popover")).not.toBeNull();
       expect(root?.querySelector(".toolbar .toolbtn")).not.toBeNull();
@@ -136,7 +139,7 @@ describe("napplet host", () => {
       expect(root?.querySelectorAll(".chip")).toHaveLength(3);
       expect(root?.querySelector(".addbox")).not.toBeNull();
       expect((root?.querySelector(".import") as HTMLElement | null)?.hidden).toBe(false);
-      expect((root?.querySelector(".hint") as HTMLElement | null)?.hidden).toBe(true);
+      expect((viewer.shadowRoot?.querySelector(".hint") as HTMLElement | null)?.hidden).toBe(true);
     } finally {
       if (desc) Object.defineProperty(proto, "outerHTML", desc);
       el.remove();

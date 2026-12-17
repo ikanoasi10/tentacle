@@ -15,6 +15,16 @@ export const css = `${sharedCss}
 .stage { position:absolute; inset:0; transition:transform 2s linear;
   &::before { content:""; position:absolute; top:0; left:0; right:0; height:env(safe-area-inset-top);
     background:var(--t-statusbar-bg); z-index:25; pointer-events:none; } }
+.empty { position:absolute; inset:0; display:flex; flex-direction:column; gap:var(--sp-12); pointer-events:none;
+  align-items:center; justify-content:center; z-index:1; transition:opacity .6s ease;
+  &.hidden { opacity:0; .hintlink { pointer-events:none; } }
+  &.loading .hintlink { pointer-events:none; } }
+.empty {
+  .brand { font-size:var(--fs-19); font-weight:200; letter-spacing:.3em; margin-right:-.3em; opacity:.3;
+    color:var(--t-brand); }
+  .hint { font-size:var(--fs-13); letter-spacing:.06em; color:var(--t-hint); transition:opacity .3s ease;
+    &.fading { opacity:0; }
+    &[hidden] { display:none; } } }
 .cards { position:absolute; inset:0; z-index:20; pointer-events:none;
   .card:not(.leaving) { pointer-events:auto; } }
 svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:2;

@@ -5,14 +5,13 @@ import "@ui-sdk/web/segmented-control";
 import "@ui-sdk/web/switch";
 import "@ui-sdk/web/tooltip";
 import { ARMED_IMPORT_TIMEOUT_MS, BOOT_FADE_MS, BOOT_MAX_MS, SETTINGS_KEY } from "../constants";
-import { locale, resolveLocale, setLocale, t } from "../core/i18n";
+import { locale, resolveLocale, setLocale } from "../core/i18n";
 import { PixelShiftControl } from "../viewer/pixel-shift";
 import { parsePubkey } from "../core/text";
 import { toolbarRelayIcon } from "../viewer/nodes/nodes.view";
 import { browserRuntime, type ViewerRuntime } from "../viewer/runtime";
 import { defineViewer, viewerInternal, type TentacleViewer } from "../viewer/viewer";
 import { BombControl } from "./bomb/bomb";
-import { EggControl } from "./egg/egg";
 import { EmptyControl } from "./empty/empty";
 import { FeedControl } from "./feed/feed";
 import { SettingsPanel } from "./panel/panel";
@@ -64,10 +63,8 @@ export class TentacleHost extends HTMLElement {
   private theme: ThemeControl | null = null;
   private panel: SettingsPanel | null = null;
   private bomb: BombControl | null = null;
-  private egg: EggControl | null = null;
   private empty: EmptyControl | null = null;
   private relayPopOpen = false;
-  private totalCount = 0;
   private clearing = false;
   private live = false;
   private inert = false;
@@ -82,7 +79,7 @@ export class TentacleHost extends HTMLElement {
   private loading = false;
   private connectGeneration = 0;
   private pixelShift = new PixelShiftControl(
-    () => [...this.root.querySelectorAll(".hoststage, .emptystage")] as HTMLElement[],
+    () => [...this.root.querySelectorAll(".hoststage")] as HTMLElement[],
   );
   private bootTimer: number | undefined;
   private relayControl = new RelayControl({
@@ -125,7 +122,6 @@ export class TentacleHost extends HTMLElement {
     }
     activeHost.current = this;
     this.inert = false;
-    this.totalCount = 0;
     this.readyPromise = new Promise((resolve) => (this.readyResolve = resolve));
     const generation = ++this.connectGeneration;
     this.loading = true;
@@ -186,7 +182,6 @@ export class TentacleHost extends HTMLElement {
     this.readyResolve?.();
     this.readyResolve = null;
     this.pendingImport = false;
-    this.totalCount = 0;
     this.pixelShift.stop();
     window.clearTimeout(this.bootTimer);
     this.bootTimer = undefined;
@@ -194,7 +189,6 @@ export class TentacleHost extends HTMLElement {
     this.langObs = null;
     this.theme?.stop();
     this.bomb?.stop();
-    this.egg?.stop();
     this.empty?.stop();
     window.clearTimeout(this.importTimer);
     window.removeEventListener("storage", this.onStorage);
@@ -234,10 +228,10 @@ export class TentacleHost extends HTMLElement {
 
   private render() {
     defineViewer(this.runtime);
-    this.root.innerHTML = hostShellHtml(
-      !!this.config.relayListOnly,
-      this.config.relayListOnly ? "" : t().emptyHint,
-    ).replace("<tentacle-viewer></tentacle-viewer>", "");
+    this.root.innerHTML = hostShellHtml(!!this.config.relayListOnly).replace(
+      "<tentacle-viewer></tentacle-viewer>",
+      "",
+    );
     const viewer = document.createElement("tentacle-viewer") as TentacleViewer;
     this.viewer = viewer;
     this.applyAll();
@@ -254,7 +248,6 @@ export class TentacleHost extends HTMLElement {
     const booting = stage.classList.contains("booting");
     const loading = stage.classList.contains("loading");
     const transform = stage.style.transform;
-    const eggOn = this.egg?.on ?? false;
     const viewer = this.viewer;
     // allow-comment
     // Do not assign outerHTML here: the stage is a direct child of the
@@ -271,29 +264,17 @@ export class TentacleHost extends HTMLElement {
     targetStage.style.transform = transform;
     this.theme?.stop();
     this.bomb?.stop();
-    this.egg?.stop();
     this.empty?.stop();
-    this.egg = new EggControl({
-      initialOn: eggOn,
-      hint: () => this.root.querySelector(".hint") as HTMLElement | null,
-      emptyHint: () => !this.config.relayListOnly,
-      updateEmpty: () => this.empty?.update(),
-    });
     this.empty = new EmptyControl({
       state: () => ({
         root: this.root,
         settings: this.settings,
-        eggOn: this.egg?.on ?? false,
         relayListOnly: !!this.config.relayListOnly,
         relayPopOpen: this.relayPopOpen,
-        totalCount: this.totalCount,
         showLogin: this.showLogin,
       }),
-      launchLogin: () => {
-        if (this.clearing)
-          throw new Error("tentacle-viewer: login is not available while clearing local data");
-        if (!this.showLogin) throw new Error("tentacle-viewer: login is not available");
-        this.config.login?.launch();
+      setGuide: (guide) => {
+        if (this.viewer) viewerInternal(this.viewer)?.setEmptyGuide(guide);
       },
     });
     this.panel = new SettingsPanel({
@@ -402,18 +383,16 @@ export class TentacleHost extends HTMLElement {
       };
       this.save();
     });
-    viewer.addEventListener("tentacle-cards-change", (e) => {
-      this.totalCount = (e as CustomEvent).detail.count as number;
-      this.empty?.update();
-    });
     viewerInternal(viewer)?.setHooks({
       onBootDone: () => this.clearBooting(),
       onBusyChange: (busy) => {
         this.root.querySelector(".hoststage")?.classList.toggle("loading", busy);
-        this.root.querySelector(".emptystage")?.classList.toggle("loading", busy);
       },
-      onAboutActivate: (on) => {
-        if (this.egg && this.egg.on !== on) this.egg.toggle();
+      onEmptyLogin: () => {
+        if (this.clearing)
+          throw new Error("tentacle-viewer: login is not available while clearing local data");
+        if (!this.showLogin) throw new Error("tentacle-viewer: login is not available");
+        this.config.login?.launch();
       },
     });
   }

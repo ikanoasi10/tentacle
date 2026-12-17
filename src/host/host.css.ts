@@ -3,10 +3,9 @@ import { sharedCss } from "../viewer/shared.css";
 export const hostCss = `${sharedCss}
 :host { display:block; position:relative; overflow:hidden; background:var(--t-bg); color:var(--t-text); font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
 tentacle-viewer { position:absolute; inset:0; display:block; background:transparent; pointer-events:none; }
-.emptystage { position:absolute; inset:0; pointer-events:none; transition:transform 2s linear; }
 .hoststage { position:absolute; inset:0; pointer-events:none; transition:transform 2s linear, opacity .35s ease, visibility .35s; }
 .hoststage.booting { opacity:0; visibility:hidden; }
-.hoststage.booting :is(.toolbtn, .bar, .themepanel, .feedpanel, .bombpanel), .hoststage.loading :is(.toolbtn, .bar, .themepanel, .feedpanel, .bombpanel), .emptystage.loading .hintlink { pointer-events:none; }
+.hoststage.booting :is(.toolbtn, .bar, .themepanel, .feedpanel, .bombpanel), .hoststage.loading :is(.toolbtn, .bar, .themepanel, .feedpanel, .bombpanel) { pointer-events:none; }
 .hoststage.relay-list-only .chip .dot { display:none; }
 .hoststage.relay-list-only .chip.down { opacity:1; }
 .hoststage .toolbtn, .hoststage .bar, .hoststage .themepanel, .hoststage .feedpanel, .hoststage .bombpanel { pointer-events:auto; }
@@ -57,7 +56,6 @@ tentacle-viewer { position:absolute; inset:0; display:block; background:transpar
   &[hidden] { display:none; }
   .row { display:flex; gap:var(--sp-6); align-items:center; }
   .note { font-size:var(--fs-11); color:var(--t-muted); min-height:var(--sz-note-line); } }
-.hintlink { pointer-events:auto; background:none; border:none; padding:0; font:inherit; color:var(--t-accent-text); text-decoration:underline; cursor:pointer; }
 .feedaccount-name { display:inline-flex; &[hidden] { display:none; } gap:var(--sp-4); align-items:center; }
 .feedaccount { display:flex; flex-direction:column; gap:var(--sp-4); align-items:flex-start; margin-top:var(--sp-6); font-size:var(--fs-11); color:var(--t-muted); &[hidden] { display:none; } }
 .loginbtn { background:var(--t-btn-bg); color:var(--t-btn-text); border:var(--bw-1) solid var(--t-border-strong); border-radius:var(--r-8);
@@ -94,13 +92,4 @@ tentacle-viewer { position:absolute; inset:0; display:block; background:transpar
   input:focus-visible { position:relative; z-index:1; } }
 .chip.down { opacity:.55; }
 .bombbar { position:absolute; left:max(var(--sp-12), env(safe-area-inset-left)); bottom:max(var(--sp-8), env(safe-area-inset-bottom)); z-index:40; }
-.empty { position:absolute; inset:0; display:flex; flex-direction:column; gap:var(--sp-12); pointer-events:none;
-  align-items:center; justify-content:center; z-index:1; transition:opacity .6s ease;
-  &.hidden { opacity:0; .hintlink { pointer-events:none; } } }
-.empty {
-  .brand { font-size:var(--fs-19); font-weight:200; letter-spacing:.3em; margin-right:-.3em; opacity:.3;
-    color:var(--t-brand); }
-  .hint { font-size:var(--fs-13); letter-spacing:.06em; color:var(--t-hint); transition:opacity .3s ease;
-    &.fading { opacity:0; }
-    &[hidden] { display:none; } } }
 `;

@@ -5,6 +5,7 @@ import { css } from "./viewer.css";
 export function shellHtml(): string {
   return `<style>${css}</style>
       <div class="stage">
+        <div class="empty"><div class="brand">Tentacle</div><div class="hint" hidden></div></div>
         <svg class="edges"></svg>
         <div class="nodes"></div>
         <div class="cards"></div>

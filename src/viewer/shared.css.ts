@@ -140,6 +140,7 @@ export const sharedCss = `
   &.attention { border-color:var(--t-accent); opacity:1; position:relative;
     &::after { content:""; position:absolute; inset:calc(var(--sp-2) * -1); border-radius:50%;
       border:var(--bw-1-5) solid var(--t-accent-clear); pointer-events:none; animation:nodepulse 2.4s ease-out infinite; } } }
+.hintlink { pointer-events:auto; background:none; border:none; padding:0; font:inherit; color:var(--t-accent-text); text-decoration:underline; cursor:pointer; }
 .portal-anchor { position:absolute; inset:0; z-index:39; pointer-events:none; }
 @keyframes spin { to { transform:rotate(360deg); } }
 @keyframes nodepulse { 0% { border-color:var(--t-accent-fade); transform:scale(1); } 100% { border-color:var(--t-accent-clear); transform:scale(1.6); } }
