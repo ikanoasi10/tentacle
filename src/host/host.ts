@@ -82,6 +82,7 @@ export class TentacleHost extends HTMLElement {
   private importBusy = false;
   private importGeneration = 0;
   private importPromise: Promise<void> | null = null;
+  private importAbort: AbortController | null = null;
   private connectGeneration = 0;
   private pixelShift = new PixelShiftControl(
     () => [...this.root.querySelectorAll(".hoststage")] as HTMLElement[],
@@ -188,6 +189,7 @@ export class TentacleHost extends HTMLElement {
     this.readyResolve = null;
     this.pendingImport = false;
     this.importGeneration++;
+    this.importAbort?.abort();
     this.importPromise = null;
     this.setImportBusy(false);
     this.pixelShift.stop();
@@ -374,6 +376,9 @@ export class TentacleHost extends HTMLElement {
   private wireViewer() {
     const viewer = this.viewer;
     if (!viewer) return;
+    viewer.addEventListener("tentacle-ready", () => {
+      if (this.importBusy) viewerInternal(viewer)?.setImportBusy(true);
+    });
     viewer.addEventListener("tentacle-relay-status", (e) => {
       const { url, status } = (e as CustomEvent).detail as { url: string; status: string };
       const chip = this.root.querySelector(`.chip[data-url="${CSS.escape(url)}"]`);
@@ -451,6 +456,7 @@ export class TentacleHost extends HTMLElement {
     const pk = value ? parsePubkey(value) : null;
     if (pk !== this.settings.pubkey) {
       this.importGeneration++;
+      this.importAbort?.abort();
       this.importPromise = null;
       this.setImportBusy(false);
     }
@@ -496,10 +502,12 @@ export class TentacleHost extends HTMLElement {
 
   private importRelays(): Promise<void> {
     if (this.importPromise) return this.importPromise;
-    if (this.clearing) return Promise.resolve();
+    if (this.clearing || this.config.relayListOnly) return Promise.resolve();
     const pubkey = this.settings.pubkey;
     if (!pubkey) return Promise.resolve();
     const generation = ++this.importGeneration;
+    const abort = new AbortController();
+    this.importAbort = abort;
     this.setImportBusy(true);
     const run = (async () => {
       try {
@@ -507,6 +515,7 @@ export class TentacleHost extends HTMLElement {
           pubkey,
           onRelays(this.settings),
           this.runtime.lookupEnabled,
+          abort.signal,
         );
         if (generation !== this.importGeneration || this.settings.pubkey !== pubkey || !this.live)
           return;
@@ -521,6 +530,7 @@ export class TentacleHost extends HTMLElement {
       } finally {
         if (generation === this.importGeneration) this.setImportBusy(false);
         if (this.importPromise === run) this.importPromise = null;
+        if (this.importAbort === abort) this.importAbort = null;
       }
     })();
     this.importPromise = run;
@@ -542,6 +552,7 @@ export class TentacleHost extends HTMLElement {
   private async clearOnce(external: boolean, official = false) {
     if (this.readyPromise && !this.live) await this.readyPromise;
     this.importGeneration++;
+    this.importAbort?.abort();
     this.importPromise = null;
     this.setImportBusy(false);
     this.clearing = true;

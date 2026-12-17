@@ -1,5 +1,11 @@
-import { KIND_RELAY_LIST, OUTBOX_CONCURRENCY, RELAY_LIST_TIMEOUT_MS } from "../constants";
-import { fetchRelayListViaLookup, oneShotQuery, runLimited } from "../core/query";
+import {
+  KIND_RELAY_LIST,
+  LOOKUP_CONCURRENCY,
+  LOOKUP_RELAYS,
+  OUTBOX_CONCURRENCY,
+  RELAY_LIST_TIMEOUT_MS,
+} from "../constants";
+import { oneShotQueryResult, runLimited } from "../core/query";
 import { isNewerReplaceable } from "../core/stores";
 import { normalizeRelayUrl, readRelaysOf } from "../core/text";
 import type { NostrEvent } from "../types";
@@ -13,13 +19,12 @@ export async function fetchReadRelays(
   pubkey: string,
   currentRelays: string[],
   lookupEnabled: boolean,
+  signal?: AbortSignal,
 ): Promise<FetchedReadRelays> {
-  if (!pubkey) return { urls: [], event: null };
-  const event = currentRelays.length
-    ? await fetchFromRelays(pubkey, currentRelays)
-    : lookupEnabled
-      ? await fetchRelayListViaLookup(pubkey)
-      : null;
+  if (!pubkey || signal?.aborted) return { urls: [], event: null };
+  const relays = currentRelays.length ? currentRelays : lookupEnabled ? LOOKUP_RELAYS : [];
+  if (!relays.length) return { urls: [], event: null };
+  const event = await fetchFromRelays(pubkey, relays, !currentRelays.length, signal);
   if (!event) return { urls: [], event: null };
   return {
     urls: [
@@ -33,24 +38,61 @@ export async function fetchReadRelays(
   };
 }
 
-async function fetchFromRelays(pubkey: string, relays: string[]): Promise<NostrEvent | null> {
+async function fetchFromRelays(
+  pubkey: string,
+  relays: string[],
+  lookup: boolean,
+  signal?: AbortSignal,
+): Promise<NostrEvent | null> {
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  signal?.addEventListener("abort", onAbort, { once: true });
+  const timer = setTimeout(() => controller.abort(), RELAY_LIST_TIMEOUT_MS);
   const lists: NostrEvent[] = [];
-  await runLimited(relays, OUTBOX_CONCURRENCY, async (url) => {
-    lists.push(
-      ...(await oneShotQuery(
+  const first = (() => {
+    const holder: { resolve: (ev: NostrEvent) => void } = { resolve: () => {} };
+    const promise = new Promise<NostrEvent>((resolve) => {
+      holder.resolve = resolve;
+    });
+    return { promise, resolve: (ev: NostrEvent) => holder.resolve(ev) };
+  })();
+  const querying = runLimited(
+    relays,
+    lookup ? LOOKUP_CONCURRENCY : OUTBOX_CONCURRENCY,
+    async (url) => {
+      const result = await oneShotQueryResult(
         url,
-        { kinds: [KIND_RELAY_LIST], authors: [pubkey] },
+        { kinds: [KIND_RELAY_LIST], authors: [pubkey], limit: 1 },
         RELAY_LIST_TIMEOUT_MS,
-      )),
-    );
-  });
-  return lists
-    .filter((ev) => ev.kind === KIND_RELAY_LIST && ev.pubkey === pubkey)
-    .reduce<NostrEvent | null>(
-      (best, ev) =>
-        isNewerReplaceable(ev, best ? { createdAt: best.created_at, eventId: best.id } : undefined)
-          ? ev
-          : best,
-      null,
-    );
+        1,
+        controller.signal,
+        { auth: !lookup },
+      );
+      const ev = result.events.find(
+        (candidate) => candidate.kind === KIND_RELAY_LIST && candidate.pubkey === pubkey,
+      );
+      if (ev) {
+        lists.push(ev);
+        if (!lookup) first.resolve(ev);
+      }
+    },
+    controller.signal,
+  );
+  try {
+    if (!lookup) {
+      const ev = await Promise.race([first.promise, querying.then(() => null)]);
+      if (ev) return ev;
+    } else await querying;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
+    controller.abort();
+  }
+  return lists.reduce<NostrEvent | null>(
+    (best, ev) =>
+      isNewerReplaceable(ev, best ? { createdAt: best.created_at, eventId: best.id } : undefined)
+        ? ev
+        : best,
+    null,
+  );
 }
