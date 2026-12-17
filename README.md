@@ -14,62 +14,40 @@ Live site: https://ikanoasi10.github.io/tentacle/
 
 ## Embed
 
-Place one `<tentacle-viewer>` on a page. Apart from its About card (app information and licenses; press outside the viewer to close it) and dragging relay nodes, it is display-only: feed switching, relay settings, theme controls, login, and saving settings are the embedding page's job. Login is not required, and with no relays it displays nothing.
+Place one viewer per page. It is display-only: controls and saved settings belong to the embedding page. Never write a secret key (`nsec1...` or hex); only a public key is needed.
 
-> **Never write a secret key (`nsec1...` or secret-key hex) in HTML, JavaScript, or attributes.** Tentacle only ever needs a public key.
+```html
+<script type="module" src="https://ikanoasi10.github.io/tentacle/tentacle-viewer.js"></script>
+<tentacle-viewer style="height: 100vh" relays="wss://relay.example.com"></tentacle-viewer>
+```
+
+### Attributes
+
+All optional, and changes take effect immediately. An invalid `relays`, `pubkey`, `feed`, `theme`, or `custom-theme` hides the viewer until corrected or removed.
+
+- `relays` — comma-separated relay URLs (a URL containing a comma cannot be specified). Omitted or empty: no relays, nothing shown.
+- `pubkey` — `npub1...`, 64-character lowercase hex, or `nprofile1...` (relay hints unused; `window.nostr` is never read). Omitted or empty: no public key.
+- `feed` — `public` (default), `follow` (the `pubkey` user and their follows; without `pubkey`, shows `public`), or `buzz` (past posts ranked by reactions).
+- `theme` — `light`, `dark`, or `custom`. Omitted: follows the system.
+- `custom-theme` — `"#background,#surface,#accent"`, 6-digit hex. Omitted or empty: built-in custom theme.
+- `lang` — `ja` or `en`; other language tags use English.
+- `data-saver` — present: omit images and reactions.
+
+### Events and method
+
+Events bubble to `document`. To catch the first `tentacle-ready`, add the listener before the viewer script:
 
 ```html
 <script>
   document.addEventListener("tentacle-ready", (e) => console.log(e.detail.relays));
-  document.addEventListener("tentacle-relay-status", (e) =>
-    console.log(e.detail.url, e.detail.status),
-  );
-  document.addEventListener("tentacle-relay-move", (e) => console.log(e.detail.positions));
-  document.addEventListener("tentacle-cards-change", (e) => console.log(e.detail.count));
-</script>
-<script type="module" src="https://ikanoasi10.github.io/tentacle/tentacle-viewer.js"></script>
-<!-- All attributes are optional. feed: public (default) | follow | buzz;
-     theme: light | dark | custom (omitted follows the system); lang: ja | en -->
-<!-- pubkey also takes 64-character lowercase hex / nprofile1...;
-     custom-theme is background,surface,accent; data-saver is on when present -->
-<tentacle-viewer
-  id="viewer"
-  style="height: 100vh"
-  relays="wss://relay.example.com,wss://relay2.example.com"
-  pubkey="npub1..."
-  feed="follow"
-  theme="custom"
-  custom-theme="#101418,#1b222b,#57a7ff"
-  lang="en"
-  data-saver
-></tentacle-viewer>
-<script type="module">
-  const viewer = document.querySelector("#viewer");
-  await viewer.clearCache();
 </script>
 ```
 
-The script is self-contained, including its dependencies. There are no Tentacle properties to assign. Attributes may be present before the script loads, and changes after connection take effect immediately. An invalid `relays`, `pubkey`, `feed`, `theme`, or `custom-theme` hides the viewer until it is corrected or removed.
-
-- `relays` — `ws://` and scheme-less hosts are also accepted, and values are normalized and de-duplicated. A URL containing a comma cannot be specified. When omitted, removed, or set empty while connected, there are no relays.
-- `pubkey` — relay hints in an `nprofile` are not used, and the viewer never reads `window.nostr`. When omitted or empty, no public key is set.
-- `feed` — `public` shows posts arriving from the relays, `follow` shows posts by the `pubkey` user and the users they follow, and `buzz` shows past posts ranked by reactions. **With `follow` but no `pubkey` set, the public feed is shown instead while the attribute keeps the value `follow`, with nothing on screen announcing the switch.**
-- `custom-theme` — colors are 6-digit hex, and the background is opaque. When omitted or empty, the built-in custom theme is used.
-- `data-saver` — when present, images and reactions are omitted.
-- `lang` — other language tags use English.
-
-### Methods
-
-- `clearCache()` — deletes the profile and relay-list cache stored in IndexedDB, clears displayed cards, and cancels in-flight fetching, returning a promise that resolves when deletion finishes. Deletion is best-effort.
-
-### Events
-
-Attach listeners before connecting the element if you need the initial `tentacle-ready`.
-
-- `tentacle-ready` — fired when the element connects and is displayed, with the current relay URLs in `detail.relays`.
-- `tentacle-relay-status` — fired when a relay's connection status changes, with `detail.url` and `detail.status` (`connecting`, `open`, `closed`, or `error`).
-- `tentacle-relay-move` — fired when a relay node drag ends, with every current relay node position in `detail.positions` as `{ [url]: { x, y } }` (fractions of the stage).
-- `tentacle-cards-change` — fired when the number of cards changes.
+- `tentacle-ready` — connected and displayed; `detail.relays` is the current relay URLs.
+- `tentacle-relay-status` — `detail.url`, `detail.status` (`connecting` / `open` / `closed` / `error`).
+- `tentacle-relay-move` — drag ended; `detail.positions` holds every node position as `{ [url]: { x, y } }`.
+- `tentacle-cards-change` — `detail.count` is the number of cards.
+- `clearCache()` — `document.querySelector("tentacle-viewer").clearCache()` deletes the IndexedDB profile and relay-list cache; returns a promise. Best-effort.
 
 ## Develop
 

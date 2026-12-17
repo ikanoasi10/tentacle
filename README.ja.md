@@ -14,62 +14,40 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 
 ## Embed
 
-`<tentacle-viewer>` を1つだけページに置いてください。About カード（アプリ情報とライセンスのカード。ビューワーの外側を押すと閉じます）とリレーノードのドラッグ以外は表示専用で、フィード切り替え、リレー設定、テーマ操作、ログイン、設定の保存は埋め込み先ページの担当です。ログインは必須ではなく、リレーが無ければ何も表示しません。
+ページに1つだけ置く表示専用要素です。操作 UI と設定の保存は埋め込み先ページの担当です。秘密鍵（`nsec1...` や hex）は書かないでください。必要なのは公開鍵だけです。
 
-> **秘密鍵（`nsec1...` や秘密鍵の hex）を HTML・JavaScript・属性のどこにも書かないでください。** Tentacle が必要とするのは公開鍵だけです。
+```html
+<script type="module" src="https://ikanoasi10.github.io/tentacle/tentacle-viewer.js"></script>
+<tentacle-viewer style="height: 100vh" relays="wss://relay.example.com"></tentacle-viewer>
+```
+
+### 属性
+
+すべて省略可能で、変更はすぐ反映されます。`relays`、`pubkey`、`feed`、`theme`、`custom-theme` のいずれかが不正な間は、直すか削除するまで表示しません。
+
+- `relays` — カンマ区切りのリレー URL（カンマを含む URL は指定不可）。省略・空: リレーなしで何も表示しません。
+- `pubkey` — `npub1...`、64文字の小文字 hex、`nprofile1...`（リレーヒントは使わず、`window.nostr` は読みません）。省略・空: 公開鍵設定なし。
+- `feed` — `public`（既定）、`follow`（`pubkey` のユーザーとフォロー先。`pubkey` がなければ `public` を表示）、`buzz`（リアクションで評価した過去の投稿）。
+- `theme` — `light`、`dark`、`custom`。省略: システムに従います。
+- `custom-theme` — `"#背景,#地色,#アクセント"`、6桁 hex。省略・空: 組み込みのカスタムテーマ。
+- `lang` — `ja` または `en`。他の言語タグでは英語になります。
+- `data-saver` — あると画像とリアクションを省略します。
+
+### イベントとメソッド
+
+イベントは `document` まで伝わります。最初の `tentacle-ready` を受け取るには、リスナーをビューワーのスクリプトより前に置いてください。
 
 ```html
 <script>
   document.addEventListener("tentacle-ready", (e) => console.log(e.detail.relays));
-  document.addEventListener("tentacle-relay-status", (e) =>
-    console.log(e.detail.url, e.detail.status),
-  );
-  document.addEventListener("tentacle-relay-move", (e) => console.log(e.detail.positions));
-  document.addEventListener("tentacle-cards-change", (e) => console.log(e.detail.count));
-</script>
-<script type="module" src="https://ikanoasi10.github.io/tentacle/tentacle-viewer.js"></script>
-<!-- 属性はすべて省略可能です。feed: public（既定） | follow | buzz、
-     theme: light | dark | custom（省略時はシステムに従う）、lang: ja | en -->
-<!-- pubkey は64文字の小文字 hex / nprofile1... も可、
-     custom-theme は背景、地色、アクセント、data-saver はあれば有効 -->
-<tentacle-viewer
-  id="viewer"
-  style="height: 100vh"
-  relays="wss://relay.example.com,wss://relay2.example.com"
-  pubkey="npub1..."
-  feed="follow"
-  theme="custom"
-  custom-theme="#101418,#1b222b,#57a7ff"
-  lang="en"
-  data-saver
-></tentacle-viewer>
-<script type="module">
-  const viewer = document.querySelector("#viewer");
-  await viewer.clearCache();
 </script>
 ```
 
-スクリプトは依存パッケージを含む自己完結したファイルです。代入する Tentacle のプロパティはありません。属性はスクリプトの読み込み前から書いておけ、接続後の変更はすぐ反映されます。`relays`、`pubkey`、`feed`、`theme`、`custom-theme` のいずれかが不正な間は、直すか削除するまで表示しません。
-
-- `relays` — `ws://` やスキームなしのホストも受け付け、値は正規化して重複を取り除きます。カンマを含むリレー URL は指定できません。省略した場合や、接続中に削除する（または空にする）とリレーなしになります。
-- `pubkey` — `nprofile` のリレーヒントは使わず、ビューワーは `window.nostr` を読みません。省略した場合や空の値では公開鍵設定なし扱いになります。
-- `feed` — `public` はリレーから届く投稿、`follow` は `pubkey` のユーザーとそのフォロー先の投稿、`buzz`（急上昇）はリアクションで評価した過去の投稿を表示します。**`follow` でも `pubkey` が設定されていない間は、属性の値を `follow` のまま保ってパブリックフィードを表示し、画面上で切り替わりを知らせるものはありません。**
-- `custom-theme` — 色は6桁の hex で、背景は不透明です。省略した場合や空の場合は組み込みのカスタムテーマを使います。
-- `data-saver` — あると画像とリアクションを省略します。
-- `lang` — 他の言語タグでは英語になります。
-
-### メソッド
-
-- `clearCache()` — IndexedDB に保存したプロフィールとリレーリストのキャッシュを消し、表示中カードを除去して取得中の処理をキャンセルします。消去が終わると解決する Promise を返します。消去はできる範囲で行います。
-
-### イベント
-
-最初の `tentacle-ready` が必要なら、要素を接続する前にリスナーを付けてください。
-
-- `tentacle-ready` — 要素が接続されて表示されるときに発火します。`detail.relays` には現在のリレー URL が入ります。
-- `tentacle-relay-status` — リレーの接続状態が変わったときに発火します。`detail.url` と `detail.status`（`connecting`、`open`、`closed`、`error`）が入ります。
-- `tentacle-relay-move` — リレーノードのドラッグが終わったときに発火します。`detail.positions` には現在の全リレーノード位置が `{ [url]: { x, y } }` 形式（ステージに対する割合）で入ります。
-- `tentacle-cards-change` — カードの数が変わったときに発火します。
+- `tentacle-ready` — 接続されて表示されたとき。`detail.relays` に現在のリレー URL が入ります。
+- `tentacle-relay-status` — `detail.url` と `detail.status`（`connecting` / `open` / `closed` / `error`）。
+- `tentacle-relay-move` — ドラッグ終了時。`detail.positions` に全ノード位置が `{ [url]: { x, y } }` 形式で入ります。
+- `tentacle-cards-change` — `detail.count` にカードの数が入ります。
+- `clearCache()` — `document.querySelector("tentacle-viewer").clearCache()` で IndexedDB のプロフィールとリレーリストのキャッシュを消します。Promise を返し、消去はできる範囲で行います。
 
 ## Develop
 
