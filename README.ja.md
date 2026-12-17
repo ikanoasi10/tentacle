@@ -25,20 +25,20 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 
 変更は動的に反映されます。`relays`、`pubkey`、`feed`、`theme`、`custom-theme` のいずれかが不正な間は、直すか削除するまで表示しません。
 
-- `relays` — 空白区切りのリレー URL。接続先のリレーです。省略すると、リレーなしで何も表示しません。
+- `relays` — 空白区切りのリレー URL。接続先のリレーです。省略すると、リレーなしで投稿は表示されません。
 - `pubkey` — `npub1...`、64文字の小文字 hex、`nprofile1...` のいずれか。フォロー中フィード表示の対象ユーザーです。省略すると、公開鍵設定なしになります。
 - `feed` — `public`、`follow`、`buzz` のいずれか。`public` は全投稿、`follow` は pubkeyのユーザーとフォロー中のユーザーによる投稿、`buzz` はアルゴリズムに基づいて評価された直近の人気投稿です（`pubkey` がなければ `follow` でも `public` を表示）。省略すると、`public` になります。
 - `theme` — `light`、`dark`、`custom` のいずれか。表示テーマです。省略すると、システムに従います。
 - `custom-theme` — `"#背景,#地色,#アクセント"` 形式の6桁 hex。`theme="custom"` の色です。省略すると、組み込みのカスタムテーマになります。
-- `lang` — 言語タグ。表示言語です（`ja` で始まらなければ英語）。省略すると、ページの言語に従い、なければ日本語になります。
+- `lang` — 言語タグ。表示言語です（`ja` で始まらなければ英語）。省略すると、ページの言語、次にブラウザの言語に従い、どちらもなければ日本語になります。
 - `data-saver` — 値なし（有無だけ）。付けると画像とリアクションを省略します。省略すると、画像とリアクションを表示します。
 
 ### イベント
 
-イベントは `document` まで伝わります。
+イベントは `document` まで伝わります。`detail` のリレー URL は正規化済みです。
 
 - `tentacle-relay-status` — `detail.url` と `detail.status`（`connecting` / `open` / `closed` / `error`）。
-- `tentacle-relay-move` — ドラッグ終了時。`detail.positions` に全ノード位置が `{ [url]: { x, y } }` 形式で入ります。
+- `tentacle-relay-move` — ドラッグ終了時。`detail.positions` に全ノード位置が `{ [url]: { x, y } }` 形式で入ります（ステージの大きさに対する割合）。
 - `tentacle-cards-change` — `detail.count` にカードの数が入ります。
 
 ### メソッド

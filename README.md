@@ -25,20 +25,20 @@ Place one viewer per page. It is display-only: controls and saved settings belon
 
 Changes are reflected dynamically. An invalid `relays`, `pubkey`, `feed`, `theme`, or `custom-theme` hides the viewer until corrected or removed.
 
-- `relays` — Space-separated relay URLs. The relays to connect to. If omitted, there are no relays and nothing is shown.
+- `relays` — Space-separated relay URLs. The relays to connect to. If omitted, there are no relays and no posts are shown.
 - `pubkey` — `npub1...`, 64-character lowercase hex, or `nprofile1...`. The user whose following feed is shown. If omitted, no public key is set.
 - `feed` — `public`, `follow`, or `buzz`. `public` is all posts, `follow` is posts by the pubkey user and the users they follow, and `buzz` is recent popular posts ranked by an algorithm (`follow` without `pubkey` shows `public`). If omitted, it is `public`.
 - `theme` — `light`, `dark`, or `custom`. The display theme. If omitted, it follows the system.
 - `custom-theme` — `"#background,#surface,#accent"` in 6-digit hex. The colors for `theme="custom"`. If omitted, the built-in custom theme is used.
-- `lang` — A language tag. The display language (English unless it starts with `ja`). If omitted, it follows the page language, or Japanese if there is none.
+- `lang` — A language tag. The display language (English unless it starts with `ja`). If omitted, it follows the page language, then the browser language, or Japanese if there is none.
 - `data-saver` — No value; presence only. When present, images and reactions are omitted. If omitted, images and reactions are shown.
 
 ### Events
 
-Events bubble to `document`:
+Events bubble to `document`. Relay URLs in `detail` are normalized:
 
 - `tentacle-relay-status` — `detail.url`, `detail.status` (`connecting` / `open` / `closed` / `error`).
-- `tentacle-relay-move` — drag ended; `detail.positions` holds every node position as `{ [url]: { x, y } }`.
+- `tentacle-relay-move` — drag ended; `detail.positions` holds every node position as `{ [url]: { x, y } }`, as fractions of the stage size.
 - `tentacle-cards-change` — `detail.count` is the number of cards.
 
 ### Method
