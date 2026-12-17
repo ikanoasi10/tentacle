@@ -74,7 +74,7 @@ export class FeedControl {
       throw new Error("tentacle-viewer: buzz feed is not available");
     if (v === "follow" && !this.followEnabled())
       throw new Error("tentacle-viewer: follow feed is not available");
-    const changed = v !== this.current();
+    const changed = v !== (this.deps.settings.feed ?? "public");
     this.deps.settings.feed = v === "follow" || v === "buzz" ? v : undefined;
     this.deps.save();
     this.refresh();

@@ -3,7 +3,7 @@ import { sharedCss } from "../viewer/shared.css";
 export const hostCss = `${sharedCss}
 :host { display:block; position:relative; overflow:hidden; background:var(--t-bg); color:var(--t-text); font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
 tentacle-viewer { position:absolute; inset:0; display:block; background:transparent; pointer-events:none; }
-.hoststage { position:absolute; inset:0; pointer-events:none; transition:transform 2s linear, opacity .35s ease, visibility .35s; }
+.hoststage { position:absolute; inset:0; color:var(--t-text); pointer-events:none; transition:transform 2s linear, opacity .35s ease, visibility .35s; }
 .hoststage.booting { opacity:0; visibility:hidden; }
 .hoststage.booting :is(.toolbtn, .bar, .themepanel, .feedpanel, .bombpanel), .hoststage.loading :is(.toolbtn, .bar, .themepanel, .feedpanel, .bombpanel) { pointer-events:none; }
 .hoststage.relay-list-only .chip .dot { display:none; }

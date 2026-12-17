@@ -175,6 +175,28 @@ describe("FeedControl embedded guest", () => {
     expect(pop.hidden).toBe(true);
   });
 
+  it("notifies a change when public replaces a stored follow that is not shown", async () => {
+    const settings: Settings = { relays: [], positions: {}, feed: "follow" };
+    const { seg, onChange, select } = mount(settings, true, false);
+    await Promise.resolve();
+    expect(seg.value).toBe("public");
+    select("public");
+    expect(settings.feed).toBeUndefined();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    select("public");
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("notifies a change when public replaces a stored buzz that is not shown", async () => {
+    const settings: Settings = { relays: [], positions: {}, feed: "buzz" };
+    const { seg, onChange, select } = mount(settings, false);
+    await Promise.resolve();
+    expect(seg.value).toBe("public");
+    select("public");
+    expect(settings.feed).toBeUndefined();
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps follow for a guest when a login UI is available", async () => {
     const settings: Settings = { relays: [], positions: {}, feed: "follow" };
     const { seg } = mount(settings, true, true);

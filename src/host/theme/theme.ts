@@ -7,7 +7,6 @@ import {
 import { createThemeControl, themeButtonIcon } from "./theme.view";
 
 interface ThemeDeps {
-  host: HTMLElement;
   root: ShadowRoot;
   settings: Settings;
   save: () => void;
@@ -38,7 +37,16 @@ export class ThemeControl {
     this.mq?.removeEventListener("change", this.onMqChange);
   }
 
+  private stage(): HTMLElement | null {
+    return this.deps.root.querySelector(".hoststage") as HTMLElement | null;
+  }
+
   resolve() {
+    const stage = this.stage();
+    if (!stage) {
+      this.refresh();
+      return;
+    }
     const want = this.deps.settings.theme;
     if (want === "custom") {
       this.applyCustom();
@@ -47,25 +55,31 @@ export class ThemeControl {
       const light =
         want === "light" ||
         (want !== "dark" && window.matchMedia("(prefers-color-scheme: light)").matches);
-      if (light) this.deps.host.setAttribute("data-theme", "light");
-      else this.deps.host.removeAttribute("data-theme");
+      if (light) stage.setAttribute("data-theme", "light");
+      else stage.removeAttribute("data-theme");
     }
     this.refresh();
   }
 
   private applyCustom() {
+    const stage = this.stage();
+    if (!stage) return;
     const c = this.deps.settings.customTheme ?? DEFAULT_CUSTOM_THEME;
     const tokens = deriveCustomTokens(c);
-    Object.entries(tokens).forEach(([k, v]) => this.deps.host.style.setProperty(k, v));
-    this.deps.host.style.setProperty("color-scheme", customColorScheme(c));
-    this.deps.host.removeAttribute("data-theme");
+    Object.entries(tokens).forEach(([k, v]) => stage.style.setProperty(k, v));
+    stage.style.setProperty("color-scheme", customColorScheme(c));
+    stage.removeAttribute("data-theme");
     this.appliedTokens = Object.keys(tokens);
   }
 
   private clearCustom() {
-    if (!this.appliedTokens.length) return;
-    this.appliedTokens.forEach((k) => this.deps.host.style.removeProperty(k));
-    this.deps.host.style.removeProperty("color-scheme");
+    const stage = this.stage();
+    if (!stage) return;
+    const keys = this.appliedTokens.length
+      ? this.appliedTokens
+      : Object.keys(deriveCustomTokens(DEFAULT_CUSTOM_THEME));
+    keys.forEach((k) => stage.style.removeProperty(k));
+    stage.style.removeProperty("color-scheme");
     this.appliedTokens = [];
   }
 

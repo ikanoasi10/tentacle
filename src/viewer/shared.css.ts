@@ -1,5 +1,5 @@
 export const sharedCss = `
-:host {
+:host, .stage, .hoststage {
   --t-bg:radial-gradient(1200px 700px at 50% 42%, #101827 0%, #07090f 60%);
   --t-text:#e6edf3;
   --t-panel-bg:#0b101d;
@@ -41,7 +41,7 @@ export const sharedCss = `
   --t-avatar-bg:#22345a;
   --t-statusbar-bg:transparent;
 }
-:host([data-theme="light"]) {
+:host([data-theme="light"]), .stage[data-theme="light"], .hoststage[data-theme="light"] {
   --t-bg:radial-gradient(1200px 700px at 50% 42%, #e9eff2 0%, #dae3e6 60%);
   --t-text:#14171a;
   --t-panel-bg:#e8eff1;

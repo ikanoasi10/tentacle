@@ -196,6 +196,16 @@ function edges(el: HTMLElement) {
   return el.shadowRoot?.querySelectorAll("svg.edges path[data-card]") ?? [];
 }
 
+function stageTheme(el: HTMLElement): string | null {
+  const stage = el.shadowRoot?.querySelector(".stage") as HTMLElement | undefined;
+  return stage?.getAttribute("data-theme") ?? null;
+}
+
+function hostStageTheme(el: HTMLElement): string | null {
+  const stage = el.shadowRoot?.querySelector(".hoststage") as HTMLElement | undefined;
+  return stage?.getAttribute("data-theme") ?? null;
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -229,9 +239,11 @@ installJsdomStubs();
 import { parsePubkey } from "../core/text";
 import { defineHost, hostInternal } from "../host/host";
 import { localSettingsStore } from "../host/settings";
+import { browserRuntime, embedRuntime } from "./runtime";
 import { defineViewer, viewerInternal, type TentacleViewer } from "./viewer";
 
-defineViewer();
+defineViewer(browserRuntime);
+defineViewer(embedRuntime, "tentacle-viewer-embed");
 const officialLogin = { launch: vi.fn(), onLogout: vi.fn() };
 const officialClear = vi.fn();
 const pubkeyStore = {
@@ -1037,9 +1049,24 @@ describe("host and viewer cache clear", () => {
     el.remove();
   });
 
-  it("throws for viewer clearCache before connection", () => {
+  it("clears the viewer cache before connection and while attributes are invalid", async () => {
     const el = document.createElement("tentacle-viewer") as ViewerEl;
-    expect(() => el.clearCache()).toThrow(/not connected/);
+    await expect(el.clearCache()).resolves.toBeUndefined();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      el.setAttribute("theme", "bogus");
+      document.body.appendChild(el);
+      await flush();
+      expect(el.shadowRoot?.innerHTML).toBe("");
+      await expect(el.clearCache()).resolves.toBeUndefined();
+      expect(el.shadowRoot?.innerHTML).toBe("");
+      el.setAttribute("theme", "dark");
+      await flush();
+      expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
+      el.remove();
+    } finally {
+      error.mockRestore();
+    }
   });
 
   it("does nothing for clear on inert viewer and host elements", async () => {
@@ -1366,31 +1393,36 @@ describe("dynamic viewer attributes", () => {
       JSON.stringify({ relays: [], positions: {}, theme: "light" }),
     );
     const el = await mountViewer({ theme: "dark" });
+    const stage = () => el.shadowRoot?.querySelector(".stage") as HTMLElement;
     expect(el.getAttribute("data-theme")).toBeNull();
+    expect(stage().getAttribute("data-theme")).toBeNull();
     expect(el.shadowRoot?.querySelector(".themebar")).toBeNull();
 
-    el.setAttribute("theme", "light");
+    el.setAttribute("theme", " light ");
     await flush();
-    expect(el.getAttribute("data-theme")).toBe("light");
+    expect(el.getAttribute("data-theme")).toBeNull();
+    expect(stage().getAttribute("data-theme")).toBe("light");
 
     el.removeAttribute("theme");
     await flush();
-    expect(el.getAttribute("data-theme")).toBeNull();
+    expect(stage().getAttribute("data-theme")).toBeNull();
     el.remove();
 
     const { el: host, viewer } = await mount(0);
-    expect(host.getAttribute("data-theme")).toBe("light");
+    expect(host.getAttribute("data-theme")).toBeNull();
+    expect(hostStageTheme(host)).toBe("light");
     expect(viewer.getAttribute("theme")).toBe("light");
-    expect(viewer.getAttribute("data-theme")).toBe("light");
+    expect(viewer.getAttribute("data-theme")).toBeNull();
+    expect(stageTheme(viewer)).toBe("light");
     expect(host.shadowRoot?.querySelector(".themebar")).not.toBeNull();
     viewer.setAttribute("theme", "dark");
     await flush();
-    expect(viewer.getAttribute("data-theme")).toBeNull();
-    expect(host.getAttribute("data-theme")).toBe("light");
+    expect(stageTheme(viewer)).toBeNull();
+    expect(hostStageTheme(host)).toBe("light");
     host.remove();
     const { el: reloaded, viewer: reloadedViewer } = await mount(0);
     expect(reloadedViewer.getAttribute("theme")).toBe("light");
-    expect(reloadedViewer.getAttribute("data-theme")).toBe("light");
+    expect(stageTheme(reloadedViewer)).toBe("light");
     reloaded.remove();
   });
 
@@ -1403,6 +1435,77 @@ describe("dynamic viewer attributes", () => {
       "wss://comma.example.com/relay?a=1,2",
       "wss://other.example.com",
     ]);
+    el.remove();
+  });
+
+  it("hides for the old comma-separated relays form", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const el = await mountViewer({
+        relays: "wss://a.example.com,wss://b.example.com",
+      });
+      expect(error).toHaveBeenCalledWith(expect.stringContaining("invalid relays"));
+      expect(el.shadowRoot?.innerHTML).toBe("");
+      expect(FakeWS.instances).toHaveLength(0);
+      el.setAttribute("relays", "wss://a.example.com wss://b.example.com");
+      await flush();
+      expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(2);
+      el.remove();
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("applies attribute changes made from an initial event listener", async () => {
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    el.setAttribute("relays", "wss://r0.example.com");
+    const onCards = () => {
+      el.removeEventListener("tentacle-cards-change", onCards);
+      el.setAttribute("relays", "wss://r1.example.com");
+      el.setAttribute("theme", "light");
+    };
+    el.addEventListener("tentacle-cards-change", onCards);
+    document.body.appendChild(el);
+    await flush();
+    expect(FakeWS.instances.map((ws) => ws.url)).toContain("wss://r1.example.com");
+    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
+    expect(stageTheme(el)).toBe("light");
+    el.remove();
+  });
+
+  it("hides when an initial event listener makes an attribute invalid", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const el = document.createElement("tentacle-viewer") as ViewerEl;
+      el.setAttribute("relays", "wss://r0.example.com");
+      const onStatus = () => {
+        el.removeEventListener("tentacle-relay-status", onStatus);
+        el.setAttribute("theme", "bogus");
+      };
+      el.addEventListener("tentacle-relay-status", onStatus);
+      document.body.appendChild(el);
+      await flush();
+      expect(error).toHaveBeenCalledWith(expect.stringContaining("invalid theme"));
+      expect(el.shadowRoot?.innerHTML).toBe("");
+      el.setAttribute("theme", "dark");
+      await flush();
+      expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
+      el.remove();
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("does not connect to lookup relays for an embedded follow feed without relays", async () => {
+    const me = makeAuthor();
+    const el = document.createElement("tentacle-viewer-embed") as ViewerEl;
+    el.setAttribute("pubkey", me.pk);
+    el.setAttribute("feed", " follow ");
+    document.body.appendChild(el);
+    await flush();
+    await flush();
+    expect(FakeWS.instances).toHaveLength(0);
+    expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
     el.remove();
   });
 
@@ -2787,6 +2890,16 @@ describe("TentacleViewer key modes and events", () => {
     const counts: number[] = [];
     const moves: unknown[] = [];
     const eggs: unknown[] = [];
+    const documentStatuses: unknown[] = [];
+    const documentCounts: number[] = [];
+    const documentMoves: unknown[] = [];
+    const onDocumentStatus = (e: Event) => documentStatuses.push((e as CustomEvent).detail);
+    const onDocumentCards = (e: Event) =>
+      documentCounts.push((e as CustomEvent<{ count: number }>).detail.count);
+    const onDocumentMove = (e: Event) => documentMoves.push((e as CustomEvent).detail);
+    document.addEventListener("tentacle-relay-status", onDocumentStatus);
+    document.addEventListener("tentacle-cards-change", onDocumentCards);
+    document.addEventListener("tentacle-relay-move", onDocumentMove);
     viewer.addEventListener("tentacle-relay-status", (e) =>
       statuses.push((e as CustomEvent).detail),
     );
@@ -2823,6 +2936,12 @@ describe("TentacleViewer key modes and events", () => {
     expect(eggs).toEqual([]);
     removeRelayViaPanel(el, "wss://r0.example.com");
     expect(statuses).toContainEqual({ url: "wss://r0.example.com", status: "closed" });
+    expect(documentStatuses).toContainEqual({ url: "wss://r0.example.com", status: "closed" });
+    expect(documentCounts).toContain(1);
+    expect(documentMoves).toEqual(moves);
+    document.removeEventListener("tentacle-relay-status", onDocumentStatus);
+    document.removeEventListener("tentacle-cards-change", onDocumentCards);
+    document.removeEventListener("tentacle-relay-move", onDocumentMove);
     el.remove();
   }, 20000);
 
@@ -2870,17 +2989,103 @@ describe("TentacleViewer key modes and events", () => {
     expect(el.closeAbout).toBeUndefined();
     expect(el.applyPubkey).toBeUndefined();
 
+    el.style.setProperty("height", "100vh");
     el.setAttribute("custom-theme", "#101010,#202020,#3366cc");
     el.setAttribute("theme", "custom");
     await flush();
-    expect(el.style.getPropertyValue("--t-bg")).not.toBe("");
-    const customBg = el.style.getPropertyValue("--t-bg");
+    const stage = el.shadowRoot?.querySelector(".stage") as HTMLElement;
+    expect(el.style.getPropertyValue("--t-bg")).toBe("");
+    expect(el.style.getPropertyValue("height")).toBe("100vh");
+    expect(stage.style.getPropertyValue("--t-bg")).not.toBe("");
+    const customBg = stage.style.getPropertyValue("--t-bg");
     el.setAttribute("custom-theme", "");
     await flush();
-    expect(el.style.getPropertyValue("--t-bg")).not.toBe(customBg);
+    expect(stage.style.getPropertyValue("--t-bg")).not.toBe(customBg);
+    el.setAttribute("theme", "dark");
+    await flush();
+    expect(stage.style.getPropertyValue("--t-bg")).toBe("");
+    expect(stage.style.getPropertyValue("color-scheme")).toBe("");
     expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
     el.removeAttribute("custom-theme");
     await flush();
+    el.remove();
+  });
+
+  it("notifies the internal ready hook only once invalid attributes are fixed", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const el = document.createElement("tentacle-viewer") as ViewerEl;
+      el.setAttribute("theme", "bogus");
+      const onReady = vi.fn();
+      viewerInternal(el as unknown as TentacleViewer)?.setHooks({ onReady });
+      document.body.appendChild(el);
+      await flush();
+      expect(onReady).not.toHaveBeenCalled();
+      el.setAttribute("theme", "dark");
+      await flush();
+      expect(onReady).toHaveBeenCalledTimes(1);
+      el.remove();
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("reports normalized relay URLs in relay-status details", async () => {
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    el.setAttribute("relays", "r0.example.com/");
+    const statuses: unknown[] = [];
+    const onStatus = (e: Event) => statuses.push((e as CustomEvent).detail);
+    document.addEventListener("tentacle-relay-status", onStatus);
+    document.body.appendChild(el);
+    await flush();
+    document.removeEventListener("tentacle-relay-status", onStatus);
+    expect(statuses).toContainEqual({ url: "wss://r0.example.com", status: "connecting" });
+    el.remove();
+  });
+
+  it("applies data-saver toggles to cards shown after the change", async () => {
+    const el = await mountViewer({ relays: "wss://r0.example.com" });
+    const ws = FakeWS.instances.at(-1) as FakeWS;
+    ws.open();
+    const a = makeAuthor();
+    el.setAttribute("data-saver", "");
+    ws.push(["EVENT", "tentacle-main", signed(a, 1, "look https://example.com/cat.png")]);
+    await waitFor(() => cards(el).length === 1);
+    expect(cards(el)[0].querySelector("img")).toBeNull();
+    el.removeAttribute("data-saver");
+    ws.push(["EVENT", "tentacle-main", signed(a, 1, "again https://example.com/dog.png")]);
+    await waitFor(() => cards(el).length === 2);
+    const imgs = [...cards(el)].map((card) => card.querySelector("img")?.getAttribute("src"));
+    expect(imgs).toContain("https://example.com/dog.png");
+    el.remove();
+  }, 20000);
+
+  it("clears host custom theme tokens after the chrome is rebuilt", async () => {
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({
+        relays: [],
+        positions: {},
+        theme: "custom",
+        customTheme: { bg: "#101010", surface: "#202020", accent: "#3366cc" },
+      }),
+    );
+    const { el } = await mount(0);
+    const hostStage = () => el.shadowRoot?.querySelector(".hoststage") as HTMLElement;
+    expect(el.style.getPropertyValue("--t-bg")).toBe("");
+    expect(hostStage().style.getPropertyValue("--t-bg")).not.toBe("");
+    el.setAttribute("lang", "en");
+    await flush();
+    expect(hostStage().style.getPropertyValue("--t-bg")).not.toBe("");
+    const seg = el.shadowRoot?.querySelector(".themebar ui-segmented-control") as unknown as {
+      value?: string;
+    } & HTMLElement;
+    seg.value = "light";
+    seg.dispatchEvent(new Event("change"));
+    await flush();
+    expect(hostStage().style.getPropertyValue("--t-bg")).toBe("");
+    expect(hostStage().style.getPropertyValue("color-scheme")).toBe("");
+    expect(hostStage().getAttribute("data-theme")).toBe("light");
     el.remove();
   });
 

@@ -23,7 +23,7 @@ import { IdentityControl } from "./identity";
 import { ProfileControl } from "./profiles/profiles";
 import { LoaderControl } from "./loader/loader";
 import { PixelShiftControl } from "./pixel-shift";
-import { browserRuntime, type ViewerRuntime } from "./runtime";
+import { embedRuntime, type ViewerRuntime } from "./runtime";
 import { keepScreenAwake } from "./wake-lock";
 import {
   customColorScheme,
@@ -37,13 +37,15 @@ import type { NostrEvent } from "../types";
 const activeViewer: { current: TentacleViewer | null } = { current: null };
 
 function parseThemeAttribute(value: string | null): string | undefined | null {
-  if (value === null || value.trim() === "") return undefined;
-  return value === "light" || value === "dark" || value === "custom" ? value : null;
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  return trimmed === "light" || trimmed === "dark" || trimmed === "custom" ? trimmed : null;
 }
 
 function parseFeedAttribute(value: string | null): "follow" | "buzz" | undefined | null {
-  if (value === null || value.trim() === "" || value === "public") return undefined;
-  return value === "follow" || value === "buzz" ? value : null;
+  const trimmed = value?.trim();
+  if (!trimmed || trimmed === "public") return undefined;
+  return trimmed === "follow" || trimmed === "buzz" ? trimmed : null;
 }
 
 function parseRelaysAttribute(value: string | null): RelayEntry[] | null {
@@ -91,13 +93,7 @@ export interface ViewerInternal {
   setHooks: (hooks: ViewerHooks) => void;
 }
 
-// allow-comment
-// The viewer and host bundles each carry their own module instance, so the
-// internal registry must be shared through a well-known symbol, not a
-// module-local WeakMap, or a page loading both scripts would wire nothing.
-const viewerInternals = ((
-  globalThis as unknown as Record<symbol, WeakMap<TentacleViewer, ViewerInternal> | undefined>
-)[Symbol.for("tentacle.viewerInternals")] ??= new WeakMap());
+const viewerInternals = new WeakMap<TentacleViewer, ViewerInternal>();
 
 export function viewerInternal(el: TentacleViewer): ViewerInternal | undefined {
   return viewerInternals.get(el);
@@ -170,6 +166,8 @@ export class TentacleViewer extends HTMLElement {
   );
   private resizeObs: ResizeObserver | null = null;
   private live = false;
+  private connecting = false;
+  private pendingAttributes = new Set<string>();
   private localeRefreshing = false;
   private langObs: MutationObserver | null = null;
   private boot: BootScreen | null = null;
@@ -193,7 +191,7 @@ export class TentacleViewer extends HTMLElement {
   private mq: MediaQueryList | null = null;
   private onMqChange = () => this.resolveTheme();
 
-  constructor(runtime: ViewerRuntime = browserRuntime) {
+  constructor(runtime: ViewerRuntime = embedRuntime) {
     super();
     this.runtime = runtime;
     this.pool = runtime.createPool();
@@ -260,9 +258,6 @@ export class TentacleViewer extends HTMLElement {
 
   clearCache(): Promise<void> {
     if (this.inert) return Promise.resolve();
-    if (!this.live && !this.isConnected) throw new Error("tentacle-viewer: not connected yet");
-    if (this.invalid)
-      throw new Error("tentacle-viewer: not available while attributes are invalid");
     this.clearPending += 1;
     const run = this.clearQueue.then(
       () => this.clearCacheNow(),
@@ -288,6 +283,7 @@ export class TentacleViewer extends HTMLElement {
       return;
     }
     this.invalid = false;
+    this.connecting = true;
     document.addEventListener("pointerdown", this.onOutsidePointerDown);
     setLocale(resolveLocale(this));
     this.readAttributes();
@@ -296,8 +292,8 @@ export class TentacleViewer extends HTMLElement {
     if (document.hidden) this.hiddenAt = Date.now();
     this.mq = window.matchMedia("(prefers-color-scheme: light)");
     this.mq.addEventListener("change", this.onMqChange);
-    this.resolveTheme();
     this.render();
+    this.resolveTheme();
     this.syncWakeLock();
     this.pixelShift.start();
     if (this.bootShown) {
@@ -321,6 +317,13 @@ export class TentacleViewer extends HTMLElement {
     this.boot?.finish(bootReady);
     this.startObservers();
     this.live = true;
+    this.connecting = false;
+    const pending = [...this.pendingAttributes];
+    this.pendingAttributes.clear();
+    pending.forEach((name) => {
+      if (this.live) this.attributeChangedCallback(name, null, this.getAttribute(name));
+    });
+    if (!this.live) return;
     this.buzz.sync();
     this.hooks.onReady?.();
   }
@@ -454,23 +457,28 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private resolveTheme() {
+    const stage = this.root.querySelector(".stage") as HTMLElement | null;
+    if (!stage) return;
     const want = this.settings.theme;
     if (want === "custom") {
       const c = this.settings.customTheme ?? DEFAULT_CUSTOM_THEME;
       const tokens = deriveCustomTokens(c);
-      Object.entries(tokens).forEach(([k, v]) => this.style.setProperty(k, v));
-      this.style.setProperty("color-scheme", customColorScheme(c));
-      this.removeAttribute("data-theme");
+      Object.entries(tokens).forEach(([k, v]) => stage.style.setProperty(k, v));
+      stage.style.setProperty("color-scheme", customColorScheme(c));
+      stage.removeAttribute("data-theme");
       this.appliedTokens = Object.keys(tokens);
     } else {
-      this.appliedTokens.forEach((k) => this.style.removeProperty(k));
-      this.style.removeProperty("color-scheme");
+      const keys = this.appliedTokens.length
+        ? this.appliedTokens
+        : Object.keys(deriveCustomTokens(DEFAULT_CUSTOM_THEME));
+      keys.forEach((k) => stage.style.removeProperty(k));
+      stage.style.removeProperty("color-scheme");
       this.appliedTokens = [];
       const light =
         want === "light" ||
         (want !== "dark" && window.matchMedia("(prefers-color-scheme: light)").matches);
-      if (light) this.setAttribute("data-theme", "light");
-      else this.removeAttribute("data-theme");
+      if (light) stage.setAttribute("data-theme", "light");
+      else stage.removeAttribute("data-theme");
     }
   }
 
@@ -504,7 +512,10 @@ export class TentacleViewer extends HTMLElement {
       this.connectedCallback();
       return;
     }
-    if (!this.live) return;
+    if (!this.live) {
+      if (this.connecting && this.isConnected) this.pendingAttributes.add(name);
+      return;
+    }
     const invalid = this.invalidAttributes();
     if (invalid.length) {
       this.enterInvalid(invalid);
@@ -575,6 +586,8 @@ export class TentacleViewer extends HTMLElement {
     document.removeEventListener("pointerdown", this.onOutsidePointerDown);
     if (clearActive && activeViewer.current === this) activeViewer.current = null;
     this.live = false;
+    this.connecting = false;
+    this.pendingAttributes.clear();
     this.langObs?.disconnect();
     this.langObs = null;
     this.buzz.leave();
@@ -660,7 +673,7 @@ export class TentacleViewer extends HTMLElement {
       this.root,
       () => this.egg.toggle(),
       () => this.egg.on,
-      licenses,
+      this.runtime.licenses ?? licenses,
       this.runtime.openExternal,
       this.runtime.buildLabel,
     );
@@ -776,10 +789,7 @@ export class TentacleViewer extends HTMLElement {
 // allow-comment
 // A tag must not be defined twice: customElements.define throws, so
 // registration always goes through this guard, never a bare define call.
-export function defineViewer(
-  runtime: ViewerRuntime = browserRuntime,
-  tag = "tentacle-viewer",
-): void {
+export function defineViewer(runtime: ViewerRuntime = embedRuntime, tag = "tentacle-viewer"): void {
   if (customElements.get(tag)) return;
   class DefinedViewer extends TentacleViewer {
     constructor() {
