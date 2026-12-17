@@ -58,6 +58,7 @@ function parseRelayUrl(raw: string): URL | null {
   const v = trimmed.includes("://") ? trimmed : `wss://${trimmed}`;
   try {
     const u = new URL(v);
+    if (u.hostname.includes(",")) return null;
     return u.protocol === "wss:" || u.protocol === "ws:" ? u : null;
   } catch {
     return null;

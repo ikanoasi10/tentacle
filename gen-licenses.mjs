@@ -3,8 +3,6 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = process.cwd();
-const seeds = ["nostr-tools", "@ui-sdk/web", "@ui-sdk/core"];
-const seen = new Map();
 
 function licenseName(pkg) {
   const l = pkg.license;
@@ -22,30 +20,44 @@ function licenseText(dir) {
   return found ? readFileSync(found, "utf-8") : "";
 }
 
-function visit(name) {
-  if (seen.has(name)) return;
-  const dir = join(root, "node_modules", name);
-  const pkgPath = join(dir, "package.json");
-  if (!existsSync(pkgPath)) return;
-  const pkg = JSON.parse(readFileSync(pkgPath, "utf-8"));
-  seen.set(name, {
-    name: pkg.name ?? name,
-    version: pkg.version ?? "",
-    license: licenseName(pkg),
-    text: licenseText(dir),
-  });
-  Object.keys(pkg.dependencies ?? {}).forEach(visit);
+function collect(seeds) {
+  const seen = new Map();
+  const visit = (name) => {
+    if (seen.has(name)) return;
+    const dir = join(root, "node_modules", name);
+    const pkgPath = join(dir, "package.json");
+    if (!existsSync(pkgPath)) return;
+    const pkg = JSON.parse(readFileSync(pkgPath, "utf-8"));
+    seen.set(name, {
+      name: pkg.name ?? name,
+      version: pkg.version ?? "",
+      license: licenseName(pkg),
+      text: licenseText(dir) || licenseName(pkg),
+    });
+    Object.keys(pkg.dependencies ?? {}).forEach(visit);
+  };
+  seeds.forEach(visit);
+  return [...seen.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
-seeds.forEach(visit);
-
-const list = [...seen.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-const out = `import type { HostLicense } from "./flavor";
+function writeLicenses(outPath, typeImport, list) {
+  const out = `import type { HostLicense } from "${typeImport}";
 
 export const licenses: HostLicense[] = ${JSON.stringify(list, null, 2)};
 `;
-const outPath = join(root, "src/viewer/licenses.generated.ts");
-writeFileSync(outPath, out);
-console.log(`licenses: ${list.length} packages`);
+  writeFileSync(outPath, out);
+  console.log(`licenses: ${list.length} packages -> ${outPath}`);
+  return outPath;
+}
+
+const viewerSeeds = ["nostr-tools", "@ui-sdk/web", "@ui-sdk/core"];
+const outPaths = [
+  writeLicenses(join(root, "src/viewer/licenses.generated.ts"), "./runtime", collect(viewerSeeds)),
+  writeLicenses(
+    join(root, "src/host/licenses.generated.ts"),
+    "../viewer/runtime",
+    collect([...viewerSeeds, "nostr-login"]),
+  ),
+];
 const vp = join(root, "node_modules", ".bin", "vp");
-if (existsSync(vp)) execFileSync(vp, ["check", "--fix", outPath], { stdio: "inherit" });
+if (existsSync(vp)) execFileSync(vp, ["check", "--fix", ...outPaths], { stdio: "inherit" });

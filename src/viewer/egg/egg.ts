@@ -3,7 +3,6 @@ import { t } from "../../core/i18n";
 
 interface EggDeps {
   hint: () => HTMLElement | null;
-  emptyHint: () => boolean;
   updateEmpty: () => void;
 }
 
@@ -15,8 +14,13 @@ export class EggControl {
 
   constructor(private deps: EggDeps) {}
 
+  start() {
+    if (!this.on || this.timer !== null) return;
+    this.rotate(true);
+    this.timer = window.setInterval(() => this.rotate(), EGG_MESSAGE_MS);
+  }
+
   stop() {
-    this.on = false;
     this.stopTimers();
   }
 
@@ -30,16 +34,8 @@ export class EggControl {
   toggle() {
     this.on = !this.on;
     this.stopTimers();
-    if (this.on) {
-      this.rotate(true);
-      this.timer = window.setInterval(() => this.rotate(), EGG_MESSAGE_MS);
-    } else {
-      const hint = this.deps.hint();
-      if (hint) {
-        hint.classList.remove("fading");
-        hint.textContent = this.deps.emptyHint() ? t().emptyHint : "";
-      }
-    }
+    if (this.on) this.start();
+    else this.deps.hint()?.classList.remove("fading");
     this.deps.updateEmpty();
   }
 

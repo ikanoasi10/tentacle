@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { locale, localeForTag, setLocale, t } from "./i18n";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { locale, localeForTag, resolveLocale, setLocale, t } from "./i18n";
 
 describe("localeForTag", () => {
   it("maps Japanese tags to ja and everything else to en", () => {
@@ -46,5 +46,47 @@ describe("locale state", () => {
     expect(locale()).toBe("en");
     setLocale("ja");
     expect(locale()).toBe("ja");
+  });
+});
+
+describe("resolveLocale", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function stubBrowser(languages: string[], language?: string) {
+    vi.stubGlobal("document", { documentElement: { closest: () => null } });
+    vi.stubGlobal("navigator", { languages, language });
+  }
+
+  const noLang = { closest: () => null } as unknown as Element;
+  const withLang = (lang: string) =>
+    ({
+      closest: () => ({ getAttribute: () => lang }),
+    }) as unknown as Element;
+
+  it("falls back to the browser language when no lang is set", () => {
+    stubBrowser(["ja-JP", "en-US"], "en-US");
+    expect(resolveLocale(noLang)).toBe("ja");
+    stubBrowser(["en-US", "ja-JP"], "ja-JP");
+    expect(resolveLocale(noLang)).toBe("en");
+    stubBrowser(["fr-FR"], "fr-FR");
+    expect(resolveLocale(noLang)).toBe("en");
+  });
+
+  it("defaults to Japanese when the browser language is unusable", () => {
+    stubBrowser(["??"], "??");
+    expect(resolveLocale(noLang)).toBe("ja");
+    stubBrowser([], undefined);
+    expect(resolveLocale(noLang)).toBe("ja");
+  });
+
+  it("prefers a usable lang over the browser language, and skips an unusable one", () => {
+    stubBrowser(["ja-JP"], "ja-JP");
+    expect(resolveLocale(withLang("en"))).toBe("en");
+    expect(resolveLocale(withLang("??"))).toBe("ja");
+    stubBrowser(["en-US"], "en-US");
+    expect(resolveLocale(withLang("ja"))).toBe("ja");
+    expect(resolveLocale(withLang("??"))).toBe("en");
   });
 });

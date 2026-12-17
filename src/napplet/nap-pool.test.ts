@@ -234,7 +234,7 @@ describe("NapPool", () => {
     expect(outbox.queries[0].options?.authors).toEqual(["a".repeat(64)]);
   });
 
-  it("delivers the latest contacts and relay list events", async () => {
+  it("delivers the latest contacts event", async () => {
     const outbox = new FakeOutbox();
     outbox.queryImpl = (filters) => {
       const kind = (filters[0].kinds as number[])[0];
@@ -245,9 +245,8 @@ describe("NapPool", () => {
     pool.onContacts = (e) => got.push(e.id);
     pool.onRelayList = (e) => got.push(e.id);
     pool.wantContacts("a".repeat(64));
-    pool.wantRelayList("a".repeat(64));
     await new Promise((r) => setTimeout(r, 0));
-    expect(got.sort()).toEqual(["k10002", "k3"]);
+    expect(got).toEqual(["k3"]);
   });
 
   it("routes relay lists from profile wants to onRelayList", async () => {
@@ -624,7 +623,6 @@ describe("NapPool mutation-gap coverage", () => {
     pool.onContacts = (e) => seen.push(e.id);
     pool.onRelayList = (e) => seen.push(e.id);
     pool.wantContacts(pk(1));
-    pool.wantRelayList(pk(1));
     await flush();
     expect(seen).toEqual([]);
   });
@@ -673,7 +671,6 @@ describe("NapPool mutation-gap coverage", () => {
     expect(() => pool.setRelays(["wss://a.example.com"])).not.toThrow();
     pool.wantProfiles([pk(1)]);
     pool.wantContacts(pk(1));
-    pool.wantRelayList(pk(1));
     await flush();
     expect(seen).toEqual([]);
   });
@@ -998,7 +995,7 @@ describe("NapPool expiration on arrival", () => {
     expect(seen).toEqual(["profile:profile-live", "list:list-live"]);
   });
 
-  it("does not let an expired newer contacts or relay list win", async () => {
+  it("does not let an expired newer contacts event win", async () => {
     const outbox = new FakeOutbox();
     outbox.queryImpl = (filters) => {
       const kind = (filters[0].kinds as number[])[0];
@@ -1012,9 +1009,8 @@ describe("NapPool expiration on arrival", () => {
     pool.onContacts = (e) => seen.push(e.id);
     pool.onRelayList = (e) => seen.push(e.id);
     pool.wantContacts("a".repeat(64));
-    pool.wantRelayList("a".repeat(64));
     await flush();
-    expect(seen.sort()).toEqual(["live-10002", "live-3"]);
+    expect(seen).toEqual(["live-3"]);
   });
 
   it("drops a hintless expired note instead of attributing it to the unknown relay", () => {
@@ -1049,7 +1045,7 @@ describe("NapPool expiration on arrival", () => {
     expect(settled).toBe(true);
   });
 
-  it("keeps a live contacts or relay list when an expired newer one arrives after it", async () => {
+  it("keeps a live contacts event when an expired newer one arrives after it", async () => {
     const outbox = new FakeOutbox();
     outbox.queryImpl = (filters) => {
       const kind = (filters[0].kinds as number[])[0];
@@ -1063,12 +1059,11 @@ describe("NapPool expiration on arrival", () => {
     pool.onContacts = (e) => seen.push(e.id);
     pool.onRelayList = (e) => seen.push(e.id);
     pool.wantContacts("a".repeat(64));
-    pool.wantRelayList("a".repeat(64));
     await flush();
-    expect(seen.sort()).toEqual(["live-first-10002", "live-first-3"]);
+    expect(seen).toEqual(["live-first-3"]);
   });
 
-  it("delivers nothing when only expired contacts and relay lists arrive", async () => {
+  it("delivers nothing when only expired contacts arrive", async () => {
     const outbox = new FakeOutbox();
     outbox.queryImpl = (filters) => {
       const kind = (filters[0].kinds as number[])[0];
@@ -1079,7 +1074,6 @@ describe("NapPool expiration on arrival", () => {
     pool.onContacts = (e) => seen.push(e.id);
     pool.onRelayList = (e) => seen.push(e.id);
     pool.wantContacts("a".repeat(64));
-    pool.wantRelayList("a".repeat(64));
     await flush();
     expect(seen).toEqual([]);
   });

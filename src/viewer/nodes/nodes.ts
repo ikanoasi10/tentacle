@@ -1,21 +1,22 @@
 import { DRAG_MAX_X, DRAG_MAX_Y, DRAG_MIN_X, DRAG_MIN_Y, NODE_ANCHOR_Y } from "../../constants";
-import type { Settings } from "../settings";
+import type { ViewerState } from "../state";
 import { defaultPos, relaxNodes } from "../stage";
 import { createNodeElement } from "./nodes.view";
 
 export interface NodeDeps {
   root: () => ShadowRoot;
   stage: () => HTMLElement;
-  settings: () => Settings;
+  settings: () => ViewerState;
   relayCount: () => number;
   clearing?: () => boolean;
   pokeEdges: () => void;
-  save: () => void;
+  onMove: () => void;
 }
 
 export class NodeControl {
   private nodes = new Map<string, HTMLElement>();
   private nodeFrac = new Map<string, { x: number; y: number }>();
+  private appliedPositions = new Set<string>();
   private dragging = new Set<string>();
   private dragCleanups = new Set<() => void>();
   private relaxing = false;
@@ -30,6 +31,10 @@ export class NodeControl {
     return [...this.nodes.keys()];
   }
 
+  positions(): Record<string, { x: number; y: number }> {
+    return Object.fromEntries([...this.nodeFrac.entries()].map(([url, pos]) => [url, { ...pos }]));
+  }
+
   get(url: string): HTMLElement | undefined {
     return this.nodes.get(url);
   }
@@ -38,6 +43,20 @@ export class NodeControl {
     this.nodes.get(url)?.remove();
     this.nodes.delete(url);
     this.nodeFrac.delete(url);
+  }
+
+  applyPositions(positions: Record<string, { x: number; y: number }>) {
+    this.nodes.forEach((_el, url) => {
+      const pos = positions[url];
+      if (pos) this.nodeFrac.set(url, { ...pos });
+      else if (this.appliedPositions.has(url))
+        this.nodeFrac.set(
+          url,
+          defaultPos([...this.nodes.keys()].indexOf(url), this.deps.relayCount()),
+        );
+    });
+    this.appliedPositions = new Set(Object.keys(positions));
+    this.placeAll();
   }
 
   placeAll() {
@@ -142,7 +161,7 @@ export class NodeControl {
       const frac = this.nodeFrac.get(url);
       if (frac) this.deps.settings().positions[url] = { ...frac };
       this.deps.pokeEdges();
-      this.deps.save();
+      if (this.nodeFrac.has(url)) this.deps.onMove();
     };
     const cleanup = () => {
       window.removeEventListener("pointermove", move);

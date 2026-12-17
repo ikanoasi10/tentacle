@@ -362,6 +362,10 @@ describe("normalizeRelayUrl", () => {
   it("rejects non-relay urls", () => {
     expect(normalizeRelayUrl("https://example.com")).toBeNull();
     expect(normalizeRelayUrl("")).toBeNull();
+    expect(normalizeRelayUrl("wss://a.example.com,wss://b.example.com")).toBeNull();
+    expect(normalizeRelayUrl("wss://relay.example.com/?a=1,2")).toBe(
+      "wss://relay.example.com?a=1,2",
+    );
   });
 });
 

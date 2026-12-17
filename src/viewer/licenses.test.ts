@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ABOUT_LICENSES_LABEL } from "../constants";
 import { licenses } from "./licenses.generated";
+import { licenses as hostLicenses } from "../host/licenses.generated";
 
 describe("bundled licenses", () => {
   it("labels the About licenses row", () => {
@@ -16,5 +17,11 @@ describe("bundled licenses", () => {
       expect(lic.text).not.toBe("");
     }
     expect(licenses.map((l) => l.name)).toContain("nostr-tools");
+  });
+
+  it("keeps the login library out of the viewer and in the official host", () => {
+    expect(licenses.map((l) => l.name)).not.toContain("nostr-login");
+    expect(hostLicenses.map((l) => l.name)).toContain("nostr-login");
+    expect(hostLicenses.map((l) => l.name)).toContain("nostr-tools");
   });
 });

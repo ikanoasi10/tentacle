@@ -11,6 +11,7 @@ import { sharedVerified } from "./verified";
 import { isNewerReplaceable, normalizedRelayUrls } from "./stores";
 import { isExpiredAt, isLocalRelayUrl, writeRelaysOf } from "./text";
 import { type NostrEvent } from "../types";
+import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
 
 async function fetchLatestViaLookup(
   kind: number,
@@ -78,6 +79,7 @@ export function oneShotQueryResult(
   timeoutMs: number,
   maxEvents?: number,
   signal?: AbortSignal,
+  options?: { auth?: boolean },
 ): Promise<OneShotResult> {
   if (maxEvents !== undefined && maxEvents <= 0) return Promise.resolve({ events: [], ok: true });
   if (signal?.aborted) return Promise.resolve({ events: [], ok: false, failure: "aborted" });
@@ -85,7 +87,14 @@ export function oneShotQueryResult(
   if (!ws) return Promise.resolve({ events: [], ok: false, failure: "invalid" });
   return new Promise((resolve) => {
     const events: NostrEvent[] = [];
-    const state = { done: false, timer: 0, auth: false };
+    const state = {
+      done: false,
+      timer: 0,
+      auth: false,
+      authId: "",
+      authed: false,
+      challenge: null as string | null,
+    };
     const finish = (ok: boolean, failure?: OneShotFailure) => {
       if (state.done) return;
       state.done = true;
@@ -102,13 +111,14 @@ export function oneShotQueryResult(
       () => finish(false, state.auth ? "auth" : "timeout"),
       timeoutMs,
     );
-    ws.onopen = () => {
+    const sendReq = () => {
       try {
         ws.send(JSON.stringify(["REQ", "tentacle-oneshot", filter]));
       } catch {
         finish(false, "error");
       }
     };
+    ws.onopen = sendReq;
     ws.onmessage = (msg) => {
       if (state.done) return;
       const parsed: unknown = parseJson(String(msg.data));
@@ -125,8 +135,38 @@ export function oneShotQueryResult(
         finish(true);
       } else if (parsed[0] === "AUTH") {
         state.auth = true;
+        if (options?.auth && typeof parsed[1] === "string" && parsed[1] !== state.challenge) {
+          state.challenge = parsed[1];
+          state.authed = false;
+          try {
+            const authEvent = finalizeEvent(
+              {
+                kind: 22242,
+                created_at: Math.floor(Date.now() / 1000),
+                tags: [
+                  ["relay", url],
+                  ["challenge", parsed[1]],
+                ],
+                content: "",
+              },
+              generateSecretKey(),
+            );
+            state.authId = authEvent.id;
+            ws.send(JSON.stringify(["AUTH", authEvent]));
+          } catch {
+            finish(false, "auth");
+          }
+        }
+      } else if (parsed[0] === "OK" && parsed[1] === state.authId && state.authId) {
+        if (parsed[2]) {
+          state.authed = true;
+          sendReq();
+        } else finish(false, "auth");
       } else if (parsed[0] === "CLOSED") {
-        finish(false, String(parsed[2] ?? "").includes("auth-required") ? "auth" : "closed");
+        const authRequired = String(parsed[2] ?? "").includes("auth-required");
+        if (authRequired) state.auth = true;
+        if (!(authRequired && options?.auth && !state.authed))
+          finish(false, authRequired ? "auth" : "closed");
       }
     };
     ws.onerror = () => finish(false, state.auth ? "auth" : "error");

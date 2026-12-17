@@ -69,6 +69,19 @@ describe("boot screen", () => {
     boot.stop();
   });
 
+  it("reports the moment it starts hiding", async () => {
+    const root = bootFixture();
+    let hides = 0;
+    const boot = startBootScreen(root, () => {
+      hides += 1;
+      expect(root.querySelector(".boot")?.classList.contains("done")).toBe(false);
+    });
+    boot.finish(Promise.resolve());
+    await waitFor(() => hides === 1);
+    expect(root.querySelector(".boot")?.classList.contains("done")).toBe(true);
+    boot.stop();
+  });
+
   it("does not hide after stop, even if readiness settles later", async () => {
     const root = bootFixture();
     const boot = startBootScreen(root);

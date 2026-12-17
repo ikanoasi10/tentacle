@@ -1,4 +1,4 @@
-import { browserFlavor } from "./browser-flavor";
+import { embedRuntime } from "./runtime";
 import { defineViewer } from "./viewer";
 
-defineViewer(browserFlavor);
+defineViewer(embedRuntime);
