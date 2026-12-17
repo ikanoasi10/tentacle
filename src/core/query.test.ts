@@ -991,8 +991,8 @@ describe("oneShotQueryResult", () => {
     );
     const ws = FakeWS.instances[0];
     ws.open();
-    ws.push(["AUTH", "first"]);
-    ws.push(["AUTH", "first"]);
+    ws.push(["AUTH", "Stryker was here!"]);
+    ws.push(["AUTH", "Stryker was here!"]);
     expect(ws.sent.filter((m) => m[0] === "AUTH")).toHaveLength(1);
     const first = (ws.sent.find((m) => m[0] === "AUTH") as unknown[])[1] as { id: string };
     ws.push(["OK", first.id, true, ""]);
