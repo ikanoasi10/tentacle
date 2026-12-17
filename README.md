@@ -49,19 +49,19 @@ Place one `<tentacle-viewer>` on a page. Apart from its About card (app informat
 </script>
 ```
 
-The script is self-contained, including its dependencies. There are no Tentacle properties to assign (`viewer.feed = "follow"` has no effect; the standard `lang` property merely reflects the attribute). Attributes may be present before the script loads, and changes after connection take effect immediately. An invalid `relays`, `feed`, or `theme` logs a console error and hides the viewer until every invalid attribute is corrected or removed; `feed` and `theme` values must match exactly, so surrounding whitespace makes them invalid.
+The script is self-contained, including its dependencies. There are no Tentacle properties to assign (`viewer.feed = "follow"` has no effect; the standard `lang` property merely reflects the attribute). Attributes may be present before the script loads, and changes after connection take effect immediately. An invalid `relays`, `feed`, `theme`, or `custom-theme` logs a console error and hides the viewer until every invalid attribute is corrected or removed; `feed` and `theme` values must match exactly, so surrounding whitespace makes them invalid.
 
 - `relays` — `ws://` and scheme-less hosts are also accepted. Values are normalized (a scheme-less host gets `wss://`; surrounding whitespace, trailing slashes, fragments, and userinfo are removed; the host is lowercased) and de-duplicated, empty entries are ignored, and a URL containing a comma cannot be specified. When omitted, removed, or set empty while connected, there are no relays.
 - `pubkey` — relay hints in an `nprofile` are not used. The viewer never reads `window.nostr`. When omitted, removed, or given an empty, whitespace-only, or invalid value, no public key is set (only an invalid value logs a console warning).
 - `feed` — `public` shows posts arriving from the relays, `follow` shows posts by the `pubkey` user and the users they follow, and `buzz` shows past posts ranked by reactions. **With `follow` but no valid `pubkey`, the public feed is shown instead while the attribute keeps the value `follow`, with nothing on screen announcing the switch.**
 - `theme` — the viewer sets `data-theme="light"` on the element when the resolved theme is light and removes it otherwise, and for `custom` writes inline `--t-*` custom properties and `color-scheme`.
-- `custom-theme` — spaces around the commas are allowed; `#fff` is invalid. The background is a gradient from the first color, cards and panels mix the second with the first, the third colors lines, links, and buttons, and text, muted, and accent colors are derived or adjusted to meet contrast floors. The background is opaque, with no transparent-background setting. When invalid or omitted, the built-in custom theme is used.
+- `custom-theme` — spaces around the commas are allowed; `#fff` is invalid. The background is a gradient from the first color, cards and panels mix the second with the first, the third colors lines, links, and buttons, and text, muted, and accent colors are derived or adjusted to meet contrast floors. The background is opaque, with no transparent-background setting. When omitted or empty, the built-in custom theme is used.
 - `data-saver` — when present, images and reactions are omitted; changing it affects subscriptions and newly shown cards, while displayed cards stay until they leave.
 - `lang` — other valid language tags use English. An empty or invalid nearest `lang` falls back to the browser language, and later changes are tracked only on the element itself and on `<html lang>`.
 
 ### Methods
 
-Call methods after the element is connected; calling them before connection, or while `relays`, `theme`, or `feed` is invalid, throws. On an inert viewer they do nothing (`relayStatus()` returns `"closed"` and `clearCache()` resolves).
+Call methods after the element is connected; calling them before connection, or while `relays`, `theme`, `feed`, or `custom-theme` is invalid, throws. On an inert viewer they do nothing (`relayStatus()` returns `"closed"` and `clearCache()` resolves).
 
 - `relayStatus(url)` — returns `connecting`, `open`, `closed`, or `error`; an invalid URL, or a relay outside the current set, returns `"closed"`.
 - `clearCache()` — deletes the cache, clears displayed cards, and cancels in-flight fetching, returning a promise that resolves when deletion finishes. Deletion is best-effort: a failure only logs a warning, and the promise can resolve with some cache remaining.

@@ -1395,7 +1395,7 @@ describe("dynamic viewer attributes", () => {
     reloaded.remove();
   });
 
-  it("logs a console error and hides the viewer for invalid relays, theme, or feed", async () => {
+  it("logs a console error and hides the viewer for invalid relays, theme, feed, or custom-theme", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const el = await mountViewer({ relays: "wss://mine.example.com" });
@@ -1431,6 +1431,15 @@ describe("dynamic viewer attributes", () => {
       el.setAttribute("feed", "public");
       await flush();
       expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
+
+      el.setAttribute("custom-theme", "#fff,#202020,#3366cc");
+      await flush();
+      expect(error).toHaveBeenCalledWith(expect.stringContaining("invalid custom-theme"));
+      expect(el.shadowRoot?.innerHTML).toBe("");
+
+      el.removeAttribute("custom-theme");
+      await flush();
+      expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
       el.remove();
     } finally {
       error.mockRestore();
@@ -1444,9 +1453,12 @@ describe("dynamic viewer attributes", () => {
       el.setAttribute("relays", "https://bad.example.com");
       el.setAttribute("theme", "bogus");
       el.setAttribute("feed", "bogus");
+      el.setAttribute("custom-theme", "not-a-theme");
       document.body.appendChild(el);
       await flush();
-      expect(error).toHaveBeenCalledWith(expect.stringContaining("invalid relays, theme, feed"));
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining("invalid relays, theme, feed, custom-theme"),
+      );
       expect(el.shadowRoot?.innerHTML).toBe("");
       expect(FakeWS.instances).toHaveLength(0);
 
@@ -1461,6 +1473,11 @@ describe("dynamic viewer attributes", () => {
       expect(FakeWS.instances).toHaveLength(0);
 
       el.removeAttribute("feed");
+      await flush();
+      expect(el.shadowRoot?.innerHTML).toBe("");
+      expect(FakeWS.instances).toHaveLength(0);
+
+      el.removeAttribute("custom-theme");
       await flush();
       expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
       expect(FakeWS.instances).toHaveLength(1);
@@ -2762,9 +2779,10 @@ describe("TentacleViewer key modes and events", () => {
     await flush();
     expect(el.style.getPropertyValue("--t-bg")).not.toBe("");
     const customBg = el.style.getPropertyValue("--t-bg");
-    el.setAttribute("custom-theme", "not-a-theme");
+    el.setAttribute("custom-theme", "");
     await flush();
     expect(el.style.getPropertyValue("--t-bg")).not.toBe(customBg);
+    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
     el.removeAttribute("custom-theme");
     await flush();
     el.remove();

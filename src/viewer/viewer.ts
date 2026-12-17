@@ -60,12 +60,12 @@ function sameUrls(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((url) => b.includes(url));
 }
 
-function parseCustomThemeAttribute(value: string | null): CustomTheme | undefined {
+function parseCustomThemeAttribute(value: string | null): CustomTheme | undefined | null {
   if (value === null || value.trim() === "") return undefined;
   const parts = value.split(",").map((part) => part.trim());
-  if (parts.length !== 3) return undefined;
+  if (parts.length !== 3) return null;
   const theme = { bg: parts[0], surface: parts[1], accent: parts[2] };
-  return isValidCustomTheme(theme) ? theme : undefined;
+  return isValidCustomTheme(theme) ? theme : null;
 }
 
 function parsePubkeyAttribute(value: string | null): string | null {
@@ -416,6 +416,8 @@ export class TentacleViewer extends HTMLElement {
     if (parseRelaysAttribute(this.getAttribute("relays")) === null) invalid.push("relays");
     if (parseThemeAttribute(this.getAttribute("theme")) === null) invalid.push("theme");
     if (parseFeedAttribute(this.getAttribute("feed")) === null) invalid.push("feed");
+    if (parseCustomThemeAttribute(this.getAttribute("custom-theme")) === null)
+      invalid.push("custom-theme");
     return invalid;
   }
 
@@ -437,7 +439,8 @@ export class TentacleViewer extends HTMLElement {
     this.settings.theme = parseThemeAttribute(this.getAttribute("theme")) ?? undefined;
     this.settings.feed = parseFeedAttribute(this.getAttribute("feed")) ?? undefined;
     this.settings.dataSaver = this.hasAttribute("data-saver") ? true : undefined;
-    this.settings.customTheme = parseCustomThemeAttribute(this.getAttribute("custom-theme"));
+    this.settings.customTheme =
+      parseCustomThemeAttribute(this.getAttribute("custom-theme")) ?? undefined;
     const relaysAttr = this.getAttribute("relays");
     if (relaysAttr !== null) {
       this.relaysInternal = false;
@@ -518,7 +521,8 @@ export class TentacleViewer extends HTMLElement {
       if (!this.isConnected) return;
       const invalid = this.invalidAttributes();
       if (invalid.length) {
-        if (name === "relays" || name === "theme" || name === "feed") this.enterInvalid(invalid);
+        if (name === "relays" || name === "theme" || name === "feed" || name === "custom-theme")
+          this.enterInvalid(invalid);
         return;
       }
       this.invalid = false;
@@ -537,7 +541,7 @@ export class TentacleViewer extends HTMLElement {
       return;
     }
     if (name === "custom-theme") {
-      this.settings.customTheme = parseCustomThemeAttribute(newValue);
+      this.settings.customTheme = parseCustomThemeAttribute(newValue) ?? undefined;
       this.resolveTheme();
       return;
     }
