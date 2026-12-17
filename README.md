@@ -23,15 +23,15 @@ Place one viewer per page. It is display-only: controls and saved settings belon
 
 ### Attributes
 
-All optional, and changes take effect immediately. An invalid `relays`, `pubkey`, `feed`, `theme`, or `custom-theme` hides the viewer until corrected or removed.
+Changes take effect immediately. An invalid `relays`, `pubkey`, `feed`, `theme`, or `custom-theme` hides the viewer until corrected or removed.
 
-- `relays` — comma-separated relay URLs (a URL containing a comma cannot be specified). Omitted or empty: no relays, nothing shown.
-- `pubkey` — `npub1...`, 64-character lowercase hex, or `nprofile1...` (relay hints unused; `window.nostr` is never read). Omitted or empty: no public key.
-- `feed` — `public` (default), `follow` (the `pubkey` user and their follows; without `pubkey`, shows `public`), or `buzz` (past posts ranked by reactions).
-- `theme` — `light`, `dark`, or `custom`. Omitted: follows the system.
-- `custom-theme` — `"#background,#surface,#accent"`, 6-digit hex. Omitted or empty: built-in custom theme.
-- `lang` — `ja` or `en`; other language tags use English.
-- `data-saver` — present: omit images and reactions.
+- `relays` — Comma-separated relay URLs. The relays to connect to (a URL containing a comma cannot be specified). If omitted, there are no relays and nothing is shown.
+- `pubkey` — `npub1...`, 64-character lowercase hex, or `nprofile1...`. The user for the follow feed (relay hints are unused; `window.nostr` is never read). If omitted, no public key is set.
+- `feed` — `public`, `follow`, or `buzz`. `public` is all posts, `follow` is the `pubkey` user and their follows, and `buzz` is past posts ranked by reactions (`follow` without `pubkey` shows `public`). If omitted, it is `public`.
+- `theme` — `light`, `dark`, or `custom`. The display theme. If omitted, it follows the system.
+- `custom-theme` — `"#background,#surface,#accent"` in 6-digit hex. The colors for `theme="custom"`. If omitted, the built-in custom theme is used.
+- `lang` — A language tag. The display language (English unless it starts with `ja`). If omitted, it follows the page language, or Japanese if there is none.
+- `data-saver` — No value; presence only. When present, images and reactions are omitted. If omitted, images and reactions are shown.
 
 ### Events
 
