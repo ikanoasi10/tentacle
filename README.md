@@ -35,11 +35,12 @@ All optional, and changes take effect immediately. An invalid `relays`, `pubkey`
 
 ### Events and method
 
-Events bubble to `document`. To catch the first `tentacle-ready`, add the listener before the viewer script:
+Events bubble to `document`. To catch the first `tentacle-ready`, replace the script tag above with a module that registers the listener before importing the viewer:
 
 ```html
-<script>
+<script type="module">
   document.addEventListener("tentacle-ready", (e) => console.log(e.detail.relays));
+  await import("https://ikanoasi10.github.io/tentacle/tentacle-viewer.js");
 </script>
 ```
 

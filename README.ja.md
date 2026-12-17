@@ -35,11 +35,12 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 
 ### イベントとメソッド
 
-イベントは `document` まで伝わります。最初の `tentacle-ready` を受け取るには、リスナーをビューワーのスクリプトより前に置いてください。
+イベントは `document` まで伝わります。最初の `tentacle-ready` を受け取るには、上のスクリプトタグを、リスナー登録後にビューワーを読み込むモジュールに置き換えてください。
 
 ```html
-<script>
+<script type="module">
   document.addEventListener("tentacle-ready", (e) => console.log(e.detail.relays));
+  await import("https://ikanoasi10.github.io/tentacle/tentacle-viewer.js");
 </script>
 ```
 
