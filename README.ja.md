@@ -37,14 +37,6 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 
 イベントは `document` まで伝わります。
 
-```html
-<script type="module">
-  document.addEventListener("tentacle-relay-status", (e) =>
-    console.log(e.detail.url, e.detail.status),
-  );
-</script>
-```
-
 - `tentacle-relay-status` — `detail.url` と `detail.status`（`connecting` / `open` / `closed` / `error`）。
 - `tentacle-relay-move` — ドラッグ終了時。`detail.positions` に全ノード位置が `{ [url]: { x, y } }` 形式で入ります。
 - `tentacle-cards-change` — `detail.count` にカードの数が入ります。

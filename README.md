@@ -37,14 +37,6 @@ Changes are reflected dynamically. An invalid `relays`, `pubkey`, `feed`, `theme
 
 Events bubble to `document`:
 
-```html
-<script type="module">
-  document.addEventListener("tentacle-relay-status", (e) =>
-    console.log(e.detail.url, e.detail.status),
-  );
-</script>
-```
-
 - `tentacle-relay-status` — `detail.url`, `detail.status` (`connecting` / `open` / `closed` / `error`).
 - `tentacle-relay-move` — drag ended; `detail.positions` holds every node position as `{ [url]: { x, y } }`.
 - `tentacle-cards-change` — `detail.count` is the number of cards.
