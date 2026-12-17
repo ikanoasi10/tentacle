@@ -1454,10 +1454,11 @@ describe("dynamic viewer attributes", () => {
       el.setAttribute("theme", "bogus");
       el.setAttribute("feed", "bogus");
       el.setAttribute("custom-theme", "not-a-theme");
+      el.setAttribute("pubkey", "not-a-key");
       document.body.appendChild(el);
       await flush();
       expect(error).toHaveBeenCalledWith(
-        expect.stringContaining("invalid relays, theme, feed, custom-theme"),
+        expect.stringContaining("invalid relays, theme, feed, custom-theme, pubkey"),
       );
       expect(el.shadowRoot?.innerHTML).toBe("");
       expect(FakeWS.instances).toHaveLength(0);
@@ -1479,6 +1480,11 @@ describe("dynamic viewer attributes", () => {
 
       el.removeAttribute("custom-theme");
       await flush();
+      expect(el.shadowRoot?.innerHTML).toBe("");
+      expect(FakeWS.instances).toHaveLength(0);
+
+      el.removeAttribute("pubkey");
+      await flush();
       expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
       expect(FakeWS.instances).toHaveLength(1);
       el.remove();
@@ -1488,10 +1494,9 @@ describe("dynamic viewer attributes", () => {
   });
 });
 
-describe("invalid pubkey warning timing", () => {
-  it("waits until an invalid relays attribute is fixed", async () => {
+describe("invalid pubkey", () => {
+  it("stays hidden after an invalid relays attribute is fixed", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       const el = document.createElement("tentacle-viewer") as ViewerEl;
       el.setAttribute("relays", "https://bad.example.com");
@@ -1499,18 +1504,21 @@ describe("invalid pubkey warning timing", () => {
       document.body.appendChild(el);
       await flush();
       expect(el.shadowRoot?.innerHTML).toBe("");
-      expect(warn).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledWith(
+        "tentacle-viewer: invalid relays, pubkey attribute value; viewer is not displayed",
+      );
       el.removeAttribute("relays");
+      await flush();
+      expect(el.shadowRoot?.innerHTML).toBe("");
+      expect(error).toHaveBeenCalledWith(
+        "tentacle-viewer: invalid pubkey attribute value; viewer is not displayed",
+      );
+      el.removeAttribute("pubkey");
       await flush();
       expect(el.shadowRoot?.innerHTML).not.toBe("");
       expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn).toHaveBeenCalledWith(
-        "tentacle-viewer: invalid pubkey attribute value; treated as no public key set",
-      );
       el.remove();
     } finally {
-      warn.mockRestore();
       error.mockRestore();
     }
   });
@@ -2145,71 +2153,96 @@ describe("TentacleViewer pubkey session value", () => {
     const host = makeAuthor();
     seedStored(stored.pk);
     const nostr = setNostr(async () => host.pk);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const nlLogout = vi.fn();
     document.addEventListener("nlLogout", nlLogout);
-    const { el, ws } = await mountKeyViewer({ pubkey: "session" });
+    const el = await mountViewer({
+      relays: "wss://r0.example.com",
+      feed: "follow",
+      pubkey: "session",
+    });
     await sleep(50);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(
-      "tentacle-viewer: invalid pubkey attribute value; treated as no public key set",
+    expect(el.shadowRoot?.innerHTML).toBe("");
+    expect(FakeWS.instances).toHaveLength(0);
+    expect(error).toHaveBeenCalledWith(
+      "tentacle-viewer: invalid pubkey attribute value; viewer is not displayed",
     );
     expect(nostr.getPublicKey).not.toHaveBeenCalled();
-    expect(contactsOf(ws)).toEqual([]);
     expect(savedPubkey()).toBe(stored.pk);
     nlAuth("logout");
     nlAuth("login");
     await sleep(50);
+    expect(el.shadowRoot?.innerHTML).toBe("");
     expect(nostr.getPublicKey).not.toHaveBeenCalled();
-    expect(contactsOf(ws)).toEqual([]);
     expect(savedPubkey()).toBe(stored.pk);
     expect(nlLogout).not.toHaveBeenCalled();
+    el.removeAttribute("pubkey");
+    await flush();
+    const ws = FakeWS.instances[FakeWS.instances.length - 1];
+    ws.open();
+    await flush();
+    expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
+    expect(contactsOf(ws)).toEqual([]);
+    expect(nostr.getPublicKey).not.toHaveBeenCalled();
     document.removeEventListener("nlLogout", nlLogout);
-    warn.mockRestore();
+    error.mockRestore();
     el.remove();
   });
 
   it("never calls getPublicKey, so a rejection cannot affect the key", async () => {
-    const first = makeAuthor();
     const second = makeAuthor();
     const nostr = setNostr(async () => {
       throw new Error("denied");
     });
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { el, ws } = await mountKeyViewer({ pubkey: "session" });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const el = await mountViewer({
+      relays: "wss://r0.example.com",
+      feed: "follow",
+      pubkey: "session",
+    });
     await sleep(50);
+    expect(el.shadowRoot?.innerHTML).toBe("");
+    expect(FakeWS.instances).toHaveLength(0);
     expect(nostr.getPublicKey).not.toHaveBeenCalled();
-    expect(contactsOf(ws)).toEqual([]);
     nlAuth("login");
     nlAuth("signup");
     await sleep(50);
+    expect(el.shadowRoot?.innerHTML).toBe("");
     expect(nostr.getPublicKey).not.toHaveBeenCalled();
-    expect(contactsOf(ws)).toEqual([]);
     el.remove();
     document.body.appendChild(el);
     await flush();
-    const ws2 = FakeWS.instances[FakeWS.instances.length - 1];
-    ws2.open();
-    await flush();
+    expect(el.shadowRoot?.innerHTML).toBe("");
+    expect(FakeWS.instances).toHaveLength(0);
     expect(nostr.getPublicKey).not.toHaveBeenCalled();
-    expect(contactsOf(ws2)).toEqual([]);
-    expect(first.pk).not.toBe(second.pk);
     el.setAttribute("pubkey", second.pk);
     await flush();
-    expect(contactsOf(ws2)).toEqual([second.pk]);
-    warn.mockRestore();
+    const ws = FakeWS.instances[FakeWS.instances.length - 1];
+    ws.open();
+    await flush();
+    expect(contactsOf(ws)).toEqual([second.pk]);
+    expect(nostr.getPublicKey).not.toHaveBeenCalled();
+    error.mockRestore();
     el.remove();
   });
 
-  it("stays without a key when window.nostr would return an invalid key", async () => {
+  it("stays hidden when window.nostr would return an invalid key", async () => {
     const nostr = setNostr(async () => "not-a-key");
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { el, ws } = await mountKeyViewer({ pubkey: "session" });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const el = await mountViewer({
+      relays: "wss://r0.example.com",
+      feed: "follow",
+      pubkey: "session",
+    });
     await sleep(50);
+    expect(el.shadowRoot?.innerHTML).toBe("");
+    expect(FakeWS.instances).toHaveLength(0);
+    expect(error).toHaveBeenCalledWith(
+      "tentacle-viewer: invalid pubkey attribute value; viewer is not displayed",
+    );
     expect(nostr.getPublicKey).not.toHaveBeenCalled();
-    expect(contactsOf(ws)).toEqual([]);
     expect(savedPubkey()).toBeUndefined();
-    warn.mockRestore();
+    error.mockRestore();
     el.remove();
   });
 
@@ -2224,10 +2257,10 @@ describe("TentacleViewer pubkey session value", () => {
     el.remove();
   });
 
-  it("has no key methods, and switches between session and a fixed pubkey", async () => {
+  it("has no key methods, and hides for session until a fixed pubkey returns", async () => {
     const fixed = makeAuthor();
     const nostr = setNostr(async () => makeAuthor().pk);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const { el, ws } = await mountKeyViewer({ pubkey: fixed.pk });
     expect(contactsOf(ws)).toEqual([fixed.pk]);
     expect(el.setPubkey).toBeUndefined();
@@ -2235,12 +2268,19 @@ describe("TentacleViewer pubkey session value", () => {
     expect(el.enableLogin).toBeUndefined();
     el.setAttribute("pubkey", "session");
     await flush();
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(el.shadowRoot?.innerHTML).toBe("");
+    expect(error).toHaveBeenCalledWith(
+      "tentacle-viewer: invalid pubkey attribute value; viewer is not displayed",
+    );
     expect(nostr.getPublicKey).not.toHaveBeenCalled();
     el.setAttribute("pubkey", fixed.pk);
     await flush();
-    expect(contactsOf(ws)).toEqual([fixed.pk, fixed.pk]);
-    warn.mockRestore();
+    const ws2 = FakeWS.instances[FakeWS.instances.length - 1];
+    ws2.open();
+    await flush();
+    expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
+    expect(contactsOf(ws2)).toEqual([fixed.pk]);
+    error.mockRestore();
     el.remove();
   });
 
@@ -2281,26 +2321,29 @@ describe("TentacleViewer pubkey session value", () => {
     el.remove();
   });
 
-  it('warns and stays without a key when pubkey becomes "session" after connection', async () => {
+  it('errors and hides when pubkey becomes "session" after connection', async () => {
     const host = makeAuthor();
     const nostr = setNostr(async () => host.pk);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const { el, ws } = await mountKeyViewer();
     await sleep(50);
     expect(nostr.getPublicKey).not.toHaveBeenCalled();
     el.setAttribute("pubkey", "session");
     await flush();
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(el.shadowRoot?.innerHTML).toBe("");
+    expect(error).toHaveBeenCalledWith(
+      "tentacle-viewer: invalid pubkey attribute value; viewer is not displayed",
+    );
     expect(nostr.getPublicKey).not.toHaveBeenCalled();
     expect(contactsOf(ws)).toEqual([]);
-    warn.mockRestore();
+    error.mockRestore();
     el.remove();
   });
 
-  it('clears its key when pubkey is removed and "session" does not restore one', async () => {
+  it('clears its key when pubkey is removed and "session" hides the viewer', async () => {
     const fixed = makeAuthor();
     const nostr = setNostr(async () => fixed.pk);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const { el, ws } = await mountKeyViewer({ pubkey: fixed.pk });
     expect(contactsOf(ws)).toEqual([fixed.pk]);
     el.removeAttribute("pubkey");
@@ -2308,10 +2351,13 @@ describe("TentacleViewer pubkey session value", () => {
     expect(savedPubkey()).toBeUndefined();
     el.setAttribute("pubkey", "session");
     await flush();
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(el.shadowRoot?.innerHTML).toBe("");
+    expect(error).toHaveBeenCalledWith(
+      "tentacle-viewer: invalid pubkey attribute value; viewer is not displayed",
+    );
     expect(nostr.getPublicKey).not.toHaveBeenCalled();
     expect(contactsOf(ws)).toEqual([fixed.pk]);
-    warn.mockRestore();
+    error.mockRestore();
     el.remove();
   });
 });
@@ -2367,7 +2413,7 @@ describe("TentacleViewer key modes and events", () => {
     const first = makeAuthor();
     const second = makeAuthor();
     seedStored(stored.pk);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const { el, ws } = await mountKey({ pubkey: first.pk });
     expect(contactsOf(ws)).toEqual([first.pk]);
     el.setAttribute("pubkey", npubEncode(second.pk));
@@ -2376,58 +2422,89 @@ describe("TentacleViewer key modes and events", () => {
     expect(savedPubkey()).toBe(stored.pk);
     el.setAttribute("pubkey", "not-a-key");
     await flush();
+    expect(el.shadowRoot?.innerHTML).toBe("");
+    expect(error).toHaveBeenCalledWith(
+      "tentacle-viewer: invalid pubkey attribute value; viewer is not displayed",
+    );
     el.setAttribute("pubkey", second.pk);
     await flush();
-    expect(contactsOf(ws)).toEqual([first.pk, second.pk, second.pk]);
+    const ws2 = FakeWS.instances[FakeWS.instances.length - 1];
+    ws2.open();
+    await flush();
+    expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
+    expect(contactsOf(ws2)).toEqual([second.pk]);
     el.removeAttribute("pubkey");
     await flush();
     expect(savedPubkey()).toBe(stored.pk);
-    warn.mockRestore();
+    error.mockRestore();
     el.remove();
   });
 
-  it("warns for an invalid pubkey attribute and treats it as no key set", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("errors and hides for an invalid pubkey attribute until it is corrected", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const { el, ws } = await mountKey({ pubkey: "not-a-key" });
-      expect(contactsOf(ws)).toEqual([]);
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn).toHaveBeenCalledWith(
-        "tentacle-viewer: invalid pubkey attribute value; treated as no public key set",
+      const el = await mountViewer({
+        relays: "wss://r0.example.com",
+        feed: "follow",
+        pubkey: "not-a-key",
+      });
+      expect(el.shadowRoot?.innerHTML).toBe("");
+      expect(FakeWS.instances).toHaveLength(0);
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(error).toHaveBeenCalledWith(
+        "tentacle-viewer: invalid pubkey attribute value; viewer is not displayed",
       );
       el.setAttribute("pubkey", "also-not-a-key");
       await flush();
-      expect(contactsOf(ws)).toEqual([]);
-      expect(warn).toHaveBeenCalledTimes(2);
+      expect(el.shadowRoot?.innerHTML).toBe("");
+      expect(error).toHaveBeenCalledTimes(2);
       el.setAttribute("pubkey", "");
       await flush();
+      expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
+      const ws = FakeWS.instances[FakeWS.instances.length - 1];
+      ws.open();
+      await flush();
+      expect(contactsOf(ws)).toEqual([]);
       el.setAttribute("pubkey", "  ");
       await flush();
-      expect(warn).toHaveBeenCalledTimes(2);
+      expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
+      expect(error).toHaveBeenCalledTimes(2);
       el.setAttribute("pubkey", "session");
       await flush();
-      expect(warn).toHaveBeenCalledTimes(3);
+      expect(el.shadowRoot?.innerHTML).toBe("");
+      expect(error).toHaveBeenCalledTimes(3);
       const attr = makeAuthor();
       el.setAttribute("pubkey", attr.pk);
       await flush();
-      expect(contactsOf(ws)).toEqual([attr.pk]);
+      const ws2 = FakeWS.instances[FakeWS.instances.length - 1];
+      ws2.open();
+      await flush();
+      expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
+      expect(contactsOf(ws2)).toEqual([attr.pk]);
       el.removeAttribute("pubkey");
       await flush();
-      expect(warn).toHaveBeenCalledTimes(3);
+      expect(error).toHaveBeenCalledTimes(3);
       el.remove();
       el.setAttribute("pubkey", "not-a-key");
       await flush();
-      expect(warn).toHaveBeenCalledTimes(3);
+      expect(error).toHaveBeenCalledTimes(3);
       document.body.appendChild(el);
       await flush();
-      expect(warn).toHaveBeenCalledTimes(4);
+      expect(el.shadowRoot?.innerHTML).toBe("");
+      expect(error).toHaveBeenCalledTimes(4);
       el.remove();
-      const session = await mountKey({ pubkey: "session" });
-      expect(warn).toHaveBeenCalledTimes(5);
-      expect(contactsOf(session.ws)).toEqual([]);
-      session.el.remove();
+      const sockets = FakeWS.instances.length;
+      const session = await mountViewer({
+        relays: "wss://r0.example.com",
+        feed: "follow",
+        pubkey: "session",
+      });
+      expect(session.shadowRoot?.innerHTML).toBe("");
+      expect(FakeWS.instances).toHaveLength(sockets);
+      expect(error).toHaveBeenCalledTimes(5);
+      session.remove();
     } finally {
-      warn.mockRestore();
+      error.mockRestore();
     }
   });
 
@@ -2590,20 +2667,28 @@ describe("TentacleViewer key modes and events", () => {
     const stored = makeAuthor();
     const next = makeAuthor();
     seedStored(stored.pk);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const { el, ws } = await mountKey();
     expect(contactsOf(ws)).toEqual([]);
     el.setAttribute("pubkey", "not-a-key");
     await flush();
+    expect(el.shadowRoot?.innerHTML).toBe("");
+    expect(error).toHaveBeenCalledWith(
+      "tentacle-viewer: invalid pubkey attribute value; viewer is not displayed",
+    );
     expect(contactsOf(ws)).toEqual([]);
     el.setAttribute("pubkey", npubEncode(next.pk));
     await flush();
-    expect(contactsOf(ws)).toEqual([next.pk]);
+    const ws2 = FakeWS.instances[FakeWS.instances.length - 1];
+    ws2.open();
+    await flush();
+    expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
+    expect(contactsOf(ws2)).toEqual([next.pk]);
     expect(savedPubkey()).toBe(stored.pk);
     el.removeAttribute("pubkey");
     await flush();
     expect(savedPubkey()).toBe(stored.pk);
-    warn.mockRestore();
+    error.mockRestore();
     el.remove();
   });
 
@@ -2667,7 +2752,7 @@ describe("TentacleViewer key modes and events", () => {
 
   it("does not fire a pubkey-change event when the effective key changes", async () => {
     const me = makeAuthor();
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const { el, ws } = await mountKey();
     const changes = vi.fn();
     el.addEventListener("tentacle-pubkey-change", changes);
@@ -2675,13 +2760,19 @@ describe("TentacleViewer key modes and events", () => {
     el.setAttribute("pubkey", me.pk);
     el.setAttribute("pubkey", me.pk);
     el.setAttribute("pubkey", "not-a-key");
+    expect(el.shadowRoot?.innerHTML).toBe("");
     el.removeAttribute("pubkey");
     el.removeAttribute("pubkey");
     await flush();
+    expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith(
+      "tentacle-viewer: invalid pubkey attribute value; viewer is not displayed",
+    );
     expect(changes).not.toHaveBeenCalled();
     expect(contactsOf(ws)).toEqual([me.pk]);
     expect(savedPubkey()).toBeUndefined();
-    warn.mockRestore();
+    error.mockRestore();
     el.remove();
   });
 
@@ -2856,7 +2947,7 @@ describe("TentacleViewer review regressions", () => {
         return pk;
       },
     };
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const el = document.createElement("tentacle-viewer") as ViewerEl;
     el.setAttribute("pubkey", "session");
     let ready = 0;
@@ -2865,20 +2956,26 @@ describe("TentacleViewer review regressions", () => {
     });
     document.body.appendChild(el);
     await flush();
+    expect(el.shadowRoot?.innerHTML).toBe("");
     expect(reads).toBe(0);
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(ready).toBe(0);
+    el.removeAttribute("pubkey");
+    await flush();
+    expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
     expect(ready).toBe(1);
     el.setAttribute("theme", "bogus");
     await flush();
     expect(el.shadowRoot?.querySelector(".stage")).toBeNull();
+    expect(error).toHaveBeenCalledTimes(2);
     el.removeAttribute("theme");
     await flush();
     expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
     expect(reads).toBe(0);
-    expect(warn).toHaveBeenCalledTimes(2);
+    expect(error).toHaveBeenCalledTimes(2);
     expect(ready).toBe(1);
     el.remove();
-    warn.mockRestore();
+    error.mockRestore();
     delete (window as unknown as { nostr?: unknown }).nostr;
   });
 
@@ -3129,7 +3226,7 @@ describe("host clear races and invalid key changes", () => {
     el.remove();
   });
 
-  it("defers the session warning while invalid and never reads window.nostr on recovery", async () => {
+  it("stays hidden for session with another invalid attribute and never reads window.nostr", async () => {
     const pk = "f".repeat(64);
     let reads = 0;
     (window as unknown as { nostr?: unknown }).nostr = {
@@ -3149,15 +3246,22 @@ describe("host clear races and invalid key changes", () => {
       document.body.appendChild(el);
       await flush();
       expect(el.shadowRoot?.innerHTML).toBe("");
+      expect(error).toHaveBeenCalledWith(
+        "tentacle-viewer: invalid theme, pubkey attribute value; viewer is not displayed",
+      );
       expect(warn).not.toHaveBeenCalled();
       expect(reads).toBe(0);
       el.removeAttribute("theme");
       await flush();
-      expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn).toHaveBeenCalledWith(
-        "tentacle-viewer: invalid pubkey attribute value; treated as no public key set",
+      expect(el.shadowRoot?.innerHTML).toBe("");
+      expect(error).toHaveBeenCalledWith(
+        "tentacle-viewer: invalid pubkey attribute value; viewer is not displayed",
       );
+      expect(warn).not.toHaveBeenCalled();
+      expect(reads).toBe(0);
+      el.removeAttribute("pubkey");
+      await flush();
+      expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
       expect(reads).toBe(0);
       const ws = FakeWS.instances[FakeWS.instances.length - 1];
       ws.open();

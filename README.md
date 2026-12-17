@@ -50,11 +50,11 @@ Place one `<tentacle-viewer>` on a page. Apart from its About card (app informat
 </script>
 ```
 
-The script is self-contained, including its dependencies. There are no Tentacle properties to assign. Attributes may be present before the script loads, and changes after connection take effect immediately. An invalid `relays`, `feed`, `theme`, or `custom-theme` hides the viewer until it is corrected or removed.
+The script is self-contained, including its dependencies. There are no Tentacle properties to assign. Attributes may be present before the script loads, and changes after connection take effect immediately. An invalid `relays`, `pubkey`, `feed`, `theme`, or `custom-theme` hides the viewer until it is corrected or removed.
 
 - `relays` — `ws://` and scheme-less hosts are also accepted, and values are normalized and de-duplicated. A URL containing a comma cannot be specified. When omitted, removed, or set empty while connected, there are no relays.
-- `pubkey` — relay hints in an `nprofile` are not used, and the viewer never reads `window.nostr`. When omitted or invalid, no public key is set.
-- `feed` — `public` shows posts arriving from the relays, `follow` shows posts by the `pubkey` user and the users they follow, and `buzz` shows past posts ranked by reactions. **With `follow` but no valid `pubkey`, the public feed is shown instead while the attribute keeps the value `follow`, with nothing on screen announcing the switch.**
+- `pubkey` — relay hints in an `nprofile` are not used, and the viewer never reads `window.nostr`. When omitted or empty, no public key is set.
+- `feed` — `public` shows posts arriving from the relays, `follow` shows posts by the `pubkey` user and the users they follow, and `buzz` shows past posts ranked by reactions. **With `follow` but no `pubkey` set, the public feed is shown instead while the attribute keeps the value `follow`, with nothing on screen announcing the switch.**
 - `custom-theme` — colors are 6-digit hex, and the background is opaque. When omitted or empty, the built-in custom theme is used.
 - `data-saver` — when present, images and reactions are omitted.
 - `lang` — other language tags use English.

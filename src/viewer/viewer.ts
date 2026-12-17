@@ -68,12 +68,9 @@ function parseCustomThemeAttribute(value: string | null): CustomTheme | undefine
   return isValidCustomTheme(theme) ? theme : null;
 }
 
-function parsePubkeyAttribute(value: string | null): string | null {
-  if (!value || value.trim() === "") return null;
-  const pk = parsePubkey(value);
-  if (!pk)
-    console.warn("tentacle-viewer: invalid pubkey attribute value; treated as no public key set");
-  return pk;
+function parsePubkeyAttribute(value: string | null): string | undefined | null {
+  if (!value || value.trim() === "") return undefined;
+  return parsePubkey(value);
 }
 
 export type EmptyGuide = "none" | "blank" | "relay" | "login";
@@ -418,6 +415,7 @@ export class TentacleViewer extends HTMLElement {
     if (parseFeedAttribute(this.getAttribute("feed")) === null) invalid.push("feed");
     if (parseCustomThemeAttribute(this.getAttribute("custom-theme")) === null)
       invalid.push("custom-theme");
+    if (parsePubkeyAttribute(this.getAttribute("pubkey")) === null) invalid.push("pubkey");
     return invalid;
   }
 
@@ -521,7 +519,13 @@ export class TentacleViewer extends HTMLElement {
       if (!this.isConnected) return;
       const invalid = this.invalidAttributes();
       if (invalid.length) {
-        if (name === "relays" || name === "theme" || name === "feed" || name === "custom-theme")
+        if (
+          name === "relays" ||
+          name === "theme" ||
+          name === "feed" ||
+          name === "custom-theme" ||
+          name === "pubkey"
+        )
           this.enterInvalid(invalid);
         return;
       }
