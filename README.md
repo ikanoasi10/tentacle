@@ -14,13 +14,12 @@ Live site: https://ikanoasi10.github.io/tentacle/
 
 ## Embed
 
-There are two embeddable elements. Choose based on your use, place only one of them on a page, and give it an explicit CSS height (for example `height: 100vh` for a full screen, or `height: 70vh` for part of a page).
+There are two embeddable elements. Place only one of them on a page, and give it an explicit CSS height (for example `height: 100vh` for a full screen, or `height: 70vh` for part of a page).
 
-| Use                                                                                 | Element                                                                                                                                                                                       |
-| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A venue monitor, or any page where people on the spot change relays, feed, or theme | `<tentacle-host>`: paste in the script and element and use its on-screen controls. Initial relays cannot be embedded in HTML, so set them up beforehand in the same browser                   |
-| Your own UI and your own saving of settings (for example a React app)               | `<tentacle-viewer>`: drive it from your page through the attributes, properties, methods, and events below                                                                                    |
-| A fixed display, such as an OBS browser source with fixed relays, feed, and theme   | `<tentacle-viewer>`: set attributes in HTML. Custom colors and relay node positions need JavaScript properties (see `customTheme` / `relayPositions`), and with no relays it displays nothing |
+| Element             | What it provides                                                                                                                                                                                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `<tentacle-host>`   | The on-screen controls for relays, feed, theme, and login. Initial relays cannot be embedded in HTML, so set them up beforehand in the same browser                                                                                                          |
+| `<tentacle-viewer>` | Display only, driven from the embedding page through the attributes, properties, methods, and events below. Custom colors and relay node positions need JavaScript properties (see `customTheme` / `relayPositions`), and with no relays it displays nothing |
 
 Login is not required for either element: the public feed and the buzz feed (past posts ranked by reactions) work without it. Among the feeds, only the follow feed needs a user's public key, given as the viewer's `pubkey` attribute or obtained through the host's login. (The host's easy relay import may still prompt for login, and `fetchReadRelays()` uses the public key.)
 
@@ -68,7 +67,7 @@ In short:
 
 For `relays`, pick one route and stick to it: the attribute for a set fixed in HTML, or the property for a set managed in JavaScript (and read the property for the actual set). Mixing the two is where the "last one set wins" and comma rules below start to matter.
 
-> **Follow-feed fallback:** with `feed="follow"` but a missing or invalid `pubkey`, the public feed is shown instead, while the attribute keeps the value `follow`. Nothing on screen announces the switch, so check `pubkey` before relying on the follow feed, for example on a stream.
+> **Follow-feed fallback:** with `feed="follow"` but a missing or invalid `pubkey`, the public feed is shown instead, while the attribute keeps the value `follow`. Nothing on screen announces the switch, so check `pubkey` before relying on the follow feed.
 
 ```js
 const viewer = document.querySelector("tentacle-viewer");
@@ -141,7 +140,7 @@ All events bubble and are composed, meaning listeners on ancestor elements, incl
 <tentacle-host style="height: 100vh"></tentacle-host>
 ```
 
-The host provides the official page's UI, including the login dialog. Unlike the viewer, it takes no `relays` / `pubkey` / `feed` / `theme` / `data-saver` attributes and has no corresponding properties: **there are no attributes or properties for specifying initial relays, public key, feed, theme, or data saver.** They are managed through its UI and the settings saved in the browser, so on a first visit to an origin with no saved settings it starts with no relays, the public feed, the system theme, and data saver off, and login is optional. For a venue monitor, open the page beforehand in the same browser and profile that will be used at the venue (a different browser or a private window does not carry the settings over) and add the relays through the UI; they are saved on that origin, and people at the venue can still change them. If the relay set must be fixed from HTML instead, use `<tentacle-viewer>`, which has no settings UI.
+The host provides the official page's UI, including the login dialog. Unlike the viewer, it takes no `relays` / `pubkey` / `feed` / `theme` / `data-saver` attributes and has no corresponding properties: **there are no attributes or properties for specifying initial relays, public key, feed, theme, or data saver.** They are managed through its UI and the settings saved in the browser, so on a first visit to an origin with no saved settings it starts with no relays, the public feed, the system theme, and data saver off, and login is optional. To set relays up beforehand, open the page in the same browser and profile (a different browser or a private window does not carry the settings over) and add the relays through the UI; they are saved on that origin, and can still be changed through the UI. If the relay set must be fixed from HTML instead, use `<tentacle-viewer>`, which has no settings UI.
 
 The host saves settings (`tentacle-settings`) and the login public key (`tentacle-pubkey`) in same-origin `localStorage`. Tentacle itself saves only the public key, never a secret key. On a shared PC, the public key remains in the browser after the tab is closed until logout or deletion, and the settings remain until deletion; logging out does not delete them either, except that the feed returns to public. Deletion is possible without JavaScript: use the on-screen clear-cache button at the bottom left and choose "Delete settings and cache". JavaScript can also call `clearLocalData()`. Storage written by the bundled nostr-login library itself is not deleted either way; delete the browser's site data to remove that too.
 
