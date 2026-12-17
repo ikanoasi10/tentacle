@@ -901,6 +901,7 @@ describe("oneShotQueryResult", () => {
       tags: string[][];
     };
     expect(authEvent.kind).toBe(22242);
+    expect((authEvent as { content?: string }).content).toBe("");
     expect(Math.abs(authEvent.created_at - Date.now() / 1000)).toBeLessThan(60);
     expect(authEvent.tags).toEqual([
       ["relay", "wss://r.example.com"],
@@ -910,6 +911,138 @@ describe("oneShotQueryResult", () => {
     expect(ws.sent.filter((m) => m[0] === "REQ")).toHaveLength(2);
     ws.push(["EVENT", "tentacle-oneshot", ev]);
     await expect(promise).resolves.toStrictEqual({ events: [ev], ok: true });
+  });
+
+  it("ignores OK frames that are not for the pending AUTH event", async () => {
+    FakeWS.instances = [];
+    const promise = oneShotQueryResult(
+      "wss://r.example.com",
+      { kinds: [10002] },
+      60000,
+      1,
+      undefined,
+      { auth: true },
+    );
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["OK", "someone-else", false, "no"]);
+    ws.push(["NOTICE", "hello", false]);
+    ws.push(["AUTH", "challenge"]);
+    const auth = ws.sent.find((m) => m[0] === "AUTH") as unknown[];
+    const authEvent = auth[1] as { id: string };
+    ws.push(["OK", "someone-else", true, ""]);
+    ws.push(["NOTICE", authEvent.id, true]);
+    expect(ws.sent.filter((m) => m[0] === "REQ")).toHaveLength(1);
+    ws.push(["OK", authEvent.id, true, ""]);
+    expect(ws.sent.filter((m) => m[0] === "REQ")).toHaveLength(2);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    await expect(promise).resolves.toStrictEqual({ events: [], ok: true });
+  });
+
+  it("reports an auth failure when the relay rejects the AUTH event", async () => {
+    FakeWS.instances = [];
+    const promise = oneShotQueryResult(
+      "wss://r.example.com",
+      { kinds: [10002] },
+      60000,
+      1,
+      undefined,
+      { auth: true },
+    );
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["AUTH", "challenge"]);
+    const auth = ws.sent.find((m) => m[0] === "AUTH") as unknown[];
+    ws.push(["OK", (auth[1] as { id: string }).id, false, "bad auth"]);
+    await expect(promise).resolves.toStrictEqual({ events: [], ok: false, failure: "auth" });
+    expect(ws.sent.filter((m) => m[0] === "REQ")).toHaveLength(1);
+  });
+
+  it("reports an auth failure when sending the AUTH event throws", async () => {
+    FakeWS.instances = [];
+    const promise = oneShotQueryResult(
+      "wss://r.example.com",
+      { kinds: [10002] },
+      60000,
+      1,
+      undefined,
+      { auth: true },
+    );
+    const ws = FakeWS.instances[0];
+    ws.open();
+    const send = ws.send.bind(ws);
+    ws.send = (data: string) => {
+      if (data.includes('"AUTH"')) throw new Error("cannot send");
+      send(data);
+    };
+    ws.push(["AUTH", "challenge"]);
+    await expect(promise).resolves.toStrictEqual({ events: [], ok: false, failure: "auth" });
+  });
+
+  it("answers a second AUTH challenge and ignores a repeated one", async () => {
+    FakeWS.instances = [];
+    const promise = oneShotQueryResult(
+      "wss://r.example.com",
+      { kinds: [10002] },
+      60000,
+      1,
+      undefined,
+      { auth: true },
+    );
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["AUTH", "first"]);
+    ws.push(["AUTH", "first"]);
+    expect(ws.sent.filter((m) => m[0] === "AUTH")).toHaveLength(1);
+    const first = (ws.sent.find((m) => m[0] === "AUTH") as unknown[])[1] as { id: string };
+    ws.push(["OK", first.id, true, ""]);
+    expect(ws.sent.filter((m) => m[0] === "REQ")).toHaveLength(2);
+    ws.push(["AUTH", "second"]);
+    const auths = ws.sent.filter((m) => m[0] === "AUTH");
+    expect(auths).toHaveLength(2);
+    const second = auths[1][1] as { id: string; tags: string[][]; content: string };
+    expect(second.tags).toContainEqual(["challenge", "second"]);
+    expect(second.content).toBe("");
+    ws.push(["CLOSED", "tentacle-oneshot", "auth-required: sign in"]);
+    ws.push(["OK", second.id, true, ""]);
+    expect(ws.sent.filter((m) => m[0] === "REQ")).toHaveLength(3);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    await expect(promise).resolves.toStrictEqual({ events: [], ok: true });
+  });
+
+  it("finishes as auth on an auth-required CLOSED after a successful AUTH", async () => {
+    FakeWS.instances = [];
+    const promise = oneShotQueryResult(
+      "wss://r.example.com",
+      { kinds: [10002] },
+      60000,
+      1,
+      undefined,
+      { auth: true },
+    );
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["AUTH", "challenge"]);
+    const auth = ws.sent.find((m) => m[0] === "AUTH") as unknown[];
+    ws.push(["OK", (auth[1] as { id: string }).id, true, ""]);
+    ws.push(["CLOSED", "tentacle-oneshot", "auth-required: sign in"]);
+    await expect(promise).resolves.toStrictEqual({ events: [], ok: false, failure: "auth" });
+  });
+
+  it("classifies a timeout after an auth-required CLOSED as auth while AUTH is pending", async () => {
+    FakeWS.instances = [];
+    const promise = oneShotQueryResult(
+      "wss://r.example.com",
+      { kinds: [10002] },
+      20,
+      1,
+      undefined,
+      { auth: true },
+    );
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["CLOSED", "tentacle-oneshot", "auth-required: sign in"]);
+    await expect(promise).resolves.toStrictEqual({ events: [], ok: false, failure: "auth" });
   });
 
   it("ignores a non-string AUTH challenge", async () => {

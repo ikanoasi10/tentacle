@@ -299,6 +299,34 @@ describe("localSettingsStore", () => {
     expect(stored()).not.toHaveProperty("unknown");
   });
 
+  it("does not rewrite stored settings when nothing needs scrubbing", () => {
+    const raw = JSON.stringify({
+      relays: [{ url: "wss://a.example.com/", on: true }],
+      positions: {},
+    });
+    localStorage.setItem(SETTINGS_KEY, raw);
+    expect(load().relays).toEqual([{ url: "wss://a.example.com", on: true }]);
+    expect(localStorage.getItem(SETTINGS_KEY)).toBe(raw);
+  });
+
+  it("warns on the first failed scrub save after a fresh load", async () => {
+    vi.resetModules();
+    const fresh = await import("./settings");
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ relays: [], positions: {}, unknown: 1 }));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    try {
+      fresh.localSettingsStore.load();
+      fresh.localSettingsStore.load();
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+      vi.resetModules();
+    }
+  });
+
   it("warns and keeps the loaded settings when scrubbing cannot be saved", () => {
     localStorage.setItem(
       SETTINGS_KEY,

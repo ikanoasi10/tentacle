@@ -87,7 +87,7 @@ export function oneShotQueryResult(
   if (!ws) return Promise.resolve({ events: [], ok: false, failure: "invalid" });
   return new Promise((resolve) => {
     const events: NostrEvent[] = [];
-    const state = { done: false, timer: 0, auth: false, authId: "", authed: false };
+    const state = { done: false, timer: 0, auth: false, authId: "", authed: false, challenge: "" };
     const finish = (ok: boolean, failure?: OneShotFailure) => {
       if (state.done) return;
       state.done = true;
@@ -128,7 +128,9 @@ export function oneShotQueryResult(
         finish(true);
       } else if (parsed[0] === "AUTH") {
         state.auth = true;
-        if (options?.auth && typeof parsed[1] === "string" && !state.authed) {
+        if (options?.auth && typeof parsed[1] === "string" && parsed[1] !== state.challenge) {
+          state.challenge = parsed[1];
+          state.authed = false;
           try {
             const authEvent = finalizeEvent(
               {

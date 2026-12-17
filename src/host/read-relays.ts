@@ -3,6 +3,7 @@ import {
   LOOKUP_CONCURRENCY,
   LOOKUP_RELAYS,
   OUTBOX_CONCURRENCY,
+  RELAY_LIST_GRACE_MS,
   RELAY_LIST_TIMEOUT_MS,
 } from "../constants";
 import { oneShotQueryResult, runLimited } from "../core/query";
@@ -80,8 +81,12 @@ async function fetchFromRelays(
   );
   try {
     if (!lookup) {
-      const ev = await Promise.race([first.promise, querying.then(() => null)]);
-      if (ev) return ev;
+      await Promise.race([
+        querying,
+        first.promise.then(
+          () => new Promise<void>((resolve) => setTimeout(resolve, RELAY_LIST_GRACE_MS)),
+        ),
+      ]);
     } else await querying;
   } finally {
     clearTimeout(timer);
