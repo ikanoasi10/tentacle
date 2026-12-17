@@ -2,6 +2,7 @@ import { init, launch, logout } from "nostr-login";
 import { BOOT_AUTH_WAIT_MS, DISPOSABLE_LOGOUT_EXPIRY_MS } from "../constants";
 import { parsePubkey } from "../core/text";
 import { browserRuntime } from "../viewer/runtime";
+import { licenses } from "./licenses.generated";
 import { defineHost, hostInternal, type TentacleHost } from "./host";
 import { localSettingsStore } from "./settings";
 
@@ -54,7 +55,13 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
         },
       },
     },
-    { ...browserRuntime, bootReady: initialAuth },
+    {
+      ...browserRuntime,
+      lookupEnabled: true,
+      directProfileFetch: true,
+      licenses,
+      bootReady: initialAuth,
+    },
     tag,
   );
 

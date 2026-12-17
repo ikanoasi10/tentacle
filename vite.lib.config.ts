@@ -1,21 +1,17 @@
-import process from "node:process";
 import { defineConfig } from "vite-plus";
 
-// Library builds: self-contained ES modules registering
-// <tentacle-viewer> alone, and <tentacle-host> (viewer plus the
-// official host UI) for embedding with the full chrome. Each entry
-// is built on its own so neither file needs a shared chunk.
-const host = process.env.LIB_ENTRY === "host";
-
+// Library build: a self-contained ES module registering
+// <tentacle-viewer> alone. The host layer is internal to the
+// official page and the napplet, so it is not built for embedding.
 export default defineConfig({
   build: {
     lib: {
-      entry: host ? "src/host/entry.ts" : "src/viewer/entry.ts",
+      entry: "src/viewer/entry.ts",
       formats: ["es"],
-      fileName: () => (host ? "tentacle-host.js" : "tentacle-viewer.js"),
+      fileName: () => "tentacle-viewer.js",
     },
     outDir: "dist-lib",
-    emptyOutDir: !host,
+    emptyOutDir: true,
     rollupOptions: {
       output: { inlineDynamicImports: true },
     },

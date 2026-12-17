@@ -46,12 +46,7 @@ export interface HostInternal {
   clearLocalData: () => Promise<void>;
 }
 
-// allow-comment
-// Shared through a well-known symbol for the same reason as the viewer
-// registry: separate bundles must not each keep their own WeakMap.
-const hostInternals = ((
-  globalThis as unknown as Record<symbol, WeakMap<TentacleHost, HostInternal> | undefined>
-)[Symbol.for("tentacle.hostInternals")] ??= new WeakMap());
+const hostInternals = new WeakMap<TentacleHost, HostInternal>();
 
 export function hostInternal(el: TentacleHost): HostInternal | undefined {
   return hostInternals.get(el);
@@ -327,7 +322,6 @@ export class TentacleHost extends HTMLElement {
       },
     });
     this.theme = new ThemeControl({
-      host: this,
       root: this.root,
       settings: this.settings,
       save: () => {
