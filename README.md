@@ -45,7 +45,6 @@ Place one `<tentacle-viewer>` on a page. Apart from its About card (app informat
 ></tentacle-viewer>
 <script type="module">
   const viewer = document.querySelector("#viewer");
-  const status = viewer.relayStatus("wss://relay.example.com");
   await viewer.clearCache();
 </script>
 ```
@@ -61,7 +60,6 @@ The script is self-contained, including its dependencies. There are no Tentacle 
 
 ### Methods
 
-- `relayStatus(url)` — returns `connecting`, `open`, `closed`, or `error`; an invalid URL, or a relay outside the current set, returns `"closed"`.
 - `clearCache()` — deletes the profile and relay-list cache stored in IndexedDB, clears displayed cards, and cancels in-flight fetching, returning a promise that resolves when deletion finishes. Deletion is best-effort.
 
 ### Events
@@ -69,7 +67,7 @@ The script is self-contained, including its dependencies. There are no Tentacle 
 Attach listeners before connecting the element if you need the initial `tentacle-ready`.
 
 - `tentacle-ready` — fired when the element connects and is displayed, with the current relay URLs in `detail.relays`.
-- `tentacle-relay-status` — fired when a relay's connection status changes.
+- `tentacle-relay-status` — fired when a relay's connection status changes, with `detail.url` and `detail.status` (`connecting`, `open`, `closed`, or `error`).
 - `tentacle-relay-move` — fired when a relay node drag ends, with every current relay node position in `detail.positions` as `{ [url]: { x, y } }` (fractions of the stage).
 - `tentacle-cards-change` — fired when the number of cards changes.
 

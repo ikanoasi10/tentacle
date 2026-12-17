@@ -7,7 +7,7 @@ import "@ui-sdk/web/tooltip";
 import { Aggregator } from "../core/aggregator";
 import { reactionTargetId } from "../core/reactions";
 import { locale, resolveLocale, setLocale, t } from "../core/i18n";
-import type { LiveFeedMode, PoolLike, RelayStatus } from "../core/pool";
+import type { LiveFeedMode, PoolLike } from "../core/pool";
 import { AboutControl } from "./about/about";
 import { EggControl } from "./egg/egg";
 import { CardStage } from "./cards/cards";
@@ -257,15 +257,6 @@ export class TentacleViewer extends HTMLElement {
       }
     } else if (this.live) this.replaceRelaySet(entries);
     else this.settings.relays = entries;
-  }
-
-  relayStatus(url: string): RelayStatus {
-    if (this.inert) return "closed";
-    if (!this.live && !this.isConnected) throw new Error("tentacle-viewer: not connected yet");
-    if (this.invalid)
-      throw new Error("tentacle-viewer: not available while attributes are invalid");
-    const normalized = normalizeRelayUrl(url);
-    return normalized ? this.pool.statusOf(normalized) : "closed";
   }
 
   clearCache(): Promise<void> {

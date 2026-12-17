@@ -6,6 +6,7 @@ import "@ui-sdk/web/switch";
 import "@ui-sdk/web/tooltip";
 import { ARMED_IMPORT_TIMEOUT_MS, BOOT_FADE_MS, BOOT_MAX_MS, SETTINGS_KEY } from "../constants";
 import { locale, resolveLocale, setLocale } from "../core/i18n";
+import type { RelayStatus } from "../core/pool";
 import { PixelShiftControl } from "../viewer/pixel-shift";
 import { parsePubkey } from "../core/text";
 import { toolbarRelayIcon } from "../viewer/nodes/nodes.view";
@@ -66,6 +67,7 @@ export class TentacleHost extends HTMLElement {
   private bomb: BombControl | null = null;
   private empty: EmptyControl | null = null;
   private relayPopOpen = false;
+  private relayStatuses = new Map<string, RelayStatus>();
   private clearing = false;
   private live = false;
   private inert = false;
@@ -244,6 +246,7 @@ export class TentacleHost extends HTMLElement {
     );
     const viewer = document.createElement("tentacle-viewer") as TentacleViewer;
     this.viewer = viewer;
+    this.relayStatuses.clear();
     this.applyAll();
     this.wireViewer();
     this.root.insertBefore(viewer, this.root.querySelector(".hoststage"));
@@ -258,7 +261,6 @@ export class TentacleHost extends HTMLElement {
     const booting = stage.classList.contains("booting");
     const loading = stage.classList.contains("loading");
     const transform = stage.style.transform;
-    const viewer = this.viewer;
     // allow-comment
     // Do not assign outerHTML here: the stage is a direct child of the
     // shadow root, and WebKit throws when the parent is not an Element,
@@ -290,13 +292,7 @@ export class TentacleHost extends HTMLElement {
     this.panel = new SettingsPanel({
       root: this.root,
       settings: this.settings,
-      statusOf: (url) => {
-        try {
-          return viewer?.relayStatus(url) ?? "closed";
-        } catch {
-          return "closed";
-        }
-      },
+      statusOf: (url) => this.relayStatuses.get(url) ?? "closed",
       addRelay: (url, manual) => this.relayControl.add(url, manual),
       removeRelay: (url) => this.relayControl.remove(url),
       onEasyAdd: () => this.easyAdd(),
@@ -380,7 +376,8 @@ export class TentacleHost extends HTMLElement {
       if (this.importBusy) viewerInternal(viewer)?.setImportBusy(true);
     });
     viewer.addEventListener("tentacle-relay-status", (e) => {
-      const { url, status } = (e as CustomEvent).detail as { url: string; status: string };
+      const { url, status } = (e as CustomEvent).detail as { url: string; status: RelayStatus };
+      this.relayStatuses.set(url, status);
       const chip = this.root.querySelector(`.chip[data-url="${CSS.escape(url)}"]`);
       const dot = chip?.querySelector("[data-dot]") as HTMLElement | null;
       if (dot) dot.className = `dot ${status}`;

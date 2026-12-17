@@ -45,7 +45,6 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 ></tentacle-viewer>
 <script type="module">
   const viewer = document.querySelector("#viewer");
-  const status = viewer.relayStatus("wss://relay.example.com");
   await viewer.clearCache();
 </script>
 ```
@@ -61,7 +60,6 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 
 ### メソッド
 
-- `relayStatus(url)` — `connecting`、`open`、`closed`、`error` のいずれかを返します。不正な URL や現在の集合に無いリレーでは `"closed"` を返します。
 - `clearCache()` — IndexedDB に保存したプロフィールとリレーリストのキャッシュを消し、表示中カードを除去して取得中の処理をキャンセルします。消去が終わると解決する Promise を返します。消去はできる範囲で行います。
 
 ### イベント
@@ -69,7 +67,7 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 最初の `tentacle-ready` が必要なら、要素を接続する前にリスナーを付けてください。
 
 - `tentacle-ready` — 要素が接続されて表示されるときに発火します。`detail.relays` には現在のリレー URL が入ります。
-- `tentacle-relay-status` — リレーの接続状態が変わったときに発火します。
+- `tentacle-relay-status` — リレーの接続状態が変わったときに発火します。`detail.url` と `detail.status`（`connecting`、`open`、`closed`、`error`）が入ります。
 - `tentacle-relay-move` — リレーノードのドラッグが終わったときに発火します。`detail.positions` には現在の全リレーノード位置が `{ [url]: { x, y } }` 形式（ステージに対する割合）で入ります。
 - `tentacle-cards-change` — カードの数が変わったときに発火します。
 

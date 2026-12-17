@@ -100,7 +100,7 @@ function signed(a: Author, kind: number, content: string, tags: string[][] = [])
 type ViewerEl = HTMLElement & {
   clearCache: () => Promise<void>;
   fetchReadRelays?: unknown;
-  relayStatus: (url: string) => string;
+  relayStatus?: unknown;
   relays?: unknown;
   customTheme?: unknown;
   relayPositions?: unknown;
@@ -1040,7 +1040,6 @@ describe("host and viewer cache clear", () => {
   it("throws for viewer clearCache before connection", () => {
     const el = document.createElement("tentacle-viewer") as ViewerEl;
     expect(() => el.clearCache()).toThrow(/not connected/);
-    expect(() => el.relayStatus("wss://r0.example.com")).toThrow(/not connected/);
   });
 
   it("does nothing for clear on inert viewer and host elements", async () => {
@@ -2546,7 +2545,7 @@ describe("TentacleViewer key modes and events", () => {
     expect(el.clearLocalData).toBeUndefined();
     expect(typeof el.clearCache).toBe("function");
     expect(el.fetchReadRelays).toBeUndefined();
-    expect(typeof el.relayStatus).toBe("function");
+    expect(el.relayStatus).toBeUndefined();
   });
 
   it("applies a pubkey attribute added after connection in pubkey mode", async () => {
@@ -2847,15 +2846,16 @@ describe("TentacleViewer key modes and events", () => {
     el.remove();
   });
 
-  it("exposes relayStatus, with attributes instead of properties", async () => {
+  it("reports relay status by event, with attributes instead of properties", async () => {
     const me = makeAuthor();
     const el = await mountViewer({ relays: "wss://r0.example.com", pubkey: me.pk });
     const ws = FakeWS.instances[FakeWS.instances.length - 1];
-    expect(el.relayStatus("wss://r0.example.com")).toBe("connecting");
-    expect(el.relayStatus("https://bad.example.com")).toBe("closed");
+    const statuses: unknown[] = [];
+    el.addEventListener("tentacle-relay-status", (e) => statuses.push((e as CustomEvent).detail));
     ws.open();
     await flush();
-    expect(el.relayStatus("r0.example.com")).toBe("open");
+    expect(statuses).toContainEqual({ url: "wss://r0.example.com", status: "open" });
+    expect(el.relayStatus).toBeUndefined();
     expect(el.fetchReadRelays).toBeUndefined();
     expect(el.getAttribute("relays")).toBe("wss://r0.example.com");
 
