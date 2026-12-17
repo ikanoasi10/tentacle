@@ -64,7 +64,7 @@ The script is self-contained, including its dependencies. There are no Tentacle 
 Call methods after the element is connected; calling them before connection, or while `relays`, `theme`, or `feed` is invalid, throws. On an inert viewer they do nothing (`relayStatus()` returns `"closed"` and `clearCache()` resolves).
 
 - `relayStatus(url)` — returns `connecting`, `open`, `closed`, or `error`; an invalid URL, or a relay outside the current set, returns `"closed"`.
-- `clearCache()` — deletes the cache described below, clears displayed cards, and cancels in-flight fetching, returning a promise that resolves when deletion finishes. Deletion is best-effort: a failure only logs a warning, and the promise can resolve with some cache remaining.
+- `clearCache()` — deletes the cache, clears displayed cards, and cancels in-flight fetching, returning a promise that resolves when deletion finishes. Deletion is best-effort: a failure only logs a warning, and the promise can resolve with some cache remaining.
 
 ### Events
 
@@ -74,10 +74,6 @@ All events bubble and are composed, so listeners on ancestor elements, including
 - `tentacle-relay-status` — fired when a relay's connection status changes.
 - `tentacle-relay-move` — fired when a relay node drag ends, even if it did not move, with every current relay node position in `detail.positions` as `{ [url]: { x, y } }` (fractions of the stage).
 - `tentacle-cards-change` — fired when the number of cards changes, and also on connection and when the feed, relay set, or cache is reset.
-
-### What is stored, and how to delete it
-
-The viewer does not save attribute values, including `pubkey`. The only data it stores is a cache in IndexedDB (`tentacle`): profiles (name and picture), profile misses (records that a profile was not found), and authors' relay lists, each capped at 1000 entries. Entries are pruned by fetch time (profiles and relay lists after 30 days, misses after 6 hours) when the viewer next connects and on similar occasions, so they can remain while the page is not opened. The cache is shared by pages on the same origin (the same scheme, host, and port; the path does not separate it), subject to the browser's storage partitioning and settings. Tentacle sets no cookies, and the embed script registers no service worker.
 
 ## Develop
 
