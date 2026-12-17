@@ -75,8 +75,24 @@ describe("viewer and host css", () => {
     const strip = css.match(/\.stage \{[^}]*&::before \{[^}]*\}/)?.[0] ?? "";
     expect(strip).toContain("height:env(safe-area-inset-top)");
     expect(strip).toContain("background:var(--t-statusbar-bg)");
-    expect(sharedCss).toMatch(/:host, \.stage, \.hoststage \{[^}]*--t-statusbar-bg:transparent/);
-    expect(sharedCss).toMatch(/\.stage\[data-theme="light"\][^{]*\{[^}]*--t-statusbar-bg:#07090f/);
+    expect(sharedCss).toMatch(
+      /:host, \.themeroot, \.hoststage \{[^}]*--t-statusbar-bg:transparent/,
+    );
+    expect(sharedCss).toMatch(
+      /\.themeroot\[data-theme="light"\][^{]*\{[^}]*--t-statusbar-bg:#07090f/,
+    );
+  });
+
+  it("keeps the themed background on the unshifted theme root, not the stage", () => {
+    const root = css.match(/\.themeroot \{[^}]*\}/)?.[0] ?? "";
+    expect(root).toContain("position:absolute; inset:0;");
+    expect(root).toContain("background:var(--t-bg)");
+    expect(root).not.toContain("transition:transform");
+    const stage = css.match(/\.stage \{[^}]*&::before/)?.[0] ?? "";
+    expect(stage).toContain("transition:transform 2s linear");
+    expect(stage).not.toContain("background:var(--t-bg)");
+    expect(sharedCss).toMatch(/:host, \.themeroot, \.hoststage \{/);
+    expect(sharedCss).not.toMatch(/\.stage[[,]/);
   });
 
   it("tints the selection with the theme accent", () => {
@@ -253,8 +269,9 @@ describe("viewer and host css", () => {
 describe("built-in theme contrast", () => {
   const tokens = (block: string) =>
     new Map([...block.matchAll(/(--t-[a-z0-9-]+):([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
-  const darkBlock = /:host, \.stage, \.hoststage \{([\s\S]*?)\}/.exec(sharedCss)?.[1] ?? "";
-  const lightBlock = /\.stage\[data-theme="light"\][^{]*\{([\s\S]*?)\}/.exec(sharedCss)?.[1] ?? "";
+  const darkBlock = /:host, \.themeroot, \.hoststage \{([\s\S]*?)\}/.exec(sharedCss)?.[1] ?? "";
+  const lightBlock =
+    /\.themeroot\[data-theme="light"\][^{]*\{([\s\S]*?)\}/.exec(sharedCss)?.[1] ?? "";
   it("keeps text tokens at AA contrast in both built-in themes", () => {
     for (const block of [darkBlock, lightBlock]) {
       const t = tokens(block);

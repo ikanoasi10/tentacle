@@ -11,4 +11,11 @@ describe("shellHtml loader", () => {
     expect(html).not.toContain("aria-live");
     expect(html.match(new RegExp(t().pubkeyFetching.replace("…", "\\…"), "g"))).toHaveLength(1);
   });
+
+  it("wraps the shifting stage in the theme root that carries the background", () => {
+    const html = shellHtml();
+    expect(html).toContain('<div class="themeroot">\n      <div class="stage">');
+    expect(html.indexOf('class="themeroot"')).toBeLessThan(html.indexOf('class="stage"'));
+    expect(html.endsWith("</div>\n      </div>")).toBe(true);
+  });
 });

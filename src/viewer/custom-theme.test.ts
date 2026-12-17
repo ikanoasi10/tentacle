@@ -24,7 +24,7 @@ const LIGHT: CustomTheme = {
 describe("custom theme derivation", () => {
   it("derives exactly the tokens the stylesheet defines", () => {
     const css = readFileSync(fileURLToPath(new URL("./shared.css.ts", import.meta.url)), "utf8");
-    const block = /:host, \.stage, \.hoststage \{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
+    const block = /:host, \.themeroot, \.hoststage \{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
     const defined = new Set([...block.matchAll(/--t-[a-z0-9-]+/g)].map((m) => m[0]));
     expect(defined.size).toBeGreaterThan(30);
     expect(Object.keys(deriveCustomTokens(DEFAULT_CUSTOM_THEME)).sort()).toEqual(

@@ -10,7 +10,7 @@ import type { RelayStatus } from "../core/pool";
 import { PixelShiftControl } from "../viewer/pixel-shift";
 import { parsePubkey } from "../core/text";
 import { toolbarRelayIcon } from "../viewer/nodes/nodes.view";
-import { browserRuntime, type ViewerRuntime } from "../viewer/runtime";
+import { embedRuntime, type ViewerRuntime } from "../viewer/runtime";
 import { defineViewer, viewerInternal, type TentacleViewer } from "../viewer/viewer";
 import { BombControl } from "./bomb/bomb";
 import { EmptyControl } from "./empty/empty";
@@ -99,7 +99,7 @@ export class TentacleHost extends HTMLElement {
 
   constructor(
     private config: HostConfig,
-    private runtime: ViewerRuntime = browserRuntime,
+    private runtime: ViewerRuntime = embedRuntime,
   ) {
     super();
     hostInternals.set(this, {
@@ -240,6 +240,8 @@ export class TentacleHost extends HTMLElement {
       "",
     );
     const viewer = document.createElement("tentacle-viewer") as TentacleViewer;
+    if (!viewerInternal(viewer))
+      console.error("tentacle-host: tentacle-viewer is not a Tentacle viewer; host is not wired");
     this.viewer = viewer;
     this.relayStatuses.clear();
     this.applyAll();
@@ -608,7 +610,7 @@ export class TentacleHost extends HTMLElement {
 // registration always goes through this guard, never a bare define call.
 export function defineHost(
   config: HostConfig,
-  runtime: ViewerRuntime = browserRuntime,
+  runtime: ViewerRuntime = embedRuntime,
   tag = "tentacle-host",
 ): void {
   if (customElements.get(tag)) return;

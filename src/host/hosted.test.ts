@@ -14,6 +14,26 @@ window.matchMedia = (q: string) =>
     removeEventListener() {},
   }) as MediaQueryList;
 
+class FakeWS {
+  static instances: FakeWS[] = [];
+  readyState = 0;
+  sent: unknown[][] = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((m: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  onclose: (() => void) | null = null;
+  constructor(public url: string) {
+    FakeWS.instances.push(this);
+  }
+  send(data: string) {
+    this.sent.push(JSON.parse(data) as unknown[]);
+  }
+  close() {
+    this.readyState = 3;
+  }
+}
+(globalThis as unknown as { WebSocket: unknown }).WebSocket = FakeWS;
+
 const memoryStore: SettingsStore = {
   load: () => emptySettings(),
   save: () => {},
@@ -162,6 +182,31 @@ describe("napplet host", () => {
     document.body.appendChild(el);
     await flush();
     expect(el.shadowRoot?.querySelector(".bombbtn")).not.toBeNull();
+    el.remove();
+  });
+
+  it("does not use lookup relays when no runtime is given", async () => {
+    defineHost(
+      {
+        settingsStore: memoryStore,
+        initialSettings: {
+          relays: [],
+          positions: {},
+          pubkey: "a".repeat(64),
+          feed: "follow",
+        },
+        hasStorage: false,
+      },
+      undefined,
+      "tentacle-host-default-runtime",
+    );
+    FakeWS.instances = [];
+    const el = document.createElement("tentacle-host-default-runtime");
+    document.body.appendChild(el);
+    await flush();
+    const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+    expect(viewer.shadowRoot?.querySelector(".stage")).not.toBeNull();
+    expect(FakeWS.instances).toEqual([]);
     el.remove();
   });
 });

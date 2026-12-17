@@ -167,6 +167,7 @@ export class TentacleViewer extends HTMLElement {
   private resizeObs: ResizeObserver | null = null;
   private live = false;
   private connecting = false;
+  private connectGeneration = 0;
   private pendingAttributes = new Set<string>();
   private localeRefreshing = false;
   private langObs: MutationObserver | null = null;
@@ -284,6 +285,8 @@ export class TentacleViewer extends HTMLElement {
     }
     this.invalid = false;
     this.connecting = true;
+    const generation = this.connectGeneration;
+    const stale = () => generation !== this.connectGeneration || !this.isConnected;
     document.addEventListener("pointerdown", this.onOutsidePointerDown);
     setLocale(resolveLocale(this));
     this.readAttributes();
@@ -306,25 +309,30 @@ export class TentacleViewer extends HTMLElement {
     this.profileControl.start();
     this.wire();
     this.pool.setRelays(onRelays(this.settings));
+    if (stale()) return;
     this.identity.applyFeed();
     this.cardStage.start();
     this.emitCardsChanged();
+    if (stale()) return;
     const bootReady = Promise.all([
       this.profiles.ready(),
       this.relayLists.ready(),
       this.runtime.bootReady ?? Promise.resolve(),
     ]);
     this.boot?.finish(bootReady);
+    if (stale()) return;
     this.startObservers();
+    if (stale()) return;
     this.live = true;
     this.connecting = false;
     const pending = [...this.pendingAttributes];
     this.pendingAttributes.clear();
     pending.forEach((name) => {
-      if (this.live) this.attributeChangedCallback(name, null, this.getAttribute(name));
+      if (this.live && !stale()) this.attributeChangedCallback(name, null, this.getAttribute(name));
     });
-    if (!this.live) return;
+    if (!this.live || stale()) return;
     this.buzz.sync();
+    if (!this.live || stale()) return;
     this.hooks.onReady?.();
   }
 
@@ -428,6 +436,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private replaceRelaySet(relays: RelayEntry[]) {
+    const generation = this.connectGeneration;
     const before = onRelays(this.settings);
     this.settings.relays = relays.map((r) => ({ ...r }));
     const next = onRelays(this.settings);
@@ -442,6 +451,7 @@ export class TentacleViewer extends HTMLElement {
     next.filter((url) => !before.includes(url)).forEach((url) => this.nodeControl.mount(url));
     this.cardStage.ownRelaysChanged();
     this.pool.setRelays(next);
+    if (!this.live || generation !== this.connectGeneration) return;
     this.syncWakeLock();
     this.buzz.sync();
     this.emitCardsChanged();
@@ -457,28 +467,28 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private resolveTheme() {
-    const stage = this.root.querySelector(".stage") as HTMLElement | null;
-    if (!stage) return;
+    const themeRoot = this.root.querySelector(".themeroot") as HTMLElement | null;
+    if (!themeRoot) return;
     const want = this.settings.theme;
     if (want === "custom") {
       const c = this.settings.customTheme ?? DEFAULT_CUSTOM_THEME;
       const tokens = deriveCustomTokens(c);
-      Object.entries(tokens).forEach(([k, v]) => stage.style.setProperty(k, v));
-      stage.style.setProperty("color-scheme", customColorScheme(c));
-      stage.removeAttribute("data-theme");
+      Object.entries(tokens).forEach(([k, v]) => themeRoot.style.setProperty(k, v));
+      themeRoot.style.setProperty("color-scheme", customColorScheme(c));
+      themeRoot.removeAttribute("data-theme");
       this.appliedTokens = Object.keys(tokens);
     } else {
       const keys = this.appliedTokens.length
         ? this.appliedTokens
         : Object.keys(deriveCustomTokens(DEFAULT_CUSTOM_THEME));
-      keys.forEach((k) => stage.style.removeProperty(k));
-      stage.style.removeProperty("color-scheme");
+      keys.forEach((k) => themeRoot.style.removeProperty(k));
+      themeRoot.style.removeProperty("color-scheme");
       this.appliedTokens = [];
       const light =
         want === "light" ||
         (want !== "dark" && window.matchMedia("(prefers-color-scheme: light)").matches);
-      if (light) stage.setAttribute("data-theme", "light");
-      else stage.removeAttribute("data-theme");
+      if (light) themeRoot.setAttribute("data-theme", "light");
+      else themeRoot.removeAttribute("data-theme");
     }
   }
 
@@ -583,6 +593,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private teardown(clearActive: boolean) {
+    this.connectGeneration++;
     document.removeEventListener("pointerdown", this.onOutsidePointerDown);
     if (clearActive && activeViewer.current === this) activeViewer.current = null;
     this.live = false;

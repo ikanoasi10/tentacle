@@ -12,7 +12,8 @@ export const css = `${sharedCss}
 :host { display:block; position:relative; overflow:hidden; background:
   var(--t-bg);
   color:var(--t-text); font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
-.stage { position:absolute; inset:0; background:var(--t-bg); color:var(--t-text); transition:transform 2s linear;
+.themeroot { position:absolute; inset:0; background:var(--t-bg); color:var(--t-text); }
+.stage { position:absolute; inset:0; color:var(--t-text); transition:transform 2s linear;
   &::before { content:""; position:absolute; top:0; left:0; right:0; height:env(safe-area-inset-top);
     background:var(--t-statusbar-bg); z-index:25; pointer-events:none; } }
 .empty { position:absolute; inset:0; display:flex; flex-direction:column; gap:var(--sp-12); pointer-events:none;

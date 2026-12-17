@@ -87,7 +87,14 @@ export function oneShotQueryResult(
   if (!ws) return Promise.resolve({ events: [], ok: false, failure: "invalid" });
   return new Promise((resolve) => {
     const events: NostrEvent[] = [];
-    const state = { done: false, timer: 0, auth: false, authId: "", authed: false, challenge: "" };
+    const state = {
+      done: false,
+      timer: 0,
+      auth: false,
+      authId: "",
+      authed: false,
+      challenge: null as string | null,
+    };
     const finish = (ok: boolean, failure?: OneShotFailure) => {
       if (state.done) return;
       state.done = true;

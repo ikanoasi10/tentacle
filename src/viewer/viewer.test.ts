@@ -197,7 +197,7 @@ function edges(el: HTMLElement) {
 }
 
 function stageTheme(el: HTMLElement): string | null {
-  const stage = el.shadowRoot?.querySelector(".stage") as HTMLElement | undefined;
+  const stage = el.shadowRoot?.querySelector(".themeroot") as HTMLElement | undefined;
   return stage?.getAttribute("data-theme") ?? null;
 }
 
@@ -1282,6 +1282,168 @@ describe("one viewer per page", () => {
   });
 });
 
+describe("removal during the initial events", () => {
+  function countResizeObservers() {
+    const counters = { created: 0, disconnected: 0 };
+    (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+      constructor() {
+        counters.created++;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        counters.disconnected++;
+      }
+    };
+    return counters;
+  }
+
+  async function removesOnInitialEvent(name: string) {
+    const counters = countResizeObservers();
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    el.setAttribute("relays", "wss://r0.example.com");
+    const counts: number[] = [];
+    el.addEventListener("tentacle-cards-change", (e) =>
+      counts.push((e as CustomEvent<{ count: number }>).detail.count),
+    );
+    const onReady = vi.fn();
+    viewerInternal(el as unknown as TentacleViewer)?.setHooks({ onReady });
+    el.addEventListener(name, () => el.remove(), { once: true });
+    document.body.appendChild(el);
+    await flush();
+    expect(el.isConnected).toBe(false);
+    expect(onReady).not.toHaveBeenCalled();
+    expect(counters.created).toBe(0);
+    if (name === "tentacle-relay-status") {
+      expect(counts).toEqual([]);
+      expect(FakeWS.instances).toHaveLength(0);
+    } else {
+      expect(counts).toEqual([0]);
+      expect(FakeWS.instances).toHaveLength(1);
+      expect(FakeWS.instances[0].closes).toBe(1);
+    }
+    el.setAttribute("relays", "wss://other.example.com");
+    await flush();
+    expect(FakeWS.instances.filter((ws) => ws.url === "wss://other.example.com")).toEqual([]);
+    const second = await mountViewer({ relays: "wss://second.example.com" });
+    expect(second.shadowRoot?.querySelector(".stage")).not.toBeNull();
+    expect(FakeWS.instances.at(-1)?.url).toBe("wss://second.example.com");
+    second.remove();
+    document.body.appendChild(el);
+    await flush();
+    expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
+    expect(FakeWS.instances.at(-1)?.url).toBe("wss://other.example.com");
+    expect(onReady).toHaveBeenCalledTimes(1);
+    expect(counters.created).toBe(2);
+    el.remove();
+    expect(counters.disconnected).toBe(2);
+  }
+
+  it("stays dead when a relay-status listener removes it on connect", async () => {
+    await removesOnInitialEvent("tentacle-relay-status");
+  });
+
+  it("stays dead when a cards-change listener removes it on connect", async () => {
+    await removesOnInitialEvent("tentacle-cards-change");
+  });
+
+  async function removesAndReappendsOnInitialEvent(name: string) {
+    const counters = countResizeObservers();
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    el.setAttribute("relays", "wss://r0.example.com");
+    const counts: number[] = [];
+    el.addEventListener("tentacle-cards-change", (e) =>
+      counts.push((e as CustomEvent<{ count: number }>).detail.count),
+    );
+    const onReady = vi.fn();
+    viewerInternal(el as unknown as TentacleViewer)?.setHooks({ onReady });
+    el.addEventListener(
+      name,
+      () => {
+        el.remove();
+        document.body.appendChild(el);
+      },
+      { once: true },
+    );
+    document.body.appendChild(el);
+    await flush();
+    expect(el.isConnected).toBe(true);
+    expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
+    expect(onReady).toHaveBeenCalledTimes(1);
+    expect(counters.created).toBe(1);
+    if (name === "tentacle-relay-status") {
+      expect(counts).toEqual([0]);
+      expect(FakeWS.instances).toHaveLength(1);
+      expect(FakeWS.instances[0].closes).toBe(0);
+    } else {
+      expect(counts).toEqual([0, 0]);
+      expect(FakeWS.instances).toHaveLength(2);
+      expect(FakeWS.instances.map((ws) => ws.closes)).toEqual([1, 0]);
+    }
+    el.remove();
+    expect(counters.disconnected).toBe(1);
+  }
+
+  it("connects once when a relay-status listener removes and reappends it", async () => {
+    await removesAndReappendsOnInitialEvent("tentacle-relay-status");
+  });
+
+  it("connects once when a cards-change listener removes and reappends it", async () => {
+    await removesAndReappendsOnInitialEvent("tentacle-cards-change");
+  });
+
+  it("stays dead when a relay-status listener removes it during a relays change", async () => {
+    const el = await mountViewer({ relays: "wss://r0.example.com" });
+    const counts: number[] = [];
+    el.addEventListener("tentacle-cards-change", (e) =>
+      counts.push((e as CustomEvent<{ count: number }>).detail.count),
+    );
+    el.addEventListener("tentacle-relay-status", () => el.remove(), { once: true });
+    el.setAttribute("relays", "wss://r1.example.com");
+    await flush();
+    expect(el.isConnected).toBe(false);
+    expect(counts).toEqual([]);
+    expect(FakeWS.instances.map((ws) => ws.url)).toEqual(["wss://r0.example.com"]);
+    expect(FakeWS.instances[0].closes).toBe(1);
+    document.body.appendChild(el);
+    await flush();
+    expect(FakeWS.instances.at(-1)?.url).toBe("wss://r1.example.com");
+    expect(counts).toEqual([0]);
+    el.remove();
+  });
+
+  it("connects once when a relay-status listener removes and reappends it during a relays change", async () => {
+    const counters = countResizeObservers();
+    const el = await mountViewer({ relays: "wss://r0.example.com" });
+    const counts: number[] = [];
+    el.addEventListener("tentacle-cards-change", (e) =>
+      counts.push((e as CustomEvent<{ count: number }>).detail.count),
+    );
+    const onReady = vi.fn();
+    viewerInternal(el as unknown as TentacleViewer)?.setHooks({ onReady });
+    el.addEventListener(
+      "tentacle-relay-status",
+      () => {
+        el.remove();
+        document.body.appendChild(el);
+      },
+      { once: true },
+    );
+    el.setAttribute("relays", "wss://r1.example.com");
+    await flush();
+    expect(el.isConnected).toBe(true);
+    expect(counts).toEqual([0]);
+    expect(onReady).toHaveBeenCalledTimes(1);
+    expect(counters.created).toBe(2);
+    expect(FakeWS.instances.map((ws) => ws.url)).toEqual([
+      "wss://r0.example.com",
+      "wss://r1.example.com",
+    ]);
+    el.remove();
+    expect(counters.disconnected).toBe(2);
+  });
+});
+
 describe("ui language", () => {
   async function mountLang(lang: string | null) {
     const el = document.createElement("tentacle-host") as HostEl;
@@ -1393,7 +1555,7 @@ describe("dynamic viewer attributes", () => {
       JSON.stringify({ relays: [], positions: {}, theme: "light" }),
     );
     const el = await mountViewer({ theme: "dark" });
-    const stage = () => el.shadowRoot?.querySelector(".stage") as HTMLElement;
+    const stage = () => el.shadowRoot?.querySelector(".themeroot") as HTMLElement;
     expect(el.getAttribute("data-theme")).toBeNull();
     expect(stage().getAttribute("data-theme")).toBeNull();
     expect(el.shadowRoot?.querySelector(".themebar")).toBeNull();
@@ -2970,6 +3132,24 @@ describe("TentacleViewer key modes and events", () => {
     el.remove();
   });
 
+  it("keys relay-move positions by the normalized relay URL", async () => {
+    const el = await mountViewer({ relays: "r0.example.com/" });
+    const moves: unknown[] = [];
+    el.addEventListener("tentacle-relay-move", (e) => moves.push((e as CustomEvent).detail));
+    const node = el.shadowRoot?.querySelector(".node") as HTMLElement;
+    node.dispatchEvent(
+      new PointerEvent("pointerdown", { pointerId: 1, clientX: 0, clientY: 0, bubbles: true }),
+    );
+    window.dispatchEvent(
+      new PointerEvent("pointermove", { pointerId: 1, clientX: 192, clientY: 108, bubbles: true }),
+    );
+    window.dispatchEvent(
+      new PointerEvent("pointerup", { pointerId: 1, clientX: 192, clientY: 108, bubbles: true }),
+    );
+    expect(moves).toEqual([{ positions: { "wss://r0.example.com": { x: 0.2, y: 0.2 } } }]);
+    el.remove();
+  });
+
   it("reports relay status by event, with attributes instead of properties", async () => {
     const me = makeAuthor();
     const el = await mountViewer({ relays: "wss://r0.example.com", pubkey: me.pk });
@@ -2993,18 +3173,20 @@ describe("TentacleViewer key modes and events", () => {
     el.setAttribute("custom-theme", "#101010,#202020,#3366cc");
     el.setAttribute("theme", "custom");
     await flush();
+    const themeRoot = el.shadowRoot?.querySelector(".themeroot") as HTMLElement;
     const stage = el.shadowRoot?.querySelector(".stage") as HTMLElement;
     expect(el.style.getPropertyValue("--t-bg")).toBe("");
     expect(el.style.getPropertyValue("height")).toBe("100vh");
-    expect(stage.style.getPropertyValue("--t-bg")).not.toBe("");
-    const customBg = stage.style.getPropertyValue("--t-bg");
+    expect(stage.style.getPropertyValue("--t-bg")).toBe("");
+    expect(themeRoot.style.getPropertyValue("--t-bg")).not.toBe("");
+    const customBg = themeRoot.style.getPropertyValue("--t-bg");
     el.setAttribute("custom-theme", "");
     await flush();
-    expect(stage.style.getPropertyValue("--t-bg")).not.toBe(customBg);
+    expect(themeRoot.style.getPropertyValue("--t-bg")).not.toBe(customBg);
     el.setAttribute("theme", "dark");
     await flush();
-    expect(stage.style.getPropertyValue("--t-bg")).toBe("");
-    expect(stage.style.getPropertyValue("color-scheme")).toBe("");
+    expect(themeRoot.style.getPropertyValue("--t-bg")).toBe("");
+    expect(themeRoot.style.getPropertyValue("color-scheme")).toBe("");
     expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
     el.removeAttribute("custom-theme");
     await flush();

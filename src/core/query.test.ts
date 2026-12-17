@@ -1010,6 +1010,31 @@ describe("oneShotQueryResult", () => {
     await expect(promise).resolves.toStrictEqual({ events: [], ok: true });
   });
 
+  it("answers an empty-string AUTH challenge as the first challenge", async () => {
+    FakeWS.instances = [];
+    const promise = oneShotQueryResult(
+      "wss://r.example.com",
+      { kinds: [10002] },
+      60000,
+      1,
+      undefined,
+      { auth: true },
+    );
+    const ws = FakeWS.instances[0];
+    ws.open();
+    ws.push(["AUTH", ""]);
+    const auths = ws.sent.filter((m) => m[0] === "AUTH");
+    expect(auths).toHaveLength(1);
+    const authEvent = (auths[0] as unknown[])[1] as { id: string; tags: string[][] };
+    expect(authEvent.tags).toContainEqual(["challenge", ""]);
+    ws.push(["AUTH", ""]);
+    expect(ws.sent.filter((m) => m[0] === "AUTH")).toHaveLength(1);
+    ws.push(["OK", authEvent.id, true, ""]);
+    expect(ws.sent.filter((m) => m[0] === "REQ")).toHaveLength(2);
+    ws.push(["EOSE", "tentacle-oneshot"]);
+    await expect(promise).resolves.toStrictEqual({ events: [], ok: true });
+  });
+
   it("finishes as auth on an auth-required CLOSED after a successful AUTH", async () => {
     FakeWS.instances = [];
     const promise = oneShotQueryResult(
