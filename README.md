@@ -35,16 +35,16 @@ Changes are reflected dynamically. An invalid `relays`, `pubkey`, `feed`, `theme
 
 ### Events
 
-Events bubble to `document`. To catch the first `tentacle-ready`, replace the script tag above with a module that registers the listener before importing the viewer:
+Events bubble to `document`:
 
 ```html
 <script type="module">
-  document.addEventListener("tentacle-ready", (e) => console.log(e.detail.relays));
-  await import("https://ikanoasi10.github.io/tentacle/tentacle-viewer.js");
+  document.addEventListener("tentacle-relay-status", (e) =>
+    console.log(e.detail.url, e.detail.status),
+  );
 </script>
 ```
 
-- `tentacle-ready` — connected and displayed; `detail.relays` is the current relay URLs.
 - `tentacle-relay-status` — `detail.url`, `detail.status` (`connecting` / `open` / `closed` / `error`).
 - `tentacle-relay-move` — drag ended; `detail.positions` holds every node position as `{ [url]: { x, y } }`.
 - `tentacle-cards-change` — `detail.count` is the number of cards.

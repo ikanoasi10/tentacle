@@ -229,7 +229,7 @@ installJsdomStubs();
 import { parsePubkey } from "../core/text";
 import { defineHost, hostInternal } from "../host/host";
 import { localSettingsStore } from "../host/settings";
-import { defineViewer } from "./viewer";
+import { defineViewer, viewerInternal, type TentacleViewer } from "./viewer";
 
 defineViewer();
 const officialLogin = { launch: vi.fn(), onLogout: vi.fn() };
@@ -2726,38 +2726,31 @@ describe("TentacleViewer key modes and events", () => {
     el.remove();
   });
 
-  it("fires tentacle-ready with the relays, bubbling and composed", async () => {
-    const attr = makeAuthor();
-    const el = document.createElement("tentacle-viewer") as ViewerEl;
-    el.setAttribute("pubkey", attr.pk);
-    el.setAttribute("relays", "wss://relay.example.com");
-    const seen: { detail: unknown; bubbles: boolean; composed: boolean }[] = [];
-    const fn = (e: Event) =>
-      seen.push({ detail: (e as CustomEvent).detail, bubbles: e.bubbles, composed: e.composed });
+  it("does not fire tentacle-ready on connect or reconnect", async () => {
+    const fn = vi.fn();
     document.body.addEventListener("tentacle-ready", fn);
+    const el = await mountViewer({ relays: "wss://relay.example.com" });
+    expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
+    el.remove();
     document.body.appendChild(el);
     await flush();
     document.body.removeEventListener("tentacle-ready", fn);
-    expect(seen).toEqual([
-      {
-        detail: { relays: ["wss://relay.example.com"] },
-        bubbles: true,
-        composed: true,
-      },
-    ]);
+    expect(fn).not.toHaveBeenCalled();
+    expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
     el.remove();
   });
 
-  it("fires tentacle-ready for a guest and again on reconnect", async () => {
-    const details: unknown[] = [];
-    const fn = (e: Event) => details.push((e as CustomEvent).detail);
-    document.body.addEventListener("tentacle-ready", fn);
-    const el = await mountViewer();
+  it("notifies the internal ready hook on connect and reconnect", async () => {
+    const el = document.createElement("tentacle-viewer") as ViewerEl;
+    const onReady = vi.fn();
+    viewerInternal(el as unknown as TentacleViewer)?.setHooks({ onReady });
+    document.body.appendChild(el);
+    await flush();
+    expect(onReady).toHaveBeenCalledTimes(1);
     el.remove();
     document.body.appendChild(el);
     await flush();
-    document.body.removeEventListener("tentacle-ready", fn);
-    expect(details).toEqual([{ relays: [] }, { relays: [] }]);
+    expect(onReady).toHaveBeenCalledTimes(2);
     el.remove();
   });
 
@@ -2950,7 +2943,7 @@ describe("TentacleViewer review regressions", () => {
     el.remove();
   });
 
-  it("does not refire ready or read window.nostr after fixing an invalid attribute", async () => {
+  it("does not fire tentacle-ready or read window.nostr after fixing an invalid attribute", async () => {
     const pk = "e".repeat(64);
     let reads = 0;
     (window as unknown as { nostr?: unknown }).nostr = {
@@ -2975,7 +2968,7 @@ describe("TentacleViewer review regressions", () => {
     el.removeAttribute("pubkey");
     await flush();
     expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
-    expect(ready).toBe(1);
+    expect(ready).toBe(0);
     el.setAttribute("theme", "bogus");
     await flush();
     expect(el.shadowRoot?.querySelector(".stage")).toBeNull();
@@ -2985,7 +2978,7 @@ describe("TentacleViewer review regressions", () => {
     expect(el.shadowRoot?.querySelector(".stage")).not.toBeNull();
     expect(reads).toBe(0);
     expect(error).toHaveBeenCalledTimes(2);
-    expect(ready).toBe(1);
+    expect(ready).toBe(0);
     el.remove();
     error.mockRestore();
     delete (window as unknown as { nostr?: unknown }).nostr;
@@ -3122,29 +3115,26 @@ describe("host clear races and invalid key changes", () => {
     reloaded.remove();
   });
 
-  it("defers ready until viewer clearCache finishes when reconnected during clear", async () => {
+  it("reconnects during viewer clearCache and finishes clearing", async () => {
     const el = document.createElement("tentacle-viewer") as ViewerEl;
     el.setAttribute("relays", "wss://mine.example.com");
-    const readys: { relays: string[] }[] = [];
-    el.addEventListener("tentacle-ready", (e) => {
-      readys.push((e as CustomEvent<{ relays: string[] }>).detail);
-    });
+    const fn = vi.fn();
+    el.addEventListener("tentacle-ready", fn);
     document.body.appendChild(el);
     await flush();
-    expect(readys).toHaveLength(1);
     const gate = gateShellCache();
     try {
       const clearing = el.clearCache();
       el.remove();
       document.body.appendChild(el);
-      expect(readys).toHaveLength(1);
       gate.release();
       await clearing;
     } finally {
       gate.restore();
     }
-    expect(readys).toHaveLength(2);
-    expect(readys[1].relays).toEqual(["wss://mine.example.com"]);
+    await flush();
+    expect(fn).not.toHaveBeenCalled();
+    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
     el.remove();
   });
 

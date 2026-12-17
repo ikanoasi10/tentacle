@@ -372,9 +372,6 @@ export class TentacleHost extends HTMLElement {
   private wireViewer() {
     const viewer = this.viewer;
     if (!viewer) return;
-    viewer.addEventListener("tentacle-ready", () => {
-      if (this.importBusy) viewerInternal(viewer)?.setImportBusy(true);
-    });
     viewer.addEventListener("tentacle-relay-status", (e) => {
       const { url, status } = (e as CustomEvent).detail as { url: string; status: RelayStatus };
       this.relayStatuses.set(url, status);
@@ -394,6 +391,9 @@ export class TentacleHost extends HTMLElement {
       this.save();
     });
     viewerInternal(viewer)?.setHooks({
+      onReady: () => {
+        if (this.importBusy) viewerInternal(viewer)?.setImportBusy(true);
+      },
       onBootDone: () => this.clearBooting(),
       onBusyChange: (busy) => {
         this.viewerBusy = busy;

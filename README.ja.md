@@ -35,16 +35,16 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 
 ### イベント
 
-イベントは `document` まで伝わります。最初の `tentacle-ready` を受け取るには、上のスクリプトタグを、リスナー登録後にビューワーを読み込むモジュールに置き換えてください。
+イベントは `document` まで伝わります。
 
 ```html
 <script type="module">
-  document.addEventListener("tentacle-ready", (e) => console.log(e.detail.relays));
-  await import("https://ikanoasi10.github.io/tentacle/tentacle-viewer.js");
+  document.addEventListener("tentacle-relay-status", (e) =>
+    console.log(e.detail.url, e.detail.status),
+  );
 </script>
 ```
 
-- `tentacle-ready` — 接続されて表示されたとき。`detail.relays` に現在のリレー URL が入ります。
 - `tentacle-relay-status` — `detail.url` と `detail.status`（`connecting` / `open` / `closed` / `error`）。
 - `tentacle-relay-move` — ドラッグ終了時。`detail.positions` に全ノード位置が `{ [url]: { x, y } }` 形式で入ります。
 - `tentacle-cards-change` — `detail.count` にカードの数が入ります。

@@ -76,6 +76,7 @@ function parsePubkeyAttribute(value: string | null): string | undefined | null {
 export type EmptyGuide = "none" | "blank" | "relay" | "login";
 
 export interface ViewerHooks {
+  onReady?: () => void;
   onBootDone?: () => void;
   onBusyChange?: (busy: boolean) => void;
   onEmptyLogin?: () => void;
@@ -121,10 +122,8 @@ export class TentacleViewer extends HTMLElement {
   private identity: IdentityControl;
   private inert = false;
   private invalid = false;
-  private invalidRecovery = false;
   private clearQueue: Promise<void> = Promise.resolve();
   private clearPending = 0;
-  private readyDeferred = false;
   private about: AboutControl | null = null;
   private egg = new EggControl({
     hint: () => this.root.querySelector(".hint") as HTMLElement | null,
@@ -290,8 +289,6 @@ export class TentacleViewer extends HTMLElement {
     }
     this.invalid = false;
     document.addEventListener("pointerdown", this.onOutsidePointerDown);
-    const recovering = this.invalidRecovery;
-    this.invalidRecovery = false;
     setLocale(resolveLocale(this));
     this.readAttributes();
     this.saverSeen = !!this.settings.dataSaver;
@@ -325,25 +322,12 @@ export class TentacleViewer extends HTMLElement {
     this.startObservers();
     this.live = true;
     this.buzz.sync();
-    if (!this.localeRefreshing && !recovering) {
-      if (this.clearing) this.readyDeferred = true;
-      else this.emitReady();
-    }
+    this.hooks.onReady?.();
   }
 
   private onOutsidePointerDown = (e: PointerEvent) => {
     if (!e.composedPath().includes(this)) this.about?.close();
   };
-
-  private emitReady() {
-    this.dispatchEvent(
-      new CustomEvent("tentacle-ready", {
-        detail: { relays: onRelays(this.settings) },
-        bubbles: true,
-        composed: true,
-      }),
-    );
-  }
 
   private setBusy(busy: boolean, source: string) {
     const was = this.busySources.size > 0;
@@ -411,14 +395,10 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private enterInvalid(invalid: string[]) {
-    this.readyDeferred = false;
     console.error(
       `tentacle-viewer: invalid ${invalid.join(", ")} attribute value; viewer is not displayed`,
     );
-    if (this.live) {
-      this.invalidRecovery = true;
-      this.teardown(false);
-    }
+    if (this.live) this.teardown(false);
     this.invalid = true;
     this.root.innerHTML = "";
     activeViewer.current = this;
@@ -584,10 +564,8 @@ export class TentacleViewer extends HTMLElement {
 
   disconnectedCallback() {
     if (this.inert) return;
-    if (!this.localeRefreshing) this.readyDeferred = false;
     if (this.invalid && !this.live) {
       if (activeViewer.current === this) activeViewer.current = null;
-      this.invalidRecovery = false;
       return;
     }
     this.teardown(true);
@@ -728,7 +706,6 @@ export class TentacleViewer extends HTMLElement {
     this.buzz.reset("", 0);
     this.identity.reset();
     if (!this.live) {
-      this.readyDeferred = false;
       this.pool.clearWants();
       return;
     }
@@ -737,10 +714,6 @@ export class TentacleViewer extends HTMLElement {
     this.buzz.sync();
     this.syncLivePlan();
     this.emitCardsChanged();
-    if (this.readyDeferred) {
-      this.readyDeferred = false;
-      this.emitReady();
-    }
   }
 
   private wire() {
