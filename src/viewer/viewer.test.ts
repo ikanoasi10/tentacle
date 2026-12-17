@@ -1333,7 +1333,7 @@ describe("dynamic viewer attributes", () => {
     expect((root.querySelector(".import") as HTMLElement).hidden).toBe(false);
     expect(FakeWS.instances).toHaveLength(1);
 
-    viewer.setAttribute("relays", "wss://host1.example.com,wss://host2.example.com");
+    viewer.setAttribute("relays", "wss://host1.example.com wss://host2.example.com");
     await flush();
     expect(root.querySelectorAll(".node")).toHaveLength(2);
     expect(FakeWS.instances).toHaveLength(3);
@@ -1341,7 +1341,7 @@ describe("dynamic viewer attributes", () => {
     expect(root.querySelector(".chip")?.textContent).toContain("mine.example.com");
     expect(root.querySelector(".addbox")).not.toBeNull();
 
-    viewer.setAttribute("relays", "wss://host2.example.com/, host1.example.com");
+    viewer.setAttribute("relays", "wss://host2.example.com/  host1.example.com");
     await flush();
     expect(FakeWS.instances).toHaveLength(3);
     expect(root.querySelectorAll(".node")).toHaveLength(2);
@@ -1394,13 +1394,25 @@ describe("dynamic viewer attributes", () => {
     reloaded.remove();
   });
 
+  it("splits relays on whitespace, so a URL containing a comma works", async () => {
+    const el = await mountViewer({
+      relays: "wss://comma.example.com/relay?a=1,2\twss://other.example.com",
+    });
+    expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(2);
+    expect(FakeWS.instances.map((ws) => ws.url)).toEqual([
+      "wss://comma.example.com/relay?a=1,2",
+      "wss://other.example.com",
+    ]);
+    el.remove();
+  });
+
   it("logs a console error and hides the viewer for invalid relays, theme, feed, or custom-theme", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const el = await mountViewer({ relays: "wss://mine.example.com" });
       expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
 
-      el.setAttribute("relays", "wss://ok.example.com,https://bad.example.com");
+      el.setAttribute("relays", "wss://ok.example.com https://bad.example.com");
       await flush();
       expect(error).toHaveBeenCalledWith(expect.stringContaining("invalid relays"));
       expect(el.shadowRoot?.innerHTML).toBe("");
@@ -1877,7 +1889,7 @@ describe("TentacleViewer buzz feed", () => {
         "wss://r4.example.com",
         "wss://r5.example.com",
         "wss://r6.example.com",
-      ].join(","),
+      ].join(" "),
     );
     await sleep(300);
     expect(reactionWs.closes).toBe(1);
@@ -1901,7 +1913,7 @@ describe("TentacleViewer buzz feed", () => {
     await sleep(50);
     expect(FakeWS.instances.length).toBeGreaterThanOrEqual(5);
     expect(cards(el).length).toBe(0);
-    el.setAttribute("relays", "wss://r0.example.com,wss://r1.example.com");
+    el.setAttribute("relays", "wss://r0.example.com wss://r1.example.com");
     for (let i = 0; i < 6; i++) {
       await waitFor(() => FakeWS.instances.length > 6 + i);
       answerEmpty(FakeWS.instances[6 + i]);
@@ -2008,7 +2020,7 @@ describe("TentacleViewer buzz feed", () => {
 
   it("advances the window on a partial success while one relay fails auth", async () => {
     const el = await mountViewer({
-      relays: "wss://r0.example.com,wss://r1.example.com",
+      relays: "wss://r0.example.com wss://r1.example.com",
       feed: "buzz",
     });
     await waitFor(() => FakeWS.instances.length >= 4);
@@ -2023,7 +2035,7 @@ describe("TentacleViewer buzz feed", () => {
 
   it("shows a partial-slice candidate without waiting out the fetch backoff", async () => {
     const el = await mountViewer({
-      relays: "wss://r0.example.com,wss://r1.example.com",
+      relays: "wss://r0.example.com wss://r1.example.com",
       feed: "buzz",
     });
     await waitFor(() => FakeWS.instances.length >= 4);

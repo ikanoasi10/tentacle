@@ -23,11 +23,11 @@ Place one viewer per page. It is display-only: controls and saved settings belon
 
 ### Attributes
 
-Changes take effect immediately. An invalid `relays`, `pubkey`, `feed`, `theme`, or `custom-theme` hides the viewer until corrected or removed.
+Changes are reflected dynamically. An invalid `relays`, `pubkey`, `feed`, `theme`, or `custom-theme` hides the viewer until corrected or removed.
 
-- `relays` — Comma-separated relay URLs. The relays to connect to (a URL containing a comma cannot be specified). If omitted, there are no relays and nothing is shown.
-- `pubkey` — `npub1...`, 64-character lowercase hex, or `nprofile1...`. The user for the follow feed (relay hints are unused; `window.nostr` is never read). If omitted, no public key is set.
-- `feed` — `public`, `follow`, or `buzz`. `public` is all posts, `follow` is the `pubkey` user and their follows, and `buzz` is past posts ranked by reactions (`follow` without `pubkey` shows `public`). If omitted, it is `public`.
+- `relays` — Space-separated relay URLs. The relays to connect to. If omitted, there are no relays and nothing is shown.
+- `pubkey` — `npub1...`, 64-character lowercase hex, or `nprofile1...`. The user whose following feed is shown. If omitted, no public key is set.
+- `feed` — `public`, `follow`, or `buzz`. `public` is all posts, `follow` is posts by the pubkey user and the users they follow, and `buzz` is recent popular posts ranked by an algorithm (`follow` without `pubkey` shows `public`). If omitted, it is `public`.
 - `theme` — `light`, `dark`, or `custom`. The display theme. If omitted, it follows the system.
 - `custom-theme` — `"#background,#surface,#accent"` in 6-digit hex. The colors for `theme="custom"`. If omitted, the built-in custom theme is used.
 - `lang` — A language tag. The display language (English unless it starts with `ja`). If omitted, it follows the page language, or Japanese if there is none.

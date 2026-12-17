@@ -49,8 +49,8 @@ function parseFeedAttribute(value: string | null): "follow" | "buzz" | undefined
 function parseRelaysAttribute(value: string | null): RelayEntry[] | null {
   if (value === null || value.trim() === "") return [];
   const urls = value
-    .split(",")
-    .filter((s) => s.trim() !== "")
+    .split(/\s+/)
+    .filter((s) => s !== "")
     .map((s) => normalizeRelayUrl(s));
   if (urls.some((u) => !u)) return null;
   return [...new Set(urls as string[])].map((url) => ({ url, on: true }));
