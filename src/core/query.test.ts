@@ -873,6 +873,7 @@ describe("oneShotQueryResult", () => {
     ws.push(["AUTH", "challenge"]);
     ws.push(["CLOSED", "tentacle-oneshot", "auth-required: sign in"]);
     await expect(promise).resolves.toEqual({ events: [], ok: false, failure: "auth" });
+    expect(ws.sent.some((m) => m[0] === "AUTH")).toBe(false);
   });
 
   it("answers AUTH and resends the request when auth is enabled", async () => {
