@@ -10,7 +10,7 @@ import { PixelShiftControl } from "../viewer/pixel-shift";
 import { parsePubkey } from "../core/text";
 import { toolbarRelayIcon } from "../viewer/nodes/nodes.view";
 import { browserRuntime, type ViewerRuntime } from "../viewer/runtime";
-import { defineViewer, type TentacleViewer } from "../viewer/viewer";
+import { defineViewer, viewerInternal, type TentacleViewer } from "../viewer/viewer";
 import { BombControl } from "./bomb/bomb";
 import { EggControl } from "./egg/egg";
 import { EmptyControl } from "./empty/empty";
@@ -40,6 +40,22 @@ export interface HostConfig {
 
 const activeHost: { current: TentacleHost | null } = { current: null };
 
+export interface HostInternal {
+  applyPubkey: (value: string | null) => void;
+  clearLocalData: () => Promise<void>;
+}
+
+// allow-comment
+// Shared through a well-known symbol for the same reason as the viewer
+// registry: separate bundles must not each keep their own WeakMap.
+const hostInternals = ((
+  globalThis as unknown as Record<symbol, WeakMap<TentacleHost, HostInternal> | undefined>
+)[Symbol.for("tentacle.hostInternals")] ??= new WeakMap());
+
+export function hostInternal(el: TentacleHost): HostInternal | undefined {
+  return hostInternals.get(el);
+}
+
 export class TentacleHost extends HTMLElement {
   private root = this.attachShadow({ mode: "open" });
   private settings: Settings = emptySettings();
@@ -59,7 +75,6 @@ export class TentacleHost extends HTMLElement {
   private importTimer: number | undefined;
   private langObs: MutationObserver | null = null;
   private clearChannel: BroadcastChannel | null = null;
-  private aboutOpen = false;
   private pubkeyGeneration = 0;
   private clearQueue: Promise<void> = Promise.resolve();
   private readyResolve: (() => void) | null = null;
@@ -76,7 +91,7 @@ export class TentacleHost extends HTMLElement {
     save: () => this.save(),
     onChanged: () => {
       this.applyRelays();
-      if (this.viewer) this.viewer.relayPositions = this.settings.positions;
+      if (this.viewer) viewerInternal(this.viewer)?.setPositions(this.settings.positions);
       this.panel?.renderChips();
       this.empty?.update();
     },
@@ -87,6 +102,10 @@ export class TentacleHost extends HTMLElement {
     private runtime: ViewerRuntime = browserRuntime,
   ) {
     super();
+    hostInternals.set(this, {
+      applyPubkey: (value) => this.#applyPubkey(value),
+      clearLocalData: () => this.#clearLocalData(),
+    });
   }
 
   private save() {
@@ -107,7 +126,6 @@ export class TentacleHost extends HTMLElement {
     activeHost.current = this;
     this.inert = false;
     this.totalCount = 0;
-    this.aboutOpen = false;
     this.readyPromise = new Promise((resolve) => (this.readyResolve = resolve));
     const generation = ++this.connectGeneration;
     this.loading = true;
@@ -145,7 +163,7 @@ export class TentacleHost extends HTMLElement {
       void this.config
         .getPubkey()
         .then((value) => {
-          if (value && this.live) this.applyPubkey(value);
+          if (value && this.live) this.#applyPubkey(value);
         })
         .catch(() => {});
     }
@@ -169,7 +187,6 @@ export class TentacleHost extends HTMLElement {
     this.readyResolve = null;
     this.pendingImport = false;
     this.totalCount = 0;
-    this.aboutOpen = false;
     this.pixelShift.stop();
     window.clearTimeout(this.bootTimer);
     this.bootTimer = undefined;
@@ -180,7 +197,6 @@ export class TentacleHost extends HTMLElement {
     this.egg?.stop();
     this.empty?.stop();
     window.clearTimeout(this.importTimer);
-    this.root.removeEventListener("pointerdown", this.onPointerDown);
     window.removeEventListener("storage", this.onStorage);
     this.clearChannel?.close();
     this.clearChannel = null;
@@ -229,7 +245,6 @@ export class TentacleHost extends HTMLElement {
     this.root.insertBefore(viewer, this.root.querySelector(".hoststage"));
     window.clearTimeout(this.bootTimer);
     this.bootTimer = window.setTimeout(() => this.clearBooting(), BOOT_MAX_MS + BOOT_FADE_MS);
-    this.root.addEventListener("pointerdown", this.onPointerDown);
     this.renderChrome();
   }
 
@@ -318,7 +333,7 @@ export class TentacleHost extends HTMLElement {
         this.settings.feed = undefined;
         this.save();
         this.applyFeed();
-        this.applyPubkey(null);
+        this.#applyPubkey(null);
         this.config.login?.onLogout?.();
         this.feed?.refresh();
         this.empty?.update();
@@ -356,11 +371,6 @@ export class TentacleHost extends HTMLElement {
     this.root.querySelector(".hoststage")?.classList.remove("booting");
   }
 
-  private onPointerDown = (e: PointerEvent) => {
-    if (e.target === this.viewer) return;
-    this.viewer?.closeAbout();
-  };
-
   private wireRelayPopover() {
     const pop = this.root.querySelector(".toolbar ui-popover") as HTMLElement | null;
     pop?.addEventListener("openchange", (e) => {
@@ -383,27 +393,28 @@ export class TentacleHost extends HTMLElement {
       if (chip) chip.classList.toggle("down", status === "closed" || status === "error");
     });
     viewer.addEventListener("tentacle-relay-move", (e) => {
-      const { url, x, y } = (e as CustomEvent).detail as { url: string; x: number; y: number };
-      this.settings.positions[url] = { x, y };
+      const { positions } = (e as CustomEvent).detail as {
+        positions: Record<string, { x: number; y: number }>;
+      };
+      this.settings.positions = {
+        ...this.settings.positions,
+        ...Object.fromEntries(Object.entries(positions).map(([url, pos]) => [url, { ...pos }])),
+      };
       this.save();
     });
     viewer.addEventListener("tentacle-cards-change", (e) => {
       this.totalCount = (e as CustomEvent).detail.count as number;
       this.empty?.update();
     });
-    viewer.addEventListener("tentacle-boot-done", () => this.clearBooting());
-    viewer.addEventListener("tentacle-busy-change", (e) => {
-      const busy = (e as CustomEvent).detail.busy as boolean;
-      this.root.querySelector(".hoststage")?.classList.toggle("loading", busy);
-      this.root.querySelector(".emptystage")?.classList.toggle("loading", busy);
-    });
-    viewer.addEventListener("tentacle-about-change", (e) => {
-      this.aboutOpen = (e as CustomEvent).detail.open as boolean;
-      this.empty?.update();
-    });
-    viewer.addEventListener("tentacle-about-activate", (e) => {
-      const on = (e as CustomEvent).detail.egg as boolean;
-      if (this.egg && this.egg.on !== on) this.egg.toggle();
+    viewerInternal(viewer)?.setHooks({
+      onBootDone: () => this.clearBooting(),
+      onBusyChange: (busy) => {
+        this.root.querySelector(".hoststage")?.classList.toggle("loading", busy);
+        this.root.querySelector(".emptystage")?.classList.toggle("loading", busy);
+      },
+      onAboutActivate: (on) => {
+        if (this.egg && this.egg.on !== on) this.egg.toggle();
+      },
     });
   }
 
@@ -415,13 +426,13 @@ export class TentacleHost extends HTMLElement {
     this.applyTheme();
     this.applySaver();
     if (this.viewer) {
-      this.viewer.relayPositions = this.settings.positions;
+      viewerInternal(this.viewer)?.setPositions(this.settings.positions);
       if (this.settings.pubkey) this.viewer.setAttribute("pubkey", this.settings.pubkey);
     }
   }
 
   private applyRelays() {
-    if (this.viewer) this.viewer.relays = onRelays(this.settings);
+    if (this.viewer) viewerInternal(this.viewer)?.setRelays(onRelays(this.settings));
   }
 
   private applyFeed() {
@@ -432,7 +443,13 @@ export class TentacleHost extends HTMLElement {
   private applyTheme() {
     if (this.settings.theme) this.viewer?.setAttribute("theme", this.settings.theme);
     else this.viewer?.removeAttribute("theme");
-    if (this.viewer) this.viewer.customTheme = this.settings.customTheme;
+    const custom = this.settings.customTheme;
+    if (custom)
+      this.viewer?.setAttribute(
+        "custom-theme",
+        [custom.bg, custom.surface, custom.accent].join(","),
+      );
+    else this.viewer?.removeAttribute("custom-theme");
   }
 
   private applySaver() {
@@ -440,7 +457,7 @@ export class TentacleHost extends HTMLElement {
     else this.viewer?.removeAttribute("data-saver");
   }
 
-  applyPubkey(value: string | null) {
+  #applyPubkey(value: string | null) {
     if (this.inert) return;
     this.pubkeyGeneration += 1;
     const pk = value ? parsePubkey(value) : null;
@@ -482,7 +499,7 @@ export class TentacleHost extends HTMLElement {
     });
   }
 
-  clearLocalData(): Promise<void> {
+  #clearLocalData(): Promise<void> {
     if (this.inert) return Promise.resolve();
     return this.clearAll(false);
   }
@@ -517,7 +534,7 @@ export class TentacleHost extends HTMLElement {
       this.settings.dataSaver = undefined;
       if (!external || official) {
         await this.config.onClear?.();
-        if (this.config.login) this.applyPubkey(null);
+        if (this.config.login) this.#applyPubkey(null);
         else if (pubkey && generation === this.pubkeyGeneration) this.settings.pubkey = pubkey;
       } else if (pubkey && generation === this.pubkeyGeneration) {
         this.settings.pubkey = pubkey;

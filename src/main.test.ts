@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { installJsdomStubs } from "./viewer/test-stubs";
+import { hostInternal } from "./host/host";
 
 installJsdomStubs();
 window.matchMedia = (q: string) =>
@@ -18,8 +19,8 @@ vi.mock("nostr-login", () => ({
 }));
 
 type HostEl = HTMLElement & {
-  clearLocalData: () => Promise<void>;
-  applyPubkey: (pk: string | null) => void;
+  clearLocalData?: unknown;
+  applyPubkey?: unknown;
 };
 
 const host = () => document.querySelector("tentacle-host") as HostEl;
@@ -68,7 +69,9 @@ describe("official page saved pubkey migration", () => {
     document.body.innerHTML = "<tentacle-host></tentacle-host>";
     await settle();
     document.dispatchEvent(new CustomEvent("nlAuth", { detail: { type: "login" } }));
-    await host().clearLocalData();
+    expect(host().clearLocalData).toBeUndefined();
+    expect(host().applyPubkey).toBeUndefined();
+    await hostInternal(host() as never)?.clearLocalData();
     release(pk);
     await settle();
     expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
@@ -101,7 +104,13 @@ describe("official page saved pubkey migration", () => {
       throw new Error("denied");
     });
     try {
-      host().applyPubkey(null);
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: "tentacle-pubkey",
+          oldValue: pk,
+          newValue: null,
+        }),
+      );
       expect(viewerPubkey()).toBeNull();
       expect(warn).toHaveBeenCalledWith(
         "tentacle-viewer: failed to delete the saved login key",

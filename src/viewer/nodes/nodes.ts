@@ -10,7 +10,7 @@ export interface NodeDeps {
   relayCount: () => number;
   clearing?: () => boolean;
   pokeEdges: () => void;
-  onMove: (url: string, pos: { x: number; y: number }) => void;
+  onMove: () => void;
 }
 
 export class NodeControl {
@@ -29,6 +29,10 @@ export class NodeControl {
 
   urls(): string[] {
     return [...this.nodes.keys()];
+  }
+
+  positions(): Record<string, { x: number; y: number }> {
+    return Object.fromEntries([...this.nodeFrac.entries()].map(([url, pos]) => [url, { ...pos }]));
   }
 
   get(url: string): HTMLElement | undefined {
@@ -157,8 +161,7 @@ export class NodeControl {
       const frac = this.nodeFrac.get(url);
       if (frac) this.deps.settings().positions[url] = { ...frac };
       this.deps.pokeEdges();
-      const frac2 = this.nodeFrac.get(url);
-      if (frac2) this.deps.onMove(url, { ...frac2 });
+      if (this.nodeFrac.has(url)) this.deps.onMove();
     };
     const cleanup = () => {
       window.removeEventListener("pointermove", move);

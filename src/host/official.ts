@@ -2,7 +2,7 @@ import { init, launch, logout } from "nostr-login";
 import { BOOT_AUTH_WAIT_MS, DISPOSABLE_LOGOUT_EXPIRY_MS } from "../constants";
 import { parsePubkey } from "../core/text";
 import { browserRuntime } from "../viewer/runtime";
-import { defineHost, type TentacleHost } from "./host";
+import { defineHost, hostInternal, type TentacleHost } from "./host";
 import { localSettingsStore } from "./settings";
 
 const SAVED_PUBKEY_KEY = "tentacle-pubkey";
@@ -59,6 +59,10 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
   );
 
   const host = () => document.querySelector(tag) as TentacleHost | null;
+  const applyPubkey = (value: string | null) => {
+    const el = host();
+    if (el) hostInternal(el)?.applyPubkey(value);
+  };
   const nlStyle = document.createElement("style");
   nlStyle.textContent = "dialog:has(> nl-auth) { padding:0; border:0; background:transparent; }";
   document.head.appendChild(nlStyle);
@@ -66,7 +70,7 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
   window.addEventListener("storage", (e) => {
     if (e.key === SAVED_PUBKEY_KEY && e.newValue === null && e.oldValue !== null) {
       authState.generation += 1;
-      host()?.applyPubkey(null);
+      applyPubkey(null);
     }
   });
 
@@ -80,7 +84,7 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
       try {
         const pk = await nostr.getPublicKey();
         if (pk && generation === authState.generation) {
-          host()?.applyPubkey(pk);
+          applyPubkey(pk);
           authState.ownLogout = true;
           window.clearTimeout(authState.timer);
           authState.timer = window.setTimeout(() => {
@@ -96,7 +100,7 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
         window.clearTimeout(authState.timer);
         return;
       }
-      host()?.applyPubkey(null);
+      applyPubkey(null);
     }
   });
 }

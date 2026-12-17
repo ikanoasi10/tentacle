@@ -58,12 +58,44 @@ function sameUrls(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((url) => b.includes(url));
 }
 
+function parseCustomThemeAttribute(value: string | null): CustomTheme | undefined {
+  if (value === null || value.trim() === "") return undefined;
+  const parts = value.split(",").map((part) => part.trim());
+  if (parts.length !== 3) return undefined;
+  const theme = { bg: parts[0], surface: parts[1], accent: parts[2] };
+  return isValidCustomTheme(theme) ? theme : undefined;
+}
+
 function parsePubkeyAttribute(value: string | null): string | null {
   if (!value || value.trim() === "") return null;
   const pk = parsePubkey(value);
   if (!pk)
     console.warn("tentacle-viewer: invalid pubkey attribute value; treated as no public key set");
   return pk;
+}
+
+export interface ViewerHooks {
+  onBootDone?: () => void;
+  onBusyChange?: (busy: boolean) => void;
+  onAboutActivate?: (egg: boolean) => void;
+}
+
+export interface ViewerInternal {
+  setRelays: (urls: string[]) => void;
+  setPositions: (positions: Record<string, { x: number; y: number }>) => void;
+  setHooks: (hooks: ViewerHooks) => void;
+}
+
+// allow-comment
+// The viewer and host bundles each carry their own module instance, so the
+// internal registry must be shared through a well-known symbol, not a
+// module-local WeakMap, or a page loading both scripts would wire nothing.
+const viewerInternals = ((
+  globalThis as unknown as Record<symbol, WeakMap<TentacleViewer, ViewerInternal> | undefined>
+)[Symbol.for("tentacle.viewerInternals")] ??= new WeakMap());
+
+export function viewerInternal(el: TentacleViewer): ViewerInternal | undefined {
+  return viewerInternals.get(el);
 }
 
 export class TentacleViewer extends HTMLElement {
@@ -99,10 +131,15 @@ export class TentacleViewer extends HTMLElement {
     relayCount: () => onRelays(this.settings).length,
     clearing: () => this.editBlocked,
     pokeEdges: () => this.cardStage.pokeEdges(true),
-    onMove: (url, pos) => {
+    onMove: () => {
+      const positions = this.nodeControl.positions();
+      this.settings.positions = {
+        ...this.settings.positions,
+        ...Object.fromEntries(Object.entries(positions).map(([url, pos]) => [url, { ...pos }])),
+      };
       this.dispatchEvent(
         new CustomEvent("tentacle-relay-move", {
-          detail: { url, x: pos.x, y: pos.y },
+          detail: { positions },
           bubbles: true,
           composed: true,
         }),
@@ -141,9 +178,9 @@ export class TentacleViewer extends HTMLElement {
   });
   private saverSeen = false;
   private busySources = new Set<string>();
-  private bootDoneEmitted = false;
-  private relaysFromProperty = false;
-  private reflectingRelays = false;
+  private bootDoneNotified = false;
+  private relaysInternal = false;
+  private hooks: ViewerHooks = {};
   private appliedTokens: string[] = [];
   private mq: MediaQueryList | null = null;
   private onMqChange = () => this.resolveTheme();
@@ -162,6 +199,13 @@ export class TentacleViewer extends HTMLElement {
       onRelayList: (pubkey) => this.wired?.cardStage.authorListUpdated(pubkey),
       lookupEnabled: () => this.runtime.lookupEnabled,
     });
+    viewerInternals.set(this, {
+      setRelays: (urls) => this.#setRelaysInternal(urls),
+      setPositions: (positions) => this.#setPositionsInternal(positions),
+      setHooks: (hooks) => {
+        this.hooks = hooks;
+      },
+    });
   }
 
   private get clearing(): boolean {
@@ -171,23 +215,7 @@ export class TentacleViewer extends HTMLElement {
     return this.clearing || !this.live || this.invalid;
   }
 
-  get customTheme(): CustomTheme | undefined {
-    return this.settings.customTheme ? { ...this.settings.customTheme } : undefined;
-  }
-
-  set customTheme(value: CustomTheme | undefined) {
-    if (this.inert) return;
-    this.settings.customTheme = isValidCustomTheme(value) ? { ...value } : undefined;
-    if (this.live) this.resolveTheme();
-  }
-
-  get relayPositions(): Record<string, { x: number; y: number }> {
-    return Object.fromEntries(
-      Object.entries(this.settings.positions).map(([url, pos]) => [url, { ...pos }]),
-    );
-  }
-
-  set relayPositions(value: Record<string, { x: number; y: number }>) {
+  #setPositionsInternal(value: Record<string, { x: number; y: number }>) {
     if (this.inert) return;
     this.settings.positions = Object.fromEntries(
       Object.entries(value ?? {})
@@ -197,19 +225,11 @@ export class TentacleViewer extends HTMLElement {
     if (this.live) this.nodeControl.applyPositions(this.settings.positions);
   }
 
-  get relays(): string[] {
-    return onRelays(this.settings);
-  }
-
-  set relays(value: string[]) {
+  #setRelaysInternal(value: string[]) {
     if (this.inert) return;
-    const urls = (value ?? []).map((url) => normalizeRelayUrl(url));
-    if (urls.some((url) => !url)) {
-      this.enterInvalid(["relays"]);
-      return;
-    }
+    const urls = (value ?? []).map((url) => normalizeRelayUrl(url)).filter((url) => url !== null);
     const entries = [...new Set(urls as string[])].map((url) => ({ url, on: true }));
-    this.relaysFromProperty = true;
+    this.relaysInternal = true;
     if (this.invalid) {
       this.settings.relays = entries;
       if (this.isConnected && !this.invalidAttributes().length) {
@@ -218,14 +238,6 @@ export class TentacleViewer extends HTMLElement {
       }
     } else if (this.live) this.replaceRelaySet(entries);
     else this.settings.relays = entries;
-    this.reflectingRelays = true;
-    if (entries.some((entry) => entry.url.includes(","))) this.removeAttribute("relays");
-    else this.setAttribute("relays", entries.map((entry) => entry.url).join(","));
-    this.reflectingRelays = false;
-  }
-
-  closeAbout() {
-    this.about?.close();
   }
 
   relayStatus(url: string): RelayStatus {
@@ -279,6 +291,7 @@ export class TentacleViewer extends HTMLElement {
       return;
     }
     this.invalid = false;
+    document.addEventListener("pointerdown", this.onOutsidePointerDown);
     const recovering = this.invalidRecovery;
     this.invalidRecovery = false;
     setLocale(resolveLocale(this));
@@ -294,10 +307,10 @@ export class TentacleViewer extends HTMLElement {
     this.pixelShift.start();
     if (this.bootShown) {
       this.root.querySelector(".boot")?.remove();
-      queueMicrotask(() => this.emitBootDone());
+      queueMicrotask(() => this.notifyBootDone());
     } else {
       this.bootShown = true;
-      this.boot = startBootScreen(this.root, () => this.emitBootDone());
+      this.boot = startBootScreen(this.root, () => this.notifyBootDone());
     }
     this.profileControl.start();
     this.wire();
@@ -320,6 +333,10 @@ export class TentacleViewer extends HTMLElement {
     }
   }
 
+  private onOutsidePointerDown = (e: PointerEvent) => {
+    if (!e.composedPath().includes(this)) this.about?.close();
+  };
+
   private emitReady() {
     this.dispatchEvent(
       new CustomEvent("tentacle-ready", {
@@ -336,19 +353,13 @@ export class TentacleViewer extends HTMLElement {
     else this.busySources.delete(source);
     this.loader.setBusy(busy, source);
     if (was === this.busySources.size > 0) return;
-    this.dispatchEvent(
-      new CustomEvent("tentacle-busy-change", {
-        detail: { busy: this.busySources.size > 0 },
-        bubbles: true,
-        composed: true,
-      }),
-    );
+    this.hooks.onBusyChange?.(this.busySources.size > 0);
   }
 
-  private emitBootDone() {
-    if (this.bootDoneEmitted) return;
-    this.bootDoneEmitted = true;
-    this.dispatchEvent(new CustomEvent("tentacle-boot-done", { bubbles: true, composed: true }));
+  private notifyBootDone() {
+    if (this.bootDoneNotified) return;
+    this.bootDoneNotified = true;
+    this.hooks.onBootDone?.();
   }
 
   private emitCardsChanged() {
@@ -387,9 +398,12 @@ export class TentacleViewer extends HTMLElement {
     this.settings.theme = parseThemeAttribute(this.getAttribute("theme")) ?? undefined;
     this.settings.feed = parseFeedAttribute(this.getAttribute("feed")) ?? undefined;
     this.settings.dataSaver = this.hasAttribute("data-saver") ? true : undefined;
+    this.settings.customTheme = parseCustomThemeAttribute(this.getAttribute("custom-theme"));
     const relaysAttr = this.getAttribute("relays");
-    if (relaysAttr !== null) this.settings.relays = parseRelaysAttribute(relaysAttr) ?? [];
-    else if (!this.relaysFromProperty) this.settings.relays = [];
+    if (relaysAttr !== null) {
+      this.relaysInternal = false;
+      this.settings.relays = parseRelaysAttribute(relaysAttr) ?? [];
+    } else if (!this.relaysInternal) this.settings.relays = [];
     const pk = parsePubkeyAttribute(this.getAttribute("pubkey"));
     if ((pk ?? undefined) !== this.settings.pubkey) {
       this.identity.reset();
@@ -449,7 +463,15 @@ export class TentacleViewer extends HTMLElement {
     }
   }
 
-  static observedAttributes = ["lang", "pubkey", "relays", "theme", "feed", "data-saver"];
+  static observedAttributes = [
+    "lang",
+    "pubkey",
+    "relays",
+    "theme",
+    "custom-theme",
+    "feed",
+    "data-saver",
+  ];
 
   attributeChangedCallback(name: string, _oldValue: string | null, newValue: string | null) {
     if (this.inert) return;
@@ -471,9 +493,13 @@ export class TentacleViewer extends HTMLElement {
       return;
     }
     if (name === "relays") {
-      if (this.reflectingRelays) return;
-      this.relaysFromProperty = false;
+      this.relaysInternal = false;
       this.replaceRelaySet(parseRelaysAttribute(newValue) ?? []);
+      return;
+    }
+    if (name === "custom-theme") {
+      this.settings.customTheme = parseCustomThemeAttribute(newValue);
+      this.resolveTheme();
       return;
     }
     if (name === "theme") {
@@ -530,6 +556,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private teardown(clearActive: boolean) {
+    document.removeEventListener("pointerdown", this.onOutsidePointerDown);
     if (clearActive && activeViewer.current === this) activeViewer.current = null;
     this.live = false;
     this.langObs?.disconnect();
@@ -538,13 +565,7 @@ export class TentacleViewer extends HTMLElement {
     this.loader.stop();
     if (this.busySources.size) {
       this.busySources.clear();
-      this.dispatchEvent(
-        new CustomEvent("tentacle-busy-change", {
-          detail: { busy: false },
-          bubbles: true,
-          composed: true,
-        }),
-      );
+      this.hooks.onBusyChange?.(false);
     }
     this.boot?.stop();
     this.boot = null;
@@ -622,26 +643,12 @@ export class TentacleViewer extends HTMLElement {
       () => {
         this.eggOn = !this.eggOn;
         stage.classList.toggle("egg", this.eggOn);
-        this.dispatchEvent(
-          new CustomEvent("tentacle-about-activate", {
-            detail: { egg: this.eggOn },
-            bubbles: true,
-            composed: true,
-          }),
-        );
+        this.hooks.onAboutActivate?.(this.eggOn);
       },
       () => this.eggOn,
       licenses,
       this.runtime.openExternal,
       this.runtime.buildLabel,
-      (open) =>
-        this.dispatchEvent(
-          new CustomEvent("tentacle-about-change", {
-            detail: { open },
-            bubbles: true,
-            composed: true,
-          }),
-        ),
     );
     this.about.wire();
     onRelays(this.settings).forEach((url) => this.nodeControl.mount(url));

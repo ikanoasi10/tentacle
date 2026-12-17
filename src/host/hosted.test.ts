@@ -84,8 +84,9 @@ describe("napplet host", () => {
     expect(root?.querySelector(".themebar ui-popover")).not.toBeNull();
     expect(root?.querySelector(".toolbar .toolbtn")).not.toBeNull();
     expect(root?.querySelector(".bombbtn")).not.toBeNull();
-    const viewer = root?.querySelector("tentacle-viewer") as unknown as { relays: string[] };
-    expect(viewer.relays).toEqual(["wss://example.com?a=1,2"]);
+    const viewer = root?.querySelector("tentacle-viewer") as HTMLElement;
+    expect(viewer.getAttribute("relays")).toBeNull();
+    expect(viewer.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
     expect(viewer.shadowRoot?.querySelector(".aboutbtn")).not.toBeNull();
     el.remove();
   });
