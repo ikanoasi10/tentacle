@@ -99,7 +99,7 @@ function signed(a: Author, kind: number, content: string, tags: string[][] = [])
 
 type ViewerEl = HTMLElement & {
   clearCache: () => Promise<void>;
-  fetchReadRelays: () => Promise<string[]>;
+  fetchReadRelays?: unknown;
   relayStatus: (url: string) => string;
   relays?: unknown;
   customTheme?: unknown;
@@ -1037,10 +1037,9 @@ describe("host and viewer cache clear", () => {
     el.remove();
   });
 
-  it("throws for viewer clearCache and fetchReadRelays before connection", () => {
+  it("throws for viewer clearCache before connection", () => {
     const el = document.createElement("tentacle-viewer") as ViewerEl;
     expect(() => el.clearCache()).toThrow(/not connected/);
-    expect(() => el.fetchReadRelays()).toThrow(/not connected/);
     expect(() => el.relayStatus("wss://r0.example.com")).toThrow(/not connected/);
   });
 
@@ -2121,7 +2120,6 @@ describe("TentacleViewer pubkey session value", () => {
     await sleep(50);
     expect(nostr.getPublicKey).not.toHaveBeenCalled();
     expect(contactsOf(ws)).toEqual([]);
-    await expect(el.fetchReadRelays()).resolves.toEqual([]);
     el.remove();
   });
 
@@ -2222,7 +2220,6 @@ describe("TentacleViewer pubkey session value", () => {
     await flush();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(nostr.getPublicKey).not.toHaveBeenCalled();
-    await expect(el.fetchReadRelays()).resolves.toEqual([]);
     el.setAttribute("pubkey", fixed.pk);
     await flush();
     expect(contactsOf(ws)).toEqual([fixed.pk, fixed.pk]);
@@ -2291,7 +2288,6 @@ describe("TentacleViewer pubkey session value", () => {
     expect(contactsOf(ws)).toEqual([fixed.pk]);
     el.removeAttribute("pubkey");
     await flush();
-    await expect(el.fetchReadRelays()).resolves.toEqual([]);
     expect(savedPubkey()).toBeUndefined();
     el.setAttribute("pubkey", "session");
     await flush();
@@ -2363,13 +2359,11 @@ describe("TentacleViewer key modes and events", () => {
     expect(savedPubkey()).toBe(stored.pk);
     el.setAttribute("pubkey", "not-a-key");
     await flush();
-    await expect(el.fetchReadRelays()).resolves.toEqual([]);
     el.setAttribute("pubkey", second.pk);
     await flush();
     expect(contactsOf(ws)).toEqual([first.pk, second.pk, second.pk]);
     el.removeAttribute("pubkey");
     await flush();
-    await expect(el.fetchReadRelays()).resolves.toEqual([]);
     expect(savedPubkey()).toBe(stored.pk);
     warn.mockRestore();
     el.remove();
@@ -2402,7 +2396,6 @@ describe("TentacleViewer key modes and events", () => {
       expect(contactsOf(ws)).toEqual([attr.pk]);
       el.removeAttribute("pubkey");
       await flush();
-      await expect(el.fetchReadRelays()).resolves.toEqual([]);
       expect(warn).toHaveBeenCalledTimes(3);
       el.remove();
       el.setAttribute("pubkey", "not-a-key");
@@ -2434,7 +2427,6 @@ describe("TentacleViewer key modes and events", () => {
     const ws2 = FakeWS.instances[FakeWS.instances.length - 1];
     ws2.open();
     await flush();
-    await expect(el.fetchReadRelays()).resolves.toEqual([]);
     expect(savedPubkey()).toBe(stored.pk);
     el.remove();
   });
@@ -2459,7 +2451,7 @@ describe("TentacleViewer key modes and events", () => {
     expect(el.addRelays).toBeUndefined();
     expect(el.clearLocalData).toBeUndefined();
     expect(typeof el.clearCache).toBe("function");
-    expect(typeof el.fetchReadRelays).toBe("function");
+    expect(el.fetchReadRelays).toBeUndefined();
     expect(typeof el.relayStatus).toBe("function");
   });
 
@@ -2593,7 +2585,6 @@ describe("TentacleViewer key modes and events", () => {
     expect(savedPubkey()).toBe(stored.pk);
     el.removeAttribute("pubkey");
     await flush();
-    await expect(el.fetchReadRelays()).resolves.toEqual([]);
     expect(savedPubkey()).toBe(stored.pk);
     warn.mockRestore();
     el.remove();
@@ -2748,7 +2739,7 @@ describe("TentacleViewer key modes and events", () => {
     el.remove();
   });
 
-  it("exposes relayStatus and fetchReadRelays, with attributes instead of properties", async () => {
+  it("exposes relayStatus, with attributes instead of properties", async () => {
     const me = makeAuthor();
     const el = await mountViewer({ relays: "wss://r0.example.com", pubkey: me.pk });
     const ws = FakeWS.instances[FakeWS.instances.length - 1];
@@ -2757,20 +2748,7 @@ describe("TentacleViewer key modes and events", () => {
     ws.open();
     await flush();
     expect(el.relayStatus("r0.example.com")).toBe("open");
-    const fetched = el.fetchReadRelays();
-    await flush();
-    const req = ws.sent.find((m) => m[0] === "REQ" && m[1] === "tentacle-rlist");
-    expect(req).toBeDefined();
-    ws.push([
-      "EVENT",
-      "tentacle-rlist",
-      signed(me, 10002, "", [
-        ["r", "wss://read.example.com", "read"],
-        ["r", "wss://write.example.com", "write"],
-        ["r", "wss://both.example.com"],
-      ]),
-    ]);
-    await expect(fetched).resolves.toEqual(["wss://read.example.com", "wss://both.example.com"]);
+    expect(el.fetchReadRelays).toBeUndefined();
     expect(el.getAttribute("relays")).toBe("wss://r0.example.com");
 
     expect(el.relays).toBeUndefined();
@@ -2803,13 +2781,18 @@ describe("TentacleViewer key modes and events", () => {
     expect(sockets).toEqual([]);
     (el.shadowRoot?.querySelector(".easywrap") as HTMLElement)?.dispatchEvent(new Event("action"));
     await flush();
-    const req = ws.sent.find((m) => m[0] === "REQ" && m[1] === "tentacle-rlist");
-    expect(req).toBeDefined();
-    ws.push([
+    const query = FakeWS.instances[FakeWS.instances.length - 1];
+    expect(query).not.toBe(ws);
+    expect(query.url).toBe("wss://r0.example.com");
+    query.open();
+    const req = query.sent.find((m) => m[0] === "REQ" && m[1] === "tentacle-oneshot");
+    expect(req).toEqual(["REQ", "tentacle-oneshot", { kinds: [10002], authors: [me.pk] }]);
+    query.push([
       "EVENT",
-      "tentacle-rlist",
+      "tentacle-oneshot",
       signed(me, 10002, "", [["r", "wss://read.example.com", "read"]]),
     ]);
+    query.push(["EOSE", "tentacle-oneshot"]);
     await waitFor(() => el.shadowRoot?.querySelectorAll(".chip").length === 2);
     expect(el.shadowRoot?.querySelectorAll(".node")).toHaveLength(2);
     const saved = JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}") as {

@@ -1,8 +1,8 @@
-import { CONTACTS_FALLBACK_MS, RELAY_LIST_TIMEOUT_MS } from "../constants";
+import { CONTACTS_FALLBACK_MS } from "../constants";
 import type { PoolLike } from "../core/pool";
-import { fetchContactsViaLookup, fetchRelayListViaLookup } from "../core/query";
+import { fetchContactsViaLookup } from "../core/query";
 import { isNewerReplaceable, type RelayListStore } from "../core/stores";
-import { followeesOf, parsePubkey, readRelaysOf } from "../core/text";
+import { followeesOf, parsePubkey } from "../core/text";
 import type { NostrEvent } from "../types";
 import { isFollowFeed, onRelays, type ViewerState } from "./state";
 
@@ -12,7 +12,6 @@ export interface IdentityDeps {
   relayLists: RelayListStore;
   retainAuthors: (authors: Set<string>) => void;
   dropBacklog: () => void;
-  onImportBusy?: (busy: boolean) => void;
   onRelayList: (pubkey: string) => void;
   lookupEnabled?: () => boolean;
 }
@@ -29,22 +28,11 @@ const watermarkOf = (ev: NostrEvent): Watermark => ({ createdAt: ev.created_at, 
 const isNewer = (ev: NostrEvent, mark: Watermark): boolean =>
   isNewerReplaceable(ev, { createdAt: mark.createdAt, eventId: mark.id });
 
-const isSame = (ev: NostrEvent, mark: Watermark): boolean =>
-  ev.created_at === mark.createdAt && ev.id === mark.id;
-
-type BootstrapState = "not-tried" | "running" | "tried";
-
 export class IdentityControl {
   private settings: ViewerState;
   private pool: PoolLike;
   private relayLists: RelayListStore;
-  private rlistSeen: Watermark = NO_EVENT;
-  private fetchWaiters: ((urls: string[]) => void)[] = [];
-  private bootstrap: BootstrapState = "not-tried";
-  private relayListGeneration = 0;
   private contactsGeneration = 0;
-  private importTimer: ReturnType<typeof setTimeout> | undefined;
-  private importWaiters: (() => void)[] = [];
   private contacts: {
     seen: Watermark;
     triedFor: string | null;
@@ -62,54 +50,6 @@ export class IdentityControl {
     this.relayLists = deps.relayLists;
   }
 
-  private get importBusy(): boolean {
-    return this.fetchWaiters.length > 0 || this.bootstrap === "running";
-  }
-
-  private emitImportBusy() {
-    this.deps.onImportBusy?.(this.importBusy);
-  }
-
-  private notifyImportWaiters() {
-    this.emitImportBusy();
-    if (this.importBusy) return;
-    const waiters = this.importWaiters;
-    this.importWaiters = [];
-    waiters.forEach((resolve) => resolve());
-  }
-
-  private clearImportTimer() {
-    clearTimeout(this.importTimer);
-    this.importTimer = undefined;
-  }
-
-  private armImportTimeout() {
-    this.clearImportTimer();
-    this.importTimer = setTimeout(() => {
-      this.importTimer = undefined;
-      this.relayListGeneration++;
-      if (this.bootstrap === "running") this.bootstrap = "tried";
-      this.resolveFetch([]);
-    }, RELAY_LIST_TIMEOUT_MS);
-  }
-
-  private resolveFetch(urls: string[]) {
-    this.clearImportTimer();
-    const waiters = this.fetchWaiters;
-    this.fetchWaiters = [];
-    waiters.forEach((resolve) => resolve(urls));
-    this.notifyImportWaiters();
-  }
-
-  cancelImport() {
-    this.resolveFetch([]);
-  }
-
-  whenImportSettled(): Promise<void> {
-    if (!this.importBusy) return Promise.resolve();
-    return new Promise((resolve) => this.importWaiters.push(resolve));
-  }
-
   private get feedSweepPending(): boolean {
     return isFollowFeed(this.settings) && !!this.settings.pubkey && !this.settings.followees;
   }
@@ -122,58 +62,16 @@ export class IdentityControl {
   }
 
   clearPubkey() {
-    this.relayListGeneration++;
     this.contactsGeneration++;
-    if (this.bootstrap === "running") this.bootstrap = "tried";
-    this.cancelImport();
     delete this.settings.pubkey;
     delete this.settings.followees;
     this.contacts.seen = NO_EVENT;
-    this.rlistSeen = NO_EVENT;
     this.applyFeed();
-  }
-
-  fetchReadRelays(): Promise<string[]> {
-    const pk = this.settings.pubkey;
-    if (!pk) return Promise.resolve([]);
-    const promise = new Promise<string[]>((resolve) => this.fetchWaiters.push(resolve));
-    if (this.fetchWaiters.length === 1) {
-      if (this.bootstrap !== "running") this.bootstrap = "not-tried";
-      this.armImportTimeout();
-      this.emitImportBusy();
-      this.pool.wantRelayList(pk);
-      if (!onRelays(this.settings).length) void this.bootstrapFromLookup(pk);
-    }
-    return promise;
   }
 
   applyRelayList(ev: NostrEvent) {
     this.relayLists.put(ev);
     this.deps.onRelayList(ev.pubkey);
-    if (!this.settings.pubkey || ev.pubkey !== this.settings.pubkey) return;
-    if (!isNewer(ev, this.rlistSeen) && !isSame(ev, this.rlistSeen)) return;
-    this.rlistSeen = watermarkOf(ev);
-    if (this.bootstrap === "running") this.bootstrap = "tried";
-    this.resolveFetch(readRelaysOf(ev));
-  }
-
-  async bootstrapFromLookup(pk: string) {
-    if (this.deps.lookupEnabled && !this.deps.lookupEnabled()) {
-      this.resolveFetch([]);
-      return;
-    }
-    if (this.bootstrap !== "not-tried") return;
-    this.bootstrap = "running";
-    this.emitImportBusy();
-    const generation = ++this.relayListGeneration;
-    const ev = await fetchRelayListViaLookup(pk);
-    if (generation !== this.relayListGeneration) {
-      this.notifyImportWaiters();
-      return;
-    }
-    this.bootstrap = "tried";
-    if (ev) this.applyRelayList(ev);
-    else this.resolveFetch([]);
   }
 
   applyFeed() {
@@ -247,13 +145,7 @@ export class IdentityControl {
   }
 
   private applyPubkey(pk: string) {
-    if (pk !== this.settings.pubkey) {
-      this.rlistSeen = NO_EVENT;
-      this.relayListGeneration++;
-      this.contactsGeneration++;
-      if (this.bootstrap === "running") this.bootstrap = "tried";
-      this.resolveFetch([]);
-    }
+    if (pk !== this.settings.pubkey) this.contactsGeneration++;
     this.settings.pubkey = pk;
     delete this.settings.followees;
     this.resetContacts();
@@ -261,19 +153,13 @@ export class IdentityControl {
   }
 
   reset() {
-    this.relayListGeneration++;
     this.contactsGeneration++;
-    this.bootstrap = "not-tried";
     this.resetContacts();
-    this.rlistSeen = NO_EVENT;
-    this.resolveFetch([]);
     window.clearTimeout(this.contacts.timer);
   }
 
   stop() {
     window.clearTimeout(this.contacts.timer);
     this.contactsGeneration++;
-    if (this.bootstrap === "running") this.bootstrap = "tried";
-    this.resolveFetch([]);
   }
 }

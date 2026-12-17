@@ -101,7 +101,6 @@ class RelayConnection {
       this.sendMainReq();
       this.pool.sendProfileSubs(this);
       this.pool.sendReactionReq(this);
-      this.pool.flushRelayList(this);
       this.pool.flushContacts(this);
     };
     ws.onmessage = (msg) => {
@@ -356,7 +355,6 @@ export interface PoolLike {
   setFeedAuthors(authors: string[] | null): void;
   setLivePlan(mode: LiveFeedMode, dataSaver: boolean): void;
   wantContacts(pubkey: string): void;
-  wantRelayList(pubkey: string): void;
   setReactionTargets(ids: string[]): void;
   clearWants(): void;
   stop(): void;
@@ -531,7 +529,7 @@ export class RelayPool implements PoolLike {
     const profileChunks = this.profileChunksFor(conn);
     const needs: SubNeeds = {
       main: this.mainReqs(0).length,
-      meta: (this.relayListAuthor ? 1 : 0) + (this.contactsAuthor ? 1 : 0),
+      meta: this.contactsAuthor ? 1 : 0,
       prof: profileChunks.length,
       react: this.plan.reactions && this.reactionTargets.length ? 1 : 0,
     };
@@ -642,14 +640,13 @@ export class RelayPool implements PoolLike {
   }
 
   onClosedSub(conn: RelayConnection, subId: string, message = "") {
-    if (subId === "tentacle-react" || subId === "tentacle-rlist" || subId === "tentacle-contacts") {
+    if (subId === "tentacle-react" || subId === "tentacle-contacts") {
       if (closedAction(message) === "ignore") return;
       if (conn.auxAttempts >= RESUB_MAX_ATTEMPTS) return;
       conn.auxAttempts++;
       if (subId === "tentacle-react") conn.reactionIssued = false;
       window.setTimeout(() => {
         if (subId === "tentacle-react") this.sendReactionReq(conn);
-        else if (subId === "tentacle-rlist") this.flushRelayList(conn);
         else this.flushContacts(conn);
       }, resubDelayMs(conn.auxAttempts));
       return;
@@ -721,29 +718,10 @@ export class RelayPool implements PoolLike {
     }
   }
 
-  private relayListAuthor: string | null = null;
-
-  wantRelayList(pubkey: string) {
-    this.invalidatePlans();
-    this.relayListAuthor = pubkey;
-    this.connections.forEach((conn) => this.flushRelayList(conn));
-  }
-
-  flushRelayList(conn: RelayConnection) {
-    if (conn.status !== "open" || !this.relayListAuthor) return;
-    if (this.planFor(conn).allowances.meta < 1) return;
-    conn.send([
-      "REQ",
-      "tentacle-rlist",
-      { kinds: [KIND_RELAY_LIST], authors: [this.relayListAuthor], limit: 1 },
-    ]);
-  }
-
   private contactsAuthor: string | null = null;
 
   clearWants() {
     this.invalidatePlans();
-    this.relayListAuthor = null;
     this.contactsAuthor = null;
     window.clearTimeout(this.profileSettleTimer);
     this.profileSettleTimer = undefined;
@@ -802,7 +780,7 @@ export class RelayPool implements PoolLike {
 
   flushContacts(conn: RelayConnection) {
     if (conn.status !== "open" || !this.contactsAuthor) return;
-    if (this.planFor(conn).allowances.meta < (this.relayListAuthor ? 2 : 1)) return;
+    if (this.planFor(conn).allowances.meta < 1) return;
     conn.send([
       "REQ",
       "tentacle-contacts",

@@ -1018,24 +1018,6 @@ describe("RelayPool main subscription CLOSED handling", () => {
     expect(mainReqs(ws)).toHaveLength(2);
   });
 
-  it("resubscribes auxiliary subscriptions after a delay, but not when blocked", () => {
-    const pool = new RelayPool();
-    pool.setRelays(["wss://r1.example.com"]);
-    const ws = FakeWS.instances[0];
-    open(ws);
-    pool.wantRelayList(PK_A);
-    const rlistReqs = () => ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-rlist");
-    expect(rlistReqs()).toHaveLength(1);
-    ws.onmessage?.({
-      data: JSON.stringify(["CLOSED", "tentacle-rlist", "rate-limited: slow down"]),
-    });
-    vi.advanceTimersByTime(5000);
-    expect(rlistReqs()).toHaveLength(2);
-    ws.onmessage?.({ data: JSON.stringify(["CLOSED", "tentacle-rlist", "blocked: nope"]) });
-    vi.advanceTimersByTime(120000);
-    expect(rlistReqs()).toHaveLength(2);
-  });
-
   it("resubscribes contacts after a delay, but not when blocked", () => {
     const pool = new RelayPool();
     pool.setRelays(["wss://r1.example.com"]);
@@ -1102,9 +1084,9 @@ describe("RelayPool main subscription CLOSED handling", () => {
     pool.setReactionTargets(["e".repeat(64)]);
     vi.advanceTimersByTime(1000);
     expect(ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react")).toHaveLength(1);
-    pool.wantRelayList(PK_A);
+    pool.wantContacts(PK_A);
     ws.onmessage?.({
-      data: JSON.stringify(["CLOSED", "tentacle-rlist", "rate-limited: slow down"]),
+      data: JSON.stringify(["CLOSED", "tentacle-contacts", "rate-limited: slow down"]),
     });
     pool.setReactionTargets([]);
     vi.advanceTimersByTime(1000);
@@ -1153,7 +1135,6 @@ describe("RelayPool main subscription CLOSED handling", () => {
     const ws = FakeWS.instances[0];
     open(ws);
     await vi.advanceTimersByTimeAsync(200);
-    pool.wantRelayList(PK_A);
     pool.wantContacts(PK_A);
     pool.wantProfiles([PK_A]);
     await vi.advanceTimersByTimeAsync(450);
@@ -1174,11 +1155,11 @@ describe("RelayPool main subscription CLOSED handling", () => {
     pool.setRelays(["wss://r1.example.com"]);
     const ws = FakeWS.instances[0];
     open(ws);
-    pool.wantRelayList(PK_A);
-    const reqs = () => ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-rlist");
+    pool.wantContacts(PK_A);
+    const reqs = () => ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-contacts");
     const closed = () =>
       ws.onmessage?.({
-        data: JSON.stringify(["CLOSED", "tentacle-rlist", "rate-limited: slow down"]),
+        data: JSON.stringify(["CLOSED", "tentacle-contacts", "rate-limited: slow down"]),
       });
     expect(reqs()).toHaveLength(1);
     closed();
@@ -1983,23 +1964,6 @@ describe("RelayPool connection lifecycle", () => {
     expect(settled).toBe(1);
   });
 
-  it("requests the relay list once a pubkey is known, on current and later connections", () => {
-    FakeWS.instances = [];
-    const pool = new RelayPool();
-    pool.setRelays(["wss://r1.example.com"]);
-    const ws = FakeWS.instances[0];
-    open(ws);
-    const rlist = (s: FakeWS) => s.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-rlist");
-    expect(rlist(ws)).toHaveLength(0);
-    pool.wantRelayList(PK_A);
-    expect(rlist(ws)).toHaveLength(1);
-    expect(rlist(ws)[0][2]).toEqual({ kinds: [10002], authors: [PK_A], limit: 1 });
-    pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
-    const ws2 = FakeWS.instances[1];
-    open(ws2);
-    expect(rlist(ws2)).toHaveLength(1);
-  });
-
   it("delivers kind:0 to onProfile and kind:10002 to onRelayList", () => {
     FakeWS.instances = [];
     const pool = new RelayPool();
@@ -2277,16 +2241,14 @@ describe("RelayPool mutation-gap coverage", () => {
     expect(ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-contacts")).toBe(false);
   });
 
-  it("sends neither the relay-list nor the contacts request on open after clearWants", () => {
+  it("sends no contacts request on open after clearWants", () => {
     FakeWS.instances = [];
     const pool = new RelayPool();
     pool.setRelays(["wss://r1.example.com"]);
     const ws = FakeWS.instances[0];
-    pool.wantRelayList(PK_A);
     pool.wantContacts(PK_B);
     pool.clearWants();
     open(ws);
-    expect(ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-rlist")).toBe(false);
     expect(ws.sent.some((m) => m[0] === "REQ" && m[1] === "tentacle-contacts")).toBe(false);
   });
 
@@ -2296,13 +2258,10 @@ describe("RelayPool mutation-gap coverage", () => {
     pool.setRelays(["wss://r1.example.com"]);
     const ws = FakeWS.instances[0];
     open(ws);
-    pool.wantRelayList(PK_A);
     pool.wantContacts(PK_A);
     const wanted = (s: FakeWS) =>
-      s.sent.filter(
-        (m) => m[0] === "REQ" && (m[1] === "tentacle-rlist" || m[1] === "tentacle-contacts"),
-      );
-    expect(wanted(ws)).toHaveLength(2);
+      s.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-contacts");
+    expect(wanted(ws)).toHaveLength(1);
     pool.clearWants();
     pool.setRelays(["wss://r1.example.com", "wss://r2.example.com"]);
     const ws2 = FakeWS.instances[1];
@@ -2327,7 +2286,7 @@ describe("RelayPool mutation-gap coverage", () => {
     const l = mk(10002);
     const p0 = mk(0);
     ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-contacts", c]) });
-    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-rlist", l]) });
+    ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-contacts", l]) });
     ws.onmessage?.({ data: JSON.stringify(["EVENT", "tentacle-prof-0", p0]) });
     expect(seen.contacts).toEqual([c.id]);
     expect(seen.lists).toEqual([l.id]);
@@ -2699,20 +2658,6 @@ describe("RelayPool lifecycle and budget mutation gaps", () => {
     expect(new RelayPool().subId).toBe("tentacle-main");
   });
 
-  it("does not request the relay list while the connection is in error state", () => {
-    FakeWS.instances = [];
-    const pool = new RelayPool();
-    pool.setRelays(["wss://r1.example.com"]);
-    const ws = FakeWS.instances[0];
-    open(ws);
-    pool.wantRelayList(PK_A);
-    expect(reqsFor(ws, "tentacle-rlist")).toHaveLength(1);
-    ws.onerror?.();
-    pool.wantRelayList(PK_A);
-    expect(reqsFor(ws, "tentacle-rlist")).toHaveLength(1);
-    pool.setRelays([]);
-  });
-
   it("does not request contacts while the connection is in error state", () => {
     FakeWS.instances = [];
     const pool = new RelayPool();
@@ -2727,7 +2672,7 @@ describe("RelayPool lifecycle and budget mutation gaps", () => {
     pool.setRelays([]);
   });
 
-  it("skips the relay list when the subscription budget has no room for it", async () => {
+  it("skips contacts when the subscription budget has no room for it", async () => {
     (globalThis as unknown as { fetch: unknown }).fetch = async () => ({
       ok: true,
       json: async () => ({ limitation: { max_subscriptions: 1 } }),
@@ -2738,27 +2683,9 @@ describe("RelayPool lifecycle and budget mutation gaps", () => {
     const ws = FakeWS.instances[0];
     open(ws);
     await vi.advanceTimersByTimeAsync(200);
-    pool.wantRelayList(PK_A);
-    expect(reqsFor(ws, "tentacle-rlist")).toHaveLength(0);
-    expect(mainReqs(ws).length).toBeGreaterThanOrEqual(1);
-    pool.setRelays([]);
-  });
-
-  it("reserves the second meta slot for the relay list when both are wanted", async () => {
-    (globalThis as unknown as { fetch: unknown }).fetch = async () => ({
-      ok: true,
-      json: async () => ({ limitation: { max_subscriptions: 2 } }),
-    });
-    FakeWS.instances = [];
-    const pool = new RelayPool();
-    pool.setRelays(["wss://r1.example.com"]);
-    const ws = FakeWS.instances[0];
-    open(ws);
-    await vi.advanceTimersByTimeAsync(200);
-    pool.wantRelayList(PK_A);
-    expect(reqsFor(ws, "tentacle-rlist")).toHaveLength(1);
-    pool.wantContacts(PK_B);
+    pool.wantContacts(PK_A);
     expect(reqsFor(ws, "tentacle-contacts")).toHaveLength(0);
+    expect(mainReqs(ws).length).toBeGreaterThanOrEqual(1);
     pool.setRelays([]);
   });
 });
@@ -3026,8 +2953,8 @@ describe("RelayPool plan cache invalidation", () => {
     open(ws);
     await vi.advanceTimersByTimeAsync(200);
     pool.wantProfiles([PK_A]);
-    pool.wantRelayList(PK_A);
-    expect(ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-rlist")).toHaveLength(1);
+    pool.wantContacts(PK_A);
+    expect(ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-contacts")).toHaveLength(1);
     pool.setFeedAuthors(Array.from({ length: 501 }, (_, i) => String(i).padStart(64, "0")));
     await vi.advanceTimersByTimeAsync(450);
     expect(profReqs(ws)).toHaveLength(0);

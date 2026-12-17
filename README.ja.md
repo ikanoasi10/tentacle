@@ -44,7 +44,6 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
   viewer.toggleAttribute("data-saver", true); // あれば有効で、値は問いません
   viewer.removeAttribute("feed"); // 既定に戻す
 
-  const readRelays = await viewer.fetchReadRelays();
   const status = viewer.relayStatus("wss://relay.example.com");
   await viewer.clearCache();
 </script>
@@ -62,9 +61,8 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 
 ### メソッド
 
-接続後に呼んでください。接続前、または `relays` / `theme` / `feed` が不正な間に呼ぶとエラーになります。inert なビューワーでは何もしません（`fetchReadRelays()` は `[]` で解決し、`relayStatus()` は `"closed"` を返し、`clearCache()` は解決します）。
+接続後に呼んでください。接続前、または `relays` / `theme` / `feed` が不正な間に呼ぶとエラーになります。inert なビューワーでは何もしません（`relayStatus()` は `"closed"` を返し、`clearCache()` は解決します）。
 
-- `fetchReadRelays()` — `pubkey` のユーザーの kind:10002 の読み取りリレーを、現在のリレー集合から（集合が空の場合は組み込みの lookup リレーから）取得し、正規化した URL の配列で返します。リレー集合は変更しません。取り込むかどうかや取り込み方（ローカルリレーをどこまで受け入れるかを含む）は埋め込み先ページが決めます。公開鍵がない場合や取得できない場合は `[]` を返します。
 - `relayStatus(url)` — `connecting`、`open`、`closed`、`error` のいずれかを返します。不正な URL や現在の集合に無いリレーでは `"closed"` を返します。
 - `clearCache()` — 下記のキャッシュを消し、表示中カードを除去して取得中の処理をキャンセルします。消去が終わると解決する Promise を返します。消去は best-effort（できる範囲で消します）で、失敗しても警告を出すだけで、一部が残ったまま Promise が解決する場合があります。
 

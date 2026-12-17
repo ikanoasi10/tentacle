@@ -32,6 +32,7 @@ import {
   isValidCustomTheme,
 } from "./custom-theme";
 import { AGGREGATION_WINDOW_MS, RESUME_DROP_AFTER_MS } from "../constants";
+import type { NostrEvent } from "../types";
 
 const activeViewer: { current: TentacleViewer | null } = { current: null };
 
@@ -84,6 +85,8 @@ export interface ViewerHooks {
 }
 
 export interface ViewerInternal {
+  setImportBusy: (busy: boolean) => void;
+  applyRelayList: (ev: NostrEvent) => void;
   setRelays: (urls: string[]) => void;
   setPositions: (positions: Record<string, { x: number; y: number }>) => void;
   setEmptyGuide: (guide: EmptyGuide) => void;
@@ -204,11 +207,16 @@ export class TentacleViewer extends HTMLElement {
       relayLists: this.relayLists,
       retainAuthors: (authors) => this.cardStage.retainAuthors(authors),
       dropBacklog: () => this.aggregator.dropBacklog(),
-      onImportBusy: (busy) => this.setBusy(busy, "import"),
       onRelayList: (pubkey) => this.wired?.cardStage.authorListUpdated(pubkey),
       lookupEnabled: () => this.runtime.lookupEnabled,
     });
     viewerInternals.set(this, {
+      setImportBusy: (busy) => {
+        if (!this.inert) this.setBusy(busy, "import");
+      },
+      applyRelayList: (ev) => {
+        if (!this.inert) this.identity.applyRelayList(ev);
+      },
       setRelays: (urls) => this.#setRelaysInternal(urls),
       setPositions: (positions) => this.#setPositionsInternal(positions),
       setEmptyGuide: (guide) => {
@@ -261,18 +269,6 @@ export class TentacleViewer extends HTMLElement {
       throw new Error("tentacle-viewer: not available while attributes are invalid");
     const normalized = normalizeRelayUrl(url);
     return normalized ? this.pool.statusOf(normalized) : "closed";
-  }
-
-  fetchReadRelays(): Promise<string[]> {
-    if (this.inert) return Promise.resolve([]);
-    if (!this.live && !this.isConnected) throw new Error("tentacle-viewer: not connected yet");
-    if (this.invalid)
-      throw new Error("tentacle-viewer: not available while attributes are invalid");
-    return this.identity
-      .fetchReadRelays()
-      .then((urls) => [
-        ...new Set(urls.map((url) => normalizeRelayUrl(url)).filter((url) => url !== null)),
-      ]);
   }
 
   clearCache(): Promise<void> {
@@ -335,7 +331,7 @@ export class TentacleViewer extends HTMLElement {
     const bootReady = Promise.all([
       this.profiles.ready(),
       this.relayLists.ready(),
-      (this.runtime.bootReady ?? Promise.resolve()).then(() => this.identity.whenImportSettled()),
+      this.runtime.bootReady ?? Promise.resolve(),
     ]);
     this.boot?.finish(bootReady);
     this.startObservers();
@@ -721,7 +717,6 @@ export class TentacleViewer extends HTMLElement {
   private async clearCacheNow() {
     this.pool.clearWants();
     this.buzz.cancelFetch();
-    this.identity.cancelImport();
     this.profileControl.cancel();
     this.profiles.suspend();
     this.relayLists.suspend();

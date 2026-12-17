@@ -187,12 +187,6 @@ export class NapPool implements PoolLike {
     });
   }
 
-  wantRelayList(pubkey: string): void {
-    void this.queryLatest(KIND_RELAY_LIST, pubkey).then((ev) => {
-      if (ev) this.onRelayList(ev);
-    });
-  }
-
   clearWants(): void {
     this.generation++;
     this.wantedProfiles.clear();

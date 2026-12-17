@@ -44,7 +44,6 @@ Place one `<tentacle-viewer>` on a page. Apart from its About card (app informat
   viewer.toggleAttribute("data-saver", true); // present means on, whatever the value
   viewer.removeAttribute("feed"); // back to the default
 
-  const readRelays = await viewer.fetchReadRelays();
   const status = viewer.relayStatus("wss://relay.example.com");
   await viewer.clearCache();
 </script>
@@ -62,9 +61,8 @@ The script is self-contained, including its dependencies. There are no Tentacle 
 
 ### Methods
 
-Call methods after the element is connected; calling them before connection, or while `relays`, `theme`, or `feed` is invalid, throws. On an inert viewer they do nothing (`fetchReadRelays()` resolves to `[]`, `relayStatus()` returns `"closed"`, and `clearCache()` resolves).
+Call methods after the element is connected; calling them before connection, or while `relays`, `theme`, or `feed` is invalid, throws. On an inert viewer they do nothing (`relayStatus()` returns `"closed"` and `clearCache()` resolves).
 
-- `fetchReadRelays()` — fetches the `pubkey` user's kind:10002 read relays (from the current relay set, or built-in lookup relays when the set is empty) and returns them as normalized URLs without changing the set; whether and how to merge them, including which local relays to accept, is the embedding page's decision. Returns `[]` when no public key is set or the list cannot be fetched.
 - `relayStatus(url)` — returns `connecting`, `open`, `closed`, or `error`; an invalid URL, or a relay outside the current set, returns `"closed"`.
 - `clearCache()` — deletes the cache described below, clears displayed cards, and cancels in-flight fetching, returning a promise that resolves when deletion finishes. Deletion is best-effort: a failure only logs a warning, and the promise can resolve with some cache remaining.
 

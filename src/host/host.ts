@@ -19,6 +19,7 @@ import { RelayControl } from "./relays/relays";
 import { emptySettings, onRelays, type Settings, type SettingsStore } from "./settings";
 import { hostShellHtml, hostStageHtml } from "./shell.view";
 import { ThemeControl } from "./theme/theme";
+import { fetchReadRelays } from "./read-relays";
 
 export interface HostConfig {
   settingsStore: SettingsStore;
@@ -77,6 +78,10 @@ export class TentacleHost extends HTMLElement {
   private readyResolve: (() => void) | null = null;
   private readyPromise: Promise<void> | null = null;
   private loading = false;
+  private viewerBusy = false;
+  private importBusy = false;
+  private importGeneration = 0;
+  private importPromise: Promise<void> | null = null;
   private connectGeneration = 0;
   private pixelShift = new PixelShiftControl(
     () => [...this.root.querySelectorAll(".hoststage")] as HTMLElement[],
@@ -182,6 +187,9 @@ export class TentacleHost extends HTMLElement {
     this.readyResolve?.();
     this.readyResolve = null;
     this.pendingImport = false;
+    this.importGeneration++;
+    this.importPromise = null;
+    this.setImportBusy(false);
     this.pixelShift.stop();
     window.clearTimeout(this.bootTimer);
     this.bootTimer = undefined;
@@ -386,7 +394,8 @@ export class TentacleHost extends HTMLElement {
     viewerInternal(viewer)?.setHooks({
       onBootDone: () => this.clearBooting(),
       onBusyChange: (busy) => {
-        this.root.querySelector(".hoststage")?.classList.toggle("loading", busy);
+        this.viewerBusy = busy;
+        this.updateLoading();
       },
       onEmptyLogin: () => {
         if (this.clearing)
@@ -440,6 +449,11 @@ export class TentacleHost extends HTMLElement {
     if (this.inert) return;
     this.pubkeyGeneration += 1;
     const pk = value ? parsePubkey(value) : null;
+    if (pk !== this.settings.pubkey) {
+      this.importGeneration++;
+      this.importPromise = null;
+      this.setImportBusy(false);
+    }
     this.config.pubkeyStore?.save(pk);
     if (pk) this.settings.pubkey = pk;
     else delete this.settings.pubkey;
@@ -468,14 +482,49 @@ export class TentacleHost extends HTMLElement {
     this.config.login?.launch();
   }
 
-  private async importRelays() {
-    if (!this.viewer) return;
-    const urls = await this.viewer.fetchReadRelays();
-    urls.forEach((url) => {
+  private updateLoading() {
+    this.root
+      .querySelector(".hoststage")
+      ?.classList.toggle("loading", this.viewerBusy || this.importBusy);
+  }
+
+  private setImportBusy(busy: boolean) {
+    this.importBusy = busy;
+    this.updateLoading();
+    if (this.viewer) viewerInternal(this.viewer)?.setImportBusy(busy);
+  }
+
+  private importRelays(): Promise<void> {
+    if (this.importPromise) return this.importPromise;
+    if (this.clearing) return Promise.resolve();
+    const pubkey = this.settings.pubkey;
+    if (!pubkey) return Promise.resolve();
+    const generation = ++this.importGeneration;
+    this.setImportBusy(true);
+    const run = (async () => {
       try {
-        this.relayControl.add(url, true);
-      } catch {}
-    });
+        const { urls, event } = await fetchReadRelays(
+          pubkey,
+          onRelays(this.settings),
+          this.runtime.lookupEnabled,
+        );
+        if (generation !== this.importGeneration || this.settings.pubkey !== pubkey || !this.live)
+          return;
+        if (event && this.viewer) viewerInternal(this.viewer)?.applyRelayList(event);
+        urls.forEach((url) => {
+          try {
+            this.relayControl.add(url, true);
+          } catch {}
+        });
+      } catch {
+        return;
+      } finally {
+        if (generation === this.importGeneration) this.setImportBusy(false);
+        if (this.importPromise === run) this.importPromise = null;
+      }
+    })();
+    this.importPromise = run;
+    return run;
   }
 
   #clearLocalData(): Promise<void> {
@@ -492,6 +541,9 @@ export class TentacleHost extends HTMLElement {
 
   private async clearOnce(external: boolean, official = false) {
     if (this.readyPromise && !this.live) await this.readyPromise;
+    this.importGeneration++;
+    this.importPromise = null;
+    this.setImportBusy(false);
     this.clearing = true;
     this.pendingImport = false;
     window.clearTimeout(this.importTimer);
