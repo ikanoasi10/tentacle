@@ -14,19 +14,9 @@ Live site: https://ikanoasi10.github.io/tentacle/
 
 ## Embed
 
-Place one `<tentacle-viewer>` on a page, and give it an explicit CSS height (for example `height: 100vh` for a full screen, or `height: 70vh` for part of a page). It is display-only, driven from the embedding page through the attributes, methods, and events below. With no relays it displays nothing.
+Place one `<tentacle-viewer>` on a page and give it an explicit CSS height. It is display-only apart from its About card (app information and licenses; press outside the viewer to close it) and dragging relay nodes: feed switching, relay settings, theme controls, login, and saving settings are the embedding page's job. Login is not required, and with no relays it displays nothing. Additional viewers are inert (placed but showing no posts, with a console warning) and do not take over when the first is removed; to activate one, remove the first viewer, then remove and reinsert the inert one.
 
-Login is not required: the public feed and the buzz feed (past posts ranked by reactions) work without it. Among the feeds, only the follow feed needs a user's public key, given as the `pubkey` attribute. (`fetchReadRelays()` also uses the public key.)
-
-`<tentacle-viewer>` is display-only apart from its About card (the card with app information and licenses; it closes when you press outside the viewer) and dragging relay nodes. Feed switching, relay settings, theme controls, login, and saving settings are the embedding page's job.
-
-Only one viewer works per page. Placing more than one is unsupported and logs a console warning: a second viewer stays inert (inactive: it is placed on the page but displays no posts). An inert viewer does not take over automatically when the first is removed; to activate it, remove the first viewer, then remove the inert viewer from the page and insert it again.
-
-> **Never write a secret key (`nsec1...`, or secret-key hex) in HTML, JavaScript, or attributes.** Tentacle only ever needs a public key (`npub1...`, public-key hex, or `nprofile1...`), and the viewer does not save it (see ["What is stored, and how to delete it"](#what-is-stored-and-how-to-delete-it)).
-
-The script is self-contained, including its dependencies. Licenses of the bundled libraries can be checked from the viewer's About card.
-
-### Viewer: `<tentacle-viewer>`
+> **Never write a secret key (`nsec1...` or secret-key hex) in HTML, JavaScript, or attributes.** Tentacle only ever needs a public key.
 
 ```html
 <script type="module" src="https://ikanoasi10.github.io/tentacle/tentacle-viewer.js"></script>
@@ -36,82 +26,40 @@ The script is self-contained, including its dependencies. Licenses of the bundle
 ></tentacle-viewer>
 ```
 
-With no `relays` attribute, the viewer starts with no relays and displays nothing until the embedding page gives it some. The viewer does not save the attribute values below; persistence is the embedding page's job. It does keep its own cache of profiles, profile misses (records that a profile was not found), and relay lists in IndexedDB (`tentacle`), the browser's built-in database, which `clearCache()` deletes. That cache is shared by every page on the same origin: the same scheme, host, and port. A different path on the same origin still shares it; a different subdomain or port does not. See ["What is stored, and how to delete it"](#what-is-stored-and-how-to-delete-it).
+The script is self-contained, including its dependencies.
 
-#### Attributes
+### Attributes
 
-Settings are passed as attributes only; there are no Tentacle properties to assign (assigning e.g. `viewer.feed = "follow"` has no effect; the exception is the standard `lang` property, which reflects the `lang` attribute). Attributes are strings in HTML (or, for `data-saver`, mere presence). Write them in markup or change them from JavaScript with `setAttribute()` / `removeAttribute()`. They can be present before the script loads, and changes after connection take effect immediately (for `data-saver`, this changes subscriptions and newly shown cards; cards already displayed stay until they leave).
+All attributes are optional, and settings are passed as attributes only: there are no Tentacle properties to assign (`viewer.feed = "follow"` has no effect; the standard `lang` property merely reflects the attribute). Write attributes in markup or change them with `setAttribute()` / `removeAttribute()`; they may be present before the script loads, and changes after connection take effect immediately. An invalid `relays`, `feed`, or `theme` logs a console error and hides the viewer until every invalid attribute is corrected or removed; `feed` and `theme` values must match exactly, so surrounding whitespace makes them invalid.
 
-| Setting        | If invalid, or omitted                                                                                                            |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `relays`       | An invalid URL hides the viewer until fixed; omitted means no relays                                                              |
-| `pubkey`       | Invalid is treated as no public key set, with a console warning; omitted or empty also means no public key set, without a warning |
-| `feed`         | Invalid hides the viewer; omitted or empty shows the public feed, as does `follow` without a valid `pubkey`                       |
-| `theme`        | Invalid hides the viewer; omitted or empty follows the system                                                                     |
-| `custom-theme` | With `theme="custom"`, invalid or omitted uses the built-in custom theme                                                          |
-| `data-saver`   | Presence turns on omitting images and reactions; any value, including `"false"`, turns it on, and omitted turns it off            |
-| `lang`         | Empty or invalid falls back as described below                                                                                    |
+- `relays` — Form: comma-separated relay URLs, such as `wss://relay.example.com,wss://relay2.example.com` (`ws://` and scheme-less hosts are also accepted). Description: the current relay set; values are normalized (a scheme-less host gets `wss://`; surrounding whitespace, trailing slashes, fragments, and userinfo are removed; the host is lowercased) and de-duplicated, empty entries are ignored, and a URL containing a comma cannot be specified. Changing the attribute replaces the set. When omitted, removed, or set empty while connected, there are no relays.
+- `pubkey` — Form: 64-character lowercase hex, `npub1...`, or `nprofile1...` (relay hints in an `nprofile` are not used). Description: the user's public key, used for the follow feed and `fetchReadRelays()`; changing it switches the user. The viewer never reads `window.nostr`. When omitted, removed, or given an empty, whitespace-only, or invalid value, no public key is set (only an invalid value logs a console warning).
+- `feed` — Form: `public`, `follow`, or `buzz`. Description: `public` shows posts arriving from the relays, `follow` shows posts by the `pubkey` user and the users they follow, and `buzz` shows past posts ranked by reactions. **With `follow` but no valid `pubkey`, the public feed is shown instead while the attribute keeps the value `follow`, with nothing on screen announcing the switch.** When omitted, empty, or whitespace-only, the public feed is shown.
+- `theme` — Form: `light`, `dark`, or `custom`. Description: the theme; `custom` uses the `custom-theme` attribute. The viewer sets `data-theme="light"` on the element when the resolved theme is light and removes it otherwise, and for `custom` writes inline `--t-*` custom properties and `color-scheme`. When omitted, empty, or whitespace-only, it follows the system.
+- `custom-theme` — Form: three comma-separated `#rrggbb` colors in background, surface, accent order, such as `#101418,#1b222b,#57a7ff` (spaces around the commas are allowed; `#fff` is invalid). Description: base colors for `theme="custom"`: the background is a gradient from the first, cards and panels mix the second with the first, the third colors lines, links, and buttons, and text, muted, and accent colors are derived or adjusted to meet contrast floors. The background is opaque, with no transparent-background setting. When invalid or omitted, the built-in custom theme is used.
+- `data-saver` — Form: present or absent; the value does not matter, so `data-saver="false"` still enables it. Description: when present, images and reactions are omitted; changing it affects subscriptions and newly shown cards, while displayed cards stay until they leave. When omitted, images and reactions are shown.
+- `lang` — Form: a language tag, such as `ja` or `en`. Description: the UI language (`ja` and `en` are supported; other valid tags use English). When omitted, it follows the nearest `lang` on the element or an ancestor (including `<html lang>`) at connection, then the browser language, then Japanese if no language can be determined; an empty or invalid nearest `lang` falls back to the browser language, and later changes are tracked only on the element itself and on `<html lang>`.
 
-> **Follow-feed fallback:** with `feed="follow"` but a missing or invalid `pubkey`, the public feed is shown instead, while the attribute keeps the value `follow`. Nothing on screen announces the switch, so check `pubkey` before relying on the follow feed.
+### Methods
 
-```js
-const viewer = document.querySelector("tentacle-viewer");
-viewer.setAttribute("relays", "wss://relay.example.com,wss://relay2.example.com");
-viewer.setAttribute("theme", "custom");
-viewer.setAttribute("custom-theme", "#101418,#1b222b,#57a7ff");
-```
+Call methods after the element is connected; calling them before connection, or while `relays`, `theme`, or `feed` is invalid, throws. On an inert viewer they do nothing (`fetchReadRelays()` resolves to `[]`, `relayStatus()` returns `"closed"`, and `clearCache()` resolves).
 
-All attributes are optional.
+- `fetchReadRelays()`: fetch the `pubkey` user's kind:10002 read relays (from the current relay set, or built-in lookup relays when the set is empty) and return them as normalized URLs without changing the set; whether and how to merge them, including which local relays to accept, is the embedding page's decision. Returns `[]` when no public key is set or the list cannot be fetched.
+- `relayStatus(url)`: the connection status of a relay (`connecting`, `open`, `closed`, or `error`); an invalid URL, or a relay outside the current set, returns `"closed"`.
+- `clearCache()`: delete the cache described below, clear displayed cards, and cancel in-flight fetching, returning a promise that resolves when deletion finishes. Deletion is best-effort: a failure only logs a warning, and the promise can resolve with some cache remaining.
 
-- `relays`
-  - Form: `wss://relay.example.com,wss://relay2.example.com` (comma-separated relay URLs; `ws://` and scheme-less hosts are also accepted, and values are parsed as URLs and normalized, then de-duplicated: for example a scheme-less host gets `wss://`, surrounding whitespace, trailing slashes, fragments, and userinfo are removed, and the host is lowercased, so `relay.example.com/` and `wss://relay.example.com` are the same relay)
-  - Description: The current relay set. Changing the attribute replaces the set; removing it (or setting it empty) while connected means no relays. Empty entries are ignored. Because commas separate entries, a relay URL containing a comma cannot be specified. A value containing an invalid URL logs a console error and the viewer is not displayed until every invalid attribute is corrected or removed. When omitted, it starts with no relays
-- `pubkey`
-  - Form: 64-character lowercase hex, `npub1...`, or `nprofile1...` (relay hints in an `nprofile` are not used)
-  - Description: The user's public key, used for the follow feed and `fetchReadRelays()`. Changing the attribute switches the user; removing it, giving an empty or whitespace-only value, or giving an invalid value is treated as no public key set (an invalid value logs a console warning; an empty or whitespace-only value does not). The viewer never reads `window.nostr` and never saves the key. When omitted, it is treated as no public key set
-- `feed`
-  - Form: `public`, `follow`, or `buzz`
-  - Description: The feed to show: `public` shows posts arriving from the relays, `follow` shows posts by the `pubkey` user and the users they follow, and `buzz` shows past posts ranked by reactions. `follow` needs a valid `pubkey`; without one the public feed is shown while the attribute keeps its value (see the fallback warning above). An invalid value (including one with surrounding whitespace) logs a console error and the viewer is not displayed until every invalid attribute is corrected or removed. When omitted (or empty or whitespace-only), the public feed is shown
-- `theme`
-  - Form: `light`, `dark`, or `custom`
-  - Description: The theme. `custom` uses the `custom-theme` attribute, or a built-in custom theme if that attribute is unset or invalid. An invalid value (including one with surrounding whitespace) logs a console error and the viewer is not displayed until every invalid attribute is corrected or removed. When omitted (or empty or whitespace-only), it follows the system. The viewer also sets `data-theme="light"` on the element when the resolved theme is light (and removes it otherwise) and, for `custom`, writes inline `--t-*` custom properties and `color-scheme`
-- `custom-theme`
-  - Form: `#101418,#1b222b,#57a7ff` (three comma-separated `#rrggbb` hex colors, in background, surface, accent order; spaces around the commas are allowed)
-  - Description: Colors used when `theme="custom"`: the first is the page background, the second is the base color of cards and panels, and the third colors lines, links, and buttons. These are base colors: the background is a gradient from the first color, cards and panels mix the second with the first, and text, muted, and accent colors are derived or adjusted to meet contrast floors. The background is opaque; there is no transparent-background setting. Only `#rrggbb` is accepted, so `#fff` is invalid. An invalid value, or omission, uses the built-in custom theme
-- `data-saver`
-  - Form: Present or absent (the value does not matter; `data-saver="false"` still enables it)
-  - Description: When present, images and reactions are omitted. When omitted, they are shown
-- `lang`
-  - Form: A language tag, such as `ja` or `en`
-  - Description: UI language (`ja` and `en` are supported; other valid language tags use English); changing the attribute updates it. When omitted, it follows the nearest `lang` attribute on the element or an ancestor (including `<html lang>`) at connection, then the browser language, and falls back to Japanese if no language can be determined; an empty or invalid nearest `lang` falls back to the browser language. Later changes are tracked on the element itself and on `<html lang>`, not on other ancestors
+### Events
 
-#### Methods
+All events bubble and are composed, so listeners on ancestor elements, including outside the viewer's shadow DOM, receive them. Attach listeners before connecting the element if you need the initial `tentacle-ready`.
 
-Call methods after the element is connected; calling them before connection, or while `relays` / `theme` / `feed` is invalid, throws. On an inert additional viewer they do nothing (`fetchReadRelays()` resolves to `[]`, `relayStatus()` returns `"closed"`, and `clearCache()` resolves).
-
-- `fetchReadRelays()`: fetch the `pubkey` user's kind:10002 read relays (from the current relay set, or built-in lookup relays when the set is empty) and return them as normalized URLs, without changing the relay set; merging them (including which local relays to accept) is the embedding page's decision. Returns an empty array when no public key is set or the list cannot be fetched
-- `relayStatus(url)`: the connection status of a relay (`connecting`, `open`, `closed`, or `error`); an invalid URL, or a relay outside the current set, returns `"closed"`
-- `clearCache()`: delete the viewer's own caches (profiles, profile misses, and relay lists in IndexedDB `tentacle`), clear displayed cards, and cancel in-flight fetching. Settings and keys belong to the embedding page and are not touched. Returns a promise that resolves when deletion finishes; deletion is best-effort (it tries, but a failure only logs a warning and the promise can still resolve with some cache remaining)
-
-#### Events
-
-All events bubble and are composed, meaning listeners on ancestor elements, including outside the viewer's shadow DOM, receive them. Attach listeners before connecting the element if you need the initial `tentacle-ready`.
-
-- `tentacle-ready`: fired when the element connects and is displayed (not for an inert additional viewer or while an attribute is invalid; it fires when an initially invalid viewer is first corrected, but not again when a displayed viewer recovers from an invalid attribute), with `detail: { relays }` holding the current normalized relay URLs
-- `tentacle-relay-status`: fired when a relay's connection status changes, with `detail: { url, status }`
-- `tentacle-relay-move`: fired when a relay node drag ends, even if it did not move, with `detail: { positions }`, where `positions` holds every current relay node position as `{ [url]: { x, y } }` (fractions of the stage)
-- `tentacle-cards-change`: fired when the number of cards changes, and also on connection and when the feed, relay set, or cache is reset, with `detail: { count }`
+- `tentacle-ready`: fired when the element connects and is displayed (not for an inert viewer or while an attribute is invalid; it fires when an initially invalid viewer is first corrected, but not again when a displayed viewer recovers from an invalid attribute), with `detail: { relays }` holding the current normalized relay URLs.
+- `tentacle-relay-status`: fired when a relay's connection status changes, with `detail: { url, status }`.
+- `tentacle-relay-move`: fired when a relay node drag ends, even if it did not move, with `detail: { positions }` holding every current relay node position as `{ [url]: { x, y } }` (fractions of the stage).
+- `tentacle-cards-change`: fired when the number of cards changes, and also on connection and when the feed, relay set, or cache is reset, with `detail: { count }`.
 
 ### What is stored, and how to delete it
 
-The table lists what the viewer stores in the browser on the page's origin (same scheme, host, and port; the path does not separate it), so pages on the same origin share it, subject to the browser's storage partitioning and settings. Tentacle itself sets no cookies, and the embed script does not register a service worker.
-
-| Where                                 | What                                                                                                                                                                                                                                                                                                            | How to delete                                   |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| Viewer attributes, including `pubkey` | Not saved by the viewer                                                                                                                                                                                                                                                                                         | Delete whatever the embedding page saved itself |
-| IndexedDB `tentacle`                  | Cached profiles (name and picture), profile misses, and authors' relay lists; each capped at 1000 entries; entries are pruned by fetch time (profiles and relay lists after 30 days, misses after 6 hours) when the viewer next connects and similar occasions, so they can remain while the page is not opened | The viewer's `clearCache()`                     |
-
-Deletion is best-effort: a failure only logs a warning, and an inert viewer's `clearCache()` resolves without deleting anything.
+The viewer does not save attribute values, including `pubkey`. The only data it stores is a cache in IndexedDB (`tentacle`): profiles (name and picture), profile misses (records that a profile was not found), and authors' relay lists, each capped at 1000 entries. Entries are pruned by fetch time (profiles and relay lists after 30 days, misses after 6 hours) when the viewer next connects and on similar occasions, so they can remain while the page is not opened; `clearCache()` deletes them. The cache is shared by pages on the same origin (the same scheme, host, and port; the path does not separate it), subject to the browser's storage partitioning and settings. Tentacle sets no cookies, and the embed script registers no service worker.
 
 ## Develop
 
