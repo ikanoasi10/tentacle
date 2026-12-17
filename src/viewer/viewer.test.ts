@@ -2786,7 +2786,7 @@ describe("TentacleViewer key modes and events", () => {
     expect(query.url).toBe("wss://r0.example.com");
     query.open();
     const req = query.sent.find((m) => m[0] === "REQ" && m[1] === "tentacle-oneshot");
-    expect(req).toEqual(["REQ", "tentacle-oneshot", { kinds: [10002], authors: [me.pk] }]);
+    expect(req).toEqual(["REQ", "tentacle-oneshot", { kinds: [10002], authors: [me.pk], limit: 1 }]);
     query.push([
       "EVENT",
       "tentacle-oneshot",
