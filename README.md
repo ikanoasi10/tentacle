@@ -62,7 +62,7 @@ The script is self-contained, including its dependencies. There are no Tentacle 
 ### Methods
 
 - `relayStatus(url)` — returns `connecting`, `open`, `closed`, or `error`; an invalid URL, or a relay outside the current set, returns `"closed"`.
-- `clearCache()` — deletes the cache, clears displayed cards, and cancels in-flight fetching, returning a promise that resolves when deletion finishes. Deletion is best-effort.
+- `clearCache()` — deletes the profile and relay-list cache stored in IndexedDB, clears displayed cards, and cancels in-flight fetching, returning a promise that resolves when deletion finishes. Deletion is best-effort.
 
 ### Events
 
