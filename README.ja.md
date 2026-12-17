@@ -33,7 +33,7 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 - `lang` — `ja` または `en`。他の言語タグでは英語になります。
 - `data-saver` — あると画像とリアクションを省略します。
 
-### イベントとメソッド
+### イベント
 
 イベントは `document` まで伝わります。最初の `tentacle-ready` を受け取るには、上のスクリプトタグを、リスナー登録後にビューワーを読み込むモジュールに置き換えてください。
 
@@ -48,6 +48,9 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 - `tentacle-relay-status` — `detail.url` と `detail.status`（`connecting` / `open` / `closed` / `error`）。
 - `tentacle-relay-move` — ドラッグ終了時。`detail.positions` に全ノード位置が `{ [url]: { x, y } }` 形式で入ります。
 - `tentacle-cards-change` — `detail.count` にカードの数が入ります。
+
+### メソッド
+
 - `clearCache()` — `document.querySelector("tentacle-viewer").clearCache()` で IndexedDB のプロフィールとリレーリストのキャッシュを消します。Promise を返し、消去はできる範囲で行います。
 
 ## Develop

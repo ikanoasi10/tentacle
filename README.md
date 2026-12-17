@@ -33,7 +33,7 @@ All optional, and changes take effect immediately. An invalid `relays`, `pubkey`
 - `lang` — `ja` or `en`; other language tags use English.
 - `data-saver` — present: omit images and reactions.
 
-### Events and method
+### Events
 
 Events bubble to `document`. To catch the first `tentacle-ready`, replace the script tag above with a module that registers the listener before importing the viewer:
 
@@ -48,6 +48,9 @@ Events bubble to `document`. To catch the first `tentacle-ready`, replace the sc
 - `tentacle-relay-status` — `detail.url`, `detail.status` (`connecting` / `open` / `closed` / `error`).
 - `tentacle-relay-move` — drag ended; `detail.positions` holds every node position as `{ [url]: { x, y } }`.
 - `tentacle-cards-change` — `detail.count` is the number of cards.
+
+### Method
+
 - `clearCache()` — `document.querySelector("tentacle-viewer").clearCache()` deletes the IndexedDB profile and relay-list cache; returns a promise. Best-effort.
 
 ## Develop
