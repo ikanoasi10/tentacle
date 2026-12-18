@@ -39,7 +39,7 @@ const loc = (m) =>
 console.log("## Mutation\n");
 console.log("| Status | Count |\n| --- | ---: |");
 Object.entries(counts)
-  .sort()
+  .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   .forEach(([s, n]) => console.log(`| ${s} | ${n} |`));
 console.log(
   `\nUndetected: **${undetected.length}**${pending ? ` (Pending, not run: ${pending})` : ""}\n`,

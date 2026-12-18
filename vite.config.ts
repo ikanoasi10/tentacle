@@ -66,6 +66,7 @@ export default defineConfig({
       "typescript/no-meaningless-void-operator": "error",
       "typescript/unbound-method": "error",
       "typescript/no-misused-spread": "error",
+      "typescript/require-array-sort-compare": "error",
     },
     overrides: [
       {
