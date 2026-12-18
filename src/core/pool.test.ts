@@ -2511,23 +2511,213 @@ describe("RelayPool lifecycle and budget mutation gaps", () => {
     (globalThis as unknown as { fetch: unknown }).fetch = async () => ({ ok: false });
   });
 
-  it("fetches relay information only once across reconnects", () => {
+  it("refetches relay information on reconnect and applies a changed limit", async () => {
     vi.useFakeTimers();
+    let limit = 1;
     let fetches = 0;
-    (globalThis as unknown as { fetch: unknown }).fetch = async () => {
+    let resolveFetch: ((v: unknown) => void) | null = null;
+    (globalThis as unknown as { fetch: unknown }).fetch = () => {
       fetches++;
-      return { ok: false };
+      const response = {
+        ok: true,
+        json: async () => ({ limitation: { max_subscriptions: limit } }),
+      };
+      return resolveFetch
+        ? new Promise((r) => {
+            resolveFetch = () => r(response);
+          })
+        : Promise.resolve(response);
     };
     FakeWS.instances = [];
     const pool = new RelayPool();
     pool.setRelays(["wss://r1.example.com"]);
-    expect(fetches).toBe(1);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    await vi.advanceTimersByTimeAsync(200);
+    pool.wantContacts(PK_A);
+    pool.wantProfiles(Array.from({ length: 300 }, (_, i) => `author-${i}`));
+    await vi.advanceTimersByTimeAsync(450);
+    expect(reqsFor(ws, "tentacle-contacts")).toHaveLength(0);
+    expect(profReqs(ws)).toHaveLength(0);
+    limit = 3;
+    resolveFetch = () => {};
+    ws.onclose?.();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(FakeWS.instances).toHaveLength(2);
+    expect(fetches).toBe(2);
+    const ws2 = FakeWS.instances[1];
+    open(ws2);
+    expect(reqsFor(ws2, "tentacle-contacts")).toHaveLength(0);
+    expect(profReqs(ws2)).toHaveLength(0);
+    resolveFetch(null);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(reqsFor(ws2, "tentacle-contacts")).toHaveLength(1);
+    expect(profReqs(ws2)).toHaveLength(1);
+    pool.setRelays([]);
+  });
+
+  it("keeps the known limit when refetch fails and clears it when no limit is published", async () => {
+    vi.useFakeTimers();
+    let response: unknown = {
+      ok: true,
+      json: async () => ({ limitation: { max_subscriptions: 1 } }),
+    };
+    (globalThis as unknown as { fetch: unknown }).fetch = async () => response;
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    await vi.advanceTimersByTimeAsync(200);
+    pool.wantProfiles(Array.from({ length: 300 }, (_, i) => `author-${i}`));
+    await vi.advanceTimersByTimeAsync(450);
+    expect(profReqs(ws)).toHaveLength(0);
+    response = { ok: false };
+    ws.onclose?.();
+    await vi.advanceTimersByTimeAsync(5000);
+    const ws2 = FakeWS.instances[1];
+    open(ws2);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(mainReqs(ws2)).toHaveLength(1);
+    expect(profReqs(ws2)).toHaveLength(0);
+    response = {
+      ok: true,
+      json: async () => ({ limitation: { max_subscriptions: 0 } }),
+    };
+    ws2.onclose?.();
+    await vi.advanceTimersByTimeAsync(5000);
+    const ws3 = FakeWS.instances[2];
+    open(ws3);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(mainReqs(ws3)).toHaveLength(1);
+    expect(profReqs(ws3)).toHaveLength(0);
+    response = { ok: true, json: async () => ({ supported_nips: [1, 11] }) };
+    ws3.onclose?.();
+    await vi.advanceTimersByTimeAsync(5000);
+    const ws4 = FakeWS.instances[3];
+    open(ws4);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(profReqs(ws4)).toHaveLength(2);
+    let resolveFetch: (v: unknown) => void = () => {};
+    (globalThis as unknown as { fetch: unknown }).fetch = () =>
+      new Promise((r) => {
+        resolveFetch = r;
+      });
+    ws4.onclose?.();
+    await vi.advanceTimersByTimeAsync(5000);
+    const ws5 = FakeWS.instances[4];
+    open(ws5);
+    expect(mainReqs(ws5)).toHaveLength(1);
+    resolveFetch({ ok: true, json: async () => ({ supported_nips: [1, 11] }) });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(mainReqs(ws5)).toHaveLength(1);
+    pool.setRelays([]);
+  });
+
+  it("does not start another relay information fetch while one is pending", async () => {
+    vi.useFakeTimers();
+    let fetches = 0;
+    let resolveFetch: (v: unknown) => void = () => {};
+    const pending = new Promise((r) => {
+      resolveFetch = r;
+    });
+    (globalThis as unknown as { fetch: unknown }).fetch = () => {
+      fetches++;
+      return pending;
+    };
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
     const ws = FakeWS.instances[0];
     open(ws);
     ws.onclose?.();
-    vi.advanceTimersByTime(5000);
+    await vi.advanceTimersByTimeAsync(5000);
     expect(FakeWS.instances).toHaveLength(2);
     expect(fetches).toBe(1);
+    resolveFetch({ ok: false });
+    await vi.advanceTimersByTimeAsync(0);
+    const ws2 = FakeWS.instances[1];
+    open(ws2);
+    ws2.onclose?.();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(FakeWS.instances).toHaveLength(3);
+    expect(fetches).toBe(2);
+    pool.setRelays([]);
+  });
+
+  it("closes contacts and profile subscriptions when a refreshed limit shrinks", async () => {
+    vi.useFakeTimers();
+    let limit = 3;
+    let resolveFetch: ((v: unknown) => void) | null = null;
+    (globalThis as unknown as { fetch: unknown }).fetch = () => {
+      const response = {
+        ok: true,
+        json: async () => ({ limitation: { max_subscriptions: limit } }),
+      };
+      return resolveFetch
+        ? new Promise((r) => {
+            resolveFetch = () => r(response);
+          })
+        : Promise.resolve(response);
+    };
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    await vi.advanceTimersByTimeAsync(200);
+    pool.wantContacts(PK_A);
+    pool.wantProfiles(Array.from({ length: 300 }, (_, i) => `author-${i}`));
+    await vi.advanceTimersByTimeAsync(450);
+    expect(reqsFor(ws, "tentacle-contacts")).toHaveLength(1);
+    expect(profReqs(ws)).toHaveLength(1);
+    limit = 1;
+    resolveFetch = () => {};
+    ws.onclose?.();
+    await vi.advanceTimersByTimeAsync(5000);
+    const ws2 = FakeWS.instances[1];
+    open(ws2);
+    expect(reqsFor(ws2, "tentacle-contacts")).toHaveLength(1);
+    expect(profReqs(ws2)).toHaveLength(1);
+    resolveFetch(null);
+    await vi.advanceTimersByTimeAsync(200);
+    const closes = ws2.sent.filter((m) => m[0] === "CLOSE").map((m) => m[1]);
+    expect(closes).toContain("tentacle-contacts");
+    expect(closes).toContain("tentacle-prof-0");
+    pool.setRelays([]);
+  });
+
+  it("closes the contacts subscription on clearWants", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantContacts(PK_A);
+    expect(reqsFor(ws, "tentacle-contacts")).toHaveLength(1);
+    pool.clearWants();
+    const closes = () => ws.sent.filter((m) => m[0] === "CLOSE" && m[1] === "tentacle-contacts");
+    expect(closes()).toHaveLength(1);
+    pool.clearWants();
+    expect(closes()).toHaveLength(1);
+    pool.setRelays([]);
+  });
+
+  it("does not close contacts again after the relay closed it", () => {
+    FakeWS.instances = [];
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantContacts(PK_A);
+    expect(reqsFor(ws, "tentacle-contacts")).toHaveLength(1);
+    ws.onmessage?.({
+      data: JSON.stringify(["CLOSED", "tentacle-contacts", "rate-limited: slow down"]),
+    });
+    pool.clearWants();
+    expect(ws.sent.filter((m) => m[0] === "CLOSE" && m[1] === "tentacle-contacts")).toHaveLength(0);
+    vi.advanceTimersByTime(10000);
+    expect(reqsFor(ws, "tentacle-contacts")).toHaveLength(1);
     pool.setRelays([]);
   });
 

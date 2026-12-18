@@ -25,14 +25,18 @@ describe("parseMaxSubscriptions", () => {
     expect(parseMaxSubscriptions({ limitation: { max_subscriptions: 25.9 } })).toBe(25);
   });
 
-  it("treats missing or invalid values as unknown", () => {
+  it("treats a missing limit as unpublished and invalid values as unknown", () => {
     expect(parseMaxSubscriptions({})).toBeNull();
     expect(parseMaxSubscriptions({ limitation: {} })).toBeNull();
-    expect(parseMaxSubscriptions({ limitation: { max_subscriptions: 0 } })).toBeNull();
-    expect(parseMaxSubscriptions({ limitation: { max_subscriptions: -3 } })).toBeNull();
-    expect(parseMaxSubscriptions({ limitation: { max_subscriptions: "25" } })).toBeNull();
-    expect(parseMaxSubscriptions(null)).toBeNull();
-    expect(parseMaxSubscriptions("doc")).toBeNull();
+    expect(parseMaxSubscriptions({ limitation: { max_subscriptions: 0 } })).toBeUndefined();
+    expect(parseMaxSubscriptions({ limitation: { max_subscriptions: -3 } })).toBeUndefined();
+    expect(parseMaxSubscriptions({ limitation: { max_subscriptions: "25" } })).toBeUndefined();
+    expect(parseMaxSubscriptions(null)).toBeUndefined();
+    expect(parseMaxSubscriptions("doc")).toBeUndefined();
+    expect(parseMaxSubscriptions([])).toBeUndefined();
+    expect(parseMaxSubscriptions({ limitation: [] })).toBeUndefined();
+    expect(parseMaxSubscriptions({ limitation: "x" })).toBeUndefined();
+    expect(parseMaxSubscriptions({ limitation: 5 })).toBeUndefined();
   });
 });
 
@@ -73,19 +77,27 @@ describe("fetchMaxSubscriptions", () => {
     );
   });
 
-  it("returns null on http errors and network failures", async () => {
+  it("returns undefined on http errors and network failures", async () => {
     vi.stubGlobal("fetch", async () => ({ ok: false, json: async () => ({}) }));
-    await expect(fetchMaxSubscriptions("wss://relay.example.com")).resolves.toBeNull();
+    await expect(fetchMaxSubscriptions("wss://relay.example.com")).resolves.toBeUndefined();
     vi.stubGlobal("fetch", async () => {
       throw new Error("down");
     });
+    await expect(fetchMaxSubscriptions("wss://relay.example.com")).resolves.toBeUndefined();
+  });
+
+  it("returns null when the document publishes no subscription limit", async () => {
+    vi.stubGlobal("fetch", async () => ({
+      ok: true,
+      json: async () => ({ supported_nips: [1, 11] }),
+    }));
     await expect(fetchMaxSubscriptions("wss://relay.example.com")).resolves.toBeNull();
   });
 
   it("does not fetch for non-relay URLs", async () => {
     const fetchFn = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
     vi.stubGlobal("fetch", fetchFn);
-    await expect(fetchMaxSubscriptions("https://example.com")).resolves.toBeNull();
+    await expect(fetchMaxSubscriptions("https://example.com")).resolves.toBeUndefined();
     expect(fetchFn).not.toHaveBeenCalled();
   });
 });
@@ -97,16 +109,16 @@ describe("relay-info mutation-gap coverage", () => {
 
   it("rejects a non-object document even when it carries a limitation property", () => {
     const doc = Object.assign(() => {}, { limitation: { max_subscriptions: 5 } });
-    expect(parseMaxSubscriptions(doc)).toBeNull();
+    expect(parseMaxSubscriptions(doc)).toBeUndefined();
   });
 
-  it("returns null when limitation is null", () => {
-    expect(parseMaxSubscriptions({ limitation: null })).toBeNull();
+  it("returns undefined when limitation is null", () => {
+    expect(parseMaxSubscriptions({ limitation: null })).toBeUndefined();
   });
 
-  it("returns null for non-finite limits", () => {
-    expect(parseMaxSubscriptions({ limitation: { max_subscriptions: NaN } })).toBeNull();
-    expect(parseMaxSubscriptions({ limitation: { max_subscriptions: Infinity } })).toBeNull();
+  it("returns undefined for non-finite limits", () => {
+    expect(parseMaxSubscriptions({ limitation: { max_subscriptions: NaN } })).toBeUndefined();
+    expect(parseMaxSubscriptions({ limitation: { max_subscriptions: Infinity } })).toBeUndefined();
   });
 
   it("accepts a limit of exactly one", () => {
@@ -118,6 +130,6 @@ describe("relay-info mutation-gap coverage", () => {
       ok: false,
       json: async () => ({ limitation: { max_subscriptions: 7 } }),
     }));
-    await expect(fetchMaxSubscriptions("wss://relay.example.com")).resolves.toBeNull();
+    await expect(fetchMaxSubscriptions("wss://relay.example.com")).resolves.toBeUndefined();
   });
 });
