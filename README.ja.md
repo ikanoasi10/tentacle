@@ -48,12 +48,14 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 ## Develop
 
 ```sh
-mise install   # node, hk
-vp dev         # dev server
-vp build       # static build in dist/
+mise install   # node 26 (see engines / mise.toml), hk
+hk install     # git hooks: staged check on commit, full check + test on push
+npm ci
+npm run dev    # dev server (regenerates licenses first, like build)
+npm run build  # static build in dist/
 npm run build:lib # library build in dist-lib/
-mise run check # lint + format check
-mise run test  # tests
+mise run check # lint + format check (same as npm run check)
+mise run test  # tests (same as npm test)
 ```
 
 ## Napplet（Experimental）
