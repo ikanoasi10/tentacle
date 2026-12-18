@@ -40,11 +40,12 @@ class RelayConnection {
   private closedByUs = false;
   lastAuthId: string | null = null;
   maxSubs: number | null = null;
-  private infoStarted = false;
+  private infoPending = false;
   mainAttempts = 0;
   auxAttempts = 0;
   authResub = false;
   reactionIssued = false;
+  contactsIssued = false;
   private resubTimer: number | undefined;
 
   constructor(
@@ -54,17 +55,7 @@ class RelayConnection {
 
   connect() {
     this.closedByUs = false;
-    if (!this.infoStarted) {
-      this.infoStarted = true;
-      void fetchMaxSubscriptions(this.url).then((max) => {
-        if (max === null) return;
-        this.maxSubs = max;
-        this.pool.invalidatePlans();
-        this.sendMainReq();
-        this.pool.sendProfileSubs(this);
-        this.pool.sendReactionReq(this);
-      });
-    }
+    this.refreshMaxSubscriptions();
     this.setStatus("connecting");
     if (this.closedByUs) return;
     const ws = ((): WebSocket | null => {
@@ -118,6 +109,21 @@ class RelayConnection {
       this.pool.connClosed(this);
       if (!this.closedByUs) this.scheduleRetry();
     };
+  }
+
+  private refreshMaxSubscriptions() {
+    if (this.infoPending) return;
+    this.infoPending = true;
+    void fetchMaxSubscriptions(this.url).then((max) => {
+      this.infoPending = false;
+      if (max === undefined || max === this.maxSubs) return;
+      this.maxSubs = max;
+      this.pool.invalidatePlans();
+      this.sendMainReq();
+      this.pool.sendProfileSubs(this);
+      this.pool.sendReactionReq(this);
+      this.pool.flushContacts(this);
+    });
   }
 
   close() {
@@ -650,6 +656,7 @@ export class RelayPool implements PoolLike {
       if (conn.auxAttempts >= RESUB_MAX_ATTEMPTS) return;
       conn.auxAttempts++;
       if (subId === "tentacle-react") conn.reactionIssued = false;
+      else conn.contactsIssued = false;
       window.setTimeout(() => {
         if (subId === "tentacle-react") this.sendReactionReq(conn);
         else this.flushContacts(conn);
@@ -728,6 +735,7 @@ export class RelayPool implements PoolLike {
   clearWants() {
     this.invalidatePlans();
     this.contactsAuthor = null;
+    this.connections.forEach((conn) => this.flushContacts(conn));
     window.clearTimeout(this.profileSettleTimer);
     this.profileSettleTimer = undefined;
     [...this.profilePending.keys()].forEach((pk) => this.profilePending.set(pk, undefined));
@@ -784,8 +792,13 @@ export class RelayPool implements PoolLike {
   }
 
   flushContacts(conn: RelayConnection) {
-    if (conn.status !== "open" || !this.contactsAuthor) return;
-    if (this.planFor(conn).allowances.meta < 1) return;
+    if (conn.status !== "open") return;
+    if (!this.contactsAuthor || this.planFor(conn).allowances.meta < 1) {
+      if (conn.contactsIssued) conn.send(["CLOSE", "tentacle-contacts"]);
+      conn.contactsIssued = false;
+      return;
+    }
+    conn.contactsIssued = true;
     conn.send([
       "REQ",
       "tentacle-contacts",
