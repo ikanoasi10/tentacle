@@ -73,7 +73,7 @@
   },
   "1ahbbipwjwj": {
     "reason": "every pubkey change or clearing increments contactsGeneration, so a lookup finishing for a different pubkey already fails the generation check",
-    "where": "src/viewer/identity.ts:120:51 this.settings.pubkey !== pk -> false"
+    "where": "src/viewer/identity.ts:114:51 this.settings.pubkey !== pk -> false"
   },
   "1biyhmgrm7g": {
     "reason": "the socket reference is cleared on close, so a leftover connecting timer fires into the identity guard and does nothing",
@@ -241,7 +241,7 @@
   },
   "1s66kg8g40k": {
     "reason": "the guard above returns unless the pubkey is still pk and no await intervenes, so this arm is always true here",
-    "where": "src/viewer/identity.ts:125:9 this.settings.pubkey === pk -> true"
+    "where": "src/viewer/identity.ts:119:9 this.settings.pubkey === pk -> true"
   },
   "1tp3g2674db": {
     "reason": "falling through returns undefined, which fails the same !ws check as the explicit null",
@@ -301,7 +301,7 @@
   },
   "21yq9mkm3xk": {
     "reason": "the guard above returns unless the pubkey is still pk and no await intervenes, so this arm is always true here",
-    "where": "src/viewer/identity.ts:126:9 this.settings.pubkey === pk -> true"
+    "where": "src/viewer/identity.ts:120:9 this.settings.pubkey === pk -> true"
   },
   "220wtrb07e5": {
     "reason": "REPO_URL is unset in every environment the mutator runs in, so the condition is always falsy there and forcing it false is indistinguishable",
@@ -545,7 +545,7 @@
   },
   "ido6ffp3zd": {
     "reason": "the fallback timer re-checks that no contacts have arrived before acting, so firing after arrival is a no-op",
-    "where": "src/viewer/identity.ts:137:5 window.clearTimeout(this.contacts.timer); -> ;"
+    "where": "src/viewer/identity.ts:131:5 window.clearTimeout(this.contacts.timer); -> ;"
   },
   "j89xgro9kr": {
     "reason": "the i === j case returns earlier in the same reducer, so the equality arm is unreachable",
@@ -605,15 +605,11 @@
   },
   "qxjvu7zlrt": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey increments it again before a stale result can apply",
-    "where": "src/viewer/identity.ts:163:5 this.contactsGeneration++ -> this.contactsGeneration--"
+    "where": "src/viewer/identity.ts:157:5 this.contactsGeneration++ -> this.contactsGeneration--"
   },
   "r4oaprbcai": {
     "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
     "where": "src/core/stores.ts:224:9 !db || generation !== this.generation -> (!db && generation !== this.generation)"
-  },
-  "s58s183qoa": {
-    "reason": "adding a null pubkey to the keep set never matches any author string, so retention is unchanged",
-    "where": "src/viewer/identity.ts:85:7 if (this.settings.pubkey) -> if (true)"
   },
   "sen646i1c4": {
     "reason": "a generation mismatch implies clear already emptied memory so the record is no longer current, a null database throws into the empty catch, and a superseded record is overwritten by the newer put",
@@ -685,7 +681,7 @@
   },
   "mcvb4jcq4q": {
     "reason": "the generation is only compared for equality with a value captured before an async lookup, so decrementing invalidates the in-flight lookup exactly as incrementing does, and restoring a pubkey increments it again before a stale result can apply",
-    "where": "src/viewer/identity.ts:156:5 this.contactsGeneration++ -> this.contactsGeneration--"
+    "where": "src/viewer/identity.ts:150:5 this.contactsGeneration++ -> this.contactsGeneration--"
   },
   "99ygmww4jh": {
     "reason": "positions come from parsed JSON, so a non-object value has no finite x or y and is filtered out either way",
@@ -710,5 +706,61 @@
   "29jfnodw7uq": {
     "reason": "the assignment is immediately followed by finishing as closed, and finish is terminal, so the flag is never read again",
     "where": "src/core/query.ts:160:13 authRequired -> true"
+  },
+  "1lcocu3t7vh": {
+    "reason": "a hex channel byte divided by 255 is never exactly 0.03928 (10/255 is below it and 11/255 above), so both operators pick the same branch",
+    "where": "src/viewer/custom-theme.ts:51:12 s <= 0.03928 -> s < 0.03928"
+  },
+  "1d6a37hrvcx": {
+    "reason": "no hex color has luminance exactly 0.35, so the strict and non-strict comparisons agree on every palette",
+    "where": "src/viewer/custom-theme.ts:57:10 luminance(c.bg) < 0.35 -> luminance(c.bg) <= 0.35"
+  },
+  "7f56s5r229": {
+    "reason": "parseHex treats an unparseable color as black, so mixing toward an empty string is mixing toward #000000",
+    "where": "src/viewer/custom-theme.ts:72:30 \"#000000\" -> \"\""
+  },
+  "1mfydywoqpv": {
+    "reason": "the reduce only runs when no candidate reaches the target, and distinct mix candidates or the original color do not tie on minimum contrast for hex inputs; duplicate candidates return the same color either way",
+    "where": "src/viewer/custom-theme.ts:77:38 s.score > best.score -> s.score >= best.score"
+  },
+  "27h7k6ghd5x": {
+    "reason": "a hex channel byte divided by 255 is never exactly 0.04045 (10/255 is below it and 11/255 above), so both operators pick the same branch",
+    "where": "src/viewer/custom-theme.ts:87:12 s <= 0.04045 -> s < 0.04045"
+  },
+  "17a4hofgi3x": {
+    "reason": "the sRGB encoding pieces meet at 0.0031308 and both round to the same byte there, so the boundary operator is unobservable",
+    "where": "src/viewer/custom-theme.ts:115:30 cl <= 0.0031308 -> cl < 0.0031308"
+  },
+  "9yo82brrgm": {
+    "reason": "hues derived from hex colors never differ by exactly 180 degrees, so the strict and non-strict comparisons agree",
+    "where": "src/viewer/custom-theme.ts:126:14 dhRaw > 180 -> dhRaw >= 180"
+  },
+  "1qlvn1mowr5": {
+    "reason": "hues derived from hex colors never differ by exactly 180 degrees, so the strict and non-strict comparisons agree",
+    "where": "src/viewer/custom-theme.ts:126:42 dhRaw < -180 -> dhRaw <= -180"
+  },
+  "dsy806oir6": {
+    "reason": "ramp results only feed oklchToHex, which uses the hue through cos and sin, so shifting it by a full turn changes nothing",
+    "where": "src/viewer/custom-theme.ts:130:9 a.h + dh * t + 360 -> a.h + dh * t - 360"
+  },
+  "2blyti8fia8": {
+    "reason": "no pair of hex colors has a contrast ratio of exactly 2.5, so the strict and non-strict comparisons agree",
+    "where": "src/viewer/custom-theme.ts:135:7 contrastRatio(accentHex, bgHex) >= 2.5 -> contrastRatio(accentHex, bgHex) > 2.5"
+  },
+  "dxhayvn9y2": {
+    "reason": "no pair of hex colors has a contrast ratio of exactly 2.5, so the strict and non-strict comparisons agree",
+    "where": "src/viewer/custom-theme.ts:141:21 contrastRatio(cand, bgHex) >= 2.5 -> contrastRatio(cand, bgHex) > 2.5"
+  },
+  "24dr0ppf7h6": {
+    "reason": "the live plan only distinguishes buzz from non-buzz, and re-applying the public plan rebuilds the same cached plan without scheduling anything",
+    "where": "src/core/pool.ts:570:36 \"public\" -> \"\""
+  },
+  "1qah1qtsh09": {
+    "reason": "the live plan only distinguishes buzz from non-buzz, and re-applying the public plan changes no reaction scheduling",
+    "where": "src/napplet/nap-pool.ts:52:36 \"public\" -> \"\""
+  },
+  "10lswvns4wy": {
+    "reason": "ensureContrast candidates include white, black and mixes between them, so the best minimum contrast is always above 1 and accentText never has the background luminance",
+    "where": "src/viewer/custom-theme.ts:220:25 luminance(accentText) < luminance(c.bg) -> luminance(accentText) <= luminance(c.bg)"
   }
 }

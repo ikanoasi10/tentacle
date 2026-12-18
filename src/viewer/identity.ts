@@ -76,21 +76,15 @@ export class IdentityControl {
 
   applyFeed() {
     this.deps.dropBacklog();
-    if (!isFollowFeed(this.settings) || !this.settings.pubkey) {
+    const pk = this.settings.pubkey;
+    if (!isFollowFeed(this.settings) || !pk) {
       this.pool.setFeedAuthors(null);
       return;
     }
     if (this.settings.followees) {
       const keep = new Set<string>(this.settings.followees);
-      if (this.settings.pubkey) keep.add(this.settings.pubkey);
+      keep.add(pk);
       this.deps.retainAuthors(keep);
-    } else if (!this.settings.pubkey) {
-      this.deps.retainAuthors(new Set());
-    }
-    const pk = this.settings.pubkey;
-    if (!pk) {
-      this.pool.setFeedAuthors([]);
-      return;
     }
     const cached = this.settings.followees;
     this.pool.setFeedAuthors(cached ? [...new Set([...cached, pk])] : []);

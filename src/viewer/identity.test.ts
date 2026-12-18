@@ -870,4 +870,31 @@ describe("IdentityControl contacts lookup cancellation", () => {
     lookups.contactsGate = null;
     await flush();
   });
+
+  it("keeps a contacts lookup when the same pubkey is applied again", async () => {
+    lookups.contacts = 0;
+    let release: (ev: unknown) => void = () => {};
+    lookups.contactsGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const { identity, settings } = harness([]);
+    settings.feed = "follow";
+    identity.setPubkey(PK);
+    await flush();
+    settings.relays = [{ url: "wss://own.example.com", on: true }];
+    identity.setPubkey(PK);
+    expect(lookups.contacts).toBe(1);
+    release({
+      id: "c1",
+      pubkey: PK,
+      created_at: 100,
+      kind: 3,
+      tags: [["p", "b".repeat(64)]],
+      content: "",
+      sig: "s",
+    });
+    await flush();
+    expect(settings.followees).toEqual(["b".repeat(64)]);
+    identity.stop();
+  });
 });
