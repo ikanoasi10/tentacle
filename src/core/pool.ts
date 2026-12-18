@@ -96,6 +96,7 @@ class RelayConnection {
       this.setStatus("open");
       this.retryCount = 0;
       this.mainAttempts = 0;
+      this.auxAttempts = 0;
       this.authResub = false;
       window.clearTimeout(this.resubTimer);
       this.sendMainReq();
@@ -627,6 +628,10 @@ export class RelayPool implements PoolLike {
   onEose(conn: RelayConnection, subId: string) {
     if (isMainSubId(subId)) {
       conn.mainAttempts = 0;
+      return;
+    }
+    if (subId === "tentacle-react" || subId === "tentacle-contacts") {
+      conn.auxAttempts = 0;
       return;
     }
     this.settleProfileSub(conn, subId);
