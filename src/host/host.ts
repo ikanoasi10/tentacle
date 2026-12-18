@@ -162,15 +162,14 @@ export class TentacleHost extends HTMLElement {
       this.settings.pubkey = pk;
       if (!saved) this.config.pubkeyStore?.save(pk);
     }
+    const persistInitial =
+      typeof this.config.persistInitialSettings === "function"
+        ? this.config.persistInitialSettings()
+        : this.config.persistInitialSettings;
     if (this.settings.legacyPubkey) {
       delete this.settings.legacyPubkey;
       this.save();
-    } else if (
-      typeof this.config.persistInitialSettings === "function"
-        ? this.config.persistInitialSettings()
-        : this.config.persistInitialSettings
-    )
-      this.save();
+    } else if (persistInitial) this.save();
     this.config.afterInitialSettingsSave?.();
     this.loading = false;
     setLocale(resolveLocale(this));
