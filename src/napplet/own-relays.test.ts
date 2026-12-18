@@ -53,6 +53,7 @@ describe("fetchOwnReadRelays", () => {
         ["r", "wss://expired.example.com"],
         ["expiration", "1"],
       ]),
+      relayList("older", 50, [["r", "wss://older.example.com"]]),
     ]);
 
     await expect(fetchOwnReadRelays(outbox, pubkey)).resolves.toEqual({
