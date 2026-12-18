@@ -12,6 +12,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
       - run: npm ci
+      - name: Licenses drift check
+        run: node gen-licenses.mjs && git diff --exit-code -- src/viewer/licenses.generated.ts src/host/licenses.generated.ts
       - run: mise run check
 
   test:
