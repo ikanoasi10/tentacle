@@ -8,7 +8,6 @@ interface BombDeps {
 }
 
 export class BombControl {
-  private btn: HTMLButtonElement | null = null;
   private open = false;
   private timer: number | undefined;
 
@@ -23,7 +22,6 @@ export class BombControl {
     const bar = this.deps.root.querySelector(".bombbar");
     if (!bar) return;
     const { pop, btn, armBtn, armWrap } = createBombControl();
-    this.btn = btn;
     const disarm = () => {
       cancelTimeout(this.timer);
       this.timer = undefined;

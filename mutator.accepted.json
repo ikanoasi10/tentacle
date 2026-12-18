@@ -197,7 +197,7 @@
   },
   "1mtpk90rd1l": {
     "reason": "an open connection always has a profile subscription entry because opening sends profile subscriptions synchronously",
-    "where": "src/core/pool.ts:690:46 ?. -> ."
+    "where": "src/core/pool.ts:690:51 ?. -> ."
   },
   "1n54wu8xjf": {
     "reason": "falling through after a clear still hits the generation check in the request callback before caching, and a null database throws into the catch that resolves undefined",
@@ -281,7 +281,7 @@
   },
   "1zpa00vm91a": {
     "reason": "reaction allowance is allocated last and sendReactionReq rechecks plan and targets, so counting a need when only one side holds changes no issued subscription",
-    "where": "src/core/pool.ts:508:9 this.plan.reactions && this.reactionTargets.length -> (this.plan.reactions || this.reactionTargets.length)"
+    "where": "src/core/pool.ts:508:14 this.plan.reactions && this.reactionTargets.length -> (this.plan.reactions || this.reactionTargets.length)"
   },
   "206hjulq7kj": {
     "reason": "the segmenter is non-null wherever the mutator runs, so forcing the check true takes the same arm as the real value",
@@ -341,7 +341,7 @@
   },
   "268194qozdl": {
     "reason": "an open connection always has a profile subscription entry, so the fallback array is never spread",
-    "where": "src/core/pool.ts:690:58 [] -> [\"Stryker was here!\"]"
+    "where": "src/core/pool.ts:690:63 [] -> [\"Stryker was here!\"]"
   },
   "26ldb0wrf1m": {
     "reason": "with zero relays the distribution is an empty array either way, since Array.from with length zero ignores the division",
@@ -517,7 +517,7 @@
   },
   "e40cjpwaa7": {
     "reason": "react is the lowest-priority allowance, computed after main, meta and prof, and sendReactionReq is gated on having targets: with no targets it returns regardless of the allowance and with targets the need is 1 either way",
-    "where": "src/core/pool.ts:508:9 this.reactionTargets.length ? 1 : 0 -> true ? 1 : 0"
+    "where": "src/core/pool.ts:508:14 this.reactionTargets.length ? 1 : 0 -> true ? 1 : 0"
   },
   "ffhzhu1hxi": {
     "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",

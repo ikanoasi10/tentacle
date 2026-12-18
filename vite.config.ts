@@ -23,7 +23,7 @@ export default defineConfig({
       ],
       "no-restricted-properties": [
         "error",
-        ...["window", "globalThis"].flatMap((object) =>
+        ...["window", "globalThis", "self"].flatMap((object) =>
           TIMER_GLOBALS.map((property) => ({
             object,
             property,
@@ -37,18 +37,35 @@ export default defineConfig({
           types: {
             NostrEvent: {
               message:
-                "Use EventBody outside the signed-event boundary (src/core/pool.ts, src/core/query.ts, src/core/text.ts).",
+                "Use EventBody outside the signed-event boundary (src/types.ts, src/core/pool.ts, src/core/query.ts, src/core/verified.ts, src/napplet/nap-pool.ts, src/napplet/types.ts).",
             },
           },
         },
       ],
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "nostr-tools/pure",
+              importNames: ["Event"],
+              message: "Use NostrEvent at the signed-event boundary, EventBody elsewhere.",
+            },
+            ...["../types", "../../types", "./types"].map((name) => ({
+              name,
+              importNames: ["NostrEvent"],
+              message: "Use EventBody outside the signed-event boundary.",
+            })),
+          ],
+        },
+      ],
       "unicorn/no-abusive-eslint-disable": "error",
+      "no-unused-private-class-members": "error",
       "typescript/no-floating-promises": "error",
       "typescript/no-implied-eval": "error",
       "typescript/no-meaningless-void-operator": "error",
       "typescript/unbound-method": "error",
-      // String spread counts code points by design (readable length, glyphs).
-      "typescript/no-misused-spread": "off",
+      "typescript/no-misused-spread": "error",
     },
     overrides: [
       {
@@ -60,7 +77,6 @@ export default defineConfig({
       },
       {
         files: [
-          "src/core/text.ts",
           "src/core/pool.ts",
           "src/core/query.ts",
           "src/core/verified.ts",
@@ -70,6 +86,25 @@ export default defineConfig({
         ],
         rules: {
           "typescript/no-restricted-types": "off",
+          "no-restricted-imports": "off",
+        },
+      },
+      {
+        // String spread counts code points by design (readable length, glyphs).
+        files: [
+          "src/core/reactions.ts",
+          "src/core/text.ts",
+          "src/viewer/cards/cards.ts",
+          "**/*.test.ts",
+        ],
+        rules: {
+          "typescript/no-misused-spread": "off",
+        },
+      },
+      {
+        files: ["src/pwa.test.ts"],
+        rules: {
+          "typescript/no-implied-eval": "off",
         },
       },
       {
@@ -81,7 +116,7 @@ export default defineConfig({
           "no-restricted-globals": "off",
           "no-restricted-properties": "off",
           "typescript/no-restricted-types": "off",
-          "typescript/no-implied-eval": "off",
+          "no-restricted-imports": "off",
           "typescript/unbound-method": "off",
         },
       },

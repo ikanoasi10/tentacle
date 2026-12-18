@@ -14,7 +14,6 @@ interface ThemeDeps {
 }
 
 export class ThemeControl {
-  private bar: HTMLElement | null = null;
   private seg: HTMLElement | null = null;
   private customBox: HTMLElement | null = null;
   private colorInputs: {
@@ -113,7 +112,6 @@ export class ThemeControl {
   wire() {
     const bar = this.deps.root.querySelector(".themebar") as HTMLElement | null;
     if (!bar) return;
-    this.bar = bar;
     const { pop, btn, seg, customBox, inputs } = createThemeControl();
     this.customBox = customBox;
     this.colorInputs = inputs;

@@ -18,6 +18,13 @@ tester.run("consistent-comparison", plugin.rules["consistent-comparison"], {
     "function m(authState) { const generation = authState.generation; return generation === authState.generation; }",
     "class A { m(generation) { return generation !== this.session.generation; } }",
     "class A { m(cached) { return cached.generation === this.planGeneration; } }",
+    "class A { m() { const g = this.aGeneration; { const g = 0; return g !== this.bGeneration; } } }",
+    "class A { m(g) { { const g = this.aGeneration; } return g !== this.bGeneration; } }",
+    'class A { m() { const g = this.bGeneration; return g !== this["bGeneration"]; } }',
+    "class A { m() { const g = this.bGeneration; return g !== this?.bGeneration; } }",
+    "class A { m() { const g = this.generation; return g === g; } }",
+    "class A { m() { const g = this.generation; const h = g; return h !== this.generation; } }",
+    "class A { m() { const { generation: g } = this; return g !== this.generation; } }",
   ],
   invalid: [
     {
@@ -38,6 +45,14 @@ tester.run("consistent-comparison", plugin.rules["consistent-comparison"], {
     },
     {
       code: "class A { m() { const generation = this.generation; return function () { return generation !== this.generation; }; } }",
+      errors: [{ messageId: "mismatched" }],
+    },
+    {
+      code: "class A { m() { const g = this.aGeneration; const h = g; return h !== this.bGeneration; } }",
+      errors: [{ messageId: "mismatched" }],
+    },
+    {
+      code: "class A { m() { const a = this.aGeneration; const b = this.bGeneration; return a === b; } }",
       errors: [{ messageId: "mismatched" }],
     },
   ],

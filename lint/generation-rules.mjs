@@ -2,13 +2,36 @@ import { definePlugin, defineRule } from "vite-plus/lint/plugins";
 
 const COMPARISON_OPERATORS = new Set(["===", "!==", "==", "!=", "<", ">", "<=", ">="]);
 
+function unwrap(node) {
+  if (
+    node?.type === "TSAsExpression" ||
+    node?.type === "TSNonNullExpression" ||
+    node?.type === "TSSatisfiesExpression" ||
+    node?.type === "ChainExpression"
+  ) {
+    return unwrap(node.expression);
+  }
+  if (node?.type === "UnaryExpression" && node.operator === "+") {
+    return unwrap(node.argument);
+  }
+  return node;
+}
+
 function memberPath(node) {
-  if (node?.type === "ThisExpression") return "this";
-  if (node?.type === "Identifier") return node.name;
-  if (node?.type !== "MemberExpression" || node.computed) return null;
-  if (node.property?.type !== "Identifier") return null;
-  const object = memberPath(node.object);
-  return object === null ? null : `${object}.${node.property.name}`;
+  const unwrapped = unwrap(node);
+  if (unwrapped?.type === "ThisExpression") return "this";
+  if (unwrapped?.type === "Identifier") return unwrapped.name;
+  if (unwrapped?.type !== "MemberExpression") return null;
+  const property = unwrapped.computed
+    ? unwrapped.property?.type === "Literal" && typeof unwrapped.property.value === "string"
+      ? unwrapped.property.value
+      : null
+    : unwrapped.property?.type === "Identifier"
+      ? unwrapped.property.name
+      : null;
+  if (property === null) return null;
+  const object = memberPath(unwrapped.object);
+  return object === null ? null : `${object}.${property}`;
 }
 
 function generationPath(node) {
@@ -17,26 +40,42 @@ function generationPath(node) {
   return /generation$/i.test(path) ? path : null;
 }
 
-function capturePath(init) {
-  if (init?.type === "UpdateExpression") return generationPath(init.argument);
-  return generationPath(init);
+function captureSource(init, env) {
+  const unwrapped = unwrap(init);
+  if (unwrapped?.type === "UpdateExpression") {
+    return generationPath(unwrapped.argument);
+  }
+  if (unwrapped?.type === "Identifier") {
+    return env.get(unwrapped.name)?.source ?? null;
+  }
+  return generationPath(unwrapped);
 }
 
-function paramNames(params) {
-  return params.flatMap((param) => {
-    if (param.type === "Identifier") return [param.name];
-    if (param.type === "AssignmentPattern") return paramNames([param.left]);
-    if (param.type === "RestElement") return paramNames([param.argument]);
-    if (param.type === "ObjectPattern") {
-      return param.properties.flatMap((prop) =>
-        paramNames([prop.type === "RestElement" ? prop : prop.value]),
-      );
-    }
-    if (param.type === "ArrayPattern") {
-      return param.elements.flatMap((el) => (el ? paramNames([el]) : []));
-    }
-    return [];
+function patternNames(pattern) {
+  if (!pattern) return [];
+  if (pattern.type === "Identifier") return [pattern.name];
+  if (pattern.type === "AssignmentPattern") return patternNames(pattern.left);
+  if (pattern.type === "RestElement") return patternNames(pattern.argument);
+  if (pattern.type === "ObjectPattern") {
+    return pattern.properties.flatMap((prop) =>
+      patternNames(prop.type === "RestElement" ? prop : prop.value),
+    );
+  }
+  if (pattern.type === "ArrayPattern") {
+    return pattern.elements.flatMap((el) => patternNames(el));
+  }
+  return [];
+}
+
+function withoutShadowed(env, names) {
+  const next = new Map(env);
+  names.forEach((name) => {
+    next.delete(name);
+    [...next.entries()].forEach(([key, capture]) => {
+      if (capture.source.split(".")[0] === name) next.delete(key);
+    });
   });
+  return next;
 }
 
 const consistentComparison = defineRule({
@@ -50,34 +89,52 @@ const consistentComparison = defineRule({
   create(context) {
     const checkComparison = (node, env, thisDepth) => {
       if (!COMPARISON_OPERATORS.has(node.operator)) return;
+      const left = unwrap(node.left);
+      const right = unwrap(node.right);
+      if (left.type === "Identifier" && right.type === "Identifier" && left.name === right.name) {
+        return;
+      }
       const sides = [
-        [node.left, node.right],
-        [node.right, node.left],
-      ];
-      sides.forEach(([side, other]) => {
-        if (side.type !== "Identifier") return;
-        const capture = env.get(side.name);
-        if (!capture) return;
-        if (node.operator !== "===" && node.operator !== "!==") {
-          context.report({ node, messageId: "operator" });
-          return;
-        }
-        const otherPath = memberPath(other);
-        const sameThis = !capture.source.startsWith("this.") || capture.thisDepth === thisDepth;
-        if (otherPath !== capture.source || !sameThis) {
+        [left, right],
+        [right, left],
+      ].filter(([side]) => side.type === "Identifier" && env.has(side.name));
+      if (sides.length === 0) return;
+      if (node.operator !== "===" && node.operator !== "!==") {
+        context.report({ node, messageId: "operator" });
+        return;
+      }
+      if (sides.length === 2) {
+        const [a, b] = sides.map(([side]) => env.get(side.name));
+        if (a.source !== b.source) {
           context.report({
             node,
             messageId: "mismatched",
-            data: { source: capture.source },
+            data: { source: a.source },
           });
         }
-      });
+        return;
+      }
+      const [[side, other]] = sides;
+      const capture = env.get(side.name);
+      const otherPath = memberPath(other);
+      const sameThis = !capture.source.startsWith("this.") || capture.thisDepth === thisDepth;
+      if (otherPath !== capture.source || !sameThis) {
+        context.report({
+          node,
+          messageId: "mismatched",
+          data: { source: capture.source },
+        });
+      }
     };
 
     const walk = (node, env, thisDepth) => {
       if (!node || typeof node.type !== "string") return env;
-      if (node.type === "Program" || node.type === "BlockStatement") {
+      if (node.type === "Program") {
         return node.body.reduce((current, statement) => walk(statement, current, thisDepth), env);
+      }
+      if (node.type === "BlockStatement") {
+        node.body.reduce((current, statement) => walk(statement, current, thisDepth), env);
+        return env;
       }
       if (node.type === "VariableDeclaration") {
         return node.declarations.reduce(
@@ -87,20 +144,72 @@ const consistentComparison = defineRule({
       }
       if (node.type === "VariableDeclarator") {
         walk(node.init, env, thisDepth);
-        const source = node.id.type === "Identifier" ? capturePath(node.init) : null;
-        if (source === null) return env;
-        return new Map(env).set(node.id.name, { source, thisDepth });
+        const names = patternNames(node.id);
+        const next = withoutShadowed(env, names);
+        if (node.id.type === "Identifier") {
+          const source = captureSource(node.init, env);
+          if (source !== null) next.set(node.id.name, { source, thisDepth });
+          return next;
+        }
+        if (node.id.type === "ObjectPattern") {
+          const base = memberPath(node.init);
+          if (base !== null) {
+            node.id.properties.forEach((prop) => {
+              if (prop.type !== "Property" || prop.value.type !== "Identifier") {
+                return;
+              }
+              const key = prop.key.type === "Identifier" ? prop.key.name : prop.key.value;
+              const source = `${base}.${key}`;
+              if (/generation$/i.test(source)) {
+                next.set(prop.value.name, { source, thisDepth });
+              }
+            });
+          }
+        }
+        return next;
       }
-      if (node.type === "FunctionDeclaration" || node.type === "FunctionExpression") {
-        const inner = new Map(env);
-        paramNames(node.params).forEach((name) => inner.delete(name));
-        walk(node.body, inner, thisDepth + 1);
+      if (node.type === "ExpressionStatement") {
+        const expr = node.expression;
+        walk(expr, env, thisDepth);
+        if (
+          expr.type === "AssignmentExpression" &&
+          expr.operator === "=" &&
+          expr.left.type === "Identifier"
+        ) {
+          const next = withoutShadowed(env, [expr.left.name]);
+          const source = captureSource(expr.right, env);
+          if (source !== null) {
+            next.set(expr.left.name, { source, thisDepth });
+          }
+          return next;
+        }
         return env;
       }
-      if (node.type === "ArrowFunctionExpression") {
-        const inner = new Map(env);
-        paramNames(node.params).forEach((name) => inner.delete(name));
-        walk(node.body, inner, thisDepth);
+      if (
+        node.type === "ForStatement" ||
+        node.type === "ForInStatement" ||
+        node.type === "ForOfStatement"
+      ) {
+        const inner = node.init ? walk(node.init, env, thisDepth) : env;
+        [node.test, node.update, node.right, node.body].forEach((child) => {
+          if (child) walk(child, inner, thisDepth);
+        });
+        return env;
+      }
+      if (
+        node.type === "FunctionDeclaration" ||
+        node.type === "FunctionExpression" ||
+        node.type === "ArrowFunctionExpression"
+      ) {
+        const names = node.params.flatMap((param) => patternNames(param));
+        const inner = withoutShadowed(env, names);
+        const depth = node.type === "ArrowFunctionExpression" ? thisDepth : thisDepth + 1;
+        node.params.forEach((param) => {
+          if (param.type === "AssignmentPattern") {
+            walk(param.right, inner, depth);
+          }
+        });
+        walk(node.body, inner, depth);
         return env;
       }
       if (node.type === "BinaryExpression") {
