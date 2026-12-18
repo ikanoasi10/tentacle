@@ -14,7 +14,7 @@ import {
   sanitizeName,
   writeRelaysOf,
 } from "./text";
-import { type NostrEvent } from "../types";
+import { type EventBody } from "../types";
 
 function openDatabase(): Promise<IDBDatabase | null> {
   return new Promise((resolve, reject) => {
@@ -41,7 +41,7 @@ export function normalizedRelayUrls(urls: string[]): string[] {
   return [...new Set(urls.map((u) => normalizeRelayUrl(u)).filter((u): u is string => !!u))];
 }
 
-export function relayListFromEvent(ev: NostrEvent, fetchedAt: number): StoredRelayList {
+export function relayListFromEvent(ev: EventBody, fetchedAt: number): StoredRelayList {
   return {
     pubkey: ev.pubkey,
     relays: normalizedRelayUrls(writeRelaysOf(ev)),
@@ -248,7 +248,7 @@ export class RelayListStore extends BaseStore {
     });
   }
 
-  put(ev: NostrEvent) {
+  put(ev: EventBody) {
     if (this.suspended) return;
     if (ev.kind !== 10002) return;
     if (isExpiredAt(ev, Date.now() / 1000)) return;
@@ -341,7 +341,7 @@ function parseProfileContent(content: string): ProfileContent | null {
   }
 }
 
-export function profileFromEvent(ev: NostrEvent, fetchedAt: number): StoredProfile | null {
+export function profileFromEvent(ev: EventBody, fetchedAt: number): StoredProfile | null {
   const parsed = parseProfileContent(ev.content);
   if (!parsed) return null;
   return {
@@ -415,7 +415,7 @@ export class ProfileStore extends BaseStore {
     });
   }
 
-  put(ev: NostrEvent) {
+  put(ev: EventBody) {
     if (this.suspended) return;
     if (isExpiredAt(ev, Date.now() / 1000)) return;
     const rec = profileFromEvent(ev, Date.now());

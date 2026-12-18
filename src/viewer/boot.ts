@@ -7,6 +7,7 @@ import {
   BOOT_SWAP_MS,
 } from "../constants";
 import { t } from "../core/i18n";
+import { cancelInterval, cancelTimeout, scheduleInterval, scheduleTimeout } from "../core/schedule";
 
 export interface BootScreen {
   finish(ready: Promise<unknown>): void;
@@ -39,11 +40,11 @@ export function startBootScreen(root: ShadowRoot, onHide: () => void = () => {})
     msg.textContent = t().loadingMessages[state.index];
     msg.classList.add("on");
   };
-  const messageTimer = window.setTimeout(() => {
+  const messageTimer = scheduleTimeout(() => {
     paint();
-    state.rotate = window.setInterval(() => {
+    state.rotate = scheduleInterval(() => {
       msg.classList.remove("on");
-      state.swapTimer = window.setTimeout(() => {
+      state.swapTimer = scheduleTimeout(() => {
         const rolled = Math.floor(Math.random() * t().loadingMessages.length);
         state.index = rolled === state.index ? (rolled + 1) % t().loadingMessages.length : rolled;
         paint();
@@ -51,10 +52,10 @@ export function startBootScreen(root: ShadowRoot, onHide: () => void = () => {})
     }, BOOT_ROTATE_MS);
   }, BOOT_MESSAGE_DELAY_MS);
   const clearTimers = () => {
-    window.clearTimeout(messageTimer);
-    window.clearInterval(state.rotate);
-    window.clearTimeout(state.swapTimer);
-    window.clearTimeout(maxTimer);
+    cancelTimeout(messageTimer);
+    cancelInterval(state.rotate);
+    cancelTimeout(state.swapTimer);
+    cancelTimeout(maxTimer);
   };
   const hide = () => {
     if (state.done) return;
@@ -62,9 +63,9 @@ export function startBootScreen(root: ShadowRoot, onHide: () => void = () => {})
     clearTimers();
     onHide();
     el.classList.add("done");
-    state.removeTimer = window.setTimeout(() => el.remove(), BOOT_FADE_MS);
+    state.removeTimer = scheduleTimeout(() => el.remove(), BOOT_FADE_MS);
   };
-  const maxTimer = window.setTimeout(hide, BOOT_MAX_MS);
+  const maxTimer = scheduleTimeout(hide, BOOT_MAX_MS);
   const finished = { done: false };
   const stopped = { done: false };
   return {
@@ -76,14 +77,14 @@ export function startBootScreen(root: ShadowRoot, onHide: () => void = () => {})
         .then(() => {
           if (stopped.done) return;
           const wait = Math.max(0, BOOT_MIN_MS - (performance.now() - started));
-          state.finishTimer = window.setTimeout(hide, wait);
+          state.finishTimer = scheduleTimeout(hide, wait);
         });
     },
     stop() {
       stopped.done = true;
       clearTimers();
-      window.clearTimeout(state.finishTimer);
-      window.clearTimeout(state.removeTimer);
+      cancelTimeout(state.finishTimer);
+      cancelTimeout(state.removeTimer);
     },
   };
 }

@@ -1,4 +1,5 @@
 import { PIXEL_SHIFT_MS } from "../constants";
+import { cancelInterval, scheduleInterval } from "../core/schedule";
 import { pixelShiftOffset } from "./stage";
 
 export class PixelShiftControl {
@@ -19,11 +20,11 @@ export class PixelShiftControl {
       });
     };
     apply();
-    this.timer = window.setInterval(apply, PIXEL_SHIFT_MS);
+    this.timer = scheduleInterval(apply, PIXEL_SHIFT_MS);
   }
 
   stop() {
-    window.clearInterval(this.timer ?? undefined);
+    cancelInterval(this.timer ?? undefined);
     this.timer = null;
   }
 }

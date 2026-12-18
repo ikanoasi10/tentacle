@@ -1,9 +1,10 @@
 import { CONTACTS_FALLBACK_MS } from "../constants";
 import type { PoolLike } from "../core/pool";
 import { fetchContactsViaLookup } from "../core/query";
+import { cancelTimeout, scheduleTimeout } from "../core/schedule";
 import { isNewerReplaceable, type RelayListStore } from "../core/stores";
 import { followeesOf, parsePubkey } from "../core/text";
-import type { NostrEvent } from "../types";
+import type { EventBody } from "../types";
 import { isFollowFeed, onRelays, type ViewerState } from "./state";
 
 export interface IdentityDeps {
@@ -23,9 +24,9 @@ interface Watermark {
 
 const NO_EVENT: Watermark = { createdAt: -1, id: "" };
 
-const watermarkOf = (ev: NostrEvent): Watermark => ({ createdAt: ev.created_at, id: ev.id });
+const watermarkOf = (ev: EventBody): Watermark => ({ createdAt: ev.created_at, id: ev.id });
 
-const isNewer = (ev: NostrEvent, mark: Watermark): boolean =>
+const isNewer = (ev: EventBody, mark: Watermark): boolean =>
   isNewerReplaceable(ev, { createdAt: mark.createdAt, eventId: mark.id });
 
 export class IdentityControl {
@@ -69,7 +70,7 @@ export class IdentityControl {
     this.applyFeed();
   }
 
-  applyRelayList(ev: NostrEvent) {
+  applyRelayList(ev: EventBody) {
     this.relayLists.put(ev);
     this.deps.onRelayList(ev.pubkey);
   }
@@ -98,8 +99,8 @@ export class IdentityControl {
       void this.contactsFromLookup(pk);
       return;
     }
-    window.clearTimeout(this.contacts.timer);
-    this.contacts.timer = window.setTimeout(() => {
+    cancelTimeout(this.contacts.timer);
+    this.contacts.timer = scheduleTimeout(() => {
       if (this.settings.pubkey === pk && this.contacts.seen.createdAt < 0)
         void this.contactsFromLookup(pk);
     }, CONTACTS_FALLBACK_MS);
@@ -124,11 +125,11 @@ export class IdentityControl {
     }
   }
 
-  applyContacts(ev: NostrEvent) {
+  applyContacts(ev: EventBody) {
     if (!this.settings.pubkey || ev.pubkey !== this.settings.pubkey) return;
     if (!isNewer(ev, this.contacts.seen)) return;
     this.contacts.seen = watermarkOf(ev);
-    window.clearTimeout(this.contacts.timer);
+    cancelTimeout(this.contacts.timer);
     const sweep = this.feedSweepPending;
     this.settings.followees = followeesOf(ev);
     if (isFollowFeed(this.settings)) {
@@ -149,11 +150,11 @@ export class IdentityControl {
   reset() {
     this.contactsGeneration++;
     this.resetContacts();
-    window.clearTimeout(this.contacts.timer);
+    cancelTimeout(this.contacts.timer);
   }
 
   stop() {
-    window.clearTimeout(this.contacts.timer);
+    cancelTimeout(this.contacts.timer);
     this.contactsGeneration++;
   }
 }

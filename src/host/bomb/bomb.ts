@@ -1,4 +1,5 @@
 import { CLEAR_DELAY_MS } from "../../constants";
+import { cancelTimeout, scheduleTimeout } from "../../core/schedule";
 import { bombButtonIcon, createBombControl } from "./bomb.view";
 
 interface BombDeps {
@@ -7,14 +8,13 @@ interface BombDeps {
 }
 
 export class BombControl {
-  private btn: HTMLButtonElement | null = null;
   private open = false;
   private timer: number | undefined;
 
   constructor(private deps: BombDeps) {}
 
   stop() {
-    window.clearTimeout(this.timer);
+    cancelTimeout(this.timer);
     this.timer = undefined;
   }
 
@@ -22,9 +22,8 @@ export class BombControl {
     const bar = this.deps.root.querySelector(".bombbar");
     if (!bar) return;
     const { pop, btn, armBtn, armWrap } = createBombControl();
-    this.btn = btn;
     const disarm = () => {
-      window.clearTimeout(this.timer);
+      cancelTimeout(this.timer);
       this.timer = undefined;
       armBtn.disabled = true;
       armBtn.classList.remove("armed");
@@ -34,7 +33,7 @@ export class BombControl {
       if (this.open) {
         btn.textContent = "×";
         disarm();
-        this.timer = window.setTimeout(() => {
+        this.timer = scheduleTimeout(() => {
           this.timer = undefined;
           armBtn.disabled = false;
           armBtn.classList.add("armed");

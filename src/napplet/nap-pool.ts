@@ -17,6 +17,7 @@ import {
   type PoolLike,
   type RelayStatus,
 } from "../core/pool";
+import { cancelTimeout, scheduleTimeout } from "../core/schedule";
 import { isNewerReplaceable } from "../core/stores";
 import { isExpiredAt, normalizeRelayUrl } from "../core/text";
 import type { NostrEvent } from "../types";
@@ -44,7 +45,7 @@ export class NapPool implements PoolLike {
   private known = new Set<string>();
   private own = new Map<string, string>();
   private wantedProfiles = new Set<string>();
-  private profileSettleTimers = new Set<ReturnType<typeof setTimeout>>();
+  private profileSettleTimers = new Set<number>();
   private generation = 0;
   private reactionTargets: string[] = [];
   private reactionSub: NappletOutboxSubscription | null = null;
@@ -84,7 +85,7 @@ export class NapPool implements PoolLike {
     this.since = Math.floor(Date.now() / 1000);
     this.sub?.close();
     this.sub = null;
-    clearTimeout(this.reactionTimer);
+    cancelTimeout(this.reactionTimer);
     this.reactionSub?.close();
     this.reactionSub = null;
   }
@@ -139,14 +140,14 @@ export class NapPool implements PoolLike {
           this.onProfileSettled(chunk);
         };
         const deadline = new Promise<void>((resolve) => {
-          const timer = setTimeout(() => {
+          const timer = scheduleTimeout(() => {
             this.profileSettleTimers.delete(timer);
             settle();
             resolve();
           }, PROFILE_SETTLED_TIMEOUT_MS);
           this.profileSettleTimers.add(timer);
           settleState.clearDeadline = () => {
-            clearTimeout(timer);
+            cancelTimeout(timer);
             this.profileSettleTimers.delete(timer);
           };
         });
@@ -195,7 +196,7 @@ export class NapPool implements PoolLike {
   }
 
   private clearProfileSettleTimers(): void {
-    this.profileSettleTimers.forEach((timer) => clearTimeout(timer));
+    this.profileSettleTimers.forEach((timer) => cancelTimeout(timer));
     this.profileSettleTimers.clear();
   }
 
@@ -211,8 +212,11 @@ export class NapPool implements PoolLike {
   }
 
   private scheduleReactions(): void {
-    clearTimeout(this.reactionTimer);
-    this.reactionTimer = setTimeout(() => this.subscribeReactions(), REACTION_TARGET_DEBOUNCE_MS);
+    cancelTimeout(this.reactionTimer);
+    this.reactionTimer = scheduleTimeout(
+      () => this.subscribeReactions(),
+      REACTION_TARGET_DEBOUNCE_MS,
+    );
   }
 
   private subscribeReactions(): void {

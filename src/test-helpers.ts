@@ -1,6 +1,8 @@
+import { scheduleTimeout } from "./core/schedule";
 import { vi } from "vitest";
 
-export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+export const sleep = (ms: number): Promise<void> =>
+  new Promise<void>((r) => scheduleTimeout(() => r(), ms));
 
 export const flush = (): Promise<void> => sleep(0);
 

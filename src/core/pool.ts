@@ -26,6 +26,7 @@ import { fetchMaxSubscriptions, subAllowances, type SubNeeds } from "./relay-inf
 import { isExpiredAt } from "./text";
 import { sharedVerified } from "./verified";
 import { type NostrEvent } from "../types";
+import { cancelTimeout, scheduleTimeout } from "./schedule";
 
 export type RelayStatus = "connecting" | "open" | "closed" | "error";
 
@@ -71,7 +72,7 @@ class RelayConnection {
       return;
     }
     this.ws = ws;
-    this.connectTimer = window.setTimeout(() => {
+    this.connectTimer = scheduleTimeout(() => {
       if (this.ws !== ws) return;
       this.ws = null;
       try {
@@ -83,13 +84,13 @@ class RelayConnection {
     }, CONNECT_TIMEOUT_MS);
     ws.onopen = () => {
       if (this.ws !== ws) return;
-      window.clearTimeout(this.connectTimer);
+      cancelTimeout(this.connectTimer);
       this.setStatus("open");
       this.retryCount = 0;
       this.mainAttempts = 0;
       this.auxAttempts = 0;
       this.authResub = false;
-      window.clearTimeout(this.resubTimer);
+      cancelTimeout(this.resubTimer);
       this.sendMainReq();
       this.pool.sendProfileSubs(this);
       this.pool.sendReactionReq(this);
@@ -103,7 +104,7 @@ class RelayConnection {
     };
     ws.onclose = () => {
       if (this.ws !== ws) return;
-      window.clearTimeout(this.connectTimer);
+      cancelTimeout(this.connectTimer);
       this.ws = null;
       this.setStatus("closed");
       this.pool.connClosed(this);
@@ -128,9 +129,9 @@ class RelayConnection {
 
   close() {
     this.closedByUs = true;
-    window.clearTimeout(this.retry);
-    window.clearTimeout(this.connectTimer);
-    window.clearTimeout(this.resubTimer);
+    cancelTimeout(this.retry);
+    cancelTimeout(this.connectTimer);
+    cancelTimeout(this.resubTimer);
     const ws = this.ws;
     this.ws = null;
     try {
@@ -157,15 +158,15 @@ class RelayConnection {
   }
 
   scheduleResubscribe(delay: number) {
-    window.clearTimeout(this.resubTimer);
-    this.resubTimer = window.setTimeout(() => {
+    cancelTimeout(this.resubTimer);
+    this.resubTimer = scheduleTimeout(() => {
       this.authResub = false;
       this.sendMainReq();
     }, delay);
   }
 
   resubscribeNow() {
-    window.clearTimeout(this.resubTimer);
+    cancelTimeout(this.resubTimer);
     this.authResub = false;
     this.sendMainReq();
   }
@@ -177,10 +178,10 @@ class RelayConnection {
   }
 
   private scheduleRetry() {
-    window.clearTimeout(this.retry);
+    cancelTimeout(this.retry);
     const delay = reconnectDelay(this.retryCount, Math.random());
     this.retryCount++;
-    this.retry = window.setTimeout(() => this.connect(), delay);
+    this.retry = scheduleTimeout(() => this.connect(), delay);
   }
 
   private onMessage(data: string) {
@@ -504,8 +505,8 @@ export class RelayPool implements PoolLike {
     const now = Date.now();
     this.profilePendingSince ??= now;
     const remaining = PROFILE_FLUSH_MAX_WAIT_MS - (now - this.profilePendingSince);
-    window.clearTimeout(this.profileTimer);
-    this.profileTimer = window.setTimeout(
+    cancelTimeout(this.profileTimer);
+    this.profileTimer = scheduleTimeout(
       () => {
         this.profilePendingSince = undefined;
         this.connections.forEach((conn) => this.sendProfileSubs(conn));
@@ -623,8 +624,8 @@ export class RelayPool implements PoolLike {
     // With no open connection there is nothing to re-issue to: the next
     // open sends the current plan, so a timer would only duplicate it.
     if (![...this.connections.values()].some((conn) => conn.status === "open")) return;
-    window.clearTimeout(this.feedTimer);
-    this.feedTimer = window.setTimeout(() => {
+    cancelTimeout(this.feedTimer);
+    this.feedTimer = scheduleTimeout(() => {
       this.connections.forEach((conn) => conn.sendMainReq());
     }, FEED_APPLY_DELAY_MS);
   }
@@ -657,7 +658,7 @@ export class RelayPool implements PoolLike {
       conn.auxAttempts++;
       if (subId === "tentacle-react") conn.reactionIssued = false;
       else conn.contactsIssued = false;
-      window.setTimeout(() => {
+      scheduleTimeout(() => {
         if (subId === "tentacle-react") this.sendReactionReq(conn);
         else this.flushContacts(conn);
       }, resubDelayMs(conn.auxAttempts));
@@ -678,7 +679,7 @@ export class RelayPool implements PoolLike {
   connClosed(conn: RelayConnection) {
     this.profileSubs.delete(conn);
     if (![...this.connections.values()].some((c) => c.status === "open")) {
-      window.clearTimeout(this.profileSettleTimer);
+      cancelTimeout(this.profileSettleTimer);
       this.profileSettleTimer = undefined;
       [...this.profilePending.keys()].forEach((pk) => this.profilePending.set(pk, undefined));
     }
@@ -686,14 +687,14 @@ export class RelayPool implements PoolLike {
   }
 
   private scheduleProfileSettleDeadline() {
-    window.clearTimeout(this.profileSettleTimer);
+    cancelTimeout(this.profileSettleTimer);
     this.profileSettleTimer = undefined;
     const ats = [...this.profilePending.values()]
       .filter((pending) => pending !== undefined)
       .map((pending) => pending.at);
     if (ats.length === 0) return;
     const delay = Math.min(...ats) + PROFILE_SETTLED_TIMEOUT_MS - Date.now();
-    this.profileSettleTimer = window.setTimeout(
+    this.profileSettleTimer = scheduleTimeout(
       () => this.expireProfilePending(),
       Math.max(0, delay),
     );
@@ -736,7 +737,7 @@ export class RelayPool implements PoolLike {
     this.invalidatePlans();
     this.contactsAuthor = null;
     this.connections.forEach((conn) => this.flushContacts(conn));
-    window.clearTimeout(this.profileSettleTimer);
+    cancelTimeout(this.profileSettleTimer);
     this.profileSettleTimer = undefined;
     [...this.profilePending.keys()].forEach((pk) => this.profilePending.set(pk, undefined));
     this.scheduleProfileSubs();
@@ -760,8 +761,8 @@ export class RelayPool implements PoolLike {
 
   private scheduleReactionReqs() {
     if (![...this.connections.values()].some((conn) => conn.status === "open")) return;
-    window.clearTimeout(this.reactionTimer);
-    this.reactionTimer = window.setTimeout(() => {
+    cancelTimeout(this.reactionTimer);
+    this.reactionTimer = scheduleTimeout(() => {
       this.connections.forEach((conn) => this.sendReactionReq(conn));
     }, REACTION_TARGET_DEBOUNCE_MS);
   }

@@ -9,7 +9,8 @@ import {
   TOMBSTONE_CAP,
 } from "../constants";
 import { holdMsForLength, readableLength } from "./text";
-import { type NostrEvent, type ShowItem } from "../types";
+import { type EventBody, type ShowItem } from "../types";
+import { cancelTimeout, scheduleTimeout } from "./schedule";
 
 export function staleLimitMs(item: ShowItem, windowMs: number): number {
   const ownLifetime =
@@ -21,7 +22,7 @@ export function staleLimitMs(item: ShowItem, windowMs: number): number {
 export class Aggregator {
   private pending = new Map<
     string,
-    { event: NostrEvent; deliveredBy: Set<string>; timer: number; staleOk: boolean }
+    { event: EventBody; deliveredBy: Set<string>; timer: number; staleOk: boolean }
   >();
   private queue: { item: ShowItem; staleOk: boolean }[] = [];
   private queued = new Map<string, ShowItem>();
@@ -40,7 +41,7 @@ export class Aggregator {
 
   constructor(private windowMs = AGGREGATION_WINDOW_MS) {}
 
-  push(ev: NostrEvent, relay: string, staleOk = false) {
+  push(ev: EventBody, relay: string, staleOk = false) {
     const tomb = this.tombstones.get(ev.id);
     if (tomb !== undefined) {
       if (tomb === ev.pubkey) return;
@@ -64,13 +65,13 @@ export class Aggregator {
     const entry = {
       event: ev,
       deliveredBy: new Set<string>([relay]),
-      timer: window.setTimeout(() => this.release(ev.id), this.windowMs),
+      timer: scheduleTimeout(() => this.release(ev.id), this.windowMs),
       staleOk,
     };
     this.pending.set(ev.id, entry);
   }
 
-  replay(ev: NostrEvent, relays: string[]): boolean {
+  replay(ev: EventBody, relays: string[]): boolean {
     if (relays.length === 0) return false;
     if (this.tombstones.get(ev.id) === ev.pubkey) return false;
     const queued = this.queue.find((entry) => entry.item.event.id === ev.id);
@@ -128,7 +129,7 @@ export class Aggregator {
     const entry = this.pending.get(id);
     if (entry) {
       if (entry.event.pubkey !== pubkey) return false;
-      window.clearTimeout(entry.timer);
+      cancelTimeout(entry.timer);
       this.pending.delete(id);
       this.addTombstone(id, pubkey);
       this.onDrop(id);
@@ -164,7 +165,7 @@ export class Aggregator {
     this.pending.forEach((entry, id) => {
       entry.deliveredBy.delete(url);
       if (entry.deliveredBy.size === 0) {
-        window.clearTimeout(entry.timer);
+        cancelTimeout(entry.timer);
         this.pending.delete(id);
         dropped.push(id);
       }
@@ -183,7 +184,7 @@ export class Aggregator {
     const dropped = [
       ...new Set([...this.pending.keys(), ...this.queue.map((entry) => entry.item.event.id)]),
     ];
-    this.pending.forEach((entry) => window.clearTimeout(entry.timer));
+    this.pending.forEach((entry) => cancelTimeout(entry.timer));
     this.pending.clear();
     this.queue = [];
     this.queued.clear();

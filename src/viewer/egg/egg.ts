@@ -1,5 +1,11 @@
 import { EGG_FADE_MS, EGG_MESSAGE_MS } from "../../constants";
 import { t } from "../../core/i18n";
+import {
+  cancelInterval,
+  cancelTimeout,
+  scheduleInterval,
+  scheduleTimeout,
+} from "../../core/schedule";
 
 interface EggDeps {
   hint: () => HTMLElement | null;
@@ -17,7 +23,7 @@ export class EggControl {
   start() {
     if (!this.on || this.timer !== null) return;
     this.rotate(true);
-    this.timer = window.setInterval(() => this.rotate(), EGG_MESSAGE_MS);
+    this.timer = scheduleInterval(() => this.rotate(), EGG_MESSAGE_MS);
   }
 
   stop() {
@@ -25,9 +31,9 @@ export class EggControl {
   }
 
   private stopTimers() {
-    window.clearInterval(this.timer ?? undefined);
+    cancelInterval(this.timer ?? undefined);
     this.timer = null;
-    window.clearTimeout(this.swapTimer ?? undefined);
+    cancelTimeout(this.swapTimer ?? undefined);
     this.swapTimer = null;
   }
 
@@ -55,7 +61,7 @@ export class EggControl {
       return;
     }
     hint.classList.add("fading");
-    this.swapTimer = window.setTimeout(() => {
+    this.swapTimer = scheduleTimeout(() => {
       this.swapTimer = null;
       hint.textContent = msgs[next];
       hint.classList.remove("fading");

@@ -11,6 +11,7 @@ import { sharedVerified } from "./verified";
 import { isNewerReplaceable, normalizedRelayUrls } from "./stores";
 import { isExpiredAt, isLocalRelayUrl, writeRelaysOf } from "./text";
 import { type NostrEvent } from "../types";
+import { cancelTimeout, scheduleTimeout } from "./schedule";
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
 
 async function fetchLatestViaLookup(
@@ -98,7 +99,7 @@ export function oneShotQueryResult(
     const finish = (ok: boolean, failure?: OneShotFailure) => {
       if (state.done) return;
       state.done = true;
-      window.clearTimeout(state.timer);
+      cancelTimeout(state.timer);
       signal?.removeEventListener("abort", onAbort);
       try {
         ws.close();
@@ -107,10 +108,7 @@ export function oneShotQueryResult(
     };
     const onAbort = () => finish(false, "aborted");
     signal?.addEventListener("abort", onAbort);
-    state.timer = window.setTimeout(
-      () => finish(false, state.auth ? "auth" : "timeout"),
-      timeoutMs,
-    );
+    state.timer = scheduleTimeout(() => finish(false, state.auth ? "auth" : "timeout"), timeoutMs);
     const sendReq = () => {
       try {
         ws.send(JSON.stringify(["REQ", "tentacle-oneshot", filter]));

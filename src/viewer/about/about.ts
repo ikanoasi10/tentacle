@@ -8,6 +8,7 @@ import {
   EXIT_SHRINK_MS,
   PACKET_MS,
 } from "../../constants";
+import { cancelTimeout, scheduleTimeout } from "../../core/schedule";
 import { withTooltip } from "../../ui/tooltip.view";
 import { aboutIcon, createAboutCard, createLicensesPanel } from "./about.view";
 import type { HostLicense } from "../runtime";
@@ -43,7 +44,7 @@ export class AboutControl {
   ) {}
 
   private later(fn: () => void, ms: number) {
-    const id = window.setTimeout(() => {
+    const id = scheduleTimeout(() => {
       this.timers.delete(id);
       fn();
     }, ms);
@@ -51,7 +52,7 @@ export class AboutControl {
   }
 
   stop() {
-    this.timers.forEach((id) => window.clearTimeout(id));
+    this.timers.forEach((id) => cancelTimeout(id));
     this.timers.clear();
     window.removeEventListener("resize", this.onResize);
     this.root.removeEventListener("pointerdown", this.onOutside);

@@ -282,7 +282,7 @@ describe("localSettingsStore", () => {
     expect(stored()).not.toHaveProperty("pubkey");
     expect(load().relays).toEqual([{ url: "wss://a.example.com", on: true }]);
     expect(load().feed).toBe("buzz");
-    localSettingsStore.clear();
+    void localSettingsStore.clear();
     expect(localStorage.getItem(SETTINGS_KEY)).toBeNull();
     expect(load()).toEqual({ relays: [], positions: {} });
   });
@@ -318,8 +318,8 @@ describe("localSettingsStore", () => {
       throw new Error("quota");
     });
     try {
-      fresh.localSettingsStore.load();
-      fresh.localSettingsStore.load();
+      void fresh.localSettingsStore.load();
+      void fresh.localSettingsStore.load();
       expect(warn).toHaveBeenCalledTimes(1);
     } finally {
       warn.mockRestore();

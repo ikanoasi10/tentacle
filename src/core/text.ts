@@ -10,7 +10,7 @@ import {
   URL_HOST_MAX_CHARS,
 } from "../constants";
 import { decode, npubEncode } from "nostr-tools/nip19";
-import { type NostrEvent } from "../types";
+import { type EventBody } from "../types";
 
 function segmentLength(
   seg: Segment,
@@ -249,15 +249,15 @@ export function splitBodyText(
 
 // allow-comment
 // Lookup relays are only ever asked for a relay list; they don't become read relays.
-export function readRelaysOf(ev: NostrEvent): string[] {
+export function readRelaysOf(ev: EventBody): string[] {
   return relaysOfKind(ev, "read");
 }
 
-export function writeRelaysOf(ev: NostrEvent): string[] {
+export function writeRelaysOf(ev: EventBody): string[] {
   return relaysOfKind(ev, "write");
 }
 
-function relaysOfKind(ev: NostrEvent, kind: "read" | "write"): string[] {
+function relaysOfKind(ev: EventBody, kind: "read" | "write"): string[] {
   const urls = ev.tags
     .filter((t) => t[0] === "r" && !!t[1] && (!t[2] || t[2] === kind))
     .map((t) => t[1].trim())
@@ -265,7 +265,7 @@ function relaysOfKind(ev: NostrEvent, kind: "read" | "write"): string[] {
   return [...new Set(urls)];
 }
 
-export function expirationAt(ev: NostrEvent): number | undefined {
+export function expirationAt(ev: EventBody): number | undefined {
   if (!Array.isArray(ev.tags)) return undefined;
   return ev.tags.reduce<number | undefined>((earliest, t) => {
     if (
@@ -280,12 +280,12 @@ export function expirationAt(ev: NostrEvent): number | undefined {
   }, undefined);
 }
 
-export function isExpiredAt(ev: NostrEvent, nowSec: number): boolean {
+export function isExpiredAt(ev: EventBody, nowSec: number): boolean {
   const at = expirationAt(ev);
   return at !== undefined && at <= nowSec;
 }
 
-export function contentWarning(ev: NostrEvent): string | null {
+export function contentWarning(ev: EventBody): string | null {
   const tag = ev.tags.find((t) => t[0] === "content-warning");
   if (!tag) return null;
   return tag[1] ?? "";
@@ -378,7 +378,7 @@ const TAG_RE = /#\[(\d+)\]/g;
 const EMOJI_RE = /:([A-Za-z0-9_-]+):/g;
 const URL_RE = /https?:\/\/[^\s。、！？：；・…〜｜「」『』【】（）"<>`]+/gi;
 
-export function followeesOf(ev: NostrEvent): string[] {
+export function followeesOf(ev: EventBody): string[] {
   const pks = ev.tags
     .filter((t) => t[0] === "p" && /^[0-9a-f]{64}$/.test(t[1] ?? ""))
     .map((t) => t[1]);

@@ -7,6 +7,7 @@ import "@ui-sdk/web/tooltip";
 import { ARMED_IMPORT_TIMEOUT_MS, BOOT_FADE_MS, BOOT_MAX_MS, SETTINGS_KEY } from "../constants";
 import { locale, resolveLocale, setLocale } from "../core/i18n";
 import type { RelayStatus } from "../core/pool";
+import { cancelTimeout, scheduleTimeout } from "../core/schedule";
 import { PixelShiftControl } from "../viewer/pixel-shift";
 import { parsePubkey } from "../core/text";
 import { toolbarRelayIcon } from "../viewer/nodes/nodes.view";
@@ -190,14 +191,14 @@ export class TentacleHost extends HTMLElement {
     this.importPromise = null;
     this.setImportBusy(false);
     this.pixelShift.stop();
-    window.clearTimeout(this.bootTimer);
+    cancelTimeout(this.bootTimer);
     this.bootTimer = undefined;
     this.langObs?.disconnect();
     this.langObs = null;
     this.theme?.stop();
     this.bomb?.stop();
     this.empty?.stop();
-    window.clearTimeout(this.importTimer);
+    cancelTimeout(this.importTimer);
     window.removeEventListener("storage", this.onStorage);
     this.clearChannel?.close();
     this.clearChannel = null;
@@ -247,8 +248,8 @@ export class TentacleHost extends HTMLElement {
     this.applyAll();
     this.wireViewer();
     this.root.insertBefore(viewer, this.root.querySelector(".hoststage"));
-    window.clearTimeout(this.bootTimer);
-    this.bootTimer = window.setTimeout(() => this.clearBooting(), BOOT_MAX_MS + BOOT_FADE_MS);
+    cancelTimeout(this.bootTimer);
+    this.bootTimer = scheduleTimeout(() => this.clearBooting(), BOOT_MAX_MS + BOOT_FADE_MS);
     this.renderChrome();
   }
 
@@ -349,7 +350,7 @@ export class TentacleHost extends HTMLElement {
   }
 
   private clearBooting() {
-    window.clearTimeout(this.bootTimer);
+    cancelTimeout(this.bootTimer);
     this.bootTimer = undefined;
     this.root.querySelector(".hoststage")?.classList.remove("booting");
   }
@@ -463,7 +464,7 @@ export class TentacleHost extends HTMLElement {
     this.empty?.update();
     if (pk && this.pendingImport) {
       this.pendingImport = false;
-      window.clearTimeout(this.importTimer);
+      cancelTimeout(this.importTimer);
       void this.importRelays();
     }
   }
@@ -474,8 +475,8 @@ export class TentacleHost extends HTMLElement {
       return;
     }
     this.pendingImport = true;
-    window.clearTimeout(this.importTimer);
-    this.importTimer = window.setTimeout(() => {
+    cancelTimeout(this.importTimer);
+    this.importTimer = scheduleTimeout(() => {
       this.pendingImport = false;
     }, ARMED_IMPORT_TIMEOUT_MS);
     this.config.login?.launch();
@@ -550,7 +551,7 @@ export class TentacleHost extends HTMLElement {
     this.setImportBusy(false);
     this.clearing = true;
     this.pendingImport = false;
-    window.clearTimeout(this.importTimer);
+    cancelTimeout(this.importTimer);
     try {
       if (!external) {
         try {
