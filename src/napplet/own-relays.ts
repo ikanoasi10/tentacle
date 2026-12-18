@@ -4,11 +4,16 @@ import { isExpiredAt, isLocalRelayUrl, normalizeRelayUrl, readRelaysOf } from ".
 import type { EventBody } from "../types";
 import type { NappletOutbox } from "./types";
 
+export interface OwnReadRelays {
+  urls: string[];
+  event: EventBody;
+}
+
 export async function fetchOwnReadRelays(
   outbox: NappletOutbox | undefined,
   pubkey: string,
-): Promise<string[]> {
-  if (!outbox) return [];
+): Promise<OwnReadRelays | null> {
+  if (!outbox) return null;
   try {
     const result = await outbox.query([{ kinds: [KIND_RELAY_LIST], authors: [pubkey], limit: 1 }], {
       authors: [pubkey],
@@ -28,15 +33,18 @@ export async function fetchOwnReadRelays(
         ? event
         : best;
     }, null);
-    if (!latest) return [];
-    return [
-      ...new Set(
-        readRelaysOf(latest)
-          .map((url) => normalizeRelayUrl(url))
-          .filter((url): url is string => url !== null && !isLocalRelayUrl(url)),
-      ),
-    ];
+    if (!latest) return null;
+    return {
+      urls: [
+        ...new Set(
+          readRelaysOf(latest)
+            .map((url) => normalizeRelayUrl(url))
+            .filter((url): url is string => url !== null && !isLocalRelayUrl(url)),
+        ),
+      ],
+      event: latest,
+    };
   } catch {
-    return [];
+    return null;
   }
 }

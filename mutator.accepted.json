@@ -768,11 +768,11 @@
     "where": "src/core/relay-info.ts:52:5 { return undefined; } -> {}"
   },
   "1pf1h6vwmgx": {
-    "reason": "querying an undefined outbox throws inside the try and the catch returns the same empty list",
-    "where": "src/napplet/own-relays.ts:11:7 !outbox -> false"
+    "reason": "querying an undefined outbox throws inside the try and the catch returns the same null",
+    "where": "src/napplet/own-relays.ts:16:7 !outbox -> false"
   },
   "qzp2iwkl0c": {
-    "reason": "falling through with no latest list throws inside the try and the catch returns the same empty list",
-    "where": "src/napplet/own-relays.ts:31:9 !latest -> false"
+    "reason": "falling through with no latest list throws inside the try and the catch returns the same null",
+    "where": "src/napplet/own-relays.ts:36:9 !latest -> false"
   }
 }
