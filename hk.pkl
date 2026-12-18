@@ -1,18 +1,35 @@
 amends "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Config.pkl"
 
-local linters = new Mapping {
+local full = new Mapping {
     ["check"] {
         check = "mise run check"
         fix = "mise run fix"
     }
     ["test"] {
+        depends = List("check")
         check = "mise run test"
     }
 }
 
-steps = linters
-
 hooks {
+    ["pre-commit"] {
+        steps {
+            ["check"] {
+                glob = List("**/*.ts", "**/*.js", "**/*.mjs", "**/*.json", "**/*.html", "**/*.css", "**/*.md", "**/*.yml", "**/*.yaml", "**/*.toml")
+                check = "./node_modules/.bin/vp check --no-error-on-unmatched-pattern {{files}}"
+                fix = "./node_modules/.bin/vp check --fix --no-error-on-unmatched-pattern {{files}}"
+            }
+        }
+    }
+    ["pre-push"] {
+        steps = full
+    }
+    ["check"] {
+        steps = full
+    }
+    ["fix"] {
+        steps = full
+    }
     ["commit-msg"] {
         steps {
             ["commit-msg"] {

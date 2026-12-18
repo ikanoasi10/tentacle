@@ -4,19 +4,26 @@ on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
 
-permissions:
-  pull-requests: read
+permissions: {}
 
 jobs:
   pr-title:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      # No checkout: keep this pattern in sync with mise-tasks/commit-msg.
       - name: Validate the pull request title
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
-          tmp="$(mktemp)"
-          trap 'rm -f "$tmp"' EXIT
-          printf %s "$PR_TITLE" > "$tmp"
-          ./mise-tasks/commit-msg "$tmp"
+          len="$(printf %s "$PR_TITLE" | LC_ALL=C.UTF-8 wc -m | tr -d ' ')"
+          if [ "$len" -gt 72 ]; then
+            echo "pr-title: title is ${len} chars (max 72)" >&2
+            exit 1
+          fi
+          pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?: .+'
+          if ! printf %s "$PR_TITLE" | grep -Eq "$pattern"; then
+            echo "pr-title: not a Conventional Commit: ${PR_TITLE}" >&2
+            echo "  expected: type(scope)?: description" >&2
+            exit 1
+          fi
+          echo "pr-title: OK (${len} chars)"
