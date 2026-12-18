@@ -35,7 +35,7 @@ export interface HostConfig {
   settingsStore: SettingsStore;
   initialSettings?: Settings | ((el: TentacleHost) => Settings);
   persistInitialSettings?: boolean | (() => boolean);
-  afterInitialSettingsSave?: () => void;
+  afterInitialSettingsSave?: (saved: boolean) => void;
   hasStorage: boolean;
   relayListOnly?: boolean;
   buzzEnabled?: boolean;
@@ -120,9 +120,9 @@ export class TentacleHost extends HTMLElement {
     });
   }
 
-  private save() {
-    if (!this.live && !this.clearing && !this.loading) return;
-    this.config.settingsStore.save(this.settings);
+  private save(): boolean {
+    if (!this.live && !this.clearing && !this.loading) return false;
+    return this.config.settingsStore.save(this.settings) !== false;
   }
 
   private get showLogin(): boolean {
@@ -166,11 +166,10 @@ export class TentacleHost extends HTMLElement {
       typeof this.config.persistInitialSettings === "function"
         ? this.config.persistInitialSettings()
         : this.config.persistInitialSettings;
-    if (this.settings.legacyPubkey) {
-      delete this.settings.legacyPubkey;
-      this.save();
-    } else if (persistInitial) this.save();
-    this.config.afterInitialSettingsSave?.();
+    const legacy = !!this.settings.legacyPubkey;
+    if (legacy) delete this.settings.legacyPubkey;
+    const savedInitial = legacy || persistInitial ? this.save() : true;
+    this.config.afterInitialSettingsSave?.(savedInitial);
     this.loading = false;
     setLocale(resolveLocale(this));
     this.render();

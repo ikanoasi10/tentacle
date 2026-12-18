@@ -101,7 +101,7 @@ export function serializeSettings(settings: Settings): string {
 
 export interface SettingsStore {
   load: () => Promise<Settings> | Settings;
-  save: (settings: Settings) => void;
+  save: (settings: Settings) => boolean | void;
   clear: () => Promise<void> | void;
 }
 
@@ -133,8 +133,10 @@ export const localSettingsStore: SettingsStore = {
   save(settings) {
     try {
       localStorage.setItem(SETTINGS_KEY, serializeSettings(settings));
+      return true;
     } catch (error) {
       console.warn("tentacle-viewer: failed to save settings", error);
+      return false;
     }
   },
   clear() {

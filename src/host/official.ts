@@ -16,13 +16,13 @@ interface Nip07 {
 
 export function defineOfficialHost(tag = "tentacle-host"): void {
   const search = window.location.search;
-  const importState = { pending: true, changed: false, recognized: false };
+  const importState = { pending: true, needsSave: false, recognized: false };
   const initialSettings = (el: HTMLElement) => {
     const settings = localSettingsStore.load();
     if (!importState.pending) return settings;
     importState.pending = false;
-    const imported = applyQueryImport(search, settings);
-    importState.changed = imported.changed;
+    const imported = applyQueryImport(search, settings, window.location.protocol === "https:");
+    importState.needsSave = imported.changed;
     importState.recognized = imported.recognized;
     if (imported.invalid.length > 0)
       console.warn(
@@ -45,13 +45,11 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
     {
       settingsStore: localSettingsStore,
       initialSettings,
-      persistInitialSettings: () => {
-        const changed = importState.changed;
-        importState.changed = false;
-        return changed;
-      },
-      afterInitialSettingsSave: () => {
+      persistInitialSettings: () => importState.needsSave,
+      afterInitialSettingsSave: (saved) => {
         if (!importState.recognized) return;
+        if (importState.needsSave && !saved) return;
+        importState.needsSave = false;
         importState.recognized = false;
         try {
           window.history.replaceState(

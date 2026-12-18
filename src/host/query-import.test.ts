@@ -125,6 +125,21 @@ describe("applyQueryImport", () => {
     expect(localOnly.settings.relays).toEqual(base().relays);
   });
 
+  it("excludes ws relays only on a secure page", () => {
+    const search = "?relays=ws%3A%2F%2Fplain.example.com+wss%3A%2F%2Fsecure.example.com";
+    expect(applyQueryImport(search, base()).settings.relays).toEqual([
+      { url: "ws://plain.example.com", on: true },
+      { url: "wss://secure.example.com", on: true },
+    ]);
+    expect(applyQueryImport(search, base(), true).settings.relays).toEqual([
+      { url: "wss://secure.example.com", on: true },
+    ]);
+    const plainOnly = applyQueryImport("?relays=ws%3A%2F%2Fplain.example.com", base(), true);
+    expect(plainOnly.invalid).toEqual(["relays"]);
+    expect(plainOnly.changed).toBe(false);
+    expect(plainOnly.settings.relays).toEqual(base().relays);
+  });
+
   it("caps imported relays", () => {
     const urls = Array.from(
       { length: QUERY_RELAY_LIMIT + 3 },

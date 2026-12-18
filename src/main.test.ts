@@ -257,4 +257,30 @@ describe("official page query import", () => {
       replaceSpy.mockRestore();
     }
   });
+  it("keeps recognized parameters in the URL when saving the import fails", async () => {
+    localStorage.clear();
+    window.history.replaceState(null, "", "/?theme=dark&other=1");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const setItem = Storage.prototype.setItem;
+    const setSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === "tentacle-settings") throw new Error("quota");
+      return setItem.call(this, key, value);
+    });
+    try {
+      document.body.innerHTML = "<tentacle-host-query3></tentacle-host-query3>";
+      defineOfficialHost("tentacle-host-query3");
+      await settle();
+      const el = document.querySelector("tentacle-host-query3") as HTMLElement;
+      const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+      expect(viewer.getAttribute("theme")).toBe("dark");
+      expect(window.location.search).toBe("?theme=dark&other=1");
+    } finally {
+      setSpy.mockRestore();
+      warn.mockRestore();
+    }
+  });
 });

@@ -18,10 +18,12 @@ export interface QueryImport {
   invalid: string[];
 }
 
-function parseQueryRelays(values: string[]): Settings["relays"] | null {
+function parseQueryRelays(values: string[], securePage: boolean): Settings["relays"] | null {
   const relays = parseRelaysAttribute(values.join(" "));
   if (relays === null || relays.length === 0) return relays;
-  const kept = relays.filter((relay) => !isLocalRelayUrl(relay.url));
+  const kept = relays.filter(
+    (relay) => !isLocalRelayUrl(relay.url) && !(securePage && relay.url.startsWith("ws://")),
+  );
   return kept.length === 0 ? null : kept.slice(0, QUERY_RELAY_LIMIT);
 }
 
@@ -38,7 +40,11 @@ function parseQueryLang(value: string): string | null | undefined {
   return /^[A-Za-z]{1,8}([_-][A-Za-z0-9]+)*$/.test(trimmed) ? trimmed : undefined;
 }
 
-export function applyQueryImport(search: string, settings: Settings): QueryImport {
+export function applyQueryImport(
+  search: string,
+  settings: Settings,
+  securePage = false,
+): QueryImport {
   const params = new URLSearchParams(search);
   const recognized = QUERY_KEYS.some((key) => params.has(key));
   const invalid: string[] = [];
@@ -49,7 +55,7 @@ export function applyQueryImport(search: string, settings: Settings): QueryImpor
 
   const relayValues = params.getAll("relays");
   if (relayValues.length > 0) {
-    const relays = parseQueryRelays(relayValues);
+    const relays = parseQueryRelays(relayValues, securePage);
     if (relays === null) invalid.push("relays");
     else {
       next.relays = relays;
