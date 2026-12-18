@@ -1,10 +1,13 @@
 import { init, launch, logout } from "nostr-login";
 import { BOOT_AUTH_WAIT_MS, DISPOSABLE_LOGOUT_EXPIRY_MS } from "../constants";
+import { locale } from "../core/i18n";
 import { cancelTimeout, scheduleTimeout } from "../core/schedule";
 import { parsePubkey } from "../core/text";
 import { browserRuntime } from "../viewer/runtime";
-import { licenses } from "./licenses.generated";
 import { defineHost, hostInternal, type TentacleHost } from "./host";
+import { licenses } from "./licenses.generated";
+import { closeLoginChooser, openLoginChooser } from "./login-chooser";
+import { destroyNosskey, loginWithNosskey, releaseNosskey } from "./nosskey";
 import { applyQueryImport, stripQueryImport, stripQueryParam } from "./query-import";
 import { localSettingsStore, type Settings } from "./settings";
 
@@ -129,11 +132,32 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
       ownsShellCache: true,
       onClear: () => {
         authState.generation += 1;
+        closeLoginChooser();
+        destroyNosskey();
         discardPendingPubkey();
       },
       login: {
-        launch: () => void launch("welcome-login").catch(() => {}),
-        onLogout: discardPendingPubkey,
+        launch: () =>
+          openLoginChooser({
+            onNostrLogin: () => void launch("welcome-login").catch(() => {}),
+            onNosskey: async () => {
+              const generation = authState.generation;
+              const { pubkey, attempt } = await loginWithNosskey(locale());
+              if (generation !== authState.generation || !host()?.isConnected) {
+                releaseNosskey(attempt);
+                return;
+              }
+              authState.generation += 1;
+              discardPendingPubkey();
+              applyPubkey(pubkey);
+            },
+          }),
+        onLogout: () => {
+          authState.generation += 1;
+          closeLoginChooser();
+          releaseNosskey();
+          discardPendingPubkey();
+        },
       },
       pubkeyStore,
     },
@@ -159,6 +183,8 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
   window.addEventListener("storage", (e) => {
     if (e.key === SAVED_PUBKEY_KEY && e.newValue === null && e.oldValue !== null) {
       authState.generation += 1;
+      closeLoginChooser();
+      releaseNosskey();
       discardPendingPubkey();
       applyPubkey(null);
     }
@@ -174,6 +200,9 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
       try {
         const pk = await nostr.getPublicKey();
         if (pk && generation === authState.generation) {
+          authState.generation += 1;
+          closeLoginChooser();
+          releaseNosskey();
           discardPendingPubkey();
           applyPubkey(pk);
           authState.ownLogout = true;
@@ -185,12 +214,14 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
         }
       } catch {}
     } else if (detail?.type === "logout") {
-      authState.generation += 1;
       if (authState.ownLogout) {
         authState.ownLogout = false;
         cancelTimeout(authState.timer);
         return;
       }
+      authState.generation += 1;
+      closeLoginChooser();
+      releaseNosskey();
       discardPendingPubkey();
       applyPubkey(null);
     }

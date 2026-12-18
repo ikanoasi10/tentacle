@@ -13,10 +13,35 @@ window.matchMedia = (q: string) =>
     removeEventListener() {},
   }) as MediaQueryList;
 vi.mock("./pwa", () => ({ registerServiceWorker: vi.fn() }));
+class FakeWS {
+  readyState = 0;
+  onopen: (() => void) | null = null;
+  onmessage: ((m: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  onclose: (() => void) | null = null;
+  constructor(public url: string) {}
+  send() {}
+  close() {
+    this.readyState = 3;
+  }
+}
+(globalThis as unknown as { WebSocket: unknown }).WebSocket = FakeWS;
+const authMocks = vi.hoisted(() => ({
+  launch: vi.fn(async () => {}),
+  loginWithNosskey: vi.fn(async () => ({ pubkey: "9".repeat(64), attempt: 1 })),
+  releaseNosskey: vi.fn(),
+  destroyNosskey: vi.fn(),
+}));
 vi.mock("nostr-login", () => ({
   init: vi.fn(async () => {}),
-  launch: vi.fn(async () => {}),
+  launch: authMocks.launch,
   logout: vi.fn(async () => {}),
+}));
+vi.mock("./host/nosskey", () => ({
+  loginWithNosskey: authMocks.loginWithNosskey,
+  releaseNosskey: authMocks.releaseNosskey,
+  destroyNosskey: authMocks.destroyNosskey,
+  nosskeyErrorKind: () => "failed",
 }));
 
 type HostEl = HTMLElement & {
@@ -30,6 +55,10 @@ const viewerPubkey = () =>
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 afterEach(() => {
+  authMocks.launch.mockClear();
+  authMocks.loginWithNosskey.mockClear();
+  authMocks.releaseNosskey.mockClear();
+  authMocks.destroyNosskey.mockClear();
   vi.restoreAllMocks();
   delete (window as unknown as { nostr?: unknown }).nostr;
   document.body.innerHTML = "";
@@ -74,7 +103,7 @@ describe("official page saved pubkey migration", () => {
     expect(host().clearLocalData).toBeUndefined();
     expect(host().applyPubkey).toBeUndefined();
     await hostInternal(host() as never)?.clearLocalData();
-    release(pk);
+    release({ pubkey: pk, attempt: 1 });
     await settle();
     expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
     expect(viewerPubkey()).toBeNull();
@@ -185,6 +214,108 @@ describe("official page saved pubkey migration", () => {
     await import("./main");
     await settle();
     expect(viewerPubkey()).toBe(legacy);
+  });
+});
+
+describe("official page login choices", () => {
+  const openChooser = async (tag: string) => {
+    document.documentElement.lang = "ja";
+    localStorage.clear();
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({ relays: [], positions: {}, feed: "follow" }),
+    );
+    document.body.innerHTML = "<" + tag + "></" + tag + ">";
+    defineOfficialHost(tag);
+    await settle();
+    const el = document.querySelector(tag) as HTMLElement;
+    const account = el.shadowRoot?.querySelector(".feedaccount ui-button") as HTMLElement;
+    account.dispatchEvent(new Event("action"));
+    await settle();
+    return el;
+  };
+
+  it("keeps nostr-login as a choice", async () => {
+    await openChooser("tentacle-host-login-nostr");
+    (document.querySelector(".tentacle-login-nostr-login") as HTMLButtonElement).click();
+    expect(authMocks.launch).toHaveBeenCalledWith("welcome-login");
+    expect(authMocks.loginWithNosskey).not.toHaveBeenCalled();
+    expect(document.querySelector(".tentacle-login-chooser")).toBeNull();
+  });
+
+  it("saves the public key obtained through Nosskey", async () => {
+    const pk = "9".repeat(64);
+    authMocks.loginWithNosskey.mockResolvedValueOnce({ pubkey: pk, attempt: 1 });
+    const el = await openChooser("tentacle-host-login-nosskey");
+    (document.querySelector(".tentacle-login-nosskey") as HTMLButtonElement).click();
+    await settle();
+    expect(authMocks.loginWithNosskey).toHaveBeenCalledWith("ja");
+    expect(localStorage.getItem("tentacle-pubkey")).toBe(pk);
+    expect(el.shadowRoot?.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBe(pk);
+    expect(document.querySelector(".tentacle-login-chooser")).toBeNull();
+  });
+
+  it("does not revive a pending Nosskey login after clearLocalData", async () => {
+    const pk = "8".repeat(64);
+    let release: (value: { pubkey: string; attempt: number }) => void = () => {};
+    authMocks.loginWithNosskey.mockImplementationOnce(
+      () => new Promise<{ pubkey: string; attempt: number }>((resolve) => (release = resolve)),
+    );
+    const el = await openChooser("tentacle-host-login-nosskey-clear");
+    (document.querySelector(".tentacle-login-nosskey") as HTMLButtonElement).click();
+    await settle();
+    await hostInternal(el as never)?.clearLocalData();
+    expect(document.querySelector(".tentacle-login-chooser")).toBeNull();
+    expect(authMocks.destroyNosskey).toHaveBeenCalled();
+    release({ pubkey: pk, attempt: 1 });
+    await settle();
+    expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
+    expect(el.shadowRoot?.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBeNull();
+  });
+
+  it("closes the chooser when nostr-login succeeds elsewhere", async () => {
+    const pk = "7".repeat(64);
+    await openChooser("tentacle-host-login-nlauth-closes");
+    (window as unknown as { nostr: unknown }).nostr = {
+      getPublicKey: () => Promise.resolve(pk),
+    };
+    document.dispatchEvent(new CustomEvent("nlAuth", { detail: { type: "login" } }));
+    await settle();
+    expect(document.querySelector(".tentacle-login-chooser")).toBeNull();
+    expect(authMocks.releaseNosskey).toHaveBeenCalled();
+    expect(localStorage.getItem("tentacle-pubkey")).toBe(pk);
+  });
+
+  it("does not let a stale nostr-login overwrite a Nosskey login", async () => {
+    const nosskeyPk = "6".repeat(64);
+    const stalePk = "5".repeat(64);
+    let releaseStale: (value: string) => void = () => {};
+    (window as unknown as { nostr: unknown }).nostr = {
+      getPublicKey: () => new Promise<string>((resolve) => (releaseStale = resolve)),
+    };
+    authMocks.loginWithNosskey.mockResolvedValueOnce({ pubkey: nosskeyPk, attempt: 1 });
+    await openChooser("tentacle-host-login-nosskey-stale-nlauth");
+    document.dispatchEvent(new CustomEvent("nlAuth", { detail: { type: "login" } }));
+    (document.querySelector(".tentacle-login-nosskey") as HTMLButtonElement).click();
+    await settle();
+    expect(localStorage.getItem("tentacle-pubkey")).toBe(nosskeyPk);
+    releaseStale(stalePk);
+    await settle();
+    expect(localStorage.getItem("tentacle-pubkey")).toBe(nosskeyPk);
+  });
+
+  it("closes the chooser and releases Nosskey when the saved key is deleted elsewhere", async () => {
+    await openChooser("tentacle-host-login-storage-delete");
+    window.dispatchEvent(
+      new StorageEvent("storage", {
+        key: "tentacle-pubkey",
+        oldValue: "4".repeat(64),
+        newValue: null,
+      }),
+    );
+    await settle();
+    expect(document.querySelector(".tentacle-login-chooser")).toBeNull();
+    expect(authMocks.releaseNosskey).toHaveBeenCalled();
   });
 });
 
