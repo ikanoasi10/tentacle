@@ -37,6 +37,7 @@ describe("fetchOwnReadRelays", () => {
 
   it("reads the latest own relay list through the outbox", async () => {
     const outbox = outboxWith([
+      relayList("old", 100, [["r", "wss://old.example.com"]]),
       relayList("new", 200, [
         ["r", "wss://relay.example.com/"],
         ["r", "wss://relay.example.com", "read"],
@@ -46,7 +47,6 @@ describe("fetchOwnReadRelays", () => {
         ["r", "wss://second.example.com", "read"],
         ["r", "wss://third.example.com"],
       ]),
-      relayList("old", 100, [["r", "wss://old.example.com"]]),
       relayList("other", 300, [["r", "wss://other.example.com"]], "b".repeat(64)),
       relayList("note", 350, [["r", "wss://note.example.com"]], pubkey, 1),
       relayList("expired", 400, [
