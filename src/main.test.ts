@@ -222,4 +222,39 @@ describe("official page query import", () => {
     expect(window.location.search).toBe("?other=1");
     expect(window.location.hash).toBe("#part");
   });
+  it("strips after saving and does not save again on reconnect", async () => {
+    localStorage.clear();
+    window.history.replaceState(null, "", "/?theme=dark");
+    const order: string[] = [];
+    const setItem = Storage.prototype.setItem;
+    const setSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === "tentacle-settings") order.push("save");
+      return setItem.call(this, key, value);
+    });
+    const replaceSpy = vi
+      .spyOn(window.history, "replaceState")
+      .mockImplementation((...args: Parameters<History["replaceState"]>) => {
+        order.push("strip");
+        return History.prototype.replaceState.apply(window.history, args);
+      });
+    try {
+      document.body.innerHTML = "<tentacle-host-query2></tentacle-host-query2>";
+      defineOfficialHost("tentacle-host-query2");
+      await settle();
+      expect(order).toEqual(["save", "strip"]);
+      const el = document.querySelector("tentacle-host-query2") as HTMLElement;
+      el.remove();
+      localStorage.removeItem("tentacle-settings");
+      document.body.appendChild(el);
+      await settle();
+      expect(localStorage.getItem("tentacle-settings")).toBeNull();
+    } finally {
+      setSpy.mockRestore();
+      replaceSpy.mockRestore();
+    }
+  });
 });

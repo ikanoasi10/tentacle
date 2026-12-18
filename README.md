@@ -14,7 +14,7 @@ Live site: https://ikanoasi10.github.io/tentacle/
 
 ## Live site query parameters
 
-The live site imports query parameters once at startup, saves them as settings, and removes them from the URL. Names and values match the embed attributes below, except `pubkey` is not accepted, `data-saver` takes no value, `1`, or `true` for on and `0` or `false` for off, and `lang` applies only to that visit. An empty value resets that setting, except `data-saver`, where an empty value turns it on. `relays` may be repeated, replaces the saved set, excludes local relays, and keeps at most 32 relays; if every relay is local, `relays` is ignored. Invalid values are ignored one key at a time.
+The live site imports query parameters once at startup, saves them as settings, and removes them from the URL. Names and values match the embed attributes below, except `pubkey` is not accepted, `data-saver` takes no value, `1`, or `true` for on and `0` or `false` for off, and `lang` applies only to that visit. An empty value resets that setting, except `data-saver`, where an empty value turns it on. `relays` may be repeated, replaces the saved set, excludes local relays, and keeps at most 32 relays; if every relay is local, `relays` is ignored. Invalid values are ignored one key at a time. Parameters other than `relays` use the first value. Encode `#` in `custom-theme` colors as `%23`.
 
 ```
 https://ikanoasi10.github.io/tentacle/?relays=wss%3A%2F%2Frelay.example.com&feed=buzz&theme=dark

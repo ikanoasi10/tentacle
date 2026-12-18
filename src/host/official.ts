@@ -16,30 +16,21 @@ interface Nip07 {
 
 export function defineOfficialHost(tag = "tentacle-host"): void {
   const search = window.location.search;
-  const importState = { pending: true, changed: false };
-  const initialSettings = () => {
+  const importState = { pending: true, changed: false, recognized: false };
+  const initialSettings = (el: HTMLElement) => {
     const settings = localSettingsStore.load();
     if (!importState.pending) return settings;
     importState.pending = false;
     const imported = applyQueryImport(search, settings);
     importState.changed = imported.changed;
+    importState.recognized = imported.recognized;
     if (imported.invalid.length > 0)
       console.warn(
         `tentacle-host: ignored invalid query parameter(s): ${imported.invalid.join(", ")}`,
       );
     if (imported.lang !== undefined) {
-      const el = document.querySelector(tag);
-      if (imported.lang) el?.setAttribute("lang", imported.lang);
-      else el?.removeAttribute("lang");
-    }
-    if (imported.recognized) {
-      try {
-        window.history.replaceState(
-          null,
-          "",
-          `${window.location.pathname}${stripQueryImport(window.location.search)}${window.location.hash}`,
-        );
-      } catch {}
+      if (imported.lang) el.setAttribute("lang", imported.lang);
+      else el.removeAttribute("lang");
     }
     return imported.settings;
   };
@@ -54,7 +45,22 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
     {
       settingsStore: localSettingsStore,
       initialSettings,
-      persistInitialSettings: () => importState.changed,
+      persistInitialSettings: () => {
+        const changed = importState.changed;
+        importState.changed = false;
+        return changed;
+      },
+      afterInitialSettingsSave: () => {
+        if (!importState.recognized) return;
+        importState.recognized = false;
+        try {
+          window.history.replaceState(
+            window.history.state,
+            "",
+            `${window.location.pathname}${stripQueryImport(window.location.search)}${window.location.hash}`,
+          );
+        } catch {}
+      },
       hasStorage: true,
       syncClear: true,
       ownsShellCache: true,

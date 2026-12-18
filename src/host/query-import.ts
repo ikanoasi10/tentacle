@@ -1,8 +1,9 @@
 import { QUERY_RELAY_LIMIT } from "../constants";
-import { isLocalRelayUrl, normalizeRelayUrl } from "../core/text";
+import { isLocalRelayUrl } from "../core/text";
 import {
   parseCustomThemeAttribute,
   parseFeedAttribute,
+  parseRelaysAttribute,
   parseThemeAttribute,
 } from "../viewer/attributes";
 import type { Settings } from "./settings";
@@ -18,16 +19,10 @@ export interface QueryImport {
 }
 
 function parseQueryRelays(values: string[]): Settings["relays"] | null {
-  const tokens = values.flatMap((value) => {
-    const trimmed = value.trim();
-    return trimmed === "" ? [] : trimmed.split(/\s+/);
-  });
-  if (tokens.length === 0) return [];
-  const urls = tokens.map((token) => normalizeRelayUrl(token));
-  if (urls.some((url) => url === null)) return null;
-  const kept = [...new Set(urls as string[])].filter((url) => !isLocalRelayUrl(url));
-  if (kept.length === 0) return null;
-  return kept.slice(0, QUERY_RELAY_LIMIT).map((url) => ({ url, on: true }));
+  const relays = parseRelaysAttribute(values.join(" "));
+  if (relays === null || relays.length === 0) return relays;
+  const kept = relays.filter((relay) => !isLocalRelayUrl(relay.url));
+  return kept.length === 0 ? null : kept.slice(0, QUERY_RELAY_LIMIT);
 }
 
 function parseQueryDataSaver(value: string): boolean | undefined | null {
