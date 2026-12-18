@@ -18,11 +18,12 @@ import { feedMode, onRelays, type RelayEntry, type ViewerState } from "./state";
 import {
   parseCustomThemeAttribute,
   parseFeedAttribute,
+  parsePubkeyAttribute,
   parseRelaysAttribute,
   parseThemeAttribute,
 } from "./attributes";
 import { ProfileStore, RelayListStore, authorRelaysForLines } from "../core/stores";
-import { normalizeRelayUrl, parsePubkey } from "../core/text";
+import { normalizeRelayUrl } from "../core/text";
 import { licenses } from "./licenses.generated";
 import { BuzzControl } from "./buzz/buzz";
 import { IdentityControl } from "./identity";
@@ -39,11 +40,6 @@ const activeViewer: { current: TentacleViewer | null } = { current: null };
 
 function sameUrls(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((url) => b.includes(url));
-}
-
-function parsePubkeyAttribute(value: string | null): string | undefined | null {
-  if (!value || value.trim() === "") return undefined;
-  return parsePubkey(value);
 }
 
 export type EmptyGuide = "none" | "blank" | "relay" | "login";

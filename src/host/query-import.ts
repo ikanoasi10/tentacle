@@ -3,15 +3,25 @@ import { isLocalRelayUrl } from "../core/text";
 import {
   parseCustomThemeAttribute,
   parseFeedAttribute,
+  parsePubkeyAttribute,
   parseRelaysAttribute,
   parseThemeAttribute,
 } from "../viewer/attributes";
 import type { Settings } from "./settings";
 
-const QUERY_KEYS = ["relays", "feed", "theme", "custom-theme", "data-saver", "lang"] as const;
+const QUERY_KEYS = [
+  "relays",
+  "pubkey",
+  "feed",
+  "theme",
+  "custom-theme",
+  "data-saver",
+  "lang",
+] as const;
 
 export interface QueryImport {
   settings: Settings;
+  pubkey: string | null | undefined;
   lang: string | null | undefined;
   recognized: boolean;
   changed: boolean;
@@ -25,6 +35,12 @@ function parseQueryRelays(values: string[], securePage: boolean): Settings["rela
     (relay) => !isLocalRelayUrl(relay.url) && !(securePage && relay.url.startsWith("ws://")),
   );
   return kept.length === 0 ? null : kept.slice(0, QUERY_RELAY_LIMIT);
+}
+
+function parseQueryPubkey(value: string | null): string | null | undefined {
+  if (value === null) return undefined;
+  if (value.trim() === "") return null;
+  return parsePubkeyAttribute(value) ?? undefined;
 }
 
 function parseQueryDataSaver(value: string): boolean | undefined | null {
@@ -63,6 +79,17 @@ export function applyQueryImport(
       next.positions = Object.fromEntries(
         Object.entries(settings.positions).filter(([url]) => kept.has(url)),
       );
+      applied.count += 1;
+    }
+  }
+
+  const pubkeyValue = params.get("pubkey");
+  const pubkey = parseQueryPubkey(pubkeyValue);
+  if (pubkeyValue !== null) {
+    if (pubkey === undefined) invalid.push("pubkey");
+    else {
+      if (pubkey) next.pubkey = pubkey;
+      else delete next.pubkey;
       applied.count += 1;
     }
   }
@@ -111,6 +138,7 @@ export function applyQueryImport(
 
   return {
     settings: next,
+    pubkey,
     lang,
     recognized,
     changed: applied.count > 0,
@@ -118,12 +146,20 @@ export function applyQueryImport(
   };
 }
 
-export function stripQueryImport(search: string): string {
+function stripQueryKeys(search: string, keys: readonly string[]): string {
   const body = search.startsWith("?") ? search.slice(1) : search;
   const kept = body.split("&").filter((part) => {
     if (part === "") return false;
     const key = [...new URLSearchParams(part).keys()][0];
-    return !(QUERY_KEYS as readonly string[]).includes(key);
+    return !keys.includes(key);
   });
   return kept.length > 0 ? `?${kept.join("&")}` : "";
+}
+
+export function stripQueryImport(search: string): string {
+  return stripQueryKeys(search, QUERY_KEYS);
+}
+
+export function stripQueryParam(search: string, key: string): string {
+  return stripQueryKeys(search, [key]);
 }

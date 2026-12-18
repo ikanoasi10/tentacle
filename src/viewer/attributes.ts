@@ -1,4 +1,4 @@
-import { normalizeRelayUrl } from "../core/text";
+import { normalizeRelayUrl, parsePubkey } from "../core/text";
 import { isValidCustomTheme } from "./custom-theme";
 import type { CustomTheme, RelayEntry } from "./state";
 
@@ -12,6 +12,11 @@ export function parseFeedAttribute(value: string | null): "follow" | "buzz" | un
   const trimmed = value?.trim();
   if (!trimmed || trimmed === "public") return undefined;
   return trimmed === "follow" || trimmed === "buzz" ? trimmed : null;
+}
+
+export function parsePubkeyAttribute(value: string | null): string | undefined | null {
+  if (!value || value.trim() === "") return undefined;
+  return parsePubkey(value);
 }
 
 export function parseRelaysAttribute(value: string | null): RelayEntry[] | null {

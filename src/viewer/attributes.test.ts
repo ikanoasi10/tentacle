@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   parseCustomThemeAttribute,
   parseFeedAttribute,
+  parsePubkeyAttribute,
   parseRelaysAttribute,
   parseThemeAttribute,
 } from "./attributes";
@@ -23,6 +24,15 @@ describe("attribute parsers", () => {
     expect(parseFeedAttribute(" follow ")).toBe("follow");
     expect(parseFeedAttribute("buzz")).toBe("buzz");
     expect(parseFeedAttribute("home")).toBeNull();
+  });
+
+  it("parses pubkey values", () => {
+    const pk = "a".repeat(64);
+    expect(parsePubkeyAttribute(null)).toBeUndefined();
+    expect(parsePubkeyAttribute("  ")).toBeUndefined();
+    expect(parsePubkeyAttribute(` ${pk} `)).toBe(pk);
+    expect(parsePubkeyAttribute("session")).toBeNull();
+    expect(parsePubkeyAttribute("A".repeat(64))).toBeNull();
   });
 
   it("parses relay values", () => {

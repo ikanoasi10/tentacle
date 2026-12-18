@@ -1,6 +1,7 @@
+import { npubEncode, nprofileEncode } from "nostr-tools/nip19";
 import { describe, expect, it } from "vitest";
 import { QUERY_RELAY_LIMIT } from "../constants";
-import { applyQueryImport, stripQueryImport } from "./query-import";
+import { applyQueryImport, stripQueryImport, stripQueryParam } from "./query-import";
 import type { Settings } from "./settings";
 
 const base = (): Settings => ({
@@ -12,6 +13,8 @@ const base = (): Settings => ({
     "wss://old.example.com": { x: 0.1, y: 0.2 },
     "wss://keep.example.com": { x: 0.3, y: 0.4 },
   },
+  pubkey: "a".repeat(64),
+  legacyPubkey: "b".repeat(64),
   feed: "follow",
   theme: "dark",
   customTheme: { bg: "#000000", surface: "#111111", accent: "#222222" },
@@ -20,10 +23,11 @@ const base = (): Settings => ({
 
 describe("applyQueryImport", () => {
   it("leaves settings alone without recognized parameters", () => {
-    const result = applyQueryImport("?pubkey=npub1example&other=1", base());
+    const result = applyQueryImport("?other=1", base());
     expect(result.recognized).toBe(false);
     expect(result.changed).toBe(false);
     expect(result.invalid).toEqual([]);
+    expect(result.pubkey).toBeUndefined();
     expect(result.lang).toBeUndefined();
     expect(result.settings).toEqual(base());
   });
@@ -32,12 +36,16 @@ describe("applyQueryImport", () => {
     const search =
       "?relays=wss%3A%2F%2Fkeep.example.com%2F+wss%3A%2F%2Fnew.example.com" +
       "&relays=wss%3A%2F%2Fnew.example.com" +
+      `&pubkey=${npubEncode("c".repeat(64))}` +
       "&feed=buzz&theme=custom&custom-theme=%23aabbcc%2C%23ddeeff%2C%23112233" +
       "&data-saver&lang=en-US";
     const result = applyQueryImport(search, base());
     expect(result.recognized).toBe(true);
     expect(result.changed).toBe(true);
     expect(result.invalid).toEqual([]);
+    expect(result.pubkey).toBe("c".repeat(64));
+    expect(result.settings.pubkey).toBe("c".repeat(64));
+    expect(result.settings.legacyPubkey).toBe("b".repeat(64));
     expect(result.lang).toBe("en-US");
     expect(result.settings.relays).toEqual([
       { url: "wss://keep.example.com", on: true },
@@ -58,11 +66,14 @@ describe("applyQueryImport", () => {
 
   it("resets keys given empty values", () => {
     const result = applyQueryImport(
-      "?relays=&feed=&theme=&custom-theme=&data-saver=0&lang=",
+      "?relays=&pubkey=&feed=&theme=&custom-theme=&data-saver=0&lang=",
       base(),
     );
     expect(result.invalid).toEqual([]);
     expect(result.changed).toBe(true);
+    expect(result.pubkey).toBeNull();
+    expect(result.settings.pubkey).toBeUndefined();
+    expect(result.settings.legacyPubkey).toBe("b".repeat(64));
     expect(result.lang).toBeNull();
     expect(result.settings.relays).toEqual([]);
     expect(result.settings.positions).toEqual({});
@@ -70,6 +81,23 @@ describe("applyQueryImport", () => {
     expect(result.settings.theme).toBeUndefined();
     expect(result.settings.customTheme).toBeUndefined();
     expect(result.settings.dataSaver).toBeUndefined();
+  });
+
+  it("imports pubkey as hex, npub, or nprofile and keeps the first value", () => {
+    const pk = "d".repeat(64);
+    expect(applyQueryImport(`?pubkey=${pk}`, base()).pubkey).toBe(pk);
+    expect(applyQueryImport(`?pubkey=${npubEncode(pk)}`, base()).settings.pubkey).toBe(pk);
+    expect(
+      applyQueryImport(`?pubkey=${nprofileEncode({ pubkey: pk, relays: [] })}`, base()).pubkey,
+    ).toBe(pk);
+    const repeated = applyQueryImport(`?pubkey=${pk}&pubkey=${"e".repeat(64)}`, base());
+    expect(repeated.pubkey).toBe(pk);
+    expect(repeated.changed).toBe(true);
+    expect(applyQueryImport("?pubkey=%20", base()).pubkey).toBeNull();
+    const invalid = applyQueryImport("?pubkey=session", base());
+    expect(invalid.invalid).toEqual(["pubkey"]);
+    expect(invalid.changed).toBe(false);
+    expect(invalid.settings.pubkey).toBe("a".repeat(64));
   });
 
   it("accepts public feed and data-saver spellings", () => {
@@ -90,12 +118,13 @@ describe("applyQueryImport", () => {
 
   it("ignores invalid keys one by one and applies the rest", () => {
     const result = applyQueryImport(
-      "?relays=https%3A%2F%2Frelay.example.com&feed=nope&theme=nope&custom-theme=red&data-saver=maybe&lang=%21ja&theme=light",
+      "?relays=https%3A%2F%2Frelay.example.com&pubkey=nope&feed=nope&theme=nope&custom-theme=red&data-saver=maybe&lang=%21ja&theme=light",
       base(),
     );
     expect(result.recognized).toBe(true);
     expect(result.invalid).toEqual([
       "relays",
+      "pubkey",
       "feed",
       "theme",
       "custom-theme",
@@ -103,6 +132,7 @@ describe("applyQueryImport", () => {
       "lang",
     ]);
     expect(result.changed).toBe(false);
+    expect(result.pubkey).toBeUndefined();
     expect(result.lang).toBeUndefined();
     expect(result.settings).toEqual(base());
     const partial = applyQueryImport("?feed=nope&theme=light", base());
@@ -186,6 +216,8 @@ describe("applyQueryImport", () => {
     ).toBe(true);
     expect(applyQueryImport("?data-saver", base()).changed).toBe(true);
     expect(applyQueryImport("?theme=light", base()).changed).toBe(true);
+    expect(applyQueryImport(`?pubkey=${"f".repeat(64)}`, base()).changed).toBe(true);
+    expect(applyQueryImport("?pubkey=", base()).changed).toBe(true);
   });
 
   it("trims lang and rejects trailing junk", () => {
@@ -224,11 +256,18 @@ describe("stripQueryImport", () => {
   it("removes recognized keys and keeps unknown ones verbatim", () => {
     expect(
       stripQueryImport("?feed=buzz&other=a%20b&relays=wss%3A%2F%2Fx.example.com&pubkey=npub1x"),
-    ).toBe("?other=a%20b&pubkey=npub1x");
+    ).toBe("?other=a%20b");
     expect(stripQueryImport("?theme=dark&lang=ja")).toBe("");
     expect(stripQueryImport("")).toBe("");
     expect(stripQueryImport("?")).toBe("");
     expect(stripQueryImport("feed=buzz&other=1")).toBe("?other=1");
+  });
+
+  it("removes a single key and keeps the rest verbatim", () => {
+    expect(stripQueryParam("?pubkey=npub1x&theme=dark&other=a%20b", "pubkey")).toBe(
+      "?theme=dark&other=a%20b",
+    );
+    expect(stripQueryParam("?theme=dark", "pubkey")).toBe("?theme=dark");
   });
 
   it("removes encoded recognized keys and keeps malformed ones", () => {

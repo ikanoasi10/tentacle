@@ -283,4 +283,428 @@ describe("official page query import", () => {
       warn.mockRestore();
     }
   });
+
+  it("imports pubkey over the saved and legacy keys and strips it", async () => {
+    const saved = "a".repeat(64);
+    const legacy = "b".repeat(64);
+    const imported = "c".repeat(64);
+    localStorage.clear();
+    localStorage.setItem("tentacle-pubkey", saved);
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({ relays: [], positions: {}, pubkey: legacy }),
+    );
+    window.history.replaceState(null, "", `/?pubkey=${imported}&other=1`);
+    document.body.innerHTML = "<tentacle-host-query4></tentacle-host-query4>";
+    defineOfficialHost("tentacle-host-query4");
+    await settle();
+    const el = document.querySelector("tentacle-host-query4") as HTMLElement;
+    const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+    expect(viewer.getAttribute("pubkey")).toBe(imported);
+    expect(localStorage.getItem("tentacle-pubkey")).toBe(imported);
+    expect(JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}")).toEqual({
+      relays: [],
+      positions: {},
+    });
+    expect(window.location.search).toBe("?other=1");
+  });
+
+  it("clears the saved and legacy keys for an empty pubkey", async () => {
+    localStorage.clear();
+    localStorage.setItem("tentacle-pubkey", "a".repeat(64));
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({ relays: [], positions: {}, pubkey: "b".repeat(64) }),
+    );
+    window.history.replaceState(null, "", "/?pubkey=");
+    document.body.innerHTML = "<tentacle-host-query5></tentacle-host-query5>";
+    defineOfficialHost("tentacle-host-query5");
+    await settle();
+    const el = document.querySelector("tentacle-host-query5") as HTMLElement;
+    const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+    expect(viewer.getAttribute("pubkey")).toBeNull();
+    expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
+    expect(localStorage.getItem("tentacle-settings")).not.toContain("b".repeat(64));
+    expect(window.location.search).toBe("");
+  });
+
+  it("keeps the saved key for an invalid pubkey and still strips it", async () => {
+    const saved = "a".repeat(64);
+    localStorage.clear();
+    localStorage.setItem("tentacle-pubkey", saved);
+    window.history.replaceState(null, "", "/?pubkey=nope&theme=dark");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      document.body.innerHTML = "<tentacle-host-query6></tentacle-host-query6>";
+      defineOfficialHost("tentacle-host-query6");
+      await settle();
+      const el = document.querySelector("tentacle-host-query6") as HTMLElement;
+      const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+      expect(viewer.getAttribute("pubkey")).toBe(saved);
+      expect(localStorage.getItem("tentacle-pubkey")).toBe(saved);
+      expect(viewer.getAttribute("theme")).toBe("dark");
+      expect(window.location.search).toBe("");
+      expect(warn).toHaveBeenCalledWith(
+        "tentacle-host: ignored invalid query parameter(s): pubkey",
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("keeps pubkey in the URL when saving it fails and retries on reconnect", async () => {
+    const saved = "a".repeat(64);
+    const imported = "c".repeat(64);
+    localStorage.clear();
+    localStorage.setItem("tentacle-pubkey", saved);
+    window.history.replaceState(null, "", `/?pubkey=${imported}`);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const setItem = Storage.prototype.setItem;
+    const setSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === "tentacle-pubkey") throw new Error("quota");
+      return setItem.call(this, key, value);
+    });
+    try {
+      document.body.innerHTML = "<tentacle-host-query7></tentacle-host-query7>";
+      defineOfficialHost("tentacle-host-query7");
+      await settle();
+      const el = document.querySelector("tentacle-host-query7") as HTMLElement;
+      const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+      expect(viewer.getAttribute("pubkey")).toBe(saved);
+      expect(localStorage.getItem("tentacle-pubkey")).toBe(saved);
+      expect(window.location.search).toBe(`?pubkey=${imported}`);
+      setSpy.mockRestore();
+      el.remove();
+      document.body.appendChild(el);
+      await settle();
+      const reconnected = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+      expect(reconnected.getAttribute("pubkey")).toBe(imported);
+      expect(localStorage.getItem("tentacle-pubkey")).toBe(imported);
+      expect(window.location.search).toBe("");
+    } finally {
+      setSpy.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
+  it("does not revive an imported pubkey after logout and reconnect", async () => {
+    const imported = "c".repeat(64);
+    localStorage.clear();
+    window.history.replaceState(null, "", `/?pubkey=${imported}`);
+    document.body.innerHTML = "<tentacle-host-query8></tentacle-host-query8>";
+    defineOfficialHost("tentacle-host-query8");
+    await settle();
+    const el = document.querySelector("tentacle-host-query8") as HTMLElement;
+    expect(localStorage.getItem("tentacle-pubkey")).toBe(imported);
+    localStorage.removeItem("tentacle-pubkey");
+    window.dispatchEvent(
+      new StorageEvent("storage", {
+        key: "tentacle-pubkey",
+        oldValue: imported,
+        newValue: null,
+      }),
+    );
+    await settle();
+    el.remove();
+    document.body.appendChild(el);
+    await settle();
+    const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+    expect(viewer.getAttribute("pubkey")).toBeNull();
+    expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
+  });
+
+  it("does not revive the legacy key when clearing pubkey and saving settings fails", async () => {
+    const legacy = "b".repeat(64);
+    localStorage.clear();
+    localStorage.setItem("tentacle-pubkey", "a".repeat(64));
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({ relays: [], positions: {}, pubkey: legacy }),
+    );
+    window.history.replaceState(null, "", "/?pubkey=");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const setItem = Storage.prototype.setItem;
+    const setSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === "tentacle-settings") throw new Error("quota");
+      return setItem.call(this, key, value);
+    });
+    try {
+      document.body.innerHTML = "<tentacle-host-query9></tentacle-host-query9>";
+      defineOfficialHost("tentacle-host-query9");
+      await settle();
+      const el = document.querySelector("tentacle-host-query9") as HTMLElement;
+      expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
+      expect(window.location.search).toBe("?pubkey=");
+      setSpy.mockRestore();
+      el.remove();
+      document.body.appendChild(el);
+      await settle();
+      const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+      expect(viewer.getAttribute("pubkey")).toBeNull();
+      expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
+      expect(localStorage.getItem("tentacle-settings")).not.toContain(legacy);
+      expect(window.location.search).toBe("");
+    } finally {
+      setSpy.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
+  it("shows no pubkey when importing one cannot be saved and none was saved", async () => {
+    const imported = "c".repeat(64);
+    localStorage.clear();
+    window.history.replaceState(null, "", `/?pubkey=${imported}`);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const setItem = Storage.prototype.setItem;
+    const setSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === "tentacle-pubkey") throw new Error("quota");
+      return setItem.call(this, key, value);
+    });
+    try {
+      document.body.innerHTML = "<tentacle-host-query10></tentacle-host-query10>";
+      defineOfficialHost("tentacle-host-query10");
+      await settle();
+      const el = document.querySelector("tentacle-host-query10") as HTMLElement;
+      const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+      expect(viewer.getAttribute("pubkey")).toBeNull();
+      expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
+      expect(window.location.search).toBe(`?pubkey=${imported}`);
+    } finally {
+      setSpy.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
+  it("keeps an empty pubkey in the URL when deleting the saved key fails", async () => {
+    const saved = "a".repeat(64);
+    localStorage.clear();
+    localStorage.setItem("tentacle-pubkey", saved);
+    window.history.replaceState(null, "", "/?pubkey=");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const removeItem = Storage.prototype.removeItem;
+    const removeSpy = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+    ) {
+      if (key === "tentacle-pubkey") throw new Error("denied");
+      return removeItem.call(this, key);
+    });
+    try {
+      document.body.innerHTML = "<tentacle-host-query11></tentacle-host-query11>";
+      defineOfficialHost("tentacle-host-query11");
+      await settle();
+      const el = document.querySelector("tentacle-host-query11") as HTMLElement;
+      const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+      expect(viewer.getAttribute("pubkey")).toBe(saved);
+      expect(localStorage.getItem("tentacle-pubkey")).toBe(saved);
+      expect(window.location.search).toBe("?pubkey=");
+      removeSpy.mockRestore();
+      el.remove();
+      document.body.appendChild(el);
+      await settle();
+      const reconnected = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+      expect(reconnected.getAttribute("pubkey")).toBeNull();
+      expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
+      expect(window.location.search).toBe("");
+    } finally {
+      removeSpy.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
+  it("keeps the URL when only saving settings fails after importing pubkey", async () => {
+    const imported = "c".repeat(64);
+    localStorage.clear();
+    localStorage.setItem("tentacle-pubkey", "a".repeat(64));
+    window.history.replaceState(null, "", `/?pubkey=${imported}&theme=dark`);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const setItem = Storage.prototype.setItem;
+    const setSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === "tentacle-settings") throw new Error("quota");
+      return setItem.call(this, key, value);
+    });
+    try {
+      document.body.innerHTML = "<tentacle-host-query12></tentacle-host-query12>";
+      defineOfficialHost("tentacle-host-query12");
+      await settle();
+      const el = document.querySelector("tentacle-host-query12") as HTMLElement;
+      const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+      expect(viewer.getAttribute("pubkey")).toBe(imported);
+      expect(localStorage.getItem("tentacle-pubkey")).toBe(imported);
+      expect(window.location.search).toBe(`?pubkey=${imported}&theme=dark`);
+      setSpy.mockRestore();
+      el.remove();
+      document.body.appendChild(el);
+      await settle();
+      expect(window.location.search).toBe("");
+    } finally {
+      setSpy.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
+  it("strips an invalid pubkey given on its own", async () => {
+    const saved = "a".repeat(64);
+    localStorage.clear();
+    localStorage.setItem("tentacle-pubkey", saved);
+    window.history.replaceState(null, "", "/?pubkey=nope");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      document.body.innerHTML = "<tentacle-host-query13></tentacle-host-query13>";
+      defineOfficialHost("tentacle-host-query13");
+      await settle();
+      const el = document.querySelector("tentacle-host-query13") as HTMLElement;
+      const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+      expect(viewer.getAttribute("pubkey")).toBe(saved);
+      expect(localStorage.getItem("tentacle-pubkey")).toBe(saved);
+      expect(window.location.search).toBe("");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("discards a pending pubkey import when the saved key is deleted elsewhere", async () => {
+    const saved = "a".repeat(64);
+    const imported = "c".repeat(64);
+    localStorage.clear();
+    localStorage.setItem("tentacle-pubkey", saved);
+    window.history.replaceState(null, "", `/?pubkey=${imported}&other=1`);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const setItem = Storage.prototype.setItem;
+    const setSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === "tentacle-pubkey") throw new Error("quota");
+      return setItem.call(this, key, value);
+    });
+    try {
+      document.body.innerHTML = "<tentacle-host-query14></tentacle-host-query14>";
+      defineOfficialHost("tentacle-host-query14");
+      await settle();
+      const el = document.querySelector("tentacle-host-query14") as HTMLElement;
+      expect(window.location.search).toBe(`?pubkey=${imported}&other=1`);
+      setSpy.mockRestore();
+      localStorage.removeItem("tentacle-pubkey");
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: "tentacle-pubkey",
+          oldValue: saved,
+          newValue: null,
+        }),
+      );
+      await settle();
+      expect(window.location.search).toBe("?other=1");
+      el.remove();
+      document.body.appendChild(el);
+      await settle();
+      const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+      expect(viewer.getAttribute("pubkey")).toBeNull();
+      expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
+    } finally {
+      setSpy.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
+  it("keeps showing the legacy key when importing pubkey cannot be saved", async () => {
+    const legacy = "b".repeat(64);
+    const imported = "c".repeat(64);
+    localStorage.clear();
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({ relays: [], positions: {}, pubkey: legacy }),
+    );
+    window.history.replaceState(null, "", `/?pubkey=${imported}`);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const setItem = Storage.prototype.setItem;
+    const setSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === "tentacle-pubkey") throw new Error("quota");
+      return setItem.call(this, key, value);
+    });
+    try {
+      document.body.innerHTML = "<tentacle-host-query15></tentacle-host-query15>";
+      defineOfficialHost("tentacle-host-query15");
+      await settle();
+      const el = document.querySelector("tentacle-host-query15") as HTMLElement;
+      const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+      expect(viewer.getAttribute("pubkey")).toBe(legacy);
+      expect(window.location.search).toBe(`?pubkey=${imported}`);
+    } finally {
+      setSpy.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
+  it("does not revive the legacy key after discarding a pending import", async () => {
+    const legacy = "b".repeat(64);
+    const imported = "c".repeat(64);
+    localStorage.clear();
+    localStorage.setItem("tentacle-pubkey", "a".repeat(64));
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({ relays: [], positions: {}, pubkey: legacy }),
+    );
+    window.history.replaceState(null, "", `/?pubkey=${imported}`);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const setItem = Storage.prototype.setItem;
+    const setSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === "tentacle-settings") throw new Error("quota");
+      return setItem.call(this, key, value);
+    });
+    try {
+      document.body.innerHTML = "<tentacle-host-query16></tentacle-host-query16>";
+      defineOfficialHost("tentacle-host-query16");
+      await settle();
+      const el = document.querySelector("tentacle-host-query16") as HTMLElement;
+      expect(localStorage.getItem("tentacle-pubkey")).toBe(imported);
+      expect(window.location.search).toBe(`?pubkey=${imported}`);
+      localStorage.removeItem("tentacle-pubkey");
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: "tentacle-pubkey",
+          oldValue: imported,
+          newValue: null,
+        }),
+      );
+      await settle();
+      expect(window.location.search).toBe("");
+      setSpy.mockRestore();
+      el.remove();
+      document.body.appendChild(el);
+      await settle();
+      const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+      expect(viewer.getAttribute("pubkey")).toBeNull();
+      expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
+      expect(localStorage.getItem("tentacle-settings")).not.toContain(legacy);
+    } finally {
+      setSpy.mockRestore();
+      warn.mockRestore();
+    }
+  });
 });
