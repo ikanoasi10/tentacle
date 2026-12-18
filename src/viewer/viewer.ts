@@ -14,9 +14,16 @@ import { CardStage } from "./cards/cards";
 import { NodeControl } from "./nodes/nodes";
 import { type BootScreen, startBootScreen } from "./boot";
 import { shellHtml } from "./shell.view";
-import { feedMode, onRelays, type CustomTheme, type RelayEntry, type ViewerState } from "./state";
+import { feedMode, onRelays, type RelayEntry, type ViewerState } from "./state";
+import {
+  parseCustomThemeAttribute,
+  parseFeedAttribute,
+  parsePubkeyAttribute,
+  parseRelaysAttribute,
+  parseThemeAttribute,
+} from "./attributes";
 import { ProfileStore, RelayListStore, authorRelaysForLines } from "../core/stores";
-import { normalizeRelayUrl, parsePubkey } from "../core/text";
+import { normalizeRelayUrl } from "../core/text";
 import { licenses } from "./licenses.generated";
 import { BuzzControl } from "./buzz/buzz";
 import { IdentityControl } from "./identity";
@@ -25,54 +32,14 @@ import { LoaderControl } from "./loader/loader";
 import { PixelShiftControl } from "./pixel-shift";
 import { embedRuntime, type ViewerRuntime } from "./runtime";
 import { keepScreenAwake } from "./wake-lock";
-import {
-  customColorScheme,
-  DEFAULT_CUSTOM_THEME,
-  deriveCustomTokens,
-  isValidCustomTheme,
-} from "./custom-theme";
+import { customColorScheme, DEFAULT_CUSTOM_THEME, deriveCustomTokens } from "./custom-theme";
 import { AGGREGATION_WINDOW_MS, RESUME_DROP_AFTER_MS } from "../constants";
 import type { EventBody } from "../types";
 
 const activeViewer: { current: TentacleViewer | null } = { current: null };
 
-function parseThemeAttribute(value: string | null): string | undefined | null {
-  const trimmed = value?.trim();
-  if (!trimmed) return undefined;
-  return trimmed === "light" || trimmed === "dark" || trimmed === "custom" ? trimmed : null;
-}
-
-function parseFeedAttribute(value: string | null): "follow" | "buzz" | undefined | null {
-  const trimmed = value?.trim();
-  if (!trimmed || trimmed === "public") return undefined;
-  return trimmed === "follow" || trimmed === "buzz" ? trimmed : null;
-}
-
-function parseRelaysAttribute(value: string | null): RelayEntry[] | null {
-  if (value === null || value.trim() === "") return [];
-  const urls = value
-    .split(/\s+/)
-    .filter((s) => s !== "")
-    .map((s) => normalizeRelayUrl(s));
-  if (urls.some((u) => !u)) return null;
-  return [...new Set(urls as string[])].map((url) => ({ url, on: true }));
-}
-
 function sameUrls(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((url) => b.includes(url));
-}
-
-function parseCustomThemeAttribute(value: string | null): CustomTheme | undefined | null {
-  if (value === null || value.trim() === "") return undefined;
-  const parts = value.split(",").map((part) => part.trim());
-  if (parts.length !== 3) return null;
-  const theme = { bg: parts[0], surface: parts[1], accent: parts[2] };
-  return isValidCustomTheme(theme) ? theme : null;
-}
-
-function parsePubkeyAttribute(value: string | null): string | undefined | null {
-  if (!value || value.trim() === "") return undefined;
-  return parsePubkey(value);
 }
 
 export type EmptyGuide = "none" | "blank" | "relay" | "login";

@@ -33,7 +33,9 @@ import type { EventBody } from "../types";
 
 export interface HostConfig {
   settingsStore: SettingsStore;
-  initialSettings?: Settings;
+  initialSettings?: Settings | ((el: TentacleHost) => Settings);
+  persistInitialSettings?: boolean | (() => boolean);
+  afterInitialSettingsSave?: (saved: boolean) => void;
   hasStorage: boolean;
   relayListOnly?: boolean;
   buzzEnabled?: boolean;
@@ -118,9 +120,9 @@ export class TentacleHost extends HTMLElement {
     });
   }
 
-  private save() {
-    if (!this.live && !this.clearing && !this.loading) return;
-    this.config.settingsStore.save(this.settings);
+  private save(): boolean {
+    if (!this.live && !this.clearing && !this.loading) return false;
+    return this.config.settingsStore.save(this.settings) !== false;
   }
 
   private get showLogin(): boolean {
@@ -139,7 +141,11 @@ export class TentacleHost extends HTMLElement {
     const generation = ++this.connectGeneration;
     this.loading = true;
     try {
-      const loaded = this.config.initialSettings ?? this.config.settingsStore.load();
+      const initial =
+        typeof this.config.initialSettings === "function"
+          ? this.config.initialSettings(this)
+          : this.config.initialSettings;
+      const loaded = initial ?? this.config.settingsStore.load();
       this.settings = loaded instanceof Promise ? await loaded : loaded;
     } catch {
       this.settings = emptySettings();
@@ -156,10 +162,14 @@ export class TentacleHost extends HTMLElement {
       this.settings.pubkey = pk;
       if (!saved) this.config.pubkeyStore?.save(pk);
     }
-    if (this.settings.legacyPubkey) {
-      delete this.settings.legacyPubkey;
-      this.save();
-    }
+    const persistInitial =
+      typeof this.config.persistInitialSettings === "function"
+        ? this.config.persistInitialSettings()
+        : this.config.persistInitialSettings;
+    const legacy = !!this.settings.legacyPubkey;
+    if (legacy) delete this.settings.legacyPubkey;
+    const savedInitial = legacy || persistInitial ? this.save() : true;
+    this.config.afterInitialSettingsSave?.(savedInitial);
     this.loading = false;
     setLocale(resolveLocale(this));
     this.render();

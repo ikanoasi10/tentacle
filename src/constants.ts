@@ -117,6 +117,7 @@ export const LICENSE_URL: string | undefined = REPO_URL
   ? `${REPO_URL}${ABOUT_LICENSE_PATH}`
   : undefined;
 export const SETTINGS_KEY = "tentacle-settings";
+export const QUERY_RELAY_LIMIT = 32;
 export const NAP_PROFILE_CHUNK = 500;
 export const PERSIST_DELAY_MS = 250;
 export const REACTION_CARD_CAP = 16;

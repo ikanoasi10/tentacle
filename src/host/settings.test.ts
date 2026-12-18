@@ -375,7 +375,7 @@ describe("localSettingsStore", () => {
     const loaded = load();
     expect(loaded.pubkey).toBeUndefined();
     expect(loaded.legacyPubkey).toBe(pk);
-    localSettingsStore.save({ ...loaded, pubkey: "d".repeat(64) });
+    expect(localSettingsStore.save({ ...loaded, pubkey: "d".repeat(64) })).toBe(true);
     expect(stored()).not.toHaveProperty("pubkey");
     expect(stored()).not.toHaveProperty("legacyPubkey");
     expect(load().legacyPubkey).toBeUndefined();
@@ -386,7 +386,7 @@ describe("localSettingsStore", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("quota");
     });
-    expect(() => localSettingsStore.save(emptySettings())).not.toThrow();
+    expect(localSettingsStore.save(emptySettings())).toBe(false);
     expect(warn).toHaveBeenCalledWith(
       "tentacle-viewer: failed to save settings",
       expect.objectContaining({ message: "quota" }),
