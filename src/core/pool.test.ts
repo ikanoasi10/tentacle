@@ -1183,6 +1183,119 @@ describe("RelayPool main subscription CLOSED handling", () => {
     expect(reqs()).toHaveLength(5);
   });
 
+  it("resets the auxiliary resubscribe backoff when the contacts subscription EOSEs", () => {
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantContacts(PK_A);
+    const reqs = () => ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-contacts");
+    const closed = () =>
+      ws.onmessage?.({
+        data: JSON.stringify(["CLOSED", "tentacle-contacts", "rate-limited: slow down"]),
+      });
+    expect(reqs()).toHaveLength(1);
+    closed();
+    vi.advanceTimersByTime(5000);
+    expect(reqs()).toHaveLength(2);
+    ws.onmessage?.({ data: JSON.stringify(["EOSE", "tentacle-contacts"]) });
+    closed();
+    vi.advanceTimersByTime(4999);
+    expect(reqs()).toHaveLength(2);
+    vi.advanceTimersByTime(1);
+    expect(reqs()).toHaveLength(3);
+    pool.setRelays([]);
+  });
+
+  it("resets the auxiliary resubscribe backoff when the reaction subscription EOSEs", () => {
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.setReactionTargets(["e".repeat(64)]);
+    vi.advanceTimersByTime(1000);
+    const reqs = () => ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-react");
+    const closed = () =>
+      ws.onmessage?.({
+        data: JSON.stringify(["CLOSED", "tentacle-react", "rate-limited: slow down"]),
+      });
+    expect(reqs()).toHaveLength(1);
+    closed();
+    vi.advanceTimersByTime(5000);
+    expect(reqs()).toHaveLength(2);
+    ws.onmessage?.({ data: JSON.stringify(["EOSE", "tentacle-react"]) });
+    closed();
+    vi.advanceTimersByTime(4999);
+    expect(reqs()).toHaveLength(2);
+    vi.advanceTimersByTime(1);
+    expect(reqs()).toHaveLength(3);
+    pool.setRelays([]);
+  });
+
+  it("resubscribes auxiliary subscriptions again after reconnecting past the attempt cap", () => {
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantContacts(PK_A);
+    const reqs = (sock: FakeWS) =>
+      sock.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-contacts");
+    const closed = (sock: FakeWS) =>
+      sock.onmessage?.({
+        data: JSON.stringify(["CLOSED", "tentacle-contacts", "rate-limited: slow down"]),
+      });
+    for (const d of [5000, 10000, 20000, 40000]) {
+      closed(ws);
+      vi.advanceTimersByTime(d);
+    }
+    expect(reqs(ws)).toHaveLength(5);
+    closed(ws);
+    vi.advanceTimersByTime(300000);
+    expect(reqs(ws)).toHaveLength(5);
+    ws.onclose?.();
+    vi.advanceTimersByTime(5000);
+    expect(FakeWS.instances).toHaveLength(2);
+    const ws2 = FakeWS.instances[1];
+    open(ws2);
+    expect(reqs(ws2)).toHaveLength(1);
+    closed(ws2);
+    vi.advanceTimersByTime(4999);
+    expect(reqs(ws2)).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(reqs(ws2)).toHaveLength(2);
+    pool.setRelays([]);
+  });
+
+  it("resubscribes auxiliary subscriptions again after an EOSE past the attempt cap", () => {
+    const pool = new RelayPool();
+    pool.setRelays(["wss://r1.example.com"]);
+    const ws = FakeWS.instances[0];
+    open(ws);
+    pool.wantContacts(PK_A);
+    const reqs = () => ws.sent.filter((m) => m[0] === "REQ" && m[1] === "tentacle-contacts");
+    const closed = () =>
+      ws.onmessage?.({
+        data: JSON.stringify(["CLOSED", "tentacle-contacts", "rate-limited: slow down"]),
+      });
+    for (const d of [5000, 10000, 20000, 40000]) {
+      closed();
+      vi.advanceTimersByTime(d);
+    }
+    expect(reqs()).toHaveLength(5);
+    closed();
+    vi.advanceTimersByTime(300000);
+    expect(reqs()).toHaveLength(5);
+    pool.wantContacts(PK_A);
+    expect(reqs()).toHaveLength(6);
+    ws.onmessage?.({ data: JSON.stringify(["EOSE", "tentacle-contacts"]) });
+    closed();
+    vi.advanceTimersByTime(4999);
+    expect(reqs()).toHaveLength(6);
+    vi.advanceTimersByTime(1);
+    expect(reqs()).toHaveLength(7);
+    pool.setRelays([]);
+  });
+
   it("does not send reaction REQs while connecting and closes only once", () => {
     const pool = new RelayPool();
     pool.setRelays(["wss://r1.example.com"]);

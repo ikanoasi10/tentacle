@@ -53,11 +53,11 @@
   },
   "19eqlnqcooo": {
     "reason": "not storing the plan only recomputes the identical plan next time; the difference is performance, not behavior",
-    "where": "src/core/pool.ts:476:5 this.planCache.set(...) -> ;"
+    "where": "src/core/pool.ts:477:5 this.planCache.set(...) -> ;"
   },
   "19k5wx18yed": {
     "reason": "state written for a non-open connection is never observed: sends no-op while closed, settled counts only open connections, and the entry is reset on open and deleted on close",
-    "where": "src/core/pool.ts:496:9 conn.status !== \"open\" -> false"
+    "where": "src/core/pool.ts:497:9 conn.status !== \"open\" -> false"
   },
   "1a4du1lp8qi": {
     "reason": "the placeholder list contains no candidate author, so an undeleted candidate is kept either way",
@@ -65,7 +65,7 @@
   },
   "1a7l5gtrty8": {
     "reason": "an empty catch block returns undefined implicitly, which is exactly what the explicit return produces",
-    "where": "src/core/pool.ts:220:11 { return undefined; } -> {}"
+    "where": "src/core/pool.ts:221:11 { return undefined; } -> {}"
   },
   "1adqm6cacfn": {
     "reason": "the tail chunk only starts after the previous chunk settles either way, and the outer promise is discarded, so dropping the await changes neither ordering nor any observable completion",
@@ -77,7 +77,7 @@
   },
   "1biyhmgrm7g": {
     "reason": "the socket reference is cleared on close, so a leftover connecting timer fires into the identity guard and does nothing",
-    "where": "src/core/pool.ts:115:7 window.clearTimeout(this.connectTimer); -> ;"
+    "where": "src/core/pool.ts:116:7 window.clearTimeout(this.connectTimer); -> ;"
   },
   "1csl1vjncqi": {
     "reason": "a hostname ending in four numeric labels is parsed as an IPv4 address by the URL parser, so the match cannot start mid-hostname",
@@ -89,7 +89,7 @@
   },
   "1eg4ytsy4zj": {
     "reason": "a nested setRelays that deletes the entry also bumps the generation, so the outer removal loop returns before reaching this line with a missing entry",
-    "where": "src/core/pool.ts:450:11 conn?.close() -> conn.close()"
+    "where": "src/core/pool.ts:451:11 conn?.close() -> conn.close()"
   },
   "1eqkl569o7x": {
     "reason": "looking up a boolean key in the notes map finds nothing, so the reaction is skipped exactly as with a null target",
@@ -109,7 +109,7 @@
   },
   "1g3510iy08c": {
     "reason": "a socket reports close only once and a fired retry timer is already spent, so no reachable state has a pending retry for this clearTimeout to cancel",
-    "where": "src/core/pool.ts:174:5 window.clearTimeout(this.retry); -> ;"
+    "where": "src/core/pool.ts:175:5 window.clearTimeout(this.retry); -> ;"
   },
   "1gwil0mha9c": {
     "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
@@ -133,7 +133,7 @@
   },
   "1i7jkyqqor7": {
     "reason": "with no open connection the timer only re-issues to sockets whose send drops frames while closed, and the next open sends the current plan anyway",
-    "where": "src/core/pool.ts:577:56 conn.status === \"open\" -> true"
+    "where": "src/core/pool.ts:578:56 conn.status === \"open\" -> true"
   },
   "1igfapybdd3": {
     "reason": "the tombstone added on the same path blocks any later push of this id before the pending lookup, and the cleared timer cannot release it, so the stale entry is unreachable",
@@ -185,7 +185,7 @@
   },
   "1m74z8yercn": {
     "reason": "with a non-positive overflow the splice removes zero items, so always entering the block is a no-op",
-    "where": "src/core/pool.ts:484:9 overflow > 0 -> true"
+    "where": "src/core/pool.ts:485:9 overflow > 0 -> true"
   },
   "1mehkjh0o0p": {
     "reason": "with no database the transaction throws inside the try and is swallowed, and a superseded record is overwritten by the newer put",
@@ -193,11 +193,11 @@
   },
   "1mrvvbpij62": {
     "reason": "the empty string and the placeholder both miss every case and take the same default branch",
-    "where": "src/core/pool.ts:601:63 \"\" -> \"Stryker was here!\""
+    "where": "src/core/pool.ts:602:63 \"\" -> \"Stryker was here!\""
   },
   "1mtpk90rd1l": {
     "reason": "an open connection always has a profile subscription entry because opening sends profile subscriptions synchronously",
-    "where": "src/core/pool.ts:677:51 ?. -> ."
+    "where": "src/core/pool.ts:682:51 ?. -> ."
   },
   "1n54wu8xjf": {
     "reason": "falling through after a clear still hits the generation check in the request callback before caching, and a null database throws into the catch that resolves undefined",
@@ -225,15 +225,15 @@
   },
   "1qj5trb1ge8": {
     "reason": "at overflow 0 the guarded splice removes zero items, so entering the block changes nothing",
-    "where": "src/core/pool.ts:484:9 overflow > 0 -> overflow >= 0"
+    "where": "src/core/pool.ts:485:9 overflow > 0 -> overflow >= 0"
   },
   "1qocea3717x": {
     "reason": "an open connection always has a profileSubs entry, set when it opens and deleted only as it closes, so the guard never fires for an open connection",
-    "where": "src/core/pool.ts:620:14 st !== undefined -> true"
+    "where": "src/core/pool.ts:621:14 st !== undefined -> true"
   },
   "1rdnt5havci": {
     "reason": "reapplying the same plan recomputes identical kinds and reactions, so neither reschedule fires and only the plan cache is invalidated",
-    "where": "src/core/pool.ts:536:9 mode === this.liveMode && dataSaver === this.liveDataSaver -> false"
+    "where": "src/core/pool.ts:537:9 mode === this.liveMode && dataSaver === this.liveDataSaver -> false"
   },
   "1rdvb92m33p": {
     "reason": "at or under the cap there is no overflow to prune, so entering the prune path deletes nothing and returns the same result",
@@ -265,11 +265,11 @@
   },
   "1w0fg6zdt6n": {
     "reason": "skipping the plan cache only recomputes the identical plan; the difference is performance, not behavior",
-    "where": "src/core/pool.ts:524:9 cached && cached.generation === this.planGeneration -> false"
+    "where": "src/core/pool.ts:525:9 cached && cached.generation === this.planGeneration -> false"
   },
   "1wecvlz1gid": {
     "reason": "with no open connection the timer only calls sendReactionReq on connections that return at once, and the next open issues the reaction req",
-    "where": "src/core/pool.ts:771:56 conn.status === \"open\" -> true"
+    "where": "src/core/pool.ts:776:56 conn.status === \"open\" -> true"
   },
   "1x3h3j85zo7": {
     "reason": "an empty input still fails URL parsing once the scheme is prepended, and returns null",
@@ -277,11 +277,11 @@
   },
   "1yoslvdao17": {
     "reason": "sendProfileSubs rebuilds the entry when the connection reopens, before anything reads the map",
-    "where": "src/core/pool.ts:611:5 this.profileSubs.delete(conn); -> ;"
+    "where": "src/core/pool.ts:612:5 this.profileSubs.delete(conn); -> ;"
   },
   "1zpa00vm91a": {
     "reason": "reaction allowance is allocated last and sendReactionReq rechecks plan and targets, so counting a need when only one side holds changes no issued subscription",
-    "where": "src/core/pool.ts:500:14 this.plan.reactions && this.reactionTargets.length -> (this.plan.reactions || this.reactionTargets.length)"
+    "where": "src/core/pool.ts:501:14 this.plan.reactions && this.reactionTargets.length -> (this.plan.reactions || this.reactionTargets.length)"
   },
   "206hjulq7kj": {
     "reason": "the segmenter is non-null wherever the mutator runs, so forcing the check true takes the same arm as the real value",
@@ -297,7 +297,7 @@
   },
   "21j9m9njsnj": {
     "reason": "at excess 0 the eviction slice is empty either way, so the looser comparison deletes nothing extra",
-    "where": "src/core/pool.ts:395:11 excess > 0 -> excess >= 0"
+    "where": "src/core/pool.ts:396:11 excess > 0 -> excess >= 0"
   },
   "21yq9mkm3xk": {
     "reason": "the guard above returns unless the pubkey is still pk and no await intervenes, so this arm is always true here",
@@ -341,7 +341,7 @@
   },
   "268194qozdl": {
     "reason": "an open connection always has a profile subscription entry, so the fallback array is never spread",
-    "where": "src/core/pool.ts:677:63 [] -> [\"Stryker was here!\"]"
+    "where": "src/core/pool.ts:682:63 [] -> [\"Stryker was here!\"]"
   },
   "26ldb0wrf1m": {
     "reason": "with zero relays the distribution is an empty array either way, since Array.from with length zero ignores the division",
@@ -357,7 +357,7 @@
   },
   "275tin8mhpc": {
     "reason": "send itself drops frames unless the socket is open, and opening re-issues the reaction req, so issuing early only flips the issued flag",
-    "where": "src/core/pool.ts:779:9 conn.status !== \"open\" -> false"
+    "where": "src/core/pool.ts:784:9 conn.status !== \"open\" -> false"
   },
   "27c0tnin7ny": {
     "reason": "the else arm is only reached when the stored record is not older, which requires cur to exist",
@@ -365,7 +365,7 @@
   },
   "27gjcfxu0or": {
     "reason": "the call sits in a try with an empty catch, so dereferencing a null socket lands in the same empty catch",
-    "where": "src/core/pool.ts:131:9 ws?.close() -> ws.close()"
+    "where": "src/core/pool.ts:132:9 ws?.close() -> ws.close()"
   },
   "284qlok7gtt": {
     "reason": "the only caller tests the result for falsiness, and an implicit undefined return is as falsy as the explicit null",
@@ -377,7 +377,7 @@
   },
   "2a0ma69wdgn": {
     "reason": "when reactions are off or no targets are set the reaction allowance is zero, so the allowance check closes the subscription either way",
-    "where": "src/core/pool.ts:781:7 !this.plan.reactions || !this.reactionTargets.length -> false"
+    "where": "src/core/pool.ts:786:7 !this.plan.reactions || !this.reactionTargets.length -> false"
   },
   "2aamghfapqo": {
     "reason": "settled starts undefined instead of false, both falsy, and the first settle sets it true identically",
@@ -453,11 +453,11 @@
   },
   "4ehqlo3sk6": {
     "reason": "when exactly one of reactions-off or no-targets holds the reaction allowance is zero, so the allowance check closes the subscription either way",
-    "where": "src/core/pool.ts:781:7 !this.plan.reactions || !this.reactionTargets.length -> (!this.plan.reactions && !this.reactionTargets.length)"
+    "where": "src/core/pool.ts:786:7 !this.plan.reactions || !this.reactionTargets.length -> (!this.plan.reactions && !this.reactionTargets.length)"
   },
   "5heegq36i0": {
     "reason": "close() nulls the socket reference, so a late connecting timer hits the identity guard and does nothing",
-    "where": "src/core/pool.ts:126:5 window.clearTimeout(this.connectTimer); -> ;"
+    "where": "src/core/pool.ts:127:5 window.clearTimeout(this.connectTimer); -> ;"
   },
   "6vpq94inep": {
     "reason": "the memory-identity arm already returns whenever clear changed the generation because clear empties memory, and a null database throws into the empty catch",
@@ -473,7 +473,7 @@
   },
   "8s43qam9d5": {
     "reason": "an empty cache entry never matches the generation check, so the identical plan is recomputed",
-    "where": "src/core/pool.ts:476:30 { generation: this.planGeneration, plan } -> {}"
+    "where": "src/core/pool.ts:477:30 { generation: this.planGeneration, plan } -> {}"
   },
   "8w2pg6eo4s": {
     "reason": "onopen resets the flag before any message is handled",
@@ -517,7 +517,7 @@
   },
   "e40cjpwaa7": {
     "reason": "react is the lowest-priority allowance, computed after main, meta and prof, and sendReactionReq is gated on having targets: with no targets it returns regardless of the allowance and with targets the need is 1 either way",
-    "where": "src/core/pool.ts:500:14 this.reactionTargets.length ? 1 : 0 -> true ? 1 : 0"
+    "where": "src/core/pool.ts:501:14 this.reactionTargets.length ? 1 : 0 -> true ? 1 : 0"
   },
   "ffhzhu1hxi": {
     "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
@@ -533,7 +533,7 @@
   },
   "h6k4epm0wn": {
     "reason": "the content comparison below subsumes it: the same reference has the same contents",
-    "where": "src/core/pool.ts:548:9 cur === authors -> false"
+    "where": "src/core/pool.ts:549:9 cur === authors -> false"
   },
   "hjy6g3fitg": {
     "reason": "queue guard: entering the branch at or below the cap splices zero items, identical behavior",
@@ -541,7 +541,7 @@
   },
   "iciejnko6p": {
     "reason": "the sentinel is an internal key only ever compared against itself and never displayed, so its exact value is not behavior",
-    "where": "src/core/pool.ts:310:30 \"unknown\" -> \"\""
+    "where": "src/core/pool.ts:311:30 \"unknown\" -> \"\""
   },
   "ido6ffp3zd": {
     "reason": "the fallback timer re-checks that no contacts have arrived before acting, so firing after arrival is a no-op",
@@ -553,7 +553,7 @@
   },
   "jd2b6ikuhl": {
     "reason": "the deadline timer is only armed for stamped authors and is cleared or re-armed on every reset, so expiry always has an expired author; an empty settled call would be a no-op for the viewer anyway",
-    "where": "src/core/pool.ts:698:9 expired.length > 0 -> true"
+    "where": "src/core/pool.ts:703:9 expired.length > 0 -> true"
   },
   "jkj6e0pkt9": {
     "reason": "the handle was just cleared, so retaining it in the set only keeps a dead entry until stop or clearWants",
@@ -561,7 +561,7 @@
   },
   "kfkq5sd5sd": {
     "reason": "the generation is only compared for equality and never repeats a previous value in either direction",
-    "where": "src/core/pool.ts:469:5 this.planGeneration++ -> this.planGeneration--"
+    "where": "src/core/pool.ts:470:5 this.planGeneration++ -> this.planGeneration--"
   },
   "kmttlhqc06": {
     "reason": "Intl.Segmenter exists in the test environment, so forcing the feature check true takes the same arm; the fallback only serves older browsers",
@@ -569,7 +569,7 @@
   },
   "l7ldqis3zs": {
     "reason": "close() drops the socket and the connection is never reused, so a late resubscribe timer only re-issues to a null socket that drops every frame",
-    "where": "src/core/pool.ts:127:5 window.clearTimeout(this.resubTimer); -> ;"
+    "where": "src/core/pool.ts:128:5 window.clearTimeout(this.resubTimer); -> ;"
   },
   "m3vjbpvy3v": {
     "reason": "the placeholder is stored as a deleting pubkey, which no candidate author (a hex pubkey) can equal",
@@ -577,11 +577,11 @@
   },
   "m74lu23w81": {
     "reason": "with no open connection the timer only calls sendReactionReq on connections that return at once, and the next open issues the reaction req",
-    "where": "src/core/pool.ts:771:9 ![...this.connections.values()].some((conn) => conn.status === \"open\") -> false"
+    "where": "src/core/pool.ts:776:9 ![...this.connections.values()].some((conn) => conn.status === \"open\") -> false"
   },
   "maq2p37x5y": {
     "reason": "split always returns at least one element, so the fallback never applies",
-    "where": "src/core/pool.ts:273:47 \"\" -> \"Stryker was here!\""
+    "where": "src/core/pool.ts:274:47 \"\" -> \"Stryker was here!\""
   },
   "mrg7jbtdqh": {
     "reason": "the deadline promise executor runs synchronously and overwrites clearDeadline before any use, and an undefined settled flag is falsy like false",
@@ -625,11 +625,11 @@
   },
   "w2hgwowg08": {
     "reason": "the deadline timer is only armed for stamped authors and is cleared or re-armed on every reset, so expiry always has an expired author; an empty settled call would be a no-op for the viewer anyway",
-    "where": "src/core/pool.ts:698:9 expired.length > 0 -> expired.length >= 0"
+    "where": "src/core/pool.ts:703:9 expired.length > 0 -> expired.length >= 0"
   },
   "whman0791l": {
     "reason": "the generation is only compared for equality with a value captured before any nested call, so decrementing invalidates the outer call exactly as incrementing does",
-    "where": "src/core/pool.ts:442:24 ++this.relaysGeneration -> --this.relaysGeneration"
+    "where": "src/core/pool.ts:443:24 ++this.relaysGeneration -> --this.relaysGeneration"
   },
   "wlgemoqfvg": {
     "reason": "the timer already fired, so retaining its handle in the set only keeps a dead entry until stop or clearWants",
@@ -753,7 +753,7 @@
   },
   "24dr0ppf7h6": {
     "reason": "the live plan only distinguishes buzz from non-buzz, and re-applying the public plan rebuilds the same cached plan without scheduling anything",
-    "where": "src/core/pool.ts:570:36 \"public\" -> \"\""
+    "where": "src/core/pool.ts:571:36 \"public\" -> \"\""
   },
   "1qah1qtsh09": {
     "reason": "the live plan only distinguishes buzz from non-buzz, and re-applying the public plan changes no reaction scheduling",
