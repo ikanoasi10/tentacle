@@ -14,6 +14,13 @@ function unwrap(node) {
   if (node?.type === "UnaryExpression" && node.operator === "+") {
     return unwrap(node.argument);
   }
+  if (
+    node?.type === "LogicalExpression" &&
+    node.operator === "??" &&
+    node.right?.type === "Literal"
+  ) {
+    return unwrap(node.left);
+  }
   return node;
 }
 
@@ -34,8 +41,15 @@ function memberPath(node) {
   return object === null ? null : `${object}.${property}`;
 }
 
-function generationPath(node) {
-  const path = memberPath(node);
+function resolveAlias(path, env) {
+  if (path === null) return null;
+  const [root, ...rest] = path.split(".");
+  const alias = env.get(`@${root}`)?.source;
+  return alias ? [alias, ...rest].join(".") : path;
+}
+
+function generationPath(node, env) {
+  const path = resolveAlias(memberPath(node), env);
   if (path === null || !path.includes(".")) return null;
   return /generation$/i.test(path) ? path : null;
 }
@@ -43,12 +57,12 @@ function generationPath(node) {
 function captureSource(init, env) {
   const unwrapped = unwrap(init);
   if (unwrapped?.type === "UpdateExpression") {
-    return generationPath(unwrapped.argument);
+    return generationPath(unwrapped.argument, env);
   }
   if (unwrapped?.type === "Identifier") {
     return env.get(unwrapped.name)?.source ?? null;
   }
-  return generationPath(unwrapped);
+  return generationPath(unwrapped, env);
 }
 
 function patternNames(pattern) {
@@ -71,6 +85,7 @@ function withoutShadowed(env, names) {
   const next = new Map(env);
   names.forEach((name) => {
     next.delete(name);
+    next.delete(`@${name}`);
     [...next.entries()].forEach(([key, capture]) => {
       if (capture.source.split(".")[0] === name) next.delete(key);
     });
@@ -91,7 +106,12 @@ const consistentComparison = defineRule({
       if (!COMPARISON_OPERATORS.has(node.operator)) return;
       const left = unwrap(node.left);
       const right = unwrap(node.right);
-      if (left.type === "Identifier" && right.type === "Identifier" && left.name === right.name) {
+      if (
+        left.type === "Identifier" &&
+        right.type === "Identifier" &&
+        left.name === right.name &&
+        (node.operator === "===" || node.operator === "!==")
+      ) {
         return;
       }
       const sides = [
@@ -105,7 +125,10 @@ const consistentComparison = defineRule({
       }
       if (sides.length === 2) {
         const [a, b] = sides.map(([side]) => env.get(side.name));
-        if (a.source !== b.source) {
+        const staleThis = [a, b].some(
+          (capture) => capture.source.startsWith("this.") && capture.thisDepth !== thisDepth,
+        );
+        if (a.source !== b.source || staleThis) {
           context.report({
             node,
             messageId: "mismatched",
@@ -116,7 +139,7 @@ const consistentComparison = defineRule({
       }
       const [[side, other]] = sides;
       const capture = env.get(side.name);
-      const otherPath = memberPath(other);
+      const otherPath = resolveAlias(memberPath(other), env);
       const sameThis = !capture.source.startsWith("this.") || capture.thisDepth === thisDepth;
       if (otherPath !== capture.source || !sameThis) {
         context.report({
@@ -148,11 +171,18 @@ const consistentComparison = defineRule({
         const next = withoutShadowed(env, names);
         if (node.id.type === "Identifier") {
           const source = captureSource(node.init, env);
-          if (source !== null) next.set(node.id.name, { source, thisDepth });
+          if (source !== null) {
+            next.set(node.id.name, { source, thisDepth });
+          } else {
+            const alias = resolveAlias(memberPath(node.init), env);
+            if (alias !== null && (alias === "this" || alias.includes("."))) {
+              next.set(`@${node.id.name}`, { source: alias, thisDepth });
+            }
+          }
           return next;
         }
         if (node.id.type === "ObjectPattern") {
-          const base = memberPath(node.init);
+          const base = resolveAlias(memberPath(node.init), env);
           if (base !== null) {
             node.id.properties.forEach((prop) => {
               if (prop.type !== "Property" || prop.value.type !== "Identifier") {
@@ -207,9 +237,20 @@ const consistentComparison = defineRule({
         node.params.forEach((param) => {
           if (param.type === "AssignmentPattern") {
             walk(param.right, inner, depth);
+            if (param.left.type === "Identifier") {
+              const source = captureSource(param.right, env);
+              if (source !== null) {
+                inner.set(param.left.name, { source, thisDepth: depth });
+              }
+            }
           }
         });
         walk(node.body, inner, depth);
+        return env;
+      }
+      if (node.type === "CatchClause") {
+        const inner = withoutShadowed(env, patternNames(node.param));
+        walk(node.body, inner, thisDepth);
         return env;
       }
       if (node.type === "BinaryExpression") {

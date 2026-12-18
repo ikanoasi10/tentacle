@@ -25,6 +25,9 @@ tester.run("consistent-comparison", plugin.rules["consistent-comparison"], {
     "class A { m() { const g = this.generation; return g === g; } }",
     "class A { m() { const g = this.generation; const h = g; return h !== this.generation; } }",
     "class A { m() { const { generation: g } = this; return g !== this.generation; } }",
+    "class A { m() { const g = this.aGeneration; try { this.x(); } catch (g) { return g !== this.bGeneration; } } }",
+    "class A { m() { const s = this.session; const g = s.generation; return g !== this.session.generation; } }",
+    "class A { m() { const self = this; const g = self.generation; return g !== this.generation; } }",
   ],
   invalid: [
     {
@@ -54,6 +57,14 @@ tester.run("consistent-comparison", plugin.rules["consistent-comparison"], {
     {
       code: "class A { m() { const a = this.aGeneration; const b = this.bGeneration; return a === b; } }",
       errors: [{ messageId: "mismatched" }],
+    },
+    {
+      code: "class A { m(g = this.aGeneration) { return g !== this.bGeneration; } }",
+      errors: [{ messageId: "mismatched" }],
+    },
+    {
+      code: "class A { m() { const g = this.generation; return g < g; } }",
+      errors: [{ messageId: "operator" }],
     },
   ],
 });

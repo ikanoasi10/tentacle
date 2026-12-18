@@ -46,12 +46,21 @@ export default defineConfig({
         "error",
         {
           paths: [
-            {
-              name: "nostr-tools/pure",
-              importNames: ["Event"],
+            ...["nostr-tools", "nostr-tools/pure", "nostr-tools/core"].map((name) => ({
+              name,
+              importNames: ["Event", "VerifiedEvent"],
               message: "Use NostrEvent at the signed-event boundary, EventBody elsewhere.",
-            },
-            ...["../types", "../../types", "./types"].map((name) => ({
+            })),
+            ...[
+              "../types",
+              "../../types",
+              "../../../types",
+              "./types",
+              "../types.ts",
+              "../../types.ts",
+              "../../../types.ts",
+              "./types.ts",
+            ].map((name) => ({
               name,
               importNames: ["NostrEvent"],
               message: "Use EventBody outside the signed-event boundary.",
