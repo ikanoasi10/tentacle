@@ -99,7 +99,18 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
     }
     return applyImportedPubkey(imported.settings);
   };
-  void init({ darkMode: true, theme: "ocean", noBanner: true }).catch(() => {});
+  void init({
+    darkMode: true,
+    theme: "ocean",
+    noBanner: true,
+    methods: ["connect", "extension", "readOnly"],
+    perms: "",
+    // allow-comment
+    // Keep localSignup on without the local method: nostr-login only then
+    // hides its sign-up entry, and a locally created key would be discarded
+    // by the disposable logout after the public key is read.
+    localSignup: true,
+  }).catch(() => {});
   const initialAuth = new Promise<void>((resolve) => {
     const done = () => resolve();
     document.addEventListener("nlAuth", done, { once: true });

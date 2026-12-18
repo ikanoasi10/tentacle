@@ -27,13 +27,14 @@ class FakeWS {
 }
 (globalThis as unknown as { WebSocket: unknown }).WebSocket = FakeWS;
 const authMocks = vi.hoisted(() => ({
+  init: vi.fn(async () => {}),
   launch: vi.fn(async () => {}),
   loginWithNosskey: vi.fn(async () => ({ pubkey: "9".repeat(64), attempt: 1 })),
   releaseNosskey: vi.fn(),
   destroyNosskey: vi.fn(),
 }));
 vi.mock("nostr-login", () => ({
-  init: vi.fn(async () => {}),
+  init: authMocks.init,
   launch: authMocks.launch,
   logout: vi.fn(async () => {}),
 }));
@@ -235,8 +236,16 @@ describe("official page login choices", () => {
     return el;
   };
 
-  it("keeps nostr-login as a choice", async () => {
+  it("keeps nostr-login as a choice without secret-key handling", async () => {
+    authMocks.init.mockClear();
     await openChooser("tentacle-host-login-nostr");
+    expect(authMocks.init).toHaveBeenCalledWith(
+      expect.objectContaining({
+        methods: ["connect", "extension", "readOnly"],
+        perms: "",
+        localSignup: true,
+      }),
+    );
     (document.querySelector(".tentacle-login-nostr-login") as HTMLButtonElement).click();
     expect(authMocks.launch).toHaveBeenCalledWith("welcome-login");
     expect(authMocks.loginWithNosskey).not.toHaveBeenCalled();

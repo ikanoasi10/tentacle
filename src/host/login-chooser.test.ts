@@ -27,8 +27,22 @@ describe("login chooser", () => {
     openLoginChooser({ onNostrLogin, onNosskey });
     openLoginChooser({ onNostrLogin, onNosskey });
     expect(document.querySelectorAll(".tentacle-login-chooser")).toHaveLength(1);
-    expect(button(".tentacle-login-nostr-login").textContent).toBe("nostr-loginでログイン");
-    expect(button(".tentacle-login-nosskey").textContent).toBe("Nosskey（パスキー）でログイン");
+    const header = document.querySelector(".tentacle-login-header") as HTMLElement;
+    expect(header.querySelector(".tentacle-login-title")?.textContent).toBe("ログイン");
+    expect(header.querySelector(".tentacle-login-close")?.getAttribute("aria-label")).toBe(
+      "閉じる",
+    );
+    expect(
+      [...document.querySelectorAll(".tentacle-login-note")].map((el) => el.textContent),
+    ).toEqual([
+      "拡張機能・Connect（リモート署名）・公開鍵のみ（英語の画面）",
+      "nosskey.app のパスキーを使います",
+    ]);
+    expect(document.querySelector(".tentacle-login-purpose")?.textContent).toBe(
+      "公開鍵だけを取得します。署名を求めることはありません",
+    );
+    expect(button(".tentacle-login-nostr-login").textContent).toBe("nostr-login でログイン");
+    expect(button(".tentacle-login-nosskey").textContent).toBe("Nosskey でログイン");
 
     button(".tentacle-login-nostr-login").click();
     expect(onNostrLogin).toHaveBeenCalledTimes(1);
@@ -88,7 +102,7 @@ describe("login chooser", () => {
     setLocale("en");
     openLoginChooser({ onNostrLogin: vi.fn(), onNosskey: vi.fn(async () => {}) });
     expect(button(".tentacle-login-nostr-login").textContent).toBe("Log in with nostr-login");
-    expect(button(".tentacle-login-nosskey").textContent).toBe("Log in with Nosskey (passkey)");
+    expect(button(".tentacle-login-nosskey").textContent).toBe("Log in with Nosskey");
   });
 
   it("closes on Escape and backdrop click while idle", () => {
@@ -98,6 +112,9 @@ describe("login chooser", () => {
 
     openLoginChooser({ onNostrLogin: vi.fn(), onNosskey: vi.fn(async () => {}) });
     const overlay = document.querySelector(".tentacle-login-chooser") as HTMLElement;
+    overlay.click();
+    expect(document.querySelector(".tentacle-login-chooser")).not.toBeNull();
+    overlay.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     overlay.click();
     expect(document.querySelector(".tentacle-login-chooser")).toBeNull();
   });
