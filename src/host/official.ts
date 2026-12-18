@@ -5,6 +5,7 @@ import { parsePubkey } from "../core/text";
 import { browserRuntime } from "../viewer/runtime";
 import { licenses } from "./licenses.generated";
 import { defineHost, hostInternal, type TentacleHost } from "./host";
+import { applyQueryImport, stripQueryImport } from "./query-import";
 import { localSettingsStore } from "./settings";
 
 const SAVED_PUBKEY_KEY = "tentacle-pubkey";
@@ -14,6 +15,34 @@ interface Nip07 {
 }
 
 export function defineOfficialHost(tag = "tentacle-host"): void {
+  const search = window.location.search;
+  const importState = { pending: true, changed: false };
+  const initialSettings = () => {
+    const settings = localSettingsStore.load();
+    if (!importState.pending) return settings;
+    importState.pending = false;
+    const imported = applyQueryImport(search, settings);
+    importState.changed = imported.changed;
+    if (imported.invalid.length > 0)
+      console.warn(
+        `tentacle-host: ignored invalid query parameter(s): ${imported.invalid.join(", ")}`,
+      );
+    if (imported.lang !== undefined) {
+      const el = document.querySelector(tag);
+      if (imported.lang) el?.setAttribute("lang", imported.lang);
+      else el?.removeAttribute("lang");
+    }
+    if (imported.recognized) {
+      try {
+        window.history.replaceState(
+          null,
+          "",
+          `${window.location.pathname}${stripQueryImport(window.location.search)}${window.location.hash}`,
+        );
+      } catch {}
+    }
+    return imported.settings;
+  };
   void init({ darkMode: true, theme: "ocean", noBanner: true }).catch(() => {});
   const initialAuth = new Promise<void>((resolve) => {
     const done = () => resolve();
@@ -24,6 +53,8 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
   defineHost(
     {
       settingsStore: localSettingsStore,
+      initialSettings,
+      persistInitialSettings: () => importState.changed,
       hasStorage: true,
       syncClear: true,
       ownsShellCache: true,

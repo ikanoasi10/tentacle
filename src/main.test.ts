@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { installJsdomStubs } from "./viewer/test-stubs";
 import { hostInternal } from "./host/host";
+import { defineOfficialHost } from "./host/official";
 
 installJsdomStubs();
 window.matchMedia = (q: string) =>
@@ -32,6 +33,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   delete (window as unknown as { nostr?: unknown }).nostr;
   document.body.innerHTML = "";
+  window.history.replaceState(null, "", "/");
 });
 
 describe("official page saved pubkey migration", () => {
@@ -183,5 +185,41 @@ describe("official page saved pubkey migration", () => {
     await import("./main");
     await settle();
     expect(viewerPubkey()).toBe(legacy);
+  });
+});
+
+describe("official page query import", () => {
+  it("imports settings once, saves them, and strips recognized parameters", async () => {
+    localStorage.clear();
+    localStorage.setItem(
+      "tentacle-settings",
+      JSON.stringify({
+        relays: [{ url: "wss://old.example.com", on: true }],
+        positions: {},
+        theme: "dark",
+      }),
+    );
+    window.history.replaceState(
+      null,
+      "",
+      "/?relays=wss%3A%2F%2Frelay.example.com&feed=buzz&theme=light&lang=en&other=1#part",
+    );
+    document.body.innerHTML = "<tentacle-host-query></tentacle-host-query>";
+    defineOfficialHost("tentacle-host-query");
+    await settle();
+    const el = document.querySelector("tentacle-host-query") as HTMLElement;
+    const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+    expect(el.getAttribute("lang")).toBe("en");
+    expect(viewer.getAttribute("feed")).toBe("buzz");
+    expect(viewer.getAttribute("theme")).toBe("light");
+    expect(viewer.getAttribute("lang")).toBe("en");
+    expect(JSON.parse(localStorage.getItem("tentacle-settings") ?? "{}")).toEqual({
+      relays: [{ url: "wss://relay.example.com", on: true }],
+      positions: {},
+      feed: "buzz",
+      theme: "light",
+    });
+    expect(window.location.search).toBe("?other=1");
+    expect(window.location.hash).toBe("#part");
   });
 });

@@ -5,6 +5,8 @@
     "src/napplet/nap-pool.ts",
     "src/napplet/own-relays.ts",
     "src/host/settings.ts",
+    "src/host/query-import.ts",
+    "src/viewer/attributes.ts",
     "src/viewer/custom-theme.ts",
     "src/viewer/identity.ts",
     "src/viewer/state.ts",

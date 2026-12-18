@@ -536,4 +536,67 @@ describe("napplet host", () => {
     expect(FakeWS.instances).toEqual([]);
     el.remove();
   });
+
+  it("persists imported initial settings after migrating a legacy key", async () => {
+    const save = vi.fn();
+    const savePubkey = vi.fn();
+    defineHost(
+      {
+        settingsStore: { load: () => emptySettings(), save, clear: () => {} },
+        initialSettings: {
+          relays: [],
+          positions: {},
+          theme: "light",
+          legacyPubkey: "b".repeat(64),
+        },
+        persistInitialSettings: true,
+        hasStorage: true,
+        pubkeyStore: { load: () => null, save: savePubkey },
+      },
+      undefined,
+      "tentacle-host-query-import",
+    );
+    const el = document.createElement("tentacle-host-query-import");
+    document.body.appendChild(el);
+    await flush();
+    expect(savePubkey).toHaveBeenCalledWith("b".repeat(64));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0][0].theme).toBe("light");
+    expect(save.mock.calls[0][0].legacyPubkey).toBeUndefined();
+    el.remove();
+
+    const savePlain = vi.fn();
+    defineHost(
+      {
+        settingsStore: { load: () => emptySettings(), save: savePlain, clear: () => {} },
+        initialSettings: { relays: [], positions: {}, theme: "dark" },
+        persistInitialSettings: true,
+        hasStorage: true,
+      },
+      undefined,
+      "tentacle-host-query-import-plain",
+    );
+    const plain = document.createElement("tentacle-host-query-import-plain");
+    document.body.appendChild(plain);
+    await flush();
+    expect(savePlain).toHaveBeenCalledTimes(1);
+    expect(savePlain.mock.calls[0][0].theme).toBe("dark");
+    plain.remove();
+
+    const saveOff = vi.fn();
+    defineHost(
+      {
+        settingsStore: { load: () => emptySettings(), save: saveOff, clear: () => {} },
+        initialSettings: { relays: [], positions: {}, theme: "dark" },
+        hasStorage: true,
+      },
+      undefined,
+      "tentacle-host-query-import-off",
+    );
+    const off = document.createElement("tentacle-host-query-import-off");
+    document.body.appendChild(off);
+    await flush();
+    expect(saveOff).not.toHaveBeenCalled();
+    off.remove();
+  });
 });

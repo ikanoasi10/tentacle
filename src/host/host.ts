@@ -33,7 +33,8 @@ import type { EventBody } from "../types";
 
 export interface HostConfig {
   settingsStore: SettingsStore;
-  initialSettings?: Settings;
+  initialSettings?: Settings | (() => Settings);
+  persistInitialSettings?: boolean | (() => boolean);
   hasStorage: boolean;
   relayListOnly?: boolean;
   buzzEnabled?: boolean;
@@ -139,7 +140,11 @@ export class TentacleHost extends HTMLElement {
     const generation = ++this.connectGeneration;
     this.loading = true;
     try {
-      const loaded = this.config.initialSettings ?? this.config.settingsStore.load();
+      const initial =
+        typeof this.config.initialSettings === "function"
+          ? this.config.initialSettings()
+          : this.config.initialSettings;
+      const loaded = initial ?? this.config.settingsStore.load();
       this.settings = loaded instanceof Promise ? await loaded : loaded;
     } catch {
       this.settings = emptySettings();
@@ -159,7 +164,12 @@ export class TentacleHost extends HTMLElement {
     if (this.settings.legacyPubkey) {
       delete this.settings.legacyPubkey;
       this.save();
-    }
+    } else if (
+      typeof this.config.persistInitialSettings === "function"
+        ? this.config.persistInitialSettings()
+        : this.config.persistInitialSettings
+    )
+      this.save();
     this.loading = false;
     setLocale(resolveLocale(this));
     this.render();
