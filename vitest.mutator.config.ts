@@ -2,8 +2,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { defineConfig } from "vitest/config";
 
 // Mutator-only vitest config: jsdom suites break mutator-vitest setup
-// resolution and cover no mutation target, so they are excluded. Which
-// suites are jsdom is declared by the environment pragma in each file;
+// resolution, so they are excluded. That is also why mutator.config.json
+// includes only logic covered by node-environment suites: cards, viewer
+// and host are covered only by jsdom suites, so mutating them would
+// measure nothing. Split pure logic out (as stage/image-block were) to
+// bring a file into scope. Which suites are jsdom is declared by the
+// environment pragma in each file;
 // the exclusion is derived from those pragmas, never listed by hand.
 function jsdomSuites(dir: string, base: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {

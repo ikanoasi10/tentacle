@@ -18,6 +18,9 @@ jobs:
         with:
           version: "0.5.5"
           args: --time-budget 600 --reporter text --reporter json --config vitest.mutator.config.ts
+      - name: Mutation summary
+        if: ${{ !cancelled() }}
+        run: node scripts/mutation-summary.mjs >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
