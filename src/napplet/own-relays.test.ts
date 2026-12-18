@@ -1,0 +1,92 @@
+import { describe, expect, it, vi } from "vitest";
+import type { NostrEvent } from "../types";
+import { fetchOwnReadRelays } from "./own-relays";
+import type { NappletOutbox } from "./types";
+
+const pubkey = "a".repeat(64);
+
+function relayList(
+  id: string,
+  created_at: number,
+  tags: string[][],
+  author = pubkey,
+  kind = 10002,
+): NostrEvent {
+  return {
+    id,
+    pubkey: author,
+    created_at,
+    kind,
+    tags,
+    content: "",
+    sig: "s",
+  } as NostrEvent;
+}
+
+function outboxWith(events: NostrEvent[]): NappletOutbox {
+  return {
+    subscribe: vi.fn(),
+    query: vi.fn(async () => ({ events: events.map((event) => ({ event })) })),
+  } as unknown as NappletOutbox;
+}
+
+describe("fetchOwnReadRelays", () => {
+  it("returns no relays without an outbox", async () => {
+    await expect(fetchOwnReadRelays(undefined, pubkey)).resolves.toEqual([]);
+  });
+
+  it("reads the latest own relay list through the outbox", async () => {
+    const outbox = outboxWith([
+      relayList("new", 200, [
+        ["r", "relay.example.com/"],
+        ["r", "wss://relay.example.com", "read"],
+        ["r", "wss://write.example.com", "write"],
+        ["r", "ws://127.0.0.1:7777"],
+        ["r", "wss://exa mple.com"],
+        ["r", "wss://second.example.com", "read"],
+      ]),
+      relayList("old", 100, [["r", "wss://old.example.com"]]),
+      relayList("other", 300, [["r", "wss://other.example.com"]], "b".repeat(64)),
+      relayList("note", 350, [["r", "wss://note.example.com"]], pubkey, 1),
+      relayList("expired", 400, [
+        ["r", "wss://expired.example.com"],
+        ["expiration", "1"],
+      ]),
+    ]);
+
+    await expect(fetchOwnReadRelays(outbox, pubkey)).resolves.toEqual([
+      "wss://relay.example.com",
+      "wss://second.example.com",
+    ]);
+    expect(outbox.query).toHaveBeenCalledWith([{ kinds: [10002], authors: [pubkey], limit: 1 }], {
+      authors: [pubkey],
+      timeoutMs: 6000,
+    });
+  });
+
+  it("returns no relays when the outbox has no relay list", async () => {
+    await expect(fetchOwnReadRelays(outboxWith([]), pubkey)).resolves.toEqual([]);
+  });
+
+  it("keeps a relay list that expires in the future", async () => {
+    const outbox = outboxWith([
+      relayList("future", 200, [
+        ["r", "wss://relay.example.com"],
+        ["expiration", String(Math.floor(Date.now() / 1000) + 3600)],
+      ]),
+    ]);
+
+    await expect(fetchOwnReadRelays(outbox, pubkey)).resolves.toEqual(["wss://relay.example.com"]);
+  });
+
+  it("returns no relays when the outbox query fails", async () => {
+    const outbox = {
+      subscribe: vi.fn(),
+      query: vi.fn(async () => {
+        throw new Error("denied");
+      }),
+    } as unknown as NappletOutbox;
+
+    await expect(fetchOwnReadRelays(outbox, pubkey)).resolves.toEqual([]);
+  });
+});

@@ -35,6 +35,7 @@ export interface HostConfig {
     save: (pubkey: string | null) => void;
   };
   getPubkey?: () => Promise<string | null>;
+  fetchOwnRelays?: (pubkey: string) => Promise<string[]>;
   onClear?: () => Promise<void> | void;
   syncClear?: boolean;
   ownsShellCache?: boolean;
@@ -163,7 +164,14 @@ export class TentacleHost extends HTMLElement {
       void this.config
         .getPubkey()
         .then((value) => {
-          if (value && this.live) this.#applyPubkey(value);
+          if (!value || !this.live) return;
+          const pubkey = parsePubkey(value);
+          if (!pubkey) {
+            this.#applyPubkey(value);
+            return;
+          }
+          this.#applyPubkey(pubkey);
+          void this.loadOwnRelays(pubkey);
         })
         .catch(() => {});
     }
@@ -467,6 +475,27 @@ export class TentacleHost extends HTMLElement {
       cancelTimeout(this.importTimer);
       void this.importRelays();
     }
+  }
+
+  private async loadOwnRelays(pubkey: string) {
+    if (!this.config.relayListOnly || !this.config.fetchOwnRelays || this.clearing) return;
+    const importGeneration = this.importGeneration;
+    const pubkeyGeneration = this.pubkeyGeneration;
+    const urls = await this.config.fetchOwnRelays(pubkey).catch(() => null);
+    if (!urls) return;
+    if (
+      !this.live ||
+      this.clearing ||
+      importGeneration !== this.importGeneration ||
+      pubkeyGeneration !== this.pubkeyGeneration ||
+      this.settings.pubkey !== pubkey
+    )
+      return;
+    urls.forEach((url) => {
+      try {
+        this.relayControl.add(url, false);
+      } catch {}
+    });
   }
 
   private easyAdd() {

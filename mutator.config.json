@@ -3,6 +3,7 @@
     "src/core/*.ts",
     "src/constants.ts",
     "src/napplet/nap-pool.ts",
+    "src/napplet/own-relays.ts",
     "src/host/settings.ts",
     "src/viewer/custom-theme.ts",
     "src/viewer/identity.ts",

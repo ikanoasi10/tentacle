@@ -1,5 +1,6 @@
 import { defineHost } from "../host/host";
 import { NapPool } from "./nap-pool";
+import { fetchOwnReadRelays } from "./own-relays";
 import { nappletSettingsStore } from "./storage";
 
 Object.defineProperty(window, "indexedDB", {
@@ -15,6 +16,7 @@ const { store, flush } = nappletSettingsStore(window.napplet?.storage);
 const initialSettings = await store.load();
 const link = window.napplet?.link;
 const resource = window.napplet?.resource;
+const outbox = window.napplet?.outbox;
 defineHost(
   {
     settingsStore: store,
@@ -23,10 +25,11 @@ defineHost(
     relayListOnly: true,
     buzzEnabled: false,
     getPubkey: async () => (await window.napplet?.identity?.getPublicKey()) ?? null,
+    fetchOwnRelays: (pubkey) => fetchOwnReadRelays(outbox, pubkey),
     onClear: () => flush(),
   },
   {
-    createPool: () => new NapPool(window.napplet?.outbox),
+    createPool: () => new NapPool(outbox),
     buzzEnabled: false,
     lookupEnabled: false,
     directProfileFetch: false,

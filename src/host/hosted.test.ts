@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { flush } from "../test-helpers";
 import { installJsdomStubs } from "../viewer/test-stubs";
-import { defineHost } from "./host";
+import { defineHost, hostInternal } from "./host";
 import { emptySettings, type SettingsStore } from "./settings";
 
 installJsdomStubs();
@@ -164,6 +164,93 @@ describe("napplet host", () => {
       if (desc) Object.defineProperty(proto, "outerHTML", desc);
       el.remove();
     }
+  });
+
+  it("shows the shell user's read relays in the list and on the stage", async () => {
+    const pubkey = "a".repeat(64);
+    const fetchOwnRelays = vi.fn(async () => [
+      "wss://relay-a.example.com",
+      "wss://relay-b.example.com",
+    ]);
+    defineHost(
+      {
+        settingsStore: memoryStore,
+        initialSettings: emptySettings(),
+        hasStorage: false,
+        relayListOnly: true,
+        buzzEnabled: false,
+        getPubkey: async () => pubkey,
+        fetchOwnRelays,
+      },
+      undefined,
+      "tentacle-host-own-relays",
+    );
+    const el = document.createElement("tentacle-host-own-relays");
+    document.body.appendChild(el);
+    await flush();
+    expect(fetchOwnRelays).toHaveBeenCalledWith(pubkey);
+    expect(el.shadowRoot?.querySelectorAll(".chip")).toHaveLength(2);
+    expect(el.shadowRoot?.querySelector(".addbox")).toBeNull();
+    const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+    expect(viewer.shadowRoot?.querySelectorAll(".node")).toHaveLength(2);
+    el.remove();
+  });
+
+  it("does not fetch own relays outside the read-only relay list", async () => {
+    const fetchOwnRelays = vi.fn(async () => ["wss://relay-a.example.com"]);
+    defineHost(
+      {
+        settingsStore: memoryStore,
+        initialSettings: emptySettings(),
+        hasStorage: false,
+        getPubkey: async () => "a".repeat(64),
+        fetchOwnRelays,
+      },
+      undefined,
+      "tentacle-host-no-own-relays",
+    );
+    const el = document.createElement("tentacle-host-no-own-relays");
+    document.body.appendChild(el);
+    await flush();
+    expect(fetchOwnRelays).not.toHaveBeenCalled();
+    expect(el.shadowRoot?.querySelectorAll(".chip")).toHaveLength(0);
+    el.remove();
+  });
+
+  it("does not restore own relays fetched before local data is cleared", async () => {
+    let resolveRelays: (urls: string[]) => void = () => {};
+    const fetchOwnRelays = vi.fn(
+      () =>
+        new Promise<string[]>((resolve) => {
+          resolveRelays = resolve;
+        }),
+    );
+    defineHost(
+      {
+        settingsStore: memoryStore,
+        initialSettings: emptySettings(),
+        hasStorage: true,
+        relayListOnly: true,
+        buzzEnabled: false,
+        getPubkey: async () => "a".repeat(64),
+        fetchOwnRelays,
+      },
+      undefined,
+      "tentacle-host-own-relays-clear",
+    );
+    const el = document.createElement("tentacle-host-own-relays-clear") as HTMLElement & {
+      shadowRoot: ShadowRoot;
+    };
+    document.body.appendChild(el);
+    await flush();
+    expect(fetchOwnRelays).toHaveBeenCalledOnce();
+    await hostInternal(el as never)?.clearLocalData();
+    resolveRelays(["wss://relay-a.example.com"]);
+    await flush();
+    expect(el.shadowRoot.querySelectorAll(".chip")).toHaveLength(0);
+    const viewer = el.shadowRoot.querySelector("tentacle-viewer") as HTMLElement;
+    expect(viewer.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
+    el.remove();
   });
 
   it("shows the bomb when the shell offers storage", async () => {
