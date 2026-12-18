@@ -1,5 +1,6 @@
 import { BOOT_MAX_MS } from "../../constants";
 import { t } from "../../core/i18n";
+import { cancelTimeout, scheduleTimeout } from "../../core/schedule";
 
 export class LoaderControl {
   private timers = new Map<string, number>();
@@ -16,7 +17,7 @@ export class LoaderControl {
       if (!this.timers.has(source)) {
         this.timers.set(
           source,
-          window.setTimeout(() => {
+          scheduleTimeout(() => {
             this.timers.delete(source);
             this.render();
             this.onAutoHide?.(source);
@@ -24,7 +25,7 @@ export class LoaderControl {
         );
       }
     } else {
-      window.clearTimeout(this.timers.get(source));
+      cancelTimeout(this.timers.get(source));
       this.timers.delete(source);
     }
     this.render();
@@ -40,7 +41,7 @@ export class LoaderControl {
   }
 
   stop() {
-    this.timers.forEach((timer) => window.clearTimeout(timer));
+    this.timers.forEach((timer) => cancelTimeout(timer));
     this.timers.clear();
     this.render();
     this.loader = null;

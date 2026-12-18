@@ -74,7 +74,7 @@ export class NodeControl {
     const db = this.nodes.get(url)?.querySelector(".db");
     if (!db) return;
     db.classList.remove("pulse");
-    void (db as HTMLElement).offsetWidth;
+    (db as HTMLElement).getBoundingClientRect();
     db.classList.add("pulse");
   }
 

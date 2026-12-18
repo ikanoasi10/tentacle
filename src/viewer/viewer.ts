@@ -32,7 +32,7 @@ import {
   isValidCustomTheme,
 } from "./custom-theme";
 import { AGGREGATION_WINDOW_MS, RESUME_DROP_AFTER_MS } from "../constants";
-import type { NostrEvent } from "../types";
+import type { EventBody } from "../types";
 
 const activeViewer: { current: TentacleViewer | null } = { current: null };
 
@@ -86,7 +86,7 @@ export interface ViewerHooks {
 
 export interface ViewerInternal {
   setImportBusy: (busy: boolean) => void;
-  applyRelayList: (ev: NostrEvent) => void;
+  applyRelayList: (ev: EventBody) => void;
   setRelays: (urls: string[]) => void;
   setPositions: (positions: Record<string, { x: number; y: number }>) => void;
   setEmptyGuide: (guide: EmptyGuide) => void;

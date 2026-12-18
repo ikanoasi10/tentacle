@@ -54,7 +54,8 @@ import {
   type Imeta,
 } from "../../core/text";
 import { t } from "../../core/i18n";
-import { type NostrEvent, type ShowItem } from "../types";
+import { cancelTimeout, scheduleTimeout } from "../../core/schedule";
+import { type EventBody, type ShowItem } from "../../types";
 import { emojiImage, imageBlock } from "../image-block";
 import {
   arcPath,
@@ -146,7 +147,7 @@ interface CardStageDeps {
 export class CardStage {
   private cards = new Map<string, CardState>();
   private edges = new Map<string, { el: SVGPathElement; born?: number; retract?: number }>();
-  private reactionBuffer = new Map<string, NostrEvent[]>();
+  private reactionBuffer = new Map<string, EventBody[]>();
   private silhouetteCache = new Map<string, string>();
   private cardZ = CARD_Z_BASE;
   private focusCard: CardState | null = null;
@@ -181,7 +182,7 @@ export class CardStage {
   }
 
   private ownTimer(card: CardState, fn: () => void, ms: number) {
-    const timer = window.setTimeout(() => {
+    const timer = scheduleTimeout(() => {
       card.timers.delete(timer);
       fn();
     }, ms);
@@ -189,10 +190,10 @@ export class CardStage {
   }
 
   private clearCardTimers(card: CardState) {
-    window.clearTimeout(card.raf);
-    card.reactionTimers.forEach((timer) => window.clearTimeout(timer));
+    cancelTimeout(card.raf);
+    card.reactionTimers.forEach((timer) => cancelTimeout(timer));
     card.reactionTimers = [];
-    card.timers.forEach((timer) => window.clearTimeout(timer));
+    card.timers.forEach((timer) => cancelTimeout(timer));
     card.timers.clear();
   }
 
@@ -234,17 +235,17 @@ export class CardStage {
     return [...this.cards.values()].map((c) => c.id);
   }
 
-  scheduleReactions(id: string, evs: NostrEvent[]) {
+  scheduleReactions(id: string, evs: EventBody[]) {
     const card = this.cards.get(id);
     if (!card) return;
     evs.forEach((ev, i) => {
       card.reactionTimers.push(
-        window.setTimeout(() => this.burstReaction(id, ev), REACTION_STAGGER_MS * (i + 1)),
+        scheduleTimeout(() => this.burstReaction(id, ev), REACTION_STAGGER_MS * (i + 1)),
       );
     });
   }
 
-  burstReaction(id: string, ev: NostrEvent) {
+  burstReaction(id: string, ev: EventBody) {
     if (this.deps.dataSaver?.()) return;
     const card = this.cards.get(id);
     if (!card) {
@@ -382,7 +383,7 @@ export class CardStage {
       el.animate(flight.frames, { duration: flight.dur, easing: REACTION_EASING }).onfinish =
         finish;
     } else {
-      window.setTimeout(finish, flight.dur);
+      scheduleTimeout(finish, flight.dur);
     }
   }
 
@@ -425,7 +426,7 @@ export class CardStage {
 
   stop() {
     this.generation++;
-    this.stageTimers.forEach((timer) => window.clearTimeout(timer));
+    this.stageTimers.forEach((timer) => cancelTimeout(timer));
     this.stageTimers.clear();
     cancelAnimationFrame(this.rafLoop);
     this.rafLoop = 0;
@@ -460,7 +461,7 @@ export class CardStage {
     const card = this.cards.get(id);
     if (!card || card.pubkey !== pubkey || isExiting(card) || card.splatted) return;
     card.splatted = true;
-    card.reactionTimers.forEach((timer) => window.clearTimeout(timer));
+    card.reactionTimers.forEach((timer) => cancelTimeout(timer));
     card.reactionTimers = [];
     const body = card.el.querySelector(".body") as HTMLElement | null;
     if (!body) return;
@@ -489,7 +490,7 @@ export class CardStage {
     const r = this.stage.getBoundingClientRect();
     const attempt = showAttempt(r.width, r.height, retry);
     if (attempt === "retry") {
-      const timer = window.setTimeout(() => {
+      const timer = scheduleTimeout(() => {
         this.stageTimers.delete(timer);
         this.show(item, onShown, retry + 1);
       }, SHOW_RETRY_MS);
@@ -812,7 +813,7 @@ export class CardStage {
   }
 
   private tickCard(card: CardState) {
-    window.clearTimeout(card.raf);
+    cancelTimeout(card.raf);
     if (!this.cards.has(card.id) || isExiting(card)) return;
     const now = performance.now();
     if (now >= card.nextFlowAt) {
@@ -832,17 +833,14 @@ export class CardStage {
     const nextFlow = flowWaits.length ? Math.min(...flowWaits) : Infinity;
     const wake = Math.min(nextFlow, card.clock.kind === "paused" ? Infinity : card.clock.deadline);
     if (Number.isFinite(wake)) {
-      card.raf = window.setTimeout(
-        () => this.tickCard(card),
-        Math.max(0, wake - performance.now()),
-      );
+      card.raf = scheduleTimeout(() => this.tickCard(card), Math.max(0, wake - performance.now()));
     }
   }
 
   private async exitCard(card: CardState) {
     const generation = this.generation;
     card.phase = "out";
-    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const sleep = (ms: number) => new Promise<void>((r) => scheduleTimeout(() => r(), ms));
     card.el.classList.add("leaving");
     await sleep(EXIT_FADE_MS);
     if (!this.cards.has(card.id) || generation !== this.generation) return;

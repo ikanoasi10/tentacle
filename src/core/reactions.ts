@@ -22,11 +22,11 @@ import {
   REACTION_TRAVEL_RANGE_PX,
 } from "../constants";
 import { isHttpUrl } from "./text";
-import { type NostrEvent } from "../types";
+import { type EventBody } from "../types";
 
 export type ReactionGlyph = { type: "glyph"; glyph: string } | { type: "image"; url: string };
 
-export function reactionTargetId(ev: NostrEvent): string | null {
+export function reactionTargetId(ev: EventBody): string | null {
   const targets = ev.tags.filter((t) => t[0] === "e" && t[1]);
   return targets.length ? targets[targets.length - 1][1] : null;
 }
@@ -34,7 +34,7 @@ export function reactionTargetId(ev: NostrEvent): string | null {
 const SHORTCODE = /^:([a-zA-Z0-9_-]+):$/;
 const PICTOGRAPH = /\p{Extended_Pictographic}/u;
 
-export function parseReaction(ev: NostrEvent): ReactionGlyph | null {
+export function parseReaction(ev: EventBody): ReactionGlyph | null {
   const content = ev.content.trim();
   if (content === "" || content === "+") return { type: "glyph", glyph: "⭐" };
   if (content === "-") return { type: "glyph", glyph: "👎" };
@@ -93,10 +93,10 @@ export function reactionFlight(
 }
 
 export function holdReaction(
-  buffer: ReadonlyMap<string, NostrEvent[]>,
+  buffer: ReadonlyMap<string, EventBody[]>,
   id: string,
-  ev: NostrEvent,
-): Map<string, NostrEvent[]> {
+  ev: EventBody,
+): Map<string, EventBody[]> {
   const held = buffer.get(id) ?? [];
   if (held.length >= REACTION_CARD_CAP || held.some((h) => h.id === ev.id)) {
     return new Map(buffer);

@@ -7,6 +7,7 @@ import {
 } from "../../constants";
 import type { PoolLike } from "../../core/pool";
 import { fetchProfilesViaOutbox } from "../../core/query";
+import { cancelTimeout, scheduleTimeout } from "../../core/schedule";
 import type { ProfileStore, RelayListStore } from "../../core/stores";
 
 export interface ProfileDeps {
@@ -80,7 +81,7 @@ export class ProfileControl {
 
   stop() {
     this.stopped = true;
-    window.clearTimeout(this.revalidateTimer);
+    cancelTimeout(this.revalidateTimer);
     this.revalidateTimer = undefined;
     this.revalidatePending.clear();
     this.awaiting.clear();
@@ -94,7 +95,7 @@ export class ProfileControl {
     this.generation += 1;
     this.awaiting.clear();
     this.revalidatePending.clear();
-    window.clearTimeout(this.revalidateTimer);
+    cancelTimeout(this.revalidateTimer);
     this.revalidateTimer = undefined;
   }
 
@@ -104,7 +105,7 @@ export class ProfileControl {
       PROFILE_DEBOUNCE_MS,
       this.revalidateLastFlush + REVALIDATE_INTERVAL_MS - Date.now(),
     );
-    this.revalidateTimer = window.setTimeout(() => {
+    this.revalidateTimer = scheduleTimeout(() => {
       this.revalidateTimer = undefined;
       this.revalidateLastFlush = Date.now();
       void this.flushRevalidate();

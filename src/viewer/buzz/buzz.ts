@@ -18,7 +18,7 @@ import {
   type BuzzSessionAction,
 } from "../../core/buzz-session";
 import type { Aggregator } from "../../core/aggregator";
-import type { NostrEvent } from "../../types";
+import type { EventBody } from "../../types";
 import type { CardStage } from "../cards/cards";
 import { feedMode, onRelays, type ViewerState } from "../state";
 import {
@@ -40,6 +40,7 @@ import {
   BUZZ_REFETCH_AFTER_SAVER_MS,
   MAX_CARDS,
 } from "../../constants";
+import { cancelTimeout, scheduleTimeout } from "../../core/schedule";
 
 interface BuzzDeps {
   settings: ViewerState;
@@ -63,7 +64,7 @@ export class BuzzControl {
   }
 
   private clearTimer() {
-    window.clearTimeout(this.timer);
+    cancelTimeout(this.timer);
     this.timer = 0;
   }
 
@@ -91,7 +92,7 @@ export class BuzzControl {
   onShown(
     token: { queue: BuzzQueue; reserved: BuzzCandidate | null },
     shown: boolean,
-    scheduleReactions: (events: NostrEvent[]) => void,
+    scheduleReactions: (events: EventBody[]) => void,
   ): void {
     const { queue, reserved } = token;
     if (!reserved || this.queue !== queue) return;
@@ -154,7 +155,7 @@ export class BuzzControl {
 
   private schedule(delayMs: number) {
     if (!this.active() || this.timer) return;
-    this.timer = window.setTimeout(() => {
+    this.timer = scheduleTimeout(() => {
       this.timer = 0;
       this.drip();
     }, delayMs);
@@ -333,8 +334,8 @@ export class BuzzControl {
     status: "ok" | "partial" | "failed";
   }> {
     const limits = budget.sliceLimits(relays.length);
-    const reactions: { event: NostrEvent; relay: string }[] = [];
-    const notes: { event: NostrEvent; relay: string }[] = [];
+    const reactions: { event: EventBody; relay: string }[] = [];
+    const notes: { event: EventBody; relay: string }[] = [];
     const counts = { reactions: 0, noteIds: 0, succeeded: 0 };
     const targets = relays.map((url, index) => ({ url, index }));
     await runLimited(
@@ -363,7 +364,7 @@ export class BuzzControl {
         const chunks = Array.from({ length: Math.ceil(ids.length / BUZZ_NOTE_CHUNK) }, (_, i) =>
           ids.slice(i * BUZZ_NOTE_CHUNK, (i + 1) * BUZZ_NOTE_CHUNK),
         );
-        const fetchedParts: (NostrEvent[] | null)[] = chunks.map(() => null);
+        const fetchedParts: (EventBody[] | null)[] = chunks.map(() => null);
         const noteChunkFailed = { value: false };
         await runLimited(
           chunks.map((chunk, chunkIndex) => ({ chunk, chunkIndex })),
@@ -400,7 +401,7 @@ export class BuzzControl {
     const candidates = buildCandidates(reactions, notes, nowSec, BUZZ_MAX_WINDOW_SEC);
     const partial = counts.succeeded < relays.length;
     if (!candidates.length) return { candidates, deleted: [], status: partial ? "partial" : "ok" };
-    const deletions: NostrEvent[] = [];
+    const deletions: EventBody[] = [];
     const verified = new Set<string>();
     const deleteTargets = relays
       .map((url) => ({

@@ -23,13 +23,13 @@ import {
 } from "../constants";
 import { reactionTargetId } from "./reactions";
 import { contentWarning } from "./text";
-import { type NostrEvent } from "../types";
+import { type EventBody } from "../types";
 
 export interface BuzzCandidate {
-  event: NostrEvent;
+  event: EventBody;
   deliveredBy: string[];
   reactors: string[];
-  reactionEvents: NostrEvent[];
+  reactionEvents: EventBody[];
 }
 
 export type BuzzFrame = "main" | "discovery";
@@ -43,7 +43,7 @@ function inWindow(createdAt: number, nowSec: number, windowSec: number): boolean
   return createdAt >= nowSec - windowSec && createdAt <= nowSec + BUZZ_FUTURE_SKEW_SEC;
 }
 
-function isReply(ev: NostrEvent): boolean {
+function isReply(ev: EventBody): boolean {
   return ev.tags.some((t) => t[0] === "e" && !!t[1]);
 }
 
@@ -76,19 +76,19 @@ function byRank(nowSec: number): (a: BuzzCandidate, b: BuzzCandidate) => number 
     a.event.id.localeCompare(b.event.id);
 }
 
-function earlierReaction(a: NostrEvent, b: NostrEvent): NostrEvent {
+function earlierReaction(a: EventBody, b: EventBody): EventBody {
   return b.created_at < a.created_at ||
     (b.created_at === a.created_at && b.id.localeCompare(a.id) < 0)
     ? b
     : a;
 }
 
-function mergeReactionEvents(a: NostrEvent[], b: NostrEvent[]): NostrEvent[] {
+function mergeReactionEvents(a: EventBody[], b: EventBody[]): EventBody[] {
   const byReactor = [...a, ...b].reduce((map, event) => {
     const held = map.get(event.pubkey);
     map.set(event.pubkey, held ? earlierReaction(held, event) : event);
     return map;
-  }, new Map<string, NostrEvent>());
+  }, new Map<string, EventBody>());
   return [...byReactor.values()]
     .sort((x, y) => x.created_at - y.created_at || x.id.localeCompare(y.id))
     .slice(0, BUZZ_REPLAY_CAP);
@@ -99,8 +99,8 @@ function sortedUnique(values: string[]): string[] {
 }
 
 export function buildCandidates(
-  reactionEvents: { event: NostrEvent; relay: string }[],
-  notes: { event: NostrEvent; relay: string }[],
+  reactionEvents: { event: EventBody; relay: string }[],
+  notes: { event: EventBody; relay: string }[],
   nowSec: number,
   windowSec: number = BUZZ_MAX_WINDOW_SEC,
 ): BuzzCandidate[] {
@@ -110,7 +110,7 @@ export function buildCandidates(
     if (cur) cur.deliveredBy.add(relay);
     else map.set(event.id, { event, deliveredBy: new Set([relay]) });
     return map;
-  }, new Map<string, { event: NostrEvent; deliveredBy: Set<string> }>());
+  }, new Map<string, { event: EventBody; deliveredBy: Set<string> }>());
   const reactionsById = reactionEvents.reduce((map, { event }) => {
     const targetId =
       event.kind === 7 &&
@@ -120,12 +120,12 @@ export function buildCandidates(
         : null;
     const note = targetId ? notesById.get(targetId) : undefined;
     if (!note || event.pubkey === note.event.pubkey) return map;
-    const byReactor = map.get(note.event.id) ?? new Map<string, NostrEvent>();
+    const byReactor = map.get(note.event.id) ?? new Map<string, EventBody>();
     const held = byReactor.get(event.pubkey);
     byReactor.set(event.pubkey, held ? earlierReaction(held, event) : event);
     map.set(note.event.id, byReactor);
     return map;
-  }, new Map<string, Map<string, NostrEvent>>());
+  }, new Map<string, Map<string, EventBody>>());
   return [...notesById.values()]
     .map(({ event, deliveredBy }) => {
       const byReactor = reactionsById.get(event.id);
@@ -206,7 +206,7 @@ export function buzzBackoffMs(failures: number): number {
   );
 }
 
-function deletedByAuthor(deletions: NostrEvent[]): Map<string, string[]> {
+function deletedByAuthor(deletions: EventBody[]): Map<string, string[]> {
   return deletions.reduce((map, ev) => {
     if (ev.kind !== 5) return map;
     ev.tags.forEach((tag) => {
@@ -218,7 +218,7 @@ function deletedByAuthor(deletions: NostrEvent[]): Map<string, string[]> {
 
 export function deletedCandidates(
   candidates: BuzzCandidate[],
-  deletions: NostrEvent[],
+  deletions: EventBody[],
 ): BuzzCandidate[] {
   const deletedBy = deletedByAuthor(deletions);
   return candidates.filter((candidate) =>
@@ -228,7 +228,7 @@ export function deletedCandidates(
 
 export function dropDeletedCandidates(
   candidates: BuzzCandidate[],
-  deletions: NostrEvent[],
+  deletions: EventBody[],
   verifiedRelays: ReadonlySet<string>,
 ): BuzzCandidate[] {
   const deleted = new Set(deletedCandidates(candidates, deletions).map((c) => c.event.id));

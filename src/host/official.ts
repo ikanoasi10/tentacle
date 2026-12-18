@@ -1,5 +1,6 @@
 import { init, launch, logout } from "nostr-login";
 import { BOOT_AUTH_WAIT_MS, DISPOSABLE_LOGOUT_EXPIRY_MS } from "../constants";
+import { cancelTimeout, scheduleTimeout } from "../core/schedule";
 import { parsePubkey } from "../core/text";
 import { browserRuntime } from "../viewer/runtime";
 import { licenses } from "./licenses.generated";
@@ -17,7 +18,7 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
   const initialAuth = new Promise<void>((resolve) => {
     const done = () => resolve();
     document.addEventListener("nlAuth", done, { once: true });
-    window.setTimeout(done, BOOT_AUTH_WAIT_MS);
+    scheduleTimeout(done, BOOT_AUTH_WAIT_MS);
   });
   const authState = { ownLogout: false, timer: 0, generation: 0 };
   defineHost(
@@ -93,8 +94,8 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
         if (pk && generation === authState.generation) {
           applyPubkey(pk);
           authState.ownLogout = true;
-          window.clearTimeout(authState.timer);
-          authState.timer = window.setTimeout(() => {
+          cancelTimeout(authState.timer);
+          authState.timer = scheduleTimeout(() => {
             authState.ownLogout = false;
           }, DISPOSABLE_LOGOUT_EXPIRY_MS);
           void logout().catch(() => {});
@@ -104,7 +105,7 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
       authState.generation += 1;
       if (authState.ownLogout) {
         authState.ownLogout = false;
-        window.clearTimeout(authState.timer);
+        cancelTimeout(authState.timer);
         return;
       }
       applyPubkey(null);

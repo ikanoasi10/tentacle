@@ -1,4 +1,5 @@
 import { PERSIST_DELAY_MS, SETTINGS_KEY } from "../constants";
+import { scheduleTimeout } from "../core/schedule";
 import {
   emptySettings,
   parseSettings,
@@ -38,7 +39,7 @@ export function nappletSettingsStore(storage: NappletStorage | undefined): {
       flushNow();
       return;
     }
-    if (state.timer === undefined) state.timer = window.setTimeout(flushNow, PERSIST_DELAY_MS);
+    if (state.timer === undefined) state.timer = scheduleTimeout(flushNow, PERSIST_DELAY_MS);
   };
   return {
     store: {

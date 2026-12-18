@@ -7,13 +7,14 @@ import {
   RELAY_LIST_TIMEOUT_MS,
 } from "../constants";
 import { oneShotQueryResult, runLimited } from "../core/query";
+import { cancelTimeout, scheduleTimeout } from "../core/schedule";
 import { isNewerReplaceable } from "../core/stores";
 import { normalizeRelayUrl, readRelaysOf } from "../core/text";
-import type { NostrEvent } from "../types";
+import type { EventBody } from "../types";
 
 export interface FetchedReadRelays {
   urls: string[];
-  event: NostrEvent | null;
+  event: EventBody | null;
 }
 
 export async function fetchReadRelays(
@@ -44,18 +45,18 @@ async function fetchFromRelays(
   relays: string[],
   lookup: boolean,
   signal?: AbortSignal,
-): Promise<NostrEvent | null> {
+): Promise<EventBody | null> {
   const controller = new AbortController();
   const onAbort = () => controller.abort();
   signal?.addEventListener("abort", onAbort, { once: true });
-  const timer = setTimeout(() => controller.abort(), RELAY_LIST_TIMEOUT_MS);
-  const lists: NostrEvent[] = [];
+  const timer = scheduleTimeout(() => controller.abort(), RELAY_LIST_TIMEOUT_MS);
+  const lists: EventBody[] = [];
   const first = (() => {
-    const holder: { resolve: (ev: NostrEvent) => void } = { resolve: () => {} };
-    const promise = new Promise<NostrEvent>((resolve) => {
+    const holder: { resolve: (ev: EventBody) => void } = { resolve: () => {} };
+    const promise = new Promise<EventBody>((resolve) => {
       holder.resolve = resolve;
     });
-    return { promise, resolve: (ev: NostrEvent) => holder.resolve(ev) };
+    return { promise, resolve: (ev: EventBody) => holder.resolve(ev) };
   })();
   const querying = runLimited(
     relays,
@@ -84,16 +85,17 @@ async function fetchFromRelays(
       await Promise.race([
         querying,
         first.promise.then(
-          () => new Promise<void>((resolve) => setTimeout(resolve, RELAY_LIST_GRACE_MS)),
+          () =>
+            new Promise<void>((resolve) => scheduleTimeout(() => resolve(), RELAY_LIST_GRACE_MS)),
         ),
       ]);
     } else await querying;
   } finally {
-    clearTimeout(timer);
+    cancelTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
     controller.abort();
   }
-  return lists.reduce<NostrEvent | null>(
+  return lists.reduce<EventBody | null>(
     (best, ev) =>
       isNewerReplaceable(ev, best ? { createdAt: best.created_at, eventId: best.id } : undefined)
         ? ev
