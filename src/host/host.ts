@@ -4,7 +4,14 @@ import "@ui-sdk/web/popover";
 import "@ui-sdk/web/segmented-control";
 import "@ui-sdk/web/switch";
 import "@ui-sdk/web/tooltip";
-import { ARMED_IMPORT_TIMEOUT_MS, BOOT_FADE_MS, BOOT_MAX_MS, SETTINGS_KEY } from "../constants";
+import {
+  ARMED_IMPORT_TIMEOUT_MS,
+  BOOT_FADE_MS,
+  BOOT_MAX_MS,
+  OWN_RELAY_FETCH_ATTEMPTS,
+  OWN_RELAY_FETCH_RETRY_MS,
+  SETTINGS_KEY,
+} from "../constants";
 import { locale, resolveLocale, setLocale } from "../core/i18n";
 import type { RelayStatus } from "../core/pool";
 import { cancelTimeout, scheduleTimeout } from "../core/schedule";
@@ -22,6 +29,7 @@ import { emptySettings, onRelays, type Settings, type SettingsStore } from "./se
 import { hostShellHtml, hostStageHtml } from "./shell.view";
 import { ThemeControl } from "./theme/theme";
 import { fetchReadRelays } from "./read-relays";
+import type { EventBody } from "../types";
 
 export interface HostConfig {
   settingsStore: SettingsStore;
@@ -35,6 +43,7 @@ export interface HostConfig {
     save: (pubkey: string | null) => void;
   };
   getPubkey?: () => Promise<string | null>;
+  fetchOwnRelays?: (pubkey: string) => Promise<{ urls: string[]; event: EventBody } | null>;
   onClear?: () => Promise<void> | void;
   syncClear?: boolean;
   ownsShellCache?: boolean;
@@ -163,7 +172,14 @@ export class TentacleHost extends HTMLElement {
       void this.config
         .getPubkey()
         .then((value) => {
-          if (value && this.live) this.#applyPubkey(value);
+          if (!value || !this.live || generation !== this.connectGeneration) return;
+          const pubkey = parsePubkey(value);
+          if (!pubkey) {
+            this.#applyPubkey(value);
+            return;
+          }
+          this.#applyPubkey(pubkey);
+          void this.loadOwnRelays(pubkey);
         })
         .catch(() => {});
     }
@@ -469,6 +485,31 @@ export class TentacleHost extends HTMLElement {
     }
   }
 
+  private async loadOwnRelays(pubkey: string, attempt = 0) {
+    if (!this.config.relayListOnly || !this.config.fetchOwnRelays || this.clearing) return;
+    const importGeneration = this.importGeneration;
+    const pubkeyGeneration = this.pubkeyGeneration;
+    const stale = () =>
+      !this.live ||
+      this.clearing ||
+      importGeneration !== this.importGeneration ||
+      pubkeyGeneration !== this.pubkeyGeneration ||
+      this.settings.pubkey !== pubkey;
+    const result = await this.config.fetchOwnRelays(pubkey).catch(() => null);
+    if (stale()) return;
+    if (!result) {
+      if (attempt + 1 < OWN_RELAY_FETCH_ATTEMPTS)
+        scheduleTimeout(() => {
+          if (!stale()) void this.loadOwnRelays(pubkey, attempt + 1);
+        }, OWN_RELAY_FETCH_RETRY_MS);
+      return;
+    }
+    if (this.viewer) viewerInternal(this.viewer)?.applyRelayList(result.event);
+    try {
+      this.relayControl.sync(result.urls);
+    } catch {}
+  }
+
   private easyAdd() {
     if (this.settings.pubkey) {
       void this.importRelays();
@@ -598,6 +639,8 @@ export class TentacleHost extends HTMLElement {
     } finally {
       this.clearing = false;
     }
+    const pubkey = this.settings.pubkey;
+    if (this.live && pubkey) void this.loadOwnRelays(pubkey);
   }
 
   private openRelaySettings() {

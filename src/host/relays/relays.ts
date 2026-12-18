@@ -27,6 +27,33 @@ export class RelayControl {
     return true;
   }
 
+  sync(rawUrls: string[]): boolean {
+    if (this.deps.clearing?.())
+      throw new Error("tentacle-viewer: relays are not editable while clearing local data");
+    const settings = this.deps.settings();
+    const urls = [
+      ...new Set(
+        rawUrls.map((url) => normalizeRelayUrl(url)).filter((url): url is string => url !== null),
+      ),
+    ];
+    const next = urls.map((url) => ({ url, on: true }));
+    const same =
+      next.length === settings.relays.length &&
+      next.every((entry, index) => {
+        const current = settings.relays[index];
+        return current !== undefined && current.url === entry.url && current.on === entry.on;
+      });
+    if (same) return false;
+    const urlSet = new Set(urls);
+    settings.relays = next;
+    settings.positions = Object.fromEntries(
+      Object.entries(settings.positions).filter(([url]) => urlSet.has(url)),
+    ) as Settings["positions"];
+    this.deps.save();
+    this.deps.onChanged(onRelays(settings));
+    return true;
+  }
+
   remove(url: string) {
     if (this.deps.clearing?.())
       throw new Error("tentacle-viewer: relays are not editable while clearing local data");
