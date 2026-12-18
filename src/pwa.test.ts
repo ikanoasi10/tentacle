@@ -78,3 +78,49 @@ describe("service worker cache cleanup", () => {
     expect(deleted).toEqual(["tentacle-shell-v0"]);
   });
 });
+
+describe("service worker navigation cache", () => {
+  async function navigate(ok: boolean) {
+    const handlers = new Map<string, (event: never) => void>();
+    const put = vi.fn(async () => {});
+    const selfStub = {
+      addEventListener: (type: string, fn: never) => handlers.set(type, fn),
+      skipWaiting: vi.fn(),
+      clients: { claim: vi.fn() },
+      location: { origin: "https://example.com" },
+    };
+    const cachesStub = {
+      keys: async () => [],
+      delete: async () => true,
+      open: async () => ({ addAll: async () => {}, put }),
+      match: async () => undefined,
+    };
+    const response = { ok, clone: () => response };
+    const fetchStub = vi.fn(async () => response);
+    const code = readFileSync("public/sw.js", "utf8");
+    new Function("self", "caches", "fetch", code)(selfStub, cachesStub, fetchStub);
+    let responded: Promise<unknown> = Promise.resolve();
+    const request = { method: "GET", mode: "navigate", url: "https://example.com/" };
+    handlers.get("fetch")?.({
+      request,
+      respondWith: (p: Promise<unknown>) => {
+        responded = p;
+      },
+    } as never);
+    await expect(responded).resolves.toBe(response);
+    await Promise.resolve();
+    await Promise.resolve();
+    return put;
+  }
+
+  it("caches a successful navigation response", async () => {
+    const put = await navigate(true);
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(put.mock.calls[0][0]).toBe("./index.html");
+  });
+
+  it("does not cache an error navigation response", async () => {
+    const put = await navigate(false);
+    expect(put).not.toHaveBeenCalled();
+  });
+});
