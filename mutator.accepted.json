@@ -771,8 +771,8 @@
     "reason": "querying an undefined outbox throws inside the try and the catch returns the same null",
     "where": "src/napplet/own-relays.ts:16:7 !outbox -> false"
   },
-  "qzp2iwkl0c": {
+  "1hlle0ll9ue": {
     "reason": "falling through with no latest list throws inside the try and the catch returns the same null",
-    "where": "src/napplet/own-relays.ts:36:9 !latest -> false"
+    "where": "src/napplet/own-relays.ts:37:9 !latest -> false"
   }
 }
