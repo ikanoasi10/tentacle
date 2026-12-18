@@ -516,7 +516,7 @@ export class RelayPool implements PoolLike {
   }
 
   private planGeneration = 0;
-  private planCache = new Map<
+  private planCache = new WeakMap<
     RelayConnection,
     { generation: number; plan: ReturnType<RelayPool["buildPlan"]> }
   >();
