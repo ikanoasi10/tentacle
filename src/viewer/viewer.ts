@@ -169,7 +169,6 @@ export class TentacleViewer extends HTMLElement {
   private connecting = false;
   private connectGeneration = 0;
   private pendingAttributes = new Set<string>();
-  private localeRefreshing = false;
   private langObs: MutationObserver | null = null;
   private boot: BootScreen | null = null;
   private bootShown = false;
@@ -574,13 +573,8 @@ export class TentacleViewer extends HTMLElement {
     const next = resolveLocale(this);
     if (next === locale()) return;
     setLocale(next);
-    this.localeRefreshing = true;
-    try {
-      this.disconnectedCallback();
-      this.connectedCallback();
-    } finally {
-      this.localeRefreshing = false;
-    }
+    this.disconnectedCallback();
+    this.connectedCallback();
   }
 
   disconnectedCallback() {
