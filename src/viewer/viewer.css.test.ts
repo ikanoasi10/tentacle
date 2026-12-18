@@ -200,6 +200,9 @@ describe("viewer and host css", () => {
     expect(frame).toContain("max-width:100%");
     expect(frame).toContain(`aspect-ratio:${IMAGE_FRAME_MAX_W_PX}/${IMAGE_FRAME_MAX_H_PX}`);
     expect(frame).not.toContain("height:");
+    expect(css).toMatch(
+      /@media \(orientation: portrait\) \{ flex-direction:column;\n {6}\.imgwrap \{ align-self:center; \} \}/,
+    );
   });
 
   it("stops hit-testing cards once they start leaving", () => {
