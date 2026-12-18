@@ -347,18 +347,85 @@ describe("napplet host", () => {
       document.body.appendChild(el);
       await vi.advanceTimersByTimeAsync(0);
       expect(fetchOwnRelays).toHaveBeenCalledOnce();
-      expect(el.shadowRoot?.querySelectorAll(".chip")).toHaveLength(1);
+      expect(el.shadowRoot?.querySelector<HTMLElement>(".chip")?.dataset.url).toBe(
+        "wss://saved.example.com",
+      );
       await vi.advanceTimersByTimeAsync(4999);
       expect(fetchOwnRelays).toHaveBeenCalledOnce();
       await vi.advanceTimersByTimeAsync(1);
       expect(fetchOwnRelays).toHaveBeenCalledTimes(2);
-      expect(el.shadowRoot?.querySelectorAll(".chip")).toHaveLength(1);
+      expect(el.shadowRoot?.querySelector<HTMLElement>(".chip")?.dataset.url).toBe(
+        "wss://new.example.com",
+      );
       const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
       expect(viewer.shadowRoot?.querySelectorAll(".node")).toHaveLength(1);
     } finally {
       vi.useRealTimers();
       el.remove();
     }
+  });
+
+  it("stops retrying own relays after three attempts", async () => {
+    const fetchOwnRelays = vi.fn(async () => null);
+    defineHost(
+      {
+        settingsStore: memoryStore,
+        initialSettings: {
+          relays: [{ url: "wss://saved.example.com", on: true }],
+          positions: {},
+        },
+        hasStorage: true,
+        relayListOnly: true,
+        buzzEnabled: false,
+        getPubkey: async () => "a".repeat(64),
+        fetchOwnRelays,
+      },
+      undefined,
+      "tentacle-host-own-relays-retry-cap",
+    );
+    const el = document.createElement("tentacle-host-own-relays-retry-cap");
+    vi.useFakeTimers();
+    try {
+      document.body.appendChild(el);
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(5000);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(fetchOwnRelays).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(fetchOwnRelays).toHaveBeenCalledTimes(3);
+      expect(el.shadowRoot?.querySelector<HTMLElement>(".chip")?.dataset.url).toBe(
+        "wss://saved.example.com",
+      );
+    } finally {
+      vi.useRealTimers();
+      el.remove();
+    }
+  });
+
+  it("clears saved relays when the own relay list has no read relays", async () => {
+    defineHost(
+      {
+        settingsStore: memoryStore,
+        initialSettings: {
+          relays: [{ url: "wss://saved.example.com", on: true }],
+          positions: { "wss://saved.example.com": { x: 0.2, y: 0.2 } },
+        },
+        hasStorage: true,
+        relayListOnly: true,
+        buzzEnabled: false,
+        getPubkey: async () => "a".repeat(64),
+        fetchOwnRelays: async () => ownRelays([]),
+      },
+      undefined,
+      "tentacle-host-own-relays-empty",
+    );
+    const el = document.createElement("tentacle-host-own-relays-empty");
+    document.body.appendChild(el);
+    await flush();
+    expect(el.shadowRoot?.querySelectorAll(".chip")).toHaveLength(0);
+    const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+    expect(viewer.shadowRoot?.querySelectorAll(".node")).toHaveLength(0);
+    el.remove();
   });
 
   it("ignores a shell pubkey that resolves after reconnecting", async () => {

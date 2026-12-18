@@ -19,6 +19,7 @@ export async function fetchOwnReadRelays(
       authors: [pubkey],
       timeoutMs: RELAY_LIST_TIMEOUT_MS,
     });
+    if (result.incomplete || result.error) return null;
     const latest = result.events.reduce<EventBody | null>((best, { event }) => {
       if (
         event.kind !== KIND_RELAY_LIST ||

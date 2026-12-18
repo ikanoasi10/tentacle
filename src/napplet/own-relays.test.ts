@@ -95,6 +95,30 @@ describe("fetchOwnReadRelays", () => {
     });
   });
 
+  it("returns null for an incomplete outbox result", async () => {
+    const outbox = {
+      subscribe: vi.fn(),
+      query: vi.fn(async () => ({
+        events: [{ event: relayList("old", 100, [["r", "wss://old.example.com"]]) }],
+        incomplete: true,
+      })),
+    } as unknown as NappletOutbox;
+
+    await expect(fetchOwnReadRelays(outbox, pubkey)).resolves.toBeNull();
+  });
+
+  it("returns null for an outbox result with an error", async () => {
+    const outbox = {
+      subscribe: vi.fn(),
+      query: vi.fn(async () => ({
+        events: [{ event: relayList("old", 100, [["r", "wss://old.example.com"]]) }],
+        error: "denied",
+      })),
+    } as unknown as NappletOutbox;
+
+    await expect(fetchOwnReadRelays(outbox, pubkey)).resolves.toBeNull();
+  });
+
   it("returns null when the outbox query fails", async () => {
     const outbox = {
       subscribe: vi.fn(),
