@@ -5,10 +5,10 @@ const STRINGS = {
   ja: {
     title: "ログイン",
     cancel: "閉じる",
-    nostrLogin: "nostr-login でログイン",
-    nostrLoginNote: ["公開鍵文字列", "拡張機能", "リモート署名 (Connect)を使います"],
+    nostrLogin: "Nostr Login でログイン",
+    nostrLoginNote: ["公開鍵文字列", "拡張機能", "リモート署名 (Connect)"],
     nosskey: "Nosskey でログイン",
-    note: "nosskey.app のパスキーを使います",
+    note: "nosskey.app のパスキー",
     waiting: "Nosskeyの画面で許可してください",
     noKey:
       "Nosskeyのパスキーが見つかりませんでした。nosskey.appでパスキーを作ってから、もう一度お試しください",
@@ -21,10 +21,10 @@ const STRINGS = {
   en: {
     title: "Login",
     cancel: "Close",
-    nostrLogin: "Log in with nostr-login",
-    nostrLoginNote: ["Uses a public key string", "extension", "remote signing (Connect)"],
+    nostrLogin: "Log in with Nostr Login",
+    nostrLoginNote: ["Public key string", "extension", "remote signing (Connect)"],
     nosskey: "Log in with Nosskey",
-    note: "Uses a passkey from nosskey.app",
+    note: "Passkey from nosskey.app",
     waiting: "Approve in the Nosskey screen",
     noKey: "No Nosskey passkey was found. Create one at nosskey.app, then try again",
     open: "Open nosskey.app",

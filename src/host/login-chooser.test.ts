@@ -39,14 +39,14 @@ describe("login chooser", () => {
         group.querySelector(".tentacle-login-note")?.textContent,
       ]),
     ).toEqual([
-      ["nostr-login でログイン", "公開鍵文字列 / 拡張機能 / リモート署名 (Connect)を使います"],
-      ["Nosskey でログイン", "nosskey.app のパスキーを使います"],
+      ["Nostr Login でログイン", "公開鍵文字列 / 拡張機能 / リモート署名 (Connect)"],
+      ["Nosskey でログイン", "nosskey.app のパスキー"],
     ]);
-    expect(button(".tentacle-login-nostr-login").textContent).toBe("nostr-login でログイン");
+    expect(button(".tentacle-login-nostr-login").textContent).toBe("Nostr Login でログイン");
     expect(button(".tentacle-login-nosskey").textContent).toBe("Nosskey でログイン");
     expect(
       [...document.querySelectorAll(".tentacle-login-note-part")].map((el) => el.textContent),
-    ).toEqual(["公開鍵文字列", "拡張機能", "リモート署名 (Connect)を使います"]);
+    ).toEqual(["公開鍵文字列", "拡張機能", "リモート署名 (Connect)"]);
     const groups = document.querySelectorAll(".tentacle-login-choice-group");
     const status = document.querySelector(".tentacle-login-status") as HTMLElement;
     expect(status.textContent).toBe("");
@@ -129,18 +129,18 @@ describe("login chooser", () => {
   it("shows English choices when the locale is English", () => {
     setLocale("en");
     openLoginChooser({ onNostrLogin: vi.fn(), onNosskey: vi.fn(async () => {}) });
-    expect(button(".tentacle-login-nostr-login").textContent).toBe("Log in with nostr-login");
+    expect(button(".tentacle-login-nostr-login").textContent).toBe("Log in with Nostr Login");
     expect(button(".tentacle-login-nosskey").textContent).toBe("Log in with Nosskey");
     expect(document.querySelector(".tentacle-login-purpose")).toBeNull();
     expect(
       [...document.querySelectorAll(".tentacle-login-note")].map((el) => el.textContent),
     ).toEqual([
-      "Uses a public key string / extension / remote signing (Connect)",
-      "Uses a passkey from nosskey.app",
+      "Public key string / extension / remote signing (Connect)",
+      "Passkey from nosskey.app",
     ]);
     expect(
       [...document.querySelectorAll(".tentacle-login-note-part")].map((el) => el.textContent),
-    ).toEqual(["Uses a public key string", "extension", "remote signing (Connect)"]);
+    ).toEqual(["Public key string", "extension", "remote signing (Connect)"]);
   });
 
   it("closes on Escape and backdrop click while idle", () => {
