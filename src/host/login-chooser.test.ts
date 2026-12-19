@@ -32,15 +32,16 @@ describe("login chooser", () => {
     expect(header.querySelector(".tentacle-login-close")?.getAttribute("aria-label")).toBe(
       "閉じる",
     );
+    expect(document.querySelector(".tentacle-login-purpose")).toBeNull();
     expect(
-      [...document.querySelectorAll(".tentacle-login-note")].map((el) => el.textContent),
+      [...document.querySelectorAll(".tentacle-login-choice-group")].map((group) => [
+        group.querySelector("button")?.textContent,
+        group.querySelector(".tentacle-login-note")?.textContent,
+      ]),
     ).toEqual([
-      "拡張機能・Connect（リモート署名）・公開鍵のみ（英語の画面）",
-      "nosskey.app のパスキーを使います",
+      ["nostr-login でログイン", "ユーザーの鍵文字列 / 拡張 / リモート署名(Connect)"],
+      ["Nosskey でログイン", "nosskey.app のパスキーを使います"],
     ]);
-    expect(document.querySelector(".tentacle-login-purpose")?.textContent).toBe(
-      "公開鍵だけを取得します。署名を求めることはありません",
-    );
     expect(button(".tentacle-login-nostr-login").textContent).toBe("nostr-login でログイン");
     expect(button(".tentacle-login-nosskey").textContent).toBe("Nosskey でログイン");
 
@@ -103,6 +104,13 @@ describe("login chooser", () => {
     openLoginChooser({ onNostrLogin: vi.fn(), onNosskey: vi.fn(async () => {}) });
     expect(button(".tentacle-login-nostr-login").textContent).toBe("Log in with nostr-login");
     expect(button(".tentacle-login-nosskey").textContent).toBe("Log in with Nosskey");
+    expect(document.querySelector(".tentacle-login-purpose")).toBeNull();
+    expect(
+      [...document.querySelectorAll(".tentacle-login-note")].map((el) => el.textContent),
+    ).toEqual([
+      "User key string / extension / remote signing (Connect)",
+      "Uses a passkey from nosskey.app",
+    ]);
   });
 
   it("closes on Escape and backdrop click while idle", () => {
