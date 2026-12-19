@@ -238,7 +238,12 @@ describe("official page login choices", () => {
 
   it("keeps nostr-login as a choice without secret-key handling", async () => {
     authMocks.init.mockClear();
-    await openChooser("tentacle-host-login-nostr");
+    const el = await openChooser("tentacle-host-login-nostr");
+    const stage = el.shadowRoot?.querySelector(".hoststage") as HTMLElement;
+    stage.style.setProperty("--t-panel-bg", "#e8eff1");
+    await settle();
+    const overlay = document.querySelector(".tentacle-login-card") as HTMLElement;
+    expect(overlay.style.getPropertyValue("--t-panel-bg")).toBe("#e8eff1");
     expect(authMocks.init).toHaveBeenCalledWith(
       expect.objectContaining({
         methods: ["connect", "extension", "readOnly"],

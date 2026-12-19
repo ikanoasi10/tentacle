@@ -1,3 +1,6 @@
+import "@ui-sdk/web/button";
+import "@ui-sdk/web/dialog";
+import type { UiDialogElement } from "@ui-sdk/web/dialog";
 import { locale } from "../core/i18n";
 import { nosskeyErrorKind } from "./nosskey";
 
@@ -40,38 +43,77 @@ const STRINGS = {
 export interface LoginChooserDeps {
   onNostrLogin: () => void;
   onNosskey: () => Promise<void>;
+  themeSource?: () => HTMLElement | null;
+}
+
+const THEME_TOKENS = [
+  "--t-text",
+  "--t-panel-bg",
+  "--t-border",
+  "--t-shadow",
+  "--t-accent-text",
+  "--t-border-strong",
+  "--t-btn-bg",
+  "--t-btn-text",
+  "--t-muted",
+  "--t-accent",
+] as const;
+
+function applyTheme(targets: HTMLElement[], source: HTMLElement): void {
+  const computed = getComputedStyle(source);
+  const colorScheme =
+    computed.colorScheme !== "normal"
+      ? computed.colorScheme
+      : panelColorScheme(computed.getPropertyValue("--t-panel-bg").trim());
+  targets.forEach((target) => {
+    THEME_TOKENS.forEach((token) => {
+      const value = computed.getPropertyValue(token).trim();
+      if (value) target.style.setProperty(token, value);
+      else target.style.removeProperty(token);
+    });
+    target.style.colorScheme = colorScheme;
+  });
+}
+
+function panelColorScheme(panelBg: string): string {
+  const hex = panelBg.replace(/^#/, "");
+  const expanded = hex.length === 3 ? Array.from(hex, (digit) => digit + digit).join("") : hex;
+  if (!/^[0-9a-f]{6}$/i.test(expanded)) return "normal";
+  const [r, g, b] = [0, 2, 4].map((index) => parseInt(expanded.slice(index, index + 2), 16) / 255);
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return luminance > 0.5 ? "light" : "dark";
 }
 
 interface ChooserState {
-  overlay: HTMLElement | null;
+  dialog: HTMLElement | null;
   close: (() => void) | null;
 }
 
-const state: ChooserState = { overlay: null, close: null };
+const state: ChooserState = { dialog: null, close: null };
 
 function ensureStyle(): void {
   if (document.querySelector("style[data-tentacle-login-chooser]")) return;
   const style = document.createElement("style");
   style.dataset.tentacleLoginChooser = "";
   style.textContent = `
-.tentacle-login-chooser { position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center; padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left)); box-sizing:border-box; background:rgba(0,0,0,.45); color:#e6edf3; font-family:system-ui,-apple-system,"Hiragino Sans",sans-serif; }
-.tentacle-login-card { position:relative; width:min(360px,100%); max-height:100%; overflow:auto; box-sizing:border-box; display:flex; flex-direction:column; gap:18px; padding:20px; border:1px solid #26314a; border-radius:16px; background:#0b101d; box-shadow:0 18px 48px rgba(0,0,0,.5); }
+.tentacle-login-backdrop { position:fixed; inset:0; z-index:9999; margin:0; padding:0; border:0; background:rgba(0,0,0,.45); }
+.tentacle-login-card { position:fixed; z-index:9999; left:50%; top:50%; translate:-50% -50%; margin:0; width:min(360px,calc(100vw - max(32px,env(safe-area-inset-left) + env(safe-area-inset-right)))); max-height:calc(100dvh - max(32px,env(safe-area-inset-top) + env(safe-area-inset-bottom))); overflow:auto; box-sizing:border-box; display:flex; flex-direction:column; gap:18px; padding:20px; border:1px solid var(--t-border,#26314a); border-radius:16px; background:var(--t-panel-bg,#0b101d); box-shadow:0 18px 48px var(--t-shadow,rgba(0,0,0,.5)); color:var(--t-text,#e6edf3); font-family:system-ui,-apple-system,"Hiragino Sans",sans-serif; }
 .tentacle-login-intro { display:flex; flex-direction:column; gap:6px; }
 .tentacle-login-header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.tentacle-login-description { margin:0; color:#c7d7ee; font-size:13px; line-height:1.5; }
+.tentacle-login-description { margin:0; color:var(--t-text,#e6edf3); font-size:13px; line-height:1.5; }
 .tentacle-login-title { margin:0; font-size:17px; font-weight:650; }
-.tentacle-login-close { flex:none; width:40px; height:40px; margin-right:-10px; padding:0; border:0; border-radius:50%; background:transparent; color:#a9c6f5; font:inherit; font-size:20px; line-height:1; cursor:pointer; }
+.tentacle-login-close { flex:none; width:40px; height:40px; margin-right:-10px; padding:0; border:0; border-radius:50%; background:transparent; color:var(--t-accent-text,#a9c6f5); font:inherit; font-size:20px; line-height:1; cursor:pointer; }
 .tentacle-login-close:disabled { opacity:.4; cursor:default; }
 .tentacle-login-choice-group { display:flex; flex-direction:column; gap:4px; }
-.tentacle-login-choice button { width:100%; min-height:44px; box-sizing:border-box; padding:11px 14px; line-height:1.4; border:1px solid #33507f; border-radius:10px; background:#22345a; color:#dbe7fa; font:inherit; font-size:14px; cursor:pointer; }
-.tentacle-login-choice button:hover:not(:disabled) { background:#2a4068; }
+.tentacle-login-choice button { width:100%; min-height:44px; box-sizing:border-box; padding:11px 14px; line-height:1.4; border:1px solid var(--t-border-strong,#33507f); border-radius:10px; background:var(--t-btn-bg,#22345a); color:var(--t-btn-text,#dbe7fa); font:inherit; font-size:14px; cursor:pointer; }
+.tentacle-login-choice button:hover:not(:disabled) { background:color-mix(in srgb, var(--t-btn-bg,#22345a) 82%, black); }
 .tentacle-login-choice button:disabled { opacity:.55; cursor:default; }
-.tentacle-login-note { margin:0 2px; color:#8fa6c4; font-size:12px; line-height:1.5; text-wrap:balance; }
-.tentacle-login-status { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:rgba(87,167,255,.12); color:#cfe3ff; font-size:12px; line-height:1.5; }
-.tentacle-login-status:empty { height:0; margin:0; padding-top:0; padding-bottom:0; overflow:hidden; }
-.tentacle-login-status a { color:#a9c6f5; }
-.tentacle-login-chooser .tentacle-login-card:focus { outline:none; }
-.tentacle-login-chooser :focus-visible { outline:2px solid #57a7ff; outline-offset:2px; }
+.tentacle-login-note { margin:0 2px; color:var(--t-muted,#8fa6c4); font-size:12px; line-height:1.5; text-wrap:balance; }
+.tentacle-login-status { margin:6px 0 0; padding:8px 10px; border:1px solid var(--t-border,#26314a); border-radius:8px; background:var(--t-panel-bg,#0b101d); color:var(--t-text,#e6edf3); font-size:12px; line-height:1.5; }
+.tentacle-login-status:empty { height:0; margin:0; padding-top:0; padding-bottom:0; border-width:0; overflow:hidden; }
+.tentacle-login-status a { color:var(--t-accent-text,#a9c6f5); }
+.tentacle-login-card:focus { outline:none; }
+.tentacle-login-card :focus-visible { outline:2px solid var(--t-accent,#57a7ff); outline-offset:2px; }
 `;
   document.head.appendChild(style);
 }
@@ -107,29 +149,60 @@ export function closeLoginChooser(): void {
 }
 
 export function openLoginChooser(deps: LoginChooserDeps): void {
-  if (state.overlay?.isConnected) return;
+  if (state.dialog?.isConnected) return;
   state.close?.();
   ensureStyle();
 
   const strings = STRINGS[locale()];
-  const overlay = document.createElement("div");
-  overlay.className = "tentacle-login-chooser";
-  overlay.lang = locale();
-  const card = document.createElement("div");
+  const dialog = document.createElement("ui-dialog") as UiDialogElement;
+  dialog.className = "tentacle-login-chooser";
+  // allow-comment
+  // Keep the chooser out of the top layer: the Nosskey iframe overlay
+  // must stay above it while a login is pending, so this is trap-focus
+  // rather than a full modal.
+  dialog.setAttribute("modal", "trap-focus");
+  dialog.lang = locale();
+  const backdrop = document.createElement("ui-dialog-backdrop");
+  backdrop.className = "tentacle-login-backdrop";
+  backdrop.hidden = true;
+  const card = document.createElement("ui-dialog-content");
   card.className = "tentacle-login-card";
-  card.setAttribute("role", "dialog");
-  card.setAttribute("aria-modal", "true");
-  card.setAttribute("aria-labelledby", "tentacle-login-title");
-  card.setAttribute("aria-describedby", "tentacle-login-description");
-  card.tabIndex = -1;
+  card.hidden = true;
+  card.setAttribute("inline", "");
+  card.lang = locale();
+  card.setAttribute("initial-focus", "content");
 
-  const title = document.createElement("h2");
-  title.id = "tentacle-login-title";
+  const theme = { source: deps.themeSource?.() ?? null };
+  const observeTheme = () => {
+    if (!theme.source) return;
+    themeObserver.observe(theme.source, {
+      attributes: true,
+      attributeFilter: ["style", "data-theme"],
+    });
+    themeObserver.observe(theme.source.parentNode ?? theme.source.getRootNode(), {
+      childList: true,
+    });
+  };
+  const syncTheme = () => {
+    const next = deps.themeSource?.() ?? null;
+    if (next !== theme.source) {
+      theme.source = next;
+      themeObserver.disconnect();
+      observeTheme();
+    }
+    if (theme.source) applyTheme([card], theme.source);
+  };
+  const themeObserver = new MutationObserver(syncTheme);
+  if (theme.source) applyTheme([card], theme.source);
+  observeTheme();
+
+  const title = document.createElement("ui-dialog-title");
   title.className = "tentacle-login-title";
   title.textContent = strings.title;
 
   const header = document.createElement("div");
   header.className = "tentacle-login-header";
+  const closePart = document.createElement("ui-dialog-close");
   const closeWrap = document.createElement("ui-button");
   const closeButton = document.createElement("button");
   closeButton.type = "button";
@@ -137,9 +210,9 @@ export function openLoginChooser(deps: LoginChooserDeps): void {
   closeButton.setAttribute("aria-label", strings.cancel);
   closeButton.textContent = "×";
   closeWrap.appendChild(closeButton);
+  closePart.appendChild(closeWrap);
 
-  const description = document.createElement("p");
-  description.id = "tentacle-login-description";
+  const description = document.createElement("ui-dialog-description");
   description.className = "tentacle-login-description";
   description.textContent = strings.description;
 
@@ -153,67 +226,36 @@ export function openLoginChooser(deps: LoginChooserDeps): void {
   status.className = "tentacle-login-status";
   status.setAttribute("role", "status");
 
-  const view = { pending: false, closed: false, pressedBackdrop: false };
-  const previouslyFocused = document.activeElement as HTMLElement | null;
+  const view = { pending: false, closed: false };
   const setPending = (pending: boolean) => {
     view.pending = pending;
+    if (pending) dialog.setAttribute("dismissible", "false");
+    else dialog.removeAttribute("dismissible");
     closeButton.disabled = pending;
     nostrLoginButton.disabled = pending;
     nosskeyButton.disabled = pending;
     if (pending) card.focus();
   };
-  const close = () => {
+  const finalize = () => {
     if (view.closed) return;
     view.closed = true;
-    document.removeEventListener("keydown", onKeydown, true);
-    overlay.remove();
-    if (state.overlay === overlay) {
-      state.overlay = null;
+    themeObserver.disconnect();
+    dialog.remove();
+    if (state.dialog === dialog) {
+      state.dialog = null;
       state.close = null;
     }
-    previouslyFocused?.focus?.();
   };
-  const onKeydown = (event: KeyboardEvent) => {
-    if (event.key === "Escape" && !view.pending) close();
-    if (event.key !== "Tab") return;
-    const focusable = [
-      closeButton,
-      nostrLoginButton,
-      nosskeyButton,
-      ...card.querySelectorAll("a[href]"),
-    ].filter((el) => !(el as HTMLButtonElement).disabled) as HTMLElement[];
-    if (focusable.length === 0) {
-      event.preventDefault();
-      return;
-    }
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    const active = document.activeElement as HTMLElement;
-    if (!focusable.includes(active)) {
-      event.preventDefault();
-      (event.shiftKey ? last : first).focus();
-    } else if (event.shiftKey && active === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault();
-      first.focus();
-    }
+  const close = () => {
+    if (view.closed) return;
+    dialog.api.close();
+    finalize();
   };
-  state.overlay = overlay;
+  state.dialog = dialog;
   state.close = close;
-
-  closeButton.addEventListener("click", () => {
-    if (!view.pending) close();
+  dialog.addEventListener("openchangecomplete", (event) => {
+    if (!event.detail.value) finalize();
   });
-  overlay.addEventListener("pointerdown", (event) => {
-    view.pressedBackdrop = event.target === overlay;
-  });
-  overlay.addEventListener("click", (event) => {
-    if (view.pressedBackdrop && event.target === overlay && !view.pending) close();
-    view.pressedBackdrop = false;
-  });
-  document.addEventListener("keydown", onKeydown, true);
 
   nostrLoginButton.addEventListener("click", () => {
     if (view.pending) return;
@@ -253,7 +295,7 @@ export function openLoginChooser(deps: LoginChooserDeps): void {
       });
   });
 
-  header.append(title, closeWrap);
+  header.append(title, closePart);
   const intro = document.createElement("div");
   intro.className = "tentacle-login-intro";
   intro.append(header, description);
@@ -262,7 +304,7 @@ export function openLoginChooser(deps: LoginChooserDeps): void {
     choiceGroup(nostrLoginButton, nostrLoginNote),
     choiceGroup(nosskeyButton, note, status),
   );
-  overlay.appendChild(card);
-  document.body.appendChild(overlay);
-  card.focus();
+  dialog.append(backdrop, card);
+  document.body.appendChild(dialog);
+  dialog.open = true;
 }

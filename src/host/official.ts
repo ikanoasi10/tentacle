@@ -150,6 +150,8 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
       login: {
         launch: () =>
           openLoginChooser({
+            themeSource: () =>
+              host()?.shadowRoot?.querySelector(".hoststage") as HTMLElement | null,
             onNostrLogin: () => void launch("welcome-login").catch(() => {}),
             onNosskey: async () => {
               const generation = authState.generation;
