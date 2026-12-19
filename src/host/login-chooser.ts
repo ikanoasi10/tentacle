@@ -67,7 +67,7 @@ function ensureStyle(): void {
 .tentacle-login-status { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:rgba(87,167,255,.12); color:#cfe3ff; font-size:12px; line-height:1.5; }
 .tentacle-login-status:empty { height:0; margin:0; padding-top:0; padding-bottom:0; overflow:hidden; }
 .tentacle-login-status a { color:#a9c6f5; }
-.tentacle-login-card:focus { outline:none; }
+.tentacle-login-chooser .tentacle-login-card:focus { outline:none; }
 .tentacle-login-chooser :focus-visible { outline:2px solid #57a7ff; outline-offset:2px; }
 `;
   document.head.appendChild(style);
@@ -160,6 +160,7 @@ export function openLoginChooser(deps: LoginChooserDeps): void {
     closeButton.disabled = pending;
     nostrLoginButton.disabled = pending;
     nosskeyButton.disabled = pending;
+    if (pending) card.focus();
   };
   const close = () => {
     if (view.closed) return;
@@ -181,7 +182,10 @@ export function openLoginChooser(deps: LoginChooserDeps): void {
       nosskeyButton,
       ...card.querySelectorAll("a[href]"),
     ].filter((el) => !(el as HTMLButtonElement).disabled) as HTMLElement[];
-    if (focusable.length === 0) return;
+    if (focusable.length === 0) {
+      event.preventDefault();
+      return;
+    }
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
     const active = document.activeElement as HTMLElement;

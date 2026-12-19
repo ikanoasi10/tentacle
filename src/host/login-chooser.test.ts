@@ -52,10 +52,20 @@ describe("login chooser", () => {
     expect(status.textContent).toBe("");
     expect(status.parentElement).toBe(groups[1]);
     expect(document.activeElement).toBe(document.querySelector(".tentacle-login-card"));
-    document.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true }),
-    );
+    const shiftTab = new KeyboardEvent("keydown", {
+      key: "Tab",
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(shiftTab);
+    expect(shiftTab.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(button(".tentacle-login-nosskey"));
+    (document.querySelector(".tentacle-login-card") as HTMLElement).focus();
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    document.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(button(".tentacle-login-close"));
 
     button(".tentacle-login-nostr-login").click();
     expect(onNostrLogin).toHaveBeenCalledTimes(1);
@@ -77,6 +87,11 @@ describe("login chooser", () => {
     expect(onNosskey).toHaveBeenCalledTimes(1);
     expect(button(".tentacle-login-nostr-login").disabled).toBe(true);
     expect(button(".tentacle-login-nosskey").disabled).toBe(true);
+    expect(document.activeElement).toBe(document.querySelector(".tentacle-login-card"));
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    document.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(document.querySelector(".tentacle-login-card"));
     expect(document.querySelector(".tentacle-login-status")?.textContent).toContain(
       "Nosskeyの画面で許可してください",
     );
@@ -123,6 +138,9 @@ describe("login chooser", () => {
       "Public key string / extension / remote signing (Connect)",
       "Uses a passkey from nosskey.app",
     ]);
+    expect(
+      [...document.querySelectorAll(".tentacle-login-note-part")].map((el) => el.textContent),
+    ).toEqual(["Public key string", "extension", "remote signing (Connect)"]);
   });
 
   it("closes on Escape and backdrop click while idle", () => {
