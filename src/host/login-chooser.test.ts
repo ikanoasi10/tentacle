@@ -39,11 +39,23 @@ describe("login chooser", () => {
         group.querySelector(".tentacle-login-note")?.textContent,
       ]),
     ).toEqual([
-      ["nostr-login でログイン", "ユーザーの鍵文字列 / 拡張 / リモート署名(Connect)"],
+      ["nostr-login でログイン", "公開鍵文字列 / 拡張機能 / リモート署名 (Connect)"],
       ["Nosskey でログイン", "nosskey.app のパスキーを使います"],
     ]);
     expect(button(".tentacle-login-nostr-login").textContent).toBe("nostr-login でログイン");
     expect(button(".tentacle-login-nosskey").textContent).toBe("Nosskey でログイン");
+    expect(
+      [...document.querySelectorAll(".tentacle-login-note-part")].map((el) => el.textContent),
+    ).toEqual(["公開鍵文字列", "拡張機能", "リモート署名 (Connect)"]);
+    const groups = document.querySelectorAll(".tentacle-login-choice-group");
+    const status = document.querySelector(".tentacle-login-status") as HTMLElement;
+    expect(status.textContent).toBe("");
+    expect(status.parentElement).toBe(groups[1]);
+    expect(document.activeElement).toBe(document.querySelector(".tentacle-login-card"));
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true }),
+    );
+    expect(document.activeElement).toBe(button(".tentacle-login-nosskey"));
 
     button(".tentacle-login-nostr-login").click();
     expect(onNostrLogin).toHaveBeenCalledTimes(1);
@@ -108,7 +120,7 @@ describe("login chooser", () => {
     expect(
       [...document.querySelectorAll(".tentacle-login-note")].map((el) => el.textContent),
     ).toEqual([
-      "User key string / extension / remote signing (Connect)",
+      "Public key string / extension / remote signing (Connect)",
       "Uses a passkey from nosskey.app",
     ]);
   });
