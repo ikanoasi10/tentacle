@@ -152,6 +152,8 @@ describe("viewer and host css", () => {
     expect(hostCss).toMatch(/\.hoststage\.loading::before \{[^}]*background:var\(--t-bg\);/);
     expect(hostCss).not.toMatch(/\.hoststage::before/);
     expect(css).toMatch(/:host\(\.tentacle-loading\) \.themeroot \{ background:transparent; \}/);
+    expect(hostCss).toMatch(/\.hoststage\.loading \.tip \{ display:none; \}/);
+    expect(css).toMatch(/:host\(\.tentacle-loading\) \.tip \{ display:none; \}/);
     expect(css).toMatch(/\.loader \{[^}]*backdrop-filter:blur\(/);
   });
 

@@ -6,6 +6,7 @@ tentacle-viewer { position:absolute; inset:0; display:block; background:transpar
 tentacle-viewer.tentacle-loading { z-index:50; }
 .hoststage { position:absolute; inset:0; color:var(--t-text); pointer-events:none; transition:transform 2s linear, opacity .35s ease, visibility .35s; }
 .hoststage.loading::before { content:""; position:absolute; inset:calc(var(--sp-4) * -1); background:var(--t-bg); }
+.hoststage.loading .tip { display:none; }
 .hoststage.booting { opacity:0; visibility:hidden; }
 .hoststage.booting :is(.toolbtn, .bar, .themepanel, .feedpanel, .bombpanel), .hoststage.loading :is(.toolbtn, .bar, .themepanel, .feedpanel, .bombpanel) { pointer-events:none; }
 .hoststage.relay-list-only .chip .dot { display:none; }
