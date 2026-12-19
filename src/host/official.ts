@@ -13,6 +13,8 @@ import { localSettingsStore, type Settings } from "./settings";
 
 const SAVED_PUBKEY_KEY = "tentacle-pubkey";
 
+const nostrLoginCardFit = { installed: false };
+
 interface Nip07 {
   getPublicKey(): Promise<string>;
 }
@@ -189,9 +191,45 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
     const el = host();
     if (el) hostInternal(el)?.applyPubkey(value);
   };
-  const nlStyle = document.createElement("style");
-  nlStyle.textContent = "dialog:has(> nl-auth) { padding:0; border:0; background:transparent; }";
-  document.head.appendChild(nlStyle);
+  if (!nostrLoginCardFit.installed) {
+    nostrLoginCardFit.installed = true;
+    const nlDialogStyle = document.createElement("style");
+    nlDialogStyle.textContent =
+      "dialog:has(> nl-auth) { padding:0; border:0; background:transparent; }";
+    document.head.appendChild(nlDialogStyle);
+    // allow-comment
+    // The card sits in nl-auth's shadow tree under a fixed full-viewport
+    // root, so sizing the dialog from outside cannot inset it; the width
+    // cap has to be restated inside the shadow tree, or the card runs
+    // edge to edge on narrow screens. The .nl-bg class is an upstream
+    // internal, so a rename there silently restores the full-width card;
+    // a test pins the class in the installed package to catch that.
+    const fitNostrLoginCard = (root: ParentNode) => {
+      const els =
+        root instanceof Element && root.matches("nl-auth")
+          ? [root, ...root.querySelectorAll("nl-auth")]
+          : [...root.querySelectorAll("nl-auth")];
+      els.forEach((el) => {
+        const shadow = el.shadowRoot;
+        if (!shadow || shadow.querySelector("style[data-tentacle-nl-card]")) return;
+        const style = document.createElement("style");
+        style.dataset.tentacleNlCard = "";
+        style.textContent =
+          ".nl-bg{width:min(512px,calc(100% - 32px))!important;" +
+          "margin-inline:auto!important;" +
+          "max-height:calc(100% - 32px)!important;" +
+          "overflow-x:hidden!important;overflow-y:auto!important}";
+        shadow.appendChild(style);
+      });
+    };
+    new MutationObserver((records) => {
+      records.forEach((record) => {
+        record.addedNodes.forEach((node) => {
+          if (node instanceof Element) fitNostrLoginCard(node);
+        });
+      });
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  }
 
   window.addEventListener("storage", (e) => {
     if (e.key === SAVED_PUBKEY_KEY && e.newValue === null && e.oldValue !== null) {

@@ -853,3 +853,39 @@ describe("official page query import", () => {
     }
   });
 });
+
+describe("official page nostr-login dialog size", () => {
+  it("insets the login card inside nl-auth's shadow tree once", async () => {
+    document.body.innerHTML = "<tentacle-host-nlsize></tentacle-host-nlsize>";
+    defineOfficialHost("tentacle-host-nlsize");
+    const dialog = document.createElement("dialog");
+    const nl = document.createElement("nl-auth");
+    nl.attachShadow({ mode: "open" });
+    dialog.appendChild(nl);
+    document.body.appendChild(dialog);
+    await settle();
+    const styles = nl.shadowRoot?.querySelectorAll("style[data-tentacle-nl-card]");
+    expect(styles).toHaveLength(1);
+    expect(styles?.[0].textContent).toBe(
+      ".nl-bg{width:min(512px,calc(100% - 32px))!important;" +
+        "margin-inline:auto!important;" +
+        "max-height:calc(100% - 32px)!important;" +
+        "overflow-x:hidden!important;overflow-y:auto!important}",
+    );
+    dialog.remove();
+    document.body.appendChild(dialog);
+    await settle();
+    expect(nl.shadowRoot?.querySelectorAll("style[data-tentacle-nl-card]")).toHaveLength(1);
+    const bare = document.createElement("nl-auth");
+    bare.attachShadow({ mode: "open" });
+    document.body.appendChild(bare);
+    await settle();
+    expect(bare.shadowRoot?.querySelectorAll("style[data-tentacle-nl-card]")).toHaveLength(1);
+  });
+
+  it("pins the upstream card class the size override targets", async () => {
+    const { readFileSync } = await import("node:fs");
+    const dist = readFileSync("node_modules/nostr-login/dist/index.esm.js", "utf8");
+    expect(dist).toContain("nl-bg relative z-[81] w-full");
+  });
+});
