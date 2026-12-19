@@ -1,10 +1,13 @@
 import { init, launch, logout } from "nostr-login";
 import { BOOT_AUTH_WAIT_MS, DISPOSABLE_LOGOUT_EXPIRY_MS } from "../constants";
+import { locale } from "../core/i18n";
 import { cancelTimeout, scheduleTimeout } from "../core/schedule";
 import { parsePubkey } from "../core/text";
 import { browserRuntime } from "../viewer/runtime";
-import { licenses } from "./licenses.generated";
 import { defineHost, hostInternal, type TentacleHost } from "./host";
+import { licenses } from "./licenses.generated";
+import { closeLoginChooser, openLoginChooser } from "./login-chooser";
+import { destroyNosskey, loginWithNosskey, releaseNosskey } from "./nosskey";
 import { applyQueryImport, stripQueryImport, stripQueryParam } from "./query-import";
 import { localSettingsStore, type Settings } from "./settings";
 
@@ -96,7 +99,18 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
     }
     return applyImportedPubkey(imported.settings);
   };
-  void init({ darkMode: true, theme: "ocean", noBanner: true }).catch(() => {});
+  void init({
+    darkMode: true,
+    theme: "ocean",
+    noBanner: true,
+    methods: ["connect", "extension", "readOnly"],
+    perms: "",
+    // allow-comment
+    // Keep localSignup on without the local method: nostr-login only then
+    // hides its sign-up entry, and a locally created key would be discarded
+    // by the disposable logout after the public key is read.
+    localSignup: true,
+  }).catch(() => {});
   const initialAuth = new Promise<void>((resolve) => {
     const done = () => resolve();
     document.addEventListener("nlAuth", done, { once: true });
@@ -129,11 +143,34 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
       ownsShellCache: true,
       onClear: () => {
         authState.generation += 1;
+        closeLoginChooser();
+        destroyNosskey();
         discardPendingPubkey();
       },
       login: {
-        launch: () => void launch("welcome-login").catch(() => {}),
-        onLogout: discardPendingPubkey,
+        launch: () =>
+          openLoginChooser({
+            themeSource: () =>
+              host()?.shadowRoot?.querySelector(".hoststage") as HTMLElement | null,
+            onNostrLogin: () => void launch("welcome-login").catch(() => {}),
+            onNosskey: async () => {
+              const generation = authState.generation;
+              const { pubkey, attempt } = await loginWithNosskey(locale());
+              if (generation !== authState.generation || !host()?.isConnected) {
+                releaseNosskey(attempt);
+                return;
+              }
+              authState.generation += 1;
+              discardPendingPubkey();
+              applyPubkey(pubkey);
+            },
+          }),
+        onLogout: () => {
+          authState.generation += 1;
+          closeLoginChooser();
+          releaseNosskey();
+          discardPendingPubkey();
+        },
       },
       pubkeyStore,
     },
@@ -159,6 +196,8 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
   window.addEventListener("storage", (e) => {
     if (e.key === SAVED_PUBKEY_KEY && e.newValue === null && e.oldValue !== null) {
       authState.generation += 1;
+      closeLoginChooser();
+      releaseNosskey();
       discardPendingPubkey();
       applyPubkey(null);
     }
@@ -174,6 +213,9 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
       try {
         const pk = await nostr.getPublicKey();
         if (pk && generation === authState.generation) {
+          authState.generation += 1;
+          closeLoginChooser();
+          releaseNosskey();
           discardPendingPubkey();
           applyPubkey(pk);
           authState.ownLogout = true;
@@ -185,12 +227,14 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
         }
       } catch {}
     } else if (detail?.type === "logout") {
-      authState.generation += 1;
       if (authState.ownLogout) {
         authState.ownLogout = false;
         cancelTimeout(authState.timer);
         return;
       }
+      authState.generation += 1;
+      closeLoginChooser();
+      releaseNosskey();
       discardPendingPubkey();
       applyPubkey(null);
     }
