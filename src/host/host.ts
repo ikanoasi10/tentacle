@@ -534,9 +534,9 @@ export class TentacleHost extends HTMLElement {
   }
 
   private updateLoading() {
-    const loading = this.viewerBusy || this.importBusy;
-    this.root.querySelector(".hoststage")?.classList.toggle("loading", loading);
-    this.viewer?.classList.toggle("tentacle-loading", loading);
+    this.root
+      .querySelector(".hoststage")
+      ?.classList.toggle("loading", this.viewerBusy || this.importBusy);
   }
 
   private setImportBusy(busy: boolean) {

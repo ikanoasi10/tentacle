@@ -87,7 +87,7 @@ describe("napplet host", () => {
     el.remove();
   });
 
-  it("marks the viewer as loading while importing relays", async () => {
+  it("hides the host chrome while importing relays", async () => {
     defineHost(
       {
         settingsStore: memoryStore,
@@ -105,16 +105,14 @@ describe("napplet host", () => {
     document.body.appendChild(el);
     await flush();
     const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
-    expect(viewer.classList.contains("tentacle-loading")).toBe(false);
+    expect(el.shadowRoot?.querySelector(".hoststage")?.classList.contains("loading")).toBe(false);
     el.shadowRoot?.querySelector(".easywrap")?.dispatchEvent(new CustomEvent("action"));
     expect(el.shadowRoot?.querySelector(".hoststage")?.classList.contains("loading")).toBe(true);
-    expect(viewer.classList.contains("tentacle-loading")).toBe(true);
     expect((viewer.shadowRoot?.querySelector(".loader") as HTMLElement | null)?.hidden).toBe(false);
     el.remove();
-    expect(viewer.classList.contains("tentacle-loading")).toBe(false);
   });
 
-  it("marks the viewer as loading while the buzz feed is fetching", async () => {
+  it("hides the host chrome while the buzz feed is fetching", async () => {
     defineHost(
       {
         settingsStore: memoryStore,
@@ -132,11 +130,10 @@ describe("napplet host", () => {
     document.body.appendChild(el);
     await flush();
     const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
-    expect(viewer.classList.contains("tentacle-loading")).toBe(true);
+    expect(el.shadowRoot?.querySelector(".hoststage")?.classList.contains("loading")).toBe(true);
     expect((viewer.shadowRoot?.querySelector(".loader") as HTMLElement | null)?.hidden).toBe(false);
     expect(viewer.shadowRoot?.querySelector(".stage")?.classList.contains("loading")).toBe(true);
     el.remove();
-    expect(viewer.classList.contains("tentacle-loading")).toBe(false);
     expect(viewer.shadowRoot?.querySelector(".stage")?.classList.contains("loading")).toBe(false);
   });
 
