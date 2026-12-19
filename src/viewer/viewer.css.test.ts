@@ -115,7 +115,9 @@ describe("viewer and host css", () => {
   });
 
   it("hides host chrome while booting instead of dimming it", () => {
-    expect(hostCss).toMatch(/\.hoststage\.booting \{[^}]*opacity:0;[^}]*visibility:hidden;/);
+    expect(hostCss).toMatch(
+      /\.hoststage\.booting, \.hoststage\.loading \{[^}]*opacity:0;[^}]*visibility:hidden;/,
+    );
     expect(hostCss).not.toContain("opacity:.35");
     expect(hostCss).toMatch(
       /tentacle-viewer \{[^}]*background:transparent;[^}]*pointer-events:none;/,
@@ -144,6 +146,21 @@ describe("viewer and host css", () => {
         css.match(new RegExp("\\." + selector + " \\{[^}]*\\}"))?.[0]?.match(/z-index:(\d+)/)?.[1],
       );
     expect(zIndex("boot")).toBeGreaterThan(zIndex("loader"));
+  });
+
+  it("hides the host chrome while loading instead of raising the viewer", () => {
+    expect(hostCss).toMatch(
+      /\.hoststage :is\(\.bar, \.themepanel, \.feedpanel, \.bombpanel\) \{ transition:opacity \.35s ease, visibility \.35s; \}/,
+    );
+    expect(hostCss).toMatch(
+      /\.hoststage\.loading :is\(\.bar, \.themepanel, \.feedpanel, \.bombpanel\) \{ opacity:0; visibility:hidden; \}/,
+    );
+    expect(hostCss).not.toContain("tentacle-loading");
+    expect(css).not.toContain("tentacle-loading");
+    expect(hostCss).not.toMatch(/\.hoststage(\.loading)?::before/);
+    expect(hostCss).toMatch(/\.hoststage\.loading \.tip \{ display:none; \}/);
+    expect(css).toMatch(/\.stage\.loading \.tip \{ display:none; \}/);
+    expect(css).toMatch(/\.loader \{[^}]*backdrop-filter:blur\(/);
   });
 
   it("keeps the loader status readable by assistive tech but not visible", () => {

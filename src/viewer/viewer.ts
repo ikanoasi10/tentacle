@@ -311,6 +311,7 @@ export class TentacleViewer extends HTMLElement {
     if (busy) this.busySources.add(source);
     else this.busySources.delete(source);
     this.loader.setBusy(busy, source);
+    this.root.querySelector(".stage")?.classList.toggle("loading", this.busySources.size > 0);
     this.updateEmpty();
     if (was === this.busySources.size > 0) return;
     this.hooks.onBusyChange?.(this.busySources.size > 0);
@@ -566,6 +567,7 @@ export class TentacleViewer extends HTMLElement {
     this.loader.stop();
     if (this.busySources.size) {
       this.busySources.clear();
+      this.root.querySelector(".stage")?.classList.remove("loading");
       this.hooks.onBusyChange?.(false);
     }
     this.boot?.stop();
@@ -639,6 +641,7 @@ export class TentacleViewer extends HTMLElement {
     this.renderedGuide = null;
     const stage = this.root.querySelector(".stage") as HTMLElement;
     stage.classList.toggle("egg", this.egg.on);
+    stage.classList.toggle("loading", this.busySources.size > 0);
     const svg = this.root.querySelector("svg.edges") as unknown as SVGSVGElement;
     this.wired = { stage, svg, cardStage: this.createCardStage(stage, svg) };
     this.about = new AboutControl(

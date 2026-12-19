@@ -4,7 +4,10 @@ export const hostCss = `${sharedCss}
 :host { display:block; position:relative; overflow:hidden; background:var(--t-bg); color:var(--t-text); font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
 tentacle-viewer { position:absolute; inset:0; display:block; background:transparent; pointer-events:none; }
 .hoststage { position:absolute; inset:0; color:var(--t-text); pointer-events:none; transition:transform 2s linear, opacity .35s ease, visibility .35s; }
-.hoststage.booting { opacity:0; visibility:hidden; }
+.hoststage.booting, .hoststage.loading { opacity:0; visibility:hidden; }
+.hoststage :is(.bar, .themepanel, .feedpanel, .bombpanel) { transition:opacity .35s ease, visibility .35s; }
+.hoststage.loading :is(.bar, .themepanel, .feedpanel, .bombpanel) { opacity:0; visibility:hidden; }
+.hoststage.loading .tip { display:none; }
 .hoststage.booting :is(.toolbtn, .bar, .themepanel, .feedpanel, .bombpanel), .hoststage.loading :is(.toolbtn, .bar, .themepanel, .feedpanel, .bombpanel) { pointer-events:none; }
 .hoststage.relay-list-only .chip .dot { display:none; }
 .hoststage.relay-list-only .chip.down { opacity:1; }
