@@ -148,12 +148,12 @@ describe("viewer and host css", () => {
 
   it("raises the viewer over the host chrome while loading so the loader blur covers it", () => {
     const loading = hostCss.match(/tentacle-viewer\.tentacle-loading \{[^}]*\}/)?.[0] ?? "";
-    expect(Number(loading.match(/z-index:(\d+)/)?.[1])).toBeGreaterThan(0);
+    expect(Number(loading.match(/z-index:(\d+)/)?.[1])).toBeGreaterThan(40);
     expect(hostCss).toMatch(/\.hoststage\.loading::before \{[^}]*background:var\(--t-bg\);/);
     expect(hostCss).not.toMatch(/\.hoststage::before/);
     expect(css).toMatch(/:host\(\.tentacle-loading\) \.themeroot \{ background:transparent; \}/);
     expect(hostCss).toMatch(/\.hoststage\.loading \.tip \{ display:none; \}/);
-    expect(css).toMatch(/:host\(\.tentacle-loading\) \.tip \{ display:none; \}/);
+    expect(css).toMatch(/\.stage\.loading \.tip \{ display:none; \}/);
     expect(css).toMatch(/\.loader \{[^}]*backdrop-filter:blur\(/);
   });
 

@@ -134,8 +134,10 @@ describe("napplet host", () => {
     const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
     expect(viewer.classList.contains("tentacle-loading")).toBe(true);
     expect((viewer.shadowRoot?.querySelector(".loader") as HTMLElement | null)?.hidden).toBe(false);
+    expect(viewer.shadowRoot?.querySelector(".stage")?.classList.contains("loading")).toBe(true);
     el.remove();
     expect(viewer.classList.contains("tentacle-loading")).toBe(false);
+    expect(viewer.shadowRoot?.querySelector(".stage")?.classList.contains("loading")).toBe(false);
   });
 
   it("never rings the relay button", async () => {
