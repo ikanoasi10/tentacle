@@ -87,6 +87,57 @@ describe("napplet host", () => {
     el.remove();
   });
 
+  it("marks the viewer as loading while importing relays", async () => {
+    defineHost(
+      {
+        settingsStore: memoryStore,
+        initialSettings: {
+          relays: [{ url: "wss://relay-a.example.com", on: true }],
+          positions: {},
+          pubkey: "a".repeat(64),
+        },
+        hasStorage: true,
+      },
+      undefined,
+      "tentacle-host-loading",
+    );
+    const el = document.createElement("tentacle-host-loading");
+    document.body.appendChild(el);
+    await flush();
+    const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+    expect(viewer.classList.contains("tentacle-loading")).toBe(false);
+    el.shadowRoot?.querySelector(".easywrap")?.dispatchEvent(new CustomEvent("action"));
+    expect(el.shadowRoot?.querySelector(".hoststage")?.classList.contains("loading")).toBe(true);
+    expect(viewer.classList.contains("tentacle-loading")).toBe(true);
+    expect((viewer.shadowRoot?.querySelector(".loader") as HTMLElement | null)?.hidden).toBe(false);
+    el.remove();
+    expect(viewer.classList.contains("tentacle-loading")).toBe(false);
+  });
+
+  it("marks the viewer as loading while the buzz feed is fetching", async () => {
+    defineHost(
+      {
+        settingsStore: memoryStore,
+        initialSettings: {
+          relays: [{ url: "wss://relay-a.example.com", on: true }],
+          positions: {},
+          feed: "buzz",
+        },
+        hasStorage: true,
+      },
+      undefined,
+      "tentacle-host-buzz-loading",
+    );
+    const el = document.createElement("tentacle-host-buzz-loading");
+    document.body.appendChild(el);
+    await flush();
+    const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
+    expect(viewer.classList.contains("tentacle-loading")).toBe(true);
+    expect((viewer.shadowRoot?.querySelector(".loader") as HTMLElement | null)?.hidden).toBe(false);
+    el.remove();
+    expect(viewer.classList.contains("tentacle-loading")).toBe(false);
+  });
+
   it("never rings the relay button", async () => {
     const el = document.createElement("tentacle-host");
     document.body.appendChild(el);

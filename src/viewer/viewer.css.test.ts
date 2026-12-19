@@ -146,6 +146,15 @@ describe("viewer and host css", () => {
     expect(zIndex("boot")).toBeGreaterThan(zIndex("loader"));
   });
 
+  it("raises the viewer over the host chrome while loading so the loader blur covers it", () => {
+    const loading = hostCss.match(/tentacle-viewer\.tentacle-loading \{[^}]*\}/)?.[0] ?? "";
+    expect(Number(loading.match(/z-index:(\d+)/)?.[1])).toBeGreaterThan(0);
+    expect(hostCss).toMatch(/\.hoststage\.loading::before \{[^}]*background:var\(--t-bg\);/);
+    expect(hostCss).not.toMatch(/\.hoststage::before/);
+    expect(css).toMatch(/:host\(\.tentacle-loading\) \.themeroot \{ background:transparent; \}/);
+    expect(css).toMatch(/\.loader \{[^}]*backdrop-filter:blur\(/);
+  });
+
   it("keeps the loader status readable by assistive tech but not visible", () => {
     const rule = css.match(/\.loaderstatus \{[^}]*\}/)?.[0] ?? "";
     expect(rule).toContain("position:absolute");
