@@ -96,8 +96,8 @@ export function fetchReadRelays(
 }
 
 // allow-comment
-// Registration cannot be undone and survives dispose, so these
-// records stay at module level, not per controller.
+// Viewer registration cannot be undone, so its record stays at
+// module level, not per controller.
 const viewerState: { definedByParts: boolean; buzzEnabled: boolean | null } = {
   definedByParts: false,
   buzzEnabled: null,
@@ -275,8 +275,8 @@ class PartsController implements TentacleParts {
       ...embedRuntime,
       buzzEnabled: viewerState.buzzEnabled,
       // allow-comment
-      // Lookup relays on (easy add, follow fallback), unlike the embed;
-      // direct author-relay profile fetches stay off, unlike the official page.
+      // Lookup relays stay on for the follow-list fallback, unlike the
+      // embed; direct author-relay profile fetches stay off.
       lookupEnabled: true,
     });
   }
@@ -861,7 +861,8 @@ class PartsController implements TentacleParts {
 }
 
 // allow-comment
-// Login and storage stay with the page; parts never receive credentials.
+// Login and storage choices stay with the page; parts never
+// receive credentials.
 export function createTentacleParts(config: TentaclePartsConfig = {}): TentacleParts {
   return new PartsController(config);
 }
