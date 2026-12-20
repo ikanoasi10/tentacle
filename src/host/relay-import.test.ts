@@ -140,3 +140,96 @@ describe("RelayImport failure paths", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+describe("RelayImport state", () => {
+  it("starts idle with nothing pending", () => {
+    const fetch = vi.fn(async () => ({ urls: [], event: null }));
+    const { state, relayImport } = setup(fetch);
+    expect(relayImport.busy).toBe(false);
+    state.pubkey = "a".repeat(64);
+    relayImport.resumeAfterLogin();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("advances the generation on cancel and aborts the fetch", async () => {
+    const fetch = vi.fn(() => new Promise<FetchedReadRelays>(() => {}));
+    const { state, relayImport } = setup(fetch);
+    state.pubkey = "a".repeat(64);
+    relayImport.easyAdd();
+    const signal = (fetch.mock.calls[0] as unknown[])[2] as AbortSignal;
+    expect(signal.aborted).toBe(false);
+    relayImport.cancel();
+    expect(signal.aborted).toBe(true);
+    expect(relayImport.generation).toBeGreaterThan(0);
+    const generation = relayImport.generation;
+    relayImport.cancel();
+    expect(relayImport.generation).toBe(generation + 1);
+  });
+
+  it("resumes only once per armed import", async () => {
+    const fetch = vi.fn(async () => ({ urls: [], event: null }));
+    const { state, relayImport } = setup(fetch);
+    relayImport.easyAdd();
+    state.pubkey = "a".repeat(64);
+    relayImport.resumeAfterLogin();
+    await flush();
+    relayImport.resumeAfterLogin();
+    await flush();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("expires an armed import that never logs in", () => {
+    vi.useFakeTimers();
+    try {
+      const fetch = vi.fn(async () => ({ urls: [], event: null }));
+      const { state, relayImport } = setup(fetch);
+      relayImport.easyAdd();
+      vi.advanceTimersByTime(120_000);
+      state.pubkey = "a".repeat(64);
+      relayImport.resumeAfterLogin();
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("re-arming restarts the expiry window", () => {
+    vi.useFakeTimers();
+    try {
+      const fetch = vi.fn(async () => ({ urls: [], event: null }));
+      const { state, relayImport } = setup(fetch);
+      relayImport.easyAdd();
+      vi.advanceTimersByTime(100_000);
+      relayImport.easyAdd();
+      vi.advanceTimersByTime(100_000);
+      state.pubkey = "a".repeat(64);
+      relayImport.resumeAfterLogin();
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("resuming disarms the expiry timer for the next arm", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetch = vi.fn(async () => ({ urls: [], event: null }));
+      const { state, relayImport } = setup(fetch);
+      relayImport.easyAdd();
+      vi.advanceTimersByTime(100_000);
+      state.pubkey = "a".repeat(64);
+      relayImport.resumeAfterLogin();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      state.pubkey = undefined;
+      relayImport.easyAdd();
+      vi.advanceTimersByTime(30_000);
+      state.pubkey = "a".repeat(64);
+      relayImport.resumeAfterLogin();
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
