@@ -774,5 +774,17 @@
   "1hlle0ll9ue": {
     "reason": "falling through with no latest list throws inside the try and the catch returns the same null",
     "where": "src/napplet/own-relays.ts:37:9 !latest -> false"
+  },
+  "1ucd0aro8vx": {
+    "reason": "the expiry timer only clears pending, which resume already cleared; re-arming cancels the old timer first",
+    "where": "src/host/relay-import.ts:52:5 cancelTimeout(this.timer); -> ;"
+  },
+  "qv8bbafl0h": {
+    "reason": "the expiry timer only clears pending, which disarm already cleared; re-arming cancels the old timer first",
+    "where": "src/host/relay-import.ts:65:5 cancelTimeout(this.timer); -> ;"
+  },
+  "1lc8wxcup0a": {
+    "reason": "the catch block is last in the try, so falling through ends the function the same way",
+    "where": "src/host/relay-import.ts:99:9 { return; } -> {}"
   }
 }
