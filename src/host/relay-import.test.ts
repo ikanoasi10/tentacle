@@ -233,3 +233,66 @@ describe("RelayImport state", () => {
     }
   });
 });
+
+describe("RelayImport guards", () => {
+  it("cancels cleanly before any import ran", () => {
+    const fetch = vi.fn(async () => ({ urls: [], event: null }));
+    const { relayImport } = setup(fetch);
+    expect(() => relayImport.cancel()).not.toThrow();
+  });
+
+  it("does not import when login produced no pubkey", async () => {
+    const fetch = vi.fn(async () => ({ urls: [], event: null }));
+    const { busy, relayImport } = setup(fetch);
+    relayImport.easyAdd();
+    relayImport.resumeAfterLogin();
+    await flush();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(busy).toEqual([]);
+  });
+
+  it("does not apply a relay list when none was found", async () => {
+    const fetch = vi.fn(async () => ({ urls: ["wss://relay.example.com"], event: null }));
+    const { state, applyRelayList, mergeRelays, relayImport } = setup(fetch);
+    state.pubkey = "a".repeat(64);
+    relayImport.easyAdd();
+    await flush();
+    expect(applyRelayList).not.toHaveBeenCalled();
+    expect(mergeRelays).toHaveBeenCalledWith(["wss://relay.example.com"]);
+  });
+
+  it("keeps the newer import when the cancelled one settles", async () => {
+    const finishes: ((value: FetchedReadRelays) => void)[] = [];
+    const fetch = vi.fn(
+      () =>
+        new Promise<FetchedReadRelays>((resolve) => {
+          finishes.push(resolve);
+        }),
+    );
+    const { state, relayImport } = setup(fetch);
+    state.pubkey = "a".repeat(64);
+    relayImport.easyAdd();
+    relayImport.cancel();
+    relayImport.easyAdd();
+    finishes[0]?.({ urls: [], event: null });
+    await flush();
+    relayImport.easyAdd();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const signal = (fetch.mock.calls[1] as unknown[])[2] as AbortSignal;
+    relayImport.cancel();
+    expect(signal.aborted).toBe(true);
+    finishes[1]?.({ urls: [], event: null });
+    await flush();
+  });
+
+  it("does not abort a completed import on cancel", async () => {
+    const fetch = vi.fn(async () => ({ urls: [], event: null }));
+    const { state, relayImport } = setup(fetch);
+    state.pubkey = "a".repeat(64);
+    relayImport.easyAdd();
+    await flush();
+    const signal = (fetch.mock.calls[0] as unknown[])[2] as AbortSignal;
+    relayImport.cancel();
+    expect(signal.aborted).toBe(false);
+  });
+});
