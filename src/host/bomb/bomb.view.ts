@@ -16,13 +16,16 @@ export function bombButtonIcon(): SVGElement {
   return bombIcon(17);
 }
 
-export function createBombControl(): {
+export function createBombControl(
+  align: "start" | "end" = "start",
+  side: "bottom" | "top" = "top",
+): {
   pop: HTMLElement;
   btn: HTMLButtonElement;
   armBtn: HTMLButtonElement;
   armWrap: HTMLElement;
 } {
-  const { pop, trigger, content } = createPopover("bombpanel", "start", "top");
+  const { pop, trigger, content } = createPopover("bombpanel", align, side);
   const { wrap, btn } = createToolButton("bombbtn", t().bomb, bombButtonIcon());
   trigger.appendChild(wrap);
   const armBtn = document.createElement("button");
@@ -35,6 +38,6 @@ export function createBombControl(): {
   const armWrap = document.createElement("ui-button");
   armWrap.appendChild(armBtn);
   content.append(armWrap);
-  pop.append(withTooltip(trigger, t().bomb, "top"), content);
+  pop.append(withTooltip(trigger, t().bomb, side), content);
   return { pop, btn, armBtn, armWrap };
 }

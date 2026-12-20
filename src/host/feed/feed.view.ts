@@ -18,6 +18,8 @@ const SEGMENT_ITEMS = [
 export function createFeedControl(
   buzzEnabled = true,
   followEnabled = true,
+  align: "start" | "end" = "start",
+  side: "bottom" | "top" = "bottom",
 ): {
   pop: HTMLElement;
   btn: HTMLButtonElement;
@@ -28,7 +30,7 @@ export function createFeedControl(
   accountBtn: HTMLButtonElement;
   accountWrap: HTMLElement;
 } {
-  const { pop, trigger, content } = createPopover("feedpanel", "start");
+  const { pop, trigger, content } = createPopover("feedpanel", align, side);
   const { wrap, btn } = createToolButton("feedbtn", t().feed, feedButtonIcon("public"));
   trigger.appendChild(wrap);
   const seg = createSegmented(
@@ -50,7 +52,7 @@ export function createFeedControl(
   accountWrap.appendChild(accountBtn);
   account.append(accountName, accountWrap);
   content.append(seg, account);
-  pop.appendChild(withTooltip(trigger, t().feed, "bottom"));
+  pop.appendChild(withTooltip(trigger, t().feed, side));
   pop.appendChild(content);
   return {
     pop,

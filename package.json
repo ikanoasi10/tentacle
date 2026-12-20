@@ -8,7 +8,7 @@
     "dev": "node gen-licenses.mjs && vp dev",
     "build": "node gen-licenses.mjs && vp build",
     "build:lib": "node gen-licenses.mjs && vp build --config vite.lib.config.ts",
-    "build:host": "node gen-licenses.mjs && vp build --config vite.host.config.ts",
+    "build:parts": "node gen-licenses.mjs && vp build --config vite.parts.config.ts",
     "build:napplet": "node gen-licenses.mjs && vp build --config vite.napplet.config.ts && node src/napplet/inline-build.mjs",
     "preview": "vp preview",
     "check": "vp check",

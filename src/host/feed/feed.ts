@@ -13,6 +13,8 @@ interface FeedDeps {
   showLogin: () => boolean;
   buzzEnabled: () => boolean;
   clearing?: () => boolean;
+  align?: "start" | "end";
+  side?: "bottom" | "top";
 }
 
 export class FeedControl {
@@ -85,7 +87,12 @@ export class FeedControl {
     const bar = this.deps.root.querySelector(".feedbar");
     if (!bar) return;
     const { pop, btn, seg, followItem, account, accountName, accountBtn, accountWrap } =
-      createFeedControl(this.deps.buzzEnabled(), this.followEnabled());
+      createFeedControl(
+        this.deps.buzzEnabled(),
+        this.followEnabled(),
+        this.deps.align,
+        this.deps.side,
+      );
     this.followItem = followItem;
     this.pop = pop;
     pop.hidden = seg.querySelectorAll("ui-segmented-control-item").length <= 1;

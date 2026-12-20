@@ -11,6 +11,8 @@ interface ThemeDeps {
   settings: Settings;
   save: () => void;
   clearing?: () => boolean;
+  align?: "start" | "end";
+  side?: "bottom" | "top";
 }
 
 export class ThemeControl {
@@ -112,7 +114,10 @@ export class ThemeControl {
   wire() {
     const bar = this.deps.root.querySelector(".themebar") as HTMLElement | null;
     if (!bar) return;
-    const { pop, btn, seg, customBox, inputs } = createThemeControl();
+    const { pop, btn, seg, customBox, inputs } = createThemeControl(
+      this.deps.align,
+      this.deps.side,
+    );
     this.customBox = customBox;
     this.colorInputs = inputs;
     const sync = () => {

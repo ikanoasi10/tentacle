@@ -3,4 +3,4 @@ dist/
 dist-lib/
 .mutator/
 dist-napplet/
-dist-host/
+dist-parts/

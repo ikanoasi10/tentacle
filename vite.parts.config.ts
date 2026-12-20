@@ -1,17 +1,18 @@
 import { defineConfig } from "vite-plus";
 
-// Auxiliary host kit build: a self-contained ES module with the
-// parts for assembling a host around the viewer. It is published
-// next to the viewer bundle, separately from the embed surface.
+// Auxiliary parts build: a self-contained ES module with the
+// viewer and the individual UI parts a page places around it.
+// It is published next to the viewer bundle, separately from
+// the embed surface.
 export default defineConfig({
   publicDir: false,
   build: {
     lib: {
       entry: "src/host/entry.ts",
       formats: ["es"],
-      fileName: () => "tentacle-host.js",
+      fileName: () => "tentacle-parts.js",
     },
-    outDir: "dist-host",
+    outDir: "dist-parts",
     emptyOutDir: true,
     rollupOptions: {
       output: { inlineDynamicImports: true },

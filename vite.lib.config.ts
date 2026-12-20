@@ -2,7 +2,7 @@ import { defineConfig } from "vite-plus";
 
 // Library build: a self-contained ES module registering
 // <tentacle-viewer> alone. The host layer is not part of the embed
-// surface; it is built separately as an auxiliary host kit.
+// surface; its UI parts are built separately as an auxiliary kit.
 export default defineConfig({
   build: {
     lib: {

@@ -5,6 +5,8 @@ import { bombButtonIcon, createBombControl } from "./bomb.view";
 interface BombDeps {
   root: ShadowRoot;
   onClear: () => void;
+  align?: "start" | "end";
+  side?: "bottom" | "top";
 }
 
 export class BombControl {
@@ -21,7 +23,7 @@ export class BombControl {
   wire() {
     const bar = this.deps.root.querySelector(".bombbar");
     if (!bar) return;
-    const { pop, btn, armBtn, armWrap } = createBombControl();
+    const { pop, btn, armBtn, armWrap } = createBombControl(this.deps.align, this.deps.side);
     const disarm = () => {
       cancelTimeout(this.timer);
       this.timer = undefined;

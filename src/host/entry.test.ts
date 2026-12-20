@@ -2,18 +2,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { flush } from "../test-helpers";
 import { installJsdomStubs } from "../viewer/test-stubs";
-import {
-  defineTentacleHost,
-  emptySettings,
-  fetchReadRelays,
-  hostInternal,
-  localSettingsStore,
-  onRelays,
-  parseSettings,
-  serializeSettings,
-  type SettingsStore,
-  type TentacleHost,
-} from "./entry";
+import { createTentacleParts, type SettingsStore } from "./entry";
+import { emptySettings } from "./settings";
 
 installJsdomStubs();
 window.matchMedia = (q: string) =>
@@ -40,105 +30,218 @@ class FakeWS {
 }
 (globalThis as unknown as { WebSocket: unknown }).WebSocket = FakeWS;
 
-describe("auxiliary host kit entry", () => {
-  it("exports the settings and relay helpers a host is assembled from", () => {
-    const settings = emptySettings();
-    settings.relays = [
-      { url: "wss://relay-a.example.com", on: true },
-      { url: "wss://relay-b.example.com", on: false },
-    ];
-    expect(onRelays(settings)).toEqual(["wss://relay-a.example.com"]);
-    expect(parseSettings(serializeSettings(settings)).settings.relays).toEqual(settings.relays);
-    expect(localSettingsStore).toBeDefined();
-    expect(fetchReadRelays).toBeTypeOf("function");
-    return expect(fetchReadRelays("")).resolves.toEqual({ urls: [], event: null });
-  });
+function placeViewer(): HTMLElement {
+  const viewer = document.createElement("tentacle-viewer");
+  document.body.appendChild(viewer);
+  return viewer;
+}
 
-  it("defines a host with corner chrome and a login the page supplies", async () => {
+describe("auxiliary parts entry", () => {
+  it("returns each corner control as its own element around a separate viewer", async () => {
+    const viewer = placeViewer();
     const store: SettingsStore = {
       load: () => emptySettings(),
       save: vi.fn(),
       clear: vi.fn(),
     };
     const launch = vi.fn();
-    defineTentacleHost(
-      { settingsStore: store, hasStorage: true, login: { launch } },
-      "tentacle-host-kit",
-    );
-    const el = document.createElement("tentacle-host-kit") as TentacleHost;
-    document.body.appendChild(el);
+    const onChange = vi.fn();
+    const parts = createTentacleParts({
+      viewer: viewer as never,
+      settingsStore: store,
+      hasStorage: true,
+      login: { launch },
+      onChange,
+    });
+    const feed = parts.feedControl();
+    const relay = parts.relayControl();
+    const theme = parts.themeControl();
+    const clear = parts.clearControl();
+    document.body.append(feed, relay, theme, clear);
+    await parts.ready;
     await flush();
-    const root = el.shadowRoot;
-    expect(root?.querySelector("tentacle-viewer")).not.toBeNull();
-    expect(root?.querySelector(".feedbar ui-popover")).not.toBeNull();
-    expect(root?.querySelector(".themebar ui-popover")).not.toBeNull();
-    expect(root?.querySelector(".toolbar .toolbtn")).not.toBeNull();
+
+    expect(feed.dataset.tentaclePart).toBe("feed");
+    expect(feed.shadowRoot?.querySelector(".feedbar ui-popover")).not.toBeNull();
+    expect(relay.shadowRoot?.querySelector(".toolbar .toolbtn")).not.toBeNull();
+    expect(relay.shadowRoot?.querySelector(".addbox")).not.toBeNull();
+    expect(theme.shadowRoot?.querySelector(".themebar ui-popover")).not.toBeNull();
+    expect(clear.shadowRoot?.querySelector(".bombbar ui-popover")).not.toBeNull();
+    expect(viewer.shadowRoot?.querySelector(".feedbar")).toBeNull();
 
     const pubkey = "a".repeat(64);
-    hostInternal(el)?.applyPubkey(pubkey);
+    parts.applyPubkey(pubkey);
     await flush();
-    const viewer = root?.querySelector("tentacle-viewer") as HTMLElement;
     expect(viewer.getAttribute("pubkey")).toBe(pubkey);
-    el.remove();
+    expect(parts.getState().pubkey).toBe(pubkey);
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ pubkey }));
+
+    const input = relay.shadowRoot?.querySelector(".addbox input") as HTMLInputElement;
+    input.value = "wss://relay.example.com";
+    relay.shadowRoot?.querySelector(".addbox ui-button")?.dispatchEvent(new CustomEvent("action"));
+    await flush();
+    expect(parts.getState().relays).toEqual(["wss://relay.example.com"]);
+    expect(relay.shadowRoot?.querySelector(".chip")?.textContent).toContain("relay.example.com");
+
+    parts.dispose();
+    viewer.remove();
   });
 
   it("keeps settings in memory when storage is off", async () => {
     localStorage.removeItem("tentacle-settings");
+    const viewer = placeViewer();
     const pubkey = "b".repeat(64);
-    defineTentacleHost(
-      {
-        hasStorage: false,
-        initialSettings: { relays: [], positions: {}, legacyPubkey: pubkey },
-        login: { launch: vi.fn() },
-      },
-      "tentacle-host-kit-memory",
-    );
-    const el = document.createElement("tentacle-host-kit-memory") as TentacleHost;
-    document.body.appendChild(el);
+    const parts = createTentacleParts({
+      viewer: viewer as never,
+      hasStorage: false,
+      initialSettings: { relays: [], positions: {}, legacyPubkey: pubkey },
+      login: { launch: vi.fn() },
+    });
+    document.body.appendChild(parts.feedControl());
+    await parts.ready;
     await flush();
     expect(localStorage.getItem("tentacle-settings")).toBeNull();
-    const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
     expect(viewer.getAttribute("pubkey")).toBe(pubkey);
-    el.remove();
+    parts.dispose();
+    viewer.remove();
   });
 
   it("does not revive a legacy key when the page owns no login", async () => {
+    const viewer = placeViewer();
     const store: SettingsStore = {
       load: () => ({ relays: [], positions: {}, legacyPubkey: "c".repeat(64) }),
       save: vi.fn(),
       clear: vi.fn(),
     };
-    defineTentacleHost({ settingsStore: store }, "tentacle-host-kit-legacy");
-    const el = document.createElement("tentacle-host-kit-legacy") as TentacleHost;
-    document.body.appendChild(el);
+    const parts = createTentacleParts({ viewer: viewer as never, settingsStore: store });
+    document.body.appendChild(parts.feedControl());
+    await parts.ready;
     await flush();
-    const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
     expect(viewer.getAttribute("pubkey")).toBeNull();
-    el.remove();
+    parts.dispose();
+    viewer.remove();
   });
 
   it("keeps a saved buzz feed off when buzz is disabled", async () => {
+    const viewer = placeViewer();
     const store: SettingsStore = {
       load: () => ({ relays: [], positions: {}, feed: "buzz" as const }),
       save: vi.fn(),
       clear: vi.fn(),
     };
-    defineTentacleHost({ settingsStore: store, buzzEnabled: false }, "tentacle-host-kit-no-buzz");
-    const el = document.createElement("tentacle-host-kit-no-buzz") as TentacleHost;
-    document.body.appendChild(el);
+    const parts = createTentacleParts({
+      viewer: viewer as never,
+      settingsStore: store,
+      buzzEnabled: false,
+    });
+    const feed = parts.feedControl();
+    document.body.appendChild(feed);
+    await parts.ready;
     await flush();
-    expect(el.shadowRoot?.querySelector('[value="buzz"]')).toBeNull();
-    const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
-    expect((viewer.shadowRoot?.querySelector(".loader") as HTMLElement | null)?.hidden).toBe(true);
-    el.remove();
+    expect(feed.shadowRoot?.querySelector('[value="buzz"]')).toBeNull();
+    expect(viewer.getAttribute("feed")).toBeNull();
+    parts.dispose();
+    viewer.remove();
   });
 
-  it("warns when the viewer element is already defined", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("can be disposed and recreated around the same viewer", async () => {
+    const viewer = placeViewer();
+    const first = createTentacleParts({
+      viewer: viewer as never,
+      hasStorage: false,
+      login: { launch: vi.fn() },
+    });
+    document.body.appendChild(first.relayControl());
+    await first.ready;
+    first.dispose();
+    const second = createTentacleParts({
+      viewer: viewer as never,
+      hasStorage: false,
+      login: { launch: vi.fn() },
+    });
+    expect(() => createTentacleParts({ hasStorage: false })).toThrow("only one");
+    const relay = second.relayControl();
+    document.body.appendChild(relay);
+    await second.ready;
+    await flush();
+    const input = relay.shadowRoot?.querySelector(".addbox input") as HTMLInputElement;
+    input.value = "wss://relay.example.com";
+    relay.shadowRoot?.querySelector(".addbox ui-button")?.dispatchEvent(new CustomEvent("action"));
+    await flush();
+    expect(second.getState().relays).toEqual(["wss://relay.example.com"]);
+    await second.clearLocalData();
+    expect(second.getState().relays).toEqual([]);
+    second.dispose();
+    viewer.remove();
+  });
+
+  it("applies a pubkey given before ready and rejects invalid values", async () => {
+    const viewer = placeViewer();
+    const pubkey = "d".repeat(64);
+    const parts = createTentacleParts({
+      viewer: viewer as never,
+      hasStorage: false,
+      initialSettings: { relays: [], positions: {}, legacyPubkey: "e".repeat(64) },
+      login: { launch: vi.fn() },
+    });
+    parts.applyPubkey(pubkey);
+    expect(() => parts.applyPubkey("not-a-key")).toThrow("invalid pubkey");
+    document.body.appendChild(parts.feedControl());
+    await parts.ready;
+    await flush();
+    expect(viewer.getAttribute("pubkey")).toBe(pubkey);
+    parts.dispose();
+    viewer.remove();
+  });
+
+  it("syncs the theme to every part", async () => {
+    const viewer = placeViewer();
+    const parts = createTentacleParts({
+      viewer: viewer as never,
+      hasStorage: false,
+      initialSettings: { relays: [], positions: {}, theme: "light" },
+    });
+    const feed = parts.feedControl();
+    const theme = parts.themeControl();
+    document.body.append(feed, theme);
+    await parts.ready;
+    await flush();
+    expect(feed.shadowRoot?.querySelector(".hoststage")?.getAttribute("data-theme")).toBe("light");
+    expect(theme.shadowRoot?.querySelector(".hoststage")?.getAttribute("data-theme")).toBe("light");
+    expect(viewer.getAttribute("theme")).toBe("light");
+    parts.dispose();
+    viewer.remove();
+  });
+
+  it("does not revive an initial legacy key or an invalid saved key", async () => {
+    const viewer = placeViewer();
+    const parts = createTentacleParts({
+      viewer: viewer as never,
+      hasStorage: false,
+      initialSettings: { relays: [], positions: {}, legacyPubkey: "f".repeat(64) },
+    });
+    document.body.appendChild(parts.feedControl());
+    await parts.ready;
+    await flush();
+    expect(viewer.getAttribute("pubkey")).toBeNull();
+    expect(parts.getState().pubkey).toBeNull();
+    parts.dispose();
+    const invalid = createTentacleParts({
+      viewer: viewer as never,
+      hasStorage: false,
+      pubkeyStore: { load: () => "not-a-key", save: vi.fn() },
+    });
+    await invalid.ready;
+    await flush();
+    expect(viewer.getAttribute("pubkey")).toBeNull();
+    expect(invalid.getState().pubkey).toBeNull();
+    invalid.dispose();
+    viewer.remove();
+  });
+
+  it("throws when the viewer element is already defined by another bundle", async () => {
     vi.resetModules();
     const fresh = await import("./entry");
-    fresh.defineTentacleHost({}, "tentacle-host-kit-warn");
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("already defined"));
-    warn.mockRestore();
+    expect(() => fresh.createTentacleParts({ hasStorage: false })).toThrow("already defined");
   });
 });
