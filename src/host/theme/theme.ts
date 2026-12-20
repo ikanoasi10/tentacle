@@ -1,9 +1,7 @@
+import type { PopoverPlacement } from "../popover.view";
 import { type Settings } from "../settings";
-import {
-  customColorScheme,
-  DEFAULT_CUSTOM_THEME,
-  deriveCustomTokens,
-} from "../../viewer/custom-theme";
+import { DEFAULT_CUSTOM_THEME } from "../../viewer/custom-theme";
+import { syncThemeStage } from "./theme-stage";
 import { createThemeControl, themeButtonIcon } from "./theme.view";
 
 interface ThemeDeps {
@@ -11,8 +9,7 @@ interface ThemeDeps {
   settings: Settings;
   save: () => void;
   clearing?: () => boolean;
-  align?: "start" | "end";
-  side?: "bottom" | "top";
+  placement?: PopoverPlacement;
 }
 
 export class ThemeControl {
@@ -23,7 +20,6 @@ export class ThemeControl {
     surface: HTMLInputElement;
     accent: HTMLInputElement;
   } | null = null;
-  private appliedTokens: string[] = [];
   private mq: MediaQueryList | null = null;
   private onMqChange = () => this.resolve();
 
@@ -44,44 +40,8 @@ export class ThemeControl {
 
   resolve() {
     const stage = this.stage();
-    if (!stage) {
-      this.refresh();
-      return;
-    }
-    const want = this.deps.settings.theme;
-    if (want === "custom") {
-      this.applyCustom();
-    } else {
-      this.clearCustom();
-      const light =
-        want === "light" ||
-        (want !== "dark" && window.matchMedia("(prefers-color-scheme: light)").matches);
-      if (light) stage.setAttribute("data-theme", "light");
-      else stage.removeAttribute("data-theme");
-    }
+    if (stage) syncThemeStage(stage, this.deps.settings);
     this.refresh();
-  }
-
-  private applyCustom() {
-    const stage = this.stage();
-    if (!stage) return;
-    const c = this.deps.settings.customTheme ?? DEFAULT_CUSTOM_THEME;
-    const tokens = deriveCustomTokens(c);
-    Object.entries(tokens).forEach(([k, v]) => stage.style.setProperty(k, v));
-    stage.style.setProperty("color-scheme", customColorScheme(c));
-    stage.removeAttribute("data-theme");
-    this.appliedTokens = Object.keys(tokens);
-  }
-
-  private clearCustom() {
-    const stage = this.stage();
-    if (!stage) return;
-    const keys = this.appliedTokens.length
-      ? this.appliedTokens
-      : Object.keys(deriveCustomTokens(DEFAULT_CUSTOM_THEME));
-    keys.forEach((k) => stage.style.removeProperty(k));
-    stage.style.removeProperty("color-scheme");
-    this.appliedTokens = [];
   }
 
   private setSetting(v: string) {
@@ -114,10 +74,7 @@ export class ThemeControl {
   wire() {
     const bar = this.deps.root.querySelector(".themebar") as HTMLElement | null;
     if (!bar) return;
-    const { pop, btn, seg, customBox, inputs } = createThemeControl(
-      this.deps.align,
-      this.deps.side,
-    );
+    const { pop, btn, seg, customBox, inputs } = createThemeControl(this.deps.placement);
     this.customBox = customBox;
     this.colorInputs = inputs;
     const sync = () => {

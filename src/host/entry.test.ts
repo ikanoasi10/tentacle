@@ -239,6 +239,114 @@ describe("auxiliary parts entry", () => {
     viewer.remove();
   });
 
+  it("places each part popover at its default side and align", async () => {
+    const viewer = placeViewer();
+    const parts = createTentacleParts({ viewer: viewer as never, hasStorage: false });
+    const placed = [
+      [parts.feedControl(), "bottom", "start"],
+      [parts.relayControl(), "bottom", "end"],
+      [parts.themeControl(), "bottom", "end"],
+      [parts.clearControl(), "top", "start"],
+    ] as const;
+    document.body.append(...placed.map(([el]) => el));
+    await parts.ready;
+    await flush();
+    placed.forEach(([el, side, align]) => {
+      const content = el.shadowRoot?.querySelector("ui-popover-content");
+      expect(content?.getAttribute("side")).toBe(side);
+      expect(content?.getAttribute("align")).toBe(align);
+      expect(el.shadowRoot?.querySelector("ui-tooltip-content")?.getAttribute("side")).toBe(side);
+    });
+    parts.dispose();
+    viewer.remove();
+  });
+
+  it("honours an explicit side and align for every part", async () => {
+    const viewer = placeViewer();
+    const parts = createTentacleParts({ viewer: viewer as never, hasStorage: false });
+    const options = { side: "top", align: "end" } as const;
+    const els = [
+      parts.feedControl(options),
+      parts.relayControl(options),
+      parts.themeControl(options),
+      parts.clearControl(options),
+    ];
+    document.body.append(...els);
+    await parts.ready;
+    await flush();
+    els.forEach((el) => {
+      const content = el.shadowRoot?.querySelector("ui-popover-content");
+      expect(content?.getAttribute("side")).toBe("top");
+      expect(content?.getAttribute("align")).toBe("end");
+      expect(el.shadowRoot?.querySelector("ui-tooltip-content")?.getAttribute("side")).toBe("top");
+    });
+    expect(() => parts.feedControl({ side: "left" as never })).toThrow("invalid placement");
+    parts.dispose();
+    viewer.remove();
+  });
+
+  it("wires a viewer that appears after the parts are ready", async () => {
+    const parts = createTentacleParts({
+      hasStorage: false,
+      initialSettings: {
+        relays: [{ url: "wss://relay.example.com", on: true }],
+        positions: {},
+        theme: "light",
+      },
+    });
+    document.body.appendChild(parts.relayControl());
+    await parts.ready;
+    await flush();
+    const viewer = placeViewer();
+    await flush();
+    expect(viewer.getAttribute("theme")).toBe("light");
+    expect(parts.getState().relays).toEqual(["wss://relay.example.com"]);
+    parts.dispose();
+    viewer.remove();
+  });
+
+  it("rejects a foreign viewer element without holding the page", async () => {
+    const foreign = document.createElement("div");
+    document.body.appendChild(foreign);
+    expect(() => createTentacleParts({ viewer: foreign as never, hasStorage: false })).toThrow(
+      "viewer must be a tentacle-viewer",
+    );
+    const viewer = placeViewer();
+    const parts = createTentacleParts({ viewer: viewer as never, hasStorage: false });
+    await parts.ready;
+    parts.dispose();
+    viewer.remove();
+    foreign.remove();
+  });
+
+  it("clears the saved pubkey even when disposed while clearing", async () => {
+    const viewer = placeViewer();
+    const pubkey = "a".repeat(64);
+    const save = vi.fn();
+    let finishClear: () => void = () => {};
+    const store: SettingsStore = {
+      load: () => emptySettings(),
+      save: vi.fn(),
+      clear: () =>
+        new Promise<void>((resolve) => {
+          finishClear = resolve;
+        }),
+    };
+    const parts = createTentacleParts({
+      viewer: viewer as never,
+      settingsStore: store,
+      pubkeyStore: { load: () => pubkey, save },
+    });
+    await parts.ready;
+    const clearing = parts.clearLocalData();
+    await flush();
+    parts.dispose();
+    finishClear();
+    await clearing;
+    expect(save).toHaveBeenCalledWith(null);
+    viewer.remove();
+  });
+
   it("throws when the viewer element is already defined by another bundle", async () => {
     vi.resetModules();
     const fresh = await import("./entry");

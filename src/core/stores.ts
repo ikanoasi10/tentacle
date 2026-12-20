@@ -10,7 +10,7 @@ import {
   expirationAt,
   isExpiredAt,
   isHttpUrl,
-  normalizeRelayUrl,
+  normalizedRelayUrls,
   sanitizeName,
   writeRelaysOf,
 } from "./text";
@@ -35,10 +35,6 @@ function openDatabase(): Promise<IDBDatabase | null> {
       failOpen(error, resolve, reject);
     }
   });
-}
-
-export function normalizedRelayUrls(urls: string[]): string[] {
-  return [...new Set(urls.map((u) => normalizeRelayUrl(u)).filter((u): u is string => !!u))];
 }
 
 export function relayListFromEvent(ev: EventBody, fetchedAt: number): StoredRelayList {

@@ -1,6 +1,6 @@
 import { createToolButton } from "../../ui/tool-button.view";
 import { createSegmented } from "../segmented.view";
-import { createPopover } from "../popover.view";
+import { createPopover, type PopoverPlacement } from "../popover.view";
 import {
   dropletIcon,
   iconElement,
@@ -34,10 +34,7 @@ const SEGMENT_ITEMS = [
   ["custom", "themeCustom", dropletIcon],
 ] as const;
 
-export function createThemeControl(
-  align: "start" | "end" = "end",
-  side: "bottom" | "top" = "bottom",
-): {
+export function createThemeControl({ align = "end", side = "bottom" }: PopoverPlacement = {}): {
   pop: HTMLElement;
   btn: HTMLButtonElement;
   seg: HTMLElement;

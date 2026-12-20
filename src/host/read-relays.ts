@@ -9,7 +9,7 @@ import {
 import { oneShotQueryResult, runLimited } from "../core/query";
 import { cancelTimeout, scheduleTimeout } from "../core/schedule";
 import { isNewerReplaceable } from "../core/stores";
-import { normalizeRelayUrl, readRelaysOf } from "../core/text";
+import { normalizedRelayUrls, readRelaysOf } from "../core/text";
 import type { EventBody } from "../types";
 
 export interface FetchedReadRelays {
@@ -29,13 +29,7 @@ export async function fetchReadRelays(
   const event = await fetchFromRelays(pubkey, relays, !currentRelays.length, signal);
   if (!event) return { urls: [], event: null };
   return {
-    urls: [
-      ...new Set(
-        readRelaysOf(event)
-          .map((url) => normalizeRelayUrl(url))
-          .filter((url) => url !== null),
-      ),
-    ],
+    urls: normalizedRelayUrls(readRelaysOf(event)),
     event,
   };
 }

@@ -1,6 +1,6 @@
 import { createToolButton } from "../../ui/tool-button.view";
 import { createSegmented } from "../segmented.view";
-import { createPopover } from "../popover.view";
+import { createPopover, type PopoverPlacement } from "../popover.view";
 import { t } from "../../core/i18n";
 import { buzzIcon, globeIcon, iconElement, keyIcon, peopleIcon } from "../../assets/icons";
 import { withTooltip } from "../../ui/tooltip.view";
@@ -18,8 +18,7 @@ const SEGMENT_ITEMS = [
 export function createFeedControl(
   buzzEnabled = true,
   followEnabled = true,
-  align: "start" | "end" = "start",
-  side: "bottom" | "top" = "bottom",
+  { align = "start", side = "bottom" }: PopoverPlacement = {},
 ): {
   pop: HTMLElement;
   btn: HTMLButtonElement;

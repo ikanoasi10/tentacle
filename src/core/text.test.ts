@@ -10,6 +10,7 @@ import {
   isExpiredAt,
   isHttpUrl,
   isImetaImage,
+  normalizedRelayUrls,
   mediaUrlKey,
   parseImeta,
 } from "./text";
@@ -1393,5 +1394,19 @@ describe("parsePubkey", () => {
     expect(parsePubkey(pk.slice(1))).toBeNull();
     expect(parsePubkey(`${pk}0`)).toBeNull();
     expect(parsePubkey(noteEncode(pk))).toBeNull();
+  });
+});
+
+describe("normalizedRelayUrls", () => {
+  it("normalizes, dedupes and drops invalid entries", () => {
+    expect(
+      normalizedRelayUrls([
+        "wss://a.example.com/",
+        "wss://a.example.com",
+        "b.example.com",
+        "http://c.example.com",
+        "",
+      ]),
+    ).toEqual(["wss://a.example.com", "wss://b.example.com"]);
   });
 });

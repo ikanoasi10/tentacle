@@ -1,5 +1,5 @@
 import { createToolButton } from "../../ui/tool-button.view";
-import { createPopover } from "../popover.view";
+import { createPopover, type PopoverPlacement } from "../popover.view";
 import { t } from "../../core/i18n";
 import { bombIcon as bombSvg, burstIcon as burstSvg, iconElement } from "../../assets/icons";
 import { withTooltip } from "../../ui/tooltip.view";
@@ -16,10 +16,7 @@ export function bombButtonIcon(): SVGElement {
   return bombIcon(17);
 }
 
-export function createBombControl(
-  align: "start" | "end" = "start",
-  side: "bottom" | "top" = "top",
-): {
+export function createBombControl({ align = "start", side = "top" }: PopoverPlacement = {}): {
   pop: HTMLElement;
   btn: HTMLButtonElement;
   armBtn: HTMLButtonElement;

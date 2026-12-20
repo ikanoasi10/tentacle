@@ -4,32 +4,29 @@ import "@ui-sdk/web/popover";
 import "@ui-sdk/web/segmented-control";
 import "@ui-sdk/web/switch";
 import "@ui-sdk/web/tooltip";
-import { ARMED_IMPORT_TIMEOUT_MS, BOOT_FADE_MS, BOOT_MAX_MS, SETTINGS_KEY } from "../constants";
-import { locale, resolveLocale, setLocale, t } from "../core/i18n";
+import { BOOT_FADE_MS, BOOT_MAX_MS, SETTINGS_KEY } from "../constants";
+import { locale, resolveLocale, setLocale } from "../core/i18n";
 import type { RelayStatus } from "../core/pool";
 import { cancelTimeout, scheduleTimeout } from "../core/schedule";
 import { parsePubkey } from "../core/text";
 import { toolbarRelayIcon } from "../viewer/nodes/nodes.view";
 import { embedRuntime } from "../viewer/runtime";
-import {
-  customColorScheme,
-  DEFAULT_CUSTOM_THEME,
-  deriveCustomTokens,
-} from "../viewer/custom-theme";
 import { defineViewer, viewerInternal, type TentacleViewer } from "../viewer/viewer";
 import { BombControl } from "./bomb/bomb";
 import { FeedControl } from "./feed/feed";
 import { hostCss } from "./host.css";
 import { SettingsPanel } from "./panel/panel";
-import { panelContentHtml } from "./panel/panel.view";
+import { partBarHtml, partCss, type PartKind } from "./parts/part.view";
+import { RelayImport } from "./relay-import";
+import { memorySettingsStore, sanitizeSettings, withoutLegacyPubkey } from "./parts/store";
+import { syncThemeStage } from "./theme/theme-stage";
+import { POPOVER_ALIGNS, POPOVER_SIDES, type PopoverPlacement } from "./popover.view";
 import { fetchReadRelays as fetchReadRelaysFrom, type FetchedReadRelays } from "./read-relays";
 import { RelayControl } from "./relays/relays";
 import {
   emptySettings,
   localSettingsStore,
   onRelays,
-  parseSettings,
-  serializeSettings,
   type Settings,
   type SettingsStore,
 } from "./settings";
@@ -64,10 +61,7 @@ export interface TentaclePartsConfig {
   hideWhileLoading?: boolean;
 }
 
-export interface TentaclePartOptions {
-  side?: "bottom" | "top";
-  align?: "start" | "end";
-}
+export type TentaclePartOptions = PopoverPlacement;
 
 export interface TentacleParts {
   ready: Promise<void>;
@@ -81,55 +75,16 @@ export interface TentacleParts {
   dispose: () => void;
 }
 
-type PartKind = "feed" | "relay" | "theme" | "clear";
-
 interface PartRecord {
   kind: PartKind;
   options: TentaclePartOptions;
   el: HTMLElement;
   root: ShadowRoot;
   feed?: FeedControl;
-  panel?: SettingsPanel;
+  relayPanel?: SettingsPanel;
   theme?: ThemeControl;
-  bomb?: BombControl;
+  clear?: BombControl;
   relayPopOpen?: boolean;
-}
-
-const partCss = `
-:host { display:inline-block; position:relative; width:var(--ctl); height:var(--ctl);
-  overflow:visible; background:transparent; color:var(--t-text);
-  font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
-.hoststage { position:relative; inset:auto; width:100%; height:100%; }
-.feedbar, .themebar, .toolbar, .bombbar { position:static; inset:auto; }
-.portal-anchor { position:absolute; inset:0; }
-`;
-
-function memorySettingsStore(): SettingsStore {
-  const state: { settings: Settings } = { settings: emptySettings() };
-  return {
-    load: () => state.settings,
-    save: (settings) => {
-      state.settings = settings;
-    },
-    clear: () => {
-      state.settings = emptySettings();
-    },
-  };
-}
-
-function withoutLegacyPubkey(store: SettingsStore): SettingsStore {
-  const strip = (settings: Settings): Settings => {
-    delete settings.legacyPubkey;
-    return settings;
-  };
-  return {
-    load: () => {
-      const loaded = store.load();
-      return loaded instanceof Promise ? loaded.then(strip) : strip(loaded);
-    },
-    save: (settings) => store.save(settings),
-    clear: () => store.clear(),
-  };
 }
 
 export function fetchReadRelays(
@@ -140,6 +95,9 @@ export function fetchReadRelays(
   return fetchReadRelaysFrom(pubkey, currentRelays, true, signal);
 }
 
+// allow-comment
+// Viewer registration is irreversible and survives dispose, so the
+// definition and wiring records live at module level, not per controller.
 const viewerState: { definedByParts: boolean; buzzEnabled: boolean | null } = {
   definedByParts: false,
   buzzEnabled: null,
@@ -150,34 +108,37 @@ const bootDoneViewers = new WeakSet<object>();
 
 class PartsController implements TentacleParts {
   ready: Promise<void>;
+
+  // allow-comment
+  // Controls hold this settings object by reference, so it is mutated
+  // in place and never replaced.
   private settings: Settings = emptySettings();
   private parts: PartRecord[] = [];
   private relayStatuses = new Map<string, RelayStatus>();
-  private viewer: TentacleViewer | null = null;
-  private viewerObserver: MutationObserver | null = null;
-  private langObserver: MutationObserver | null = null;
-  private clearChannel: BroadcastChannel | null = null;
-  private readyDone = false;
-  private clearing = false;
-  private disposed = false;
-  private viewerBusy = false;
-  private importBusy = false;
-  private pendingImport = false;
-  private importTimer: number | undefined;
-  private importGeneration = 0;
-  private importPromise: Promise<void> | null = null;
-  private importAbort: AbortController | null = null;
-  private pubkeyGeneration = 0;
-  private clearQueue: Promise<void> = Promise.resolve();
-  private mq: MediaQueryList | null = null;
   private store: SettingsStore;
   private syncClear: boolean;
-  private ownsKey: boolean;
+  private pageOwnsKey: boolean;
+
+  private viewer: TentacleViewer | null = null;
   private wiredViewer = false;
   private booting = true;
   private bootTimer: number | undefined;
+  private viewerBusy = false;
+
+  private readyDone = false;
+  private clearing = false;
+  private disposed = false;
   private preReadyPubkey: { set: boolean; value: string | null } = { set: false, value: null };
+  private pubkeyGeneration = 0;
   private lastNotified = "";
+
+  private clearQueue: Promise<void> = Promise.resolve();
+  private clearChannel: BroadcastChannel | null = null;
+
+  private viewerObserver: MutationObserver | null = null;
+  private langObserver: MutationObserver | null = null;
+  private mq: MediaQueryList | null = null;
+
   private relayOps = new RelayControl({
     settings: () => this.settings,
     clearing: () => this.clearing,
@@ -189,9 +150,26 @@ class PartsController implements TentacleParts {
       });
       this.applyRelays();
       if (this.viewer) viewerInternal(this.viewer)?.setPositions(this.settings.positions);
-      this.parts.forEach((part) => part.panel?.renderChips());
+      this.parts.forEach((part) => part.relayPanel?.renderChips());
       this.updateEmpty();
       this.notify();
+    },
+  });
+
+  private relayImport = new RelayImport({
+    pubkey: () => this.settings.pubkey,
+    currentRelays: () => onRelays(this.settings),
+    blocked: () => this.clearing,
+    launchLogin: () => this.config.login?.launch(),
+    fetch: (pubkey, currentRelays, signal) =>
+      fetchReadRelaysFrom(pubkey, currentRelays, true, signal),
+    applyRelayList: (event) => {
+      if (this.viewer) viewerInternal(this.viewer)?.applyRelayList(event);
+    },
+    mergeRelays: (urls) => this.relayOps.merge(urls),
+    onBusyChange: (busy) => {
+      this.updateLoading();
+      if (this.viewer) viewerInternal(this.viewer)?.setImportBusy(busy);
     },
   });
 
@@ -202,12 +180,12 @@ class PartsController implements TentacleParts {
     const hasStorage = config.hasStorage ?? true;
     const baseStore =
       config.settingsStore ?? (hasStorage ? localSettingsStore : memorySettingsStore());
-    this.ownsKey = !!(config.login || config.pubkeyStore || config.getPubkey);
-    this.store = this.ownsKey ? baseStore : withoutLegacyPubkey(baseStore);
+    this.pageOwnsKey = !!(config.login || config.pubkeyStore || config.getPubkey);
+    this.store = this.pageOwnsKey ? baseStore : withoutLegacyPubkey(baseStore);
     this.syncClear = baseStore === localSettingsStore;
     try {
       this.defineViewerOnce();
-      if (typeof config.viewer === "string") document.querySelector(config.viewer);
+      if (config.viewer !== undefined) this.assertViewerElement(this.resolveViewer());
     } catch (error) {
       activeParts.current = null;
       throw error;
@@ -219,7 +197,7 @@ class PartsController implements TentacleParts {
     try {
       const loaded = this.config.initialSettings ?? this.store.load();
       const settings = loaded instanceof Promise ? await loaded : loaded;
-      Object.assign(this.settings, this.sanitizeSettings(settings));
+      Object.assign(this.settings, sanitizeSettings(settings, this.pageOwnsKey));
     } catch {
       Object.assign(this.settings, emptySettings());
     }
@@ -253,44 +231,32 @@ class PartsController implements TentacleParts {
     this.startObservers();
     this.notify();
     if (this.disposed) return;
-    if (this.config.getPubkey) {
-      const generation = this.pubkeyGeneration;
-      void this.config
-        .getPubkey()
-        .then((value) => {
-          if (value && !this.disposed && generation === this.pubkeyGeneration)
-            this.applyPubkey(value);
-        })
-        .catch(() => {});
-    }
-    if (this.syncClear) {
-      window.addEventListener("storage", this.onStorage);
-      try {
-        this.clearChannel = new BroadcastChannel("tentacle-local-data");
-        this.clearChannel.onmessage = (e: MessageEvent) => {
-          if (!this.clearing)
-            void this.clearAll(true, !!(e.data as { official?: boolean })?.official);
-        };
-      } catch {}
-    }
+    this.startGetPubkey();
+    this.startClearSync();
   }
 
-  private sanitizeSettings(settings: Settings): Settings {
-    const parsed = parseSettings(serializeSettings(settings)).settings;
-    return {
-      ...parsed,
-      relays: parsed.relays.map((entry) => ({ ...entry })),
-      positions: Object.fromEntries(
-        Object.entries(parsed.positions).map(([url, pos]) => [url, { ...pos }]),
-      ),
-      customTheme: parsed.customTheme ? { ...parsed.customTheme } : undefined,
-      pubkey:
-        this.ownsKey && settings.pubkey ? (parsePubkey(settings.pubkey) ?? undefined) : undefined,
-      legacyPubkey:
-        this.ownsKey && settings.legacyPubkey
-          ? (parsePubkey(settings.legacyPubkey) ?? undefined)
-          : undefined,
-    };
+  private startGetPubkey() {
+    if (!this.config.getPubkey) return;
+    const generation = this.pubkeyGeneration;
+    void this.config
+      .getPubkey()
+      .then((value) => {
+        if (value && !this.disposed && generation === this.pubkeyGeneration)
+          this.applyPubkey(value);
+      })
+      .catch(() => {});
+  }
+
+  private startClearSync() {
+    if (!this.syncClear) return;
+    window.addEventListener("storage", this.onStorage);
+    try {
+      this.clearChannel = new BroadcastChannel("tentacle-local-data");
+      this.clearChannel.onmessage = (e: MessageEvent) => {
+        if (!this.clearing)
+          void this.clearAll(true, !!(e.data as { official?: boolean })?.official);
+      };
+    } catch {}
   }
 
   private defineViewerOnce() {
@@ -300,10 +266,14 @@ class PartsController implements TentacleParts {
           "not together with the viewer bundle",
       );
     viewerState.definedByParts = true;
-    viewerState.buzzEnabled = this.config.buzzEnabled ?? true;
+    const buzzEnabled = this.config.buzzEnabled ?? true;
+    // allow-comment
+    // The viewer runtime is fixed at first definition, so a later
+    // controller must not claim a different buzz setting than it got.
+    viewerState.buzzEnabled ??= buzzEnabled;
     defineViewer({
       ...embedRuntime,
-      buzzEnabled: this.config.buzzEnabled ?? true,
+      buzzEnabled: viewerState.buzzEnabled,
       // allow-comment
       // Parts behave like the official page for lookup relays: easy
       // add and the follow-list fallback may query them. Direct
@@ -314,6 +284,10 @@ class PartsController implements TentacleParts {
 
   private buzzEnabled(): boolean {
     return (this.config.buzzEnabled ?? true) && (viewerState.buzzEnabled ?? true);
+  }
+
+  private effectiveFeed(): Settings["feed"] {
+    return this.settings.feed === "buzz" && !this.buzzEnabled() ? undefined : this.settings.feed;
   }
 
   private get showLogin(): boolean {
@@ -341,7 +315,7 @@ class PartsController implements TentacleParts {
   getState(): TentaclePartsState {
     return {
       pubkey: this.settings.pubkey ?? null,
-      feed: this.settings.feed === "buzz" && !this.buzzEnabled() ? undefined : this.settings.feed,
+      feed: this.effectiveFeed(),
       relays: onRelays(this.settings),
       theme: this.settings.theme,
       customTheme: this.settings.customTheme ? { ...this.settings.customTheme } : undefined,
@@ -367,10 +341,17 @@ class PartsController implements TentacleParts {
 
   private createPart(kind: PartKind, options: TentaclePartOptions): HTMLElement {
     if (this.disposed) throw new Error("tentacle-parts: this controller is disposed");
+    if (
+      !options ||
+      typeof options !== "object" ||
+      (options.align !== undefined && !POPOVER_ALIGNS.includes(options.align)) ||
+      (options.side !== undefined && !POPOVER_SIDES.includes(options.side))
+    )
+      throw new Error("tentacle-parts: invalid placement");
     const el = document.createElement("div");
     el.dataset.tentaclePart = kind;
     const root = el.attachShadow({ mode: "open" });
-    const part: PartRecord = { kind, options, el, root };
+    const part: PartRecord = { kind, options: { ...options }, el, root };
     this.parts.push(part);
     this.langObserver?.observe(el, { attributes: true, attributeFilter: ["lang"] });
     if (this.readyDone) {
@@ -383,120 +364,107 @@ class PartsController implements TentacleParts {
     return el;
   }
 
-  private barHtml(part: PartRecord): string {
-    const kind = part.kind;
-    if (kind === "feed") return `<div class="feedbar"></div>`;
-    if (kind === "theme") return `<div class="themebar"></div>`;
-    if (kind === "clear") return `<div class="bombbar"></div>`;
-    const relayLabel = t().relaySettings;
-    const side = part.options.side ?? "bottom";
-    const align = part.options.align ?? "end";
-    return `<div class="toolbar">
-        <ui-popover>
-          <ui-tooltip>
-            <ui-tooltip-trigger>
-              <ui-popover-trigger>
-                <ui-button><button class="toolbtn" aria-label="${relayLabel}">${toolbarRelayIcon}</button></ui-button>
-              </ui-popover-trigger>
-            </ui-tooltip-trigger>
-            <ui-tooltip-content class="tip" side="${side}" container=".portal-anchor">${relayLabel}</ui-tooltip-content>
-          </ui-tooltip>
-          <ui-popover-content class="bar" side="${side}" align="${align}" side-offset="8" container=".portal-anchor">
-            ${panelContentHtml()}
-          </ui-popover-content>
-        </ui-popover>
-      </div>`;
+  private resetPart(part: PartRecord) {
+    part.theme?.stop();
+    part.clear?.stop();
+    part.feed = undefined;
+    part.relayPanel = undefined;
+    part.theme = undefined;
+    part.clear = undefined;
+    part.relayPopOpen = false;
   }
 
   private renderPart(part: PartRecord) {
-    part.theme?.stop();
-    part.bomb?.stop();
-    part.feed = undefined;
-    part.panel = undefined;
-    part.theme = undefined;
-    part.bomb = undefined;
-    part.relayPopOpen = false;
+    this.resetPart(part);
     part.root.innerHTML = `<style>${hostCss}${partCss}</style>
-      <div class="hoststage"><div class="portal-anchor"></div>${this.barHtml(part)}</div>`;
-    if (part.kind === "feed") {
-      part.feed = new FeedControl({
-        root: part.root,
-        settings: this.settings,
-        save: () => this.save(),
-        onChange: () => {
-          this.applyFeed();
-          this.refreshFeed();
-          this.updateEmpty();
-          this.notify();
-        },
-        buzzEnabled: () => this.buzzEnabled(),
-        clearing: () => this.clearing,
-        showLogin: () => this.showLogin,
-        align: part.options.align,
-        side: part.options.side,
-        onLogin: () => this.config.login?.launch(),
-        onLogout: () => {
-          this.settings.feed = undefined;
-          this.save();
-          this.applyFeed();
-          this.applyPubkey(null);
-          this.config.login?.onLogout?.();
-          this.refreshFeed();
-          this.updateEmpty();
-        },
-      });
-      part.feed.wire();
-    } else if (part.kind === "relay") {
-      part.panel = new SettingsPanel({
-        root: part.root,
-        settings: this.settings,
-        statusOf: (url) => this.relayStatuses.get(url) ?? "closed",
-        addRelay: (url, manual) => this.relayOps.add(url, manual),
-        removeRelay: (url) => this.relayOps.remove(url),
-        onEasyAdd: () => this.easyAdd(),
-        save: () => {
-          this.save();
-          this.applySaver();
-          this.parts.forEach((candidate) => candidate.panel?.syncSaverState());
-          this.notify();
-        },
-        clearing: () => this.clearing,
-        showLogin: () => this.showLogin,
-      });
-      this.wireRelayPopover(part);
-      part.panel.renderChips();
-      part.panel.wireImport();
-      part.panel.wireSaver();
-    } else if (part.kind === "theme") {
-      part.theme = new ThemeControl({
-        root: part.root,
-        settings: this.settings,
-        save: () => {
-          this.save();
-          this.applyTheme();
-          this.syncThemeStages();
-          this.parts.forEach((candidate) => candidate.theme?.refresh());
-          this.notify();
-        },
-        clearing: () => this.clearing,
-        align: part.options.align,
-        side: part.options.side,
-      });
-      part.theme.start();
-      part.theme.wire();
-      part.theme.resolve();
-    } else {
-      part.bomb = new BombControl({
-        root: part.root,
-        onClear: () => void this.clearAll(false),
-        align: part.options.align,
-        side: part.options.side,
-      });
-      part.bomb.wire();
-    }
+      <div class="hoststage"><div class="portal-anchor"></div>${partBarHtml(part.kind, part.options)}</div>`;
+    if (part.kind === "feed") this.wireFeedPart(part);
+    else if (part.kind === "relay") this.wireRelayPart(part);
+    else if (part.kind === "theme") this.wireThemePart(part);
+    else this.wireClearPart(part);
     this.syncThemeStage(part);
     this.updateLoading();
     this.updateEmpty();
+  }
+
+  private wireFeedPart(part: PartRecord) {
+    part.feed = new FeedControl({
+      root: part.root,
+      settings: this.settings,
+      save: () => this.save(),
+      onChange: () => {
+        this.applyFeed();
+        this.refreshFeed();
+        this.updateEmpty();
+        this.notify();
+      },
+      buzzEnabled: () => this.buzzEnabled(),
+      clearing: () => this.clearing,
+      showLogin: () => this.showLogin,
+      placement: part.options,
+      onLogin: () => this.config.login?.launch(),
+      onLogout: () => {
+        this.settings.feed = undefined;
+        this.save();
+        this.applyFeed();
+        this.applyPubkey(null);
+        this.config.login?.onLogout?.();
+        this.refreshFeed();
+        this.updateEmpty();
+      },
+    });
+    part.feed.wire();
+  }
+
+  private wireRelayPart(part: PartRecord) {
+    part.relayPanel = new SettingsPanel({
+      root: part.root,
+      settings: this.settings,
+      statusOf: (url) => this.relayStatuses.get(url) ?? "closed",
+      addRelay: (url, manual) => this.relayOps.add(url, manual),
+      removeRelay: (url) => this.relayOps.remove(url),
+      onEasyAdd: () => this.relayImport.easyAdd(),
+      save: () => {
+        this.save();
+        this.applySaver();
+        this.parts.forEach((candidate) => candidate.relayPanel?.syncSaverState());
+        this.notify();
+      },
+      clearing: () => this.clearing,
+      showLogin: () => this.showLogin,
+    });
+    this.wireRelayPopover(part);
+    part.relayPanel.renderChips();
+    part.relayPanel.wireImport();
+    part.relayPanel.wireSaver();
+  }
+
+  private wireThemePart(part: PartRecord) {
+    part.theme = new ThemeControl({
+      root: part.root,
+      settings: this.settings,
+      save: () => {
+        this.save();
+        this.applyTheme();
+        this.syncThemeStages();
+        this.parts.forEach((candidate) => candidate.theme?.refresh());
+        this.notify();
+      },
+      clearing: () => this.clearing,
+      placement: part.options,
+    });
+    part.theme.start();
+    part.theme.wire();
+    part.theme.resolve();
+  }
+
+  private wireClearPart(part: PartRecord) {
+    part.clear = new BombControl({
+      root: part.root,
+      onClear: () => void this.clearAll(false),
+      placement: part.options,
+    });
+    part.clear.wire();
   }
 
   private wireRelayPopover(part: PartRecord) {
@@ -517,33 +485,39 @@ class PartsController implements TentacleParts {
     return document.querySelector("tentacle-viewer") as TentacleViewer | null;
   }
 
-  private ensureViewer() {
-    if (this.disposed) return;
-    const viewer = this.resolveViewer();
+  private assertViewerElement(viewer: TentacleViewer | null) {
     if (viewer && viewer.tagName !== "TENTACLE-VIEWER")
       throw new Error("tentacle-parts: viewer must be a tentacle-viewer element");
+  }
+
+  private ensureViewer() {
+    if (this.disposed) return;
+    const resolved = this.resolveViewer();
+    const viewer = resolved?.tagName === "TENTACLE-VIEWER" ? resolved : null;
+    this.ensureViewerObserver();
     if (!viewer) {
       if (this.viewer && !this.viewer.isConnected) this.unwireViewer();
-      if (!this.viewerObserver && typeof MutationObserver !== "undefined") {
-        this.viewerObserver = new MutationObserver(() => {
-          this.ensureViewer();
-          this.refreshLocale();
-        });
-        this.viewerObserver.observe(document.documentElement, { childList: true, subtree: true });
-      }
       return;
-    }
-    if (!this.viewerObserver && typeof MutationObserver !== "undefined") {
-      this.viewerObserver = new MutationObserver(() => {
-        this.ensureViewer();
-        this.refreshLocale();
-      });
-      this.viewerObserver.observe(document.documentElement, { childList: true, subtree: true });
     }
     if (this.viewer === viewer) return;
     if (wiredViewers.has(viewer))
       throw new Error("tentacle-parts: this viewer already has parts wired to it");
     this.unwireViewer();
+    this.wireViewer(viewer);
+    if (this.readyDone) this.applyAll();
+    this.updateLoading();
+  }
+
+  private ensureViewerObserver() {
+    if (this.viewerObserver || typeof MutationObserver === "undefined") return;
+    this.viewerObserver = new MutationObserver(() => {
+      this.ensureViewer();
+      this.refreshLocale();
+    });
+    this.viewerObserver.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  private wireViewer(viewer: TentacleViewer) {
     this.viewer = viewer;
     wiredViewers.add(viewer);
     this.wiredViewer = true;
@@ -557,7 +531,7 @@ class PartsController implements TentacleParts {
     viewer.addEventListener("tentacle-relay-move", this.onRelayMove);
     viewerInternal(viewer)?.setHooks({
       onReady: () => {
-        if (this.importBusy) viewerInternal(viewer)?.setImportBusy(true);
+        if (this.relayImport.busy) viewerInternal(viewer)?.setImportBusy(true);
       },
       onBootDone: () => {
         bootDoneViewers.add(viewer);
@@ -576,8 +550,6 @@ class PartsController implements TentacleParts {
         this.config.login?.launch();
       },
     });
-    if (this.readyDone) this.applyAll();
-    this.updateLoading();
   }
 
   private unwireViewer() {
@@ -605,9 +577,7 @@ class PartsController implements TentacleParts {
   };
 
   private onRelayMove = (e: Event) => {
-    const { positions } = (e as CustomEvent).detail as {
-      positions: Record<string, { x: number; y: number }>;
-    };
+    const { positions } = (e as CustomEvent).detail as { positions: Settings["positions"] };
     this.settings.positions = {
       ...this.settings.positions,
       ...Object.fromEntries(Object.entries(positions).map(([url, pos]) => [url, { ...pos }])),
@@ -635,14 +605,22 @@ class PartsController implements TentacleParts {
 
   private onMqChange = () => this.syncThemeStages();
 
-  private refreshLocale() {
-    if (!this.readyDone || this.disposed) return;
-    const langPart = this.parts.find((part) => part.el.closest("[lang]"));
-    const next = resolveLocale(langPart?.el ?? this.parts[0]?.el);
+  private langPart(): PartRecord | undefined {
+    return this.parts.find((part) => part.el.closest("[lang]"));
+  }
+
+  private applyViewerLang(langPart = this.langPart()) {
     const lang =
       langPart?.el.closest("[lang]")?.getAttribute("lang") || document.documentElement.lang;
     if (lang) this.viewer?.setAttribute("lang", lang);
     else this.viewer?.removeAttribute("lang");
+  }
+
+  private refreshLocale() {
+    if (!this.readyDone || this.disposed) return;
+    const langPart = this.langPart();
+    const next = resolveLocale(langPart?.el ?? this.parts[0]?.el);
+    this.applyViewerLang(langPart);
     if (next === locale()) return;
     setLocale(next);
     this.parts.forEach((part) => this.renderPart(part));
@@ -650,13 +628,7 @@ class PartsController implements TentacleParts {
 
   private applyAll() {
     this.ensureViewer();
-    const lang =
-      this.parts
-        .find((part) => part.el.closest("[lang]"))
-        ?.el.closest("[lang]")
-        ?.getAttribute("lang") || document.documentElement.lang;
-    if (lang) this.viewer?.setAttribute("lang", lang);
-    else this.viewer?.removeAttribute("lang");
+    this.applyViewerLang();
     this.applyRelays();
     this.applyFeed();
     this.applyTheme();
@@ -670,6 +642,12 @@ class PartsController implements TentacleParts {
     this.updateEmpty();
   }
 
+  private setViewerAttribute(name: string, value: string | undefined) {
+    if (!this.viewer) return;
+    if (value === undefined) this.viewer.removeAttribute(name);
+    else this.viewer.setAttribute(name, value);
+  }
+
   private applyRelays() {
     if (!this.viewer) return;
     const internal = viewerInternal(this.viewer);
@@ -678,30 +656,20 @@ class PartsController implements TentacleParts {
   }
 
   private applyFeed() {
-    if (!this.viewer) return;
-    const feed =
-      this.settings.feed === "buzz" && !this.buzzEnabled() ? undefined : this.settings.feed;
-    if (feed) this.viewer.setAttribute("feed", feed);
-    else this.viewer.removeAttribute("feed");
+    this.setViewerAttribute("feed", this.effectiveFeed());
   }
 
   private applyTheme() {
-    if (!this.viewer) return;
-    if (this.settings.theme) this.viewer.setAttribute("theme", this.settings.theme);
-    else this.viewer.removeAttribute("theme");
+    this.setViewerAttribute("theme", this.settings.theme);
     const custom = this.settings.customTheme;
-    if (custom)
-      this.viewer.setAttribute(
-        "custom-theme",
-        [custom.bg, custom.surface, custom.accent].join(","),
-      );
-    else this.viewer.removeAttribute("custom-theme");
+    this.setViewerAttribute(
+      "custom-theme",
+      custom ? [custom.bg, custom.surface, custom.accent].join(",") : undefined,
+    );
   }
 
   private applySaver() {
-    if (!this.viewer) return;
-    if (this.settings.dataSaver) this.viewer.setAttribute("data-saver", "");
-    else this.viewer.removeAttribute("data-saver");
+    this.setViewerAttribute("data-saver", this.settings.dataSaver ? "" : undefined);
   }
 
   private syncThemeStages() {
@@ -709,24 +677,8 @@ class PartsController implements TentacleParts {
   }
 
   private syncThemeStage(part: PartRecord) {
-    const want = this.settings.theme;
-    const custom = this.settings.customTheme ?? DEFAULT_CUSTOM_THEME;
-    const tokens = deriveCustomTokens(custom);
-    const light =
-      want === "light" ||
-      (want !== "dark" &&
-        want !== "custom" &&
-        window.matchMedia("(prefers-color-scheme: light)").matches);
     const stage = part.root.querySelector(".hoststage") as HTMLElement | null;
-    if (!stage) return;
-    Object.keys(tokens).forEach((key) => stage.style.removeProperty(key));
-    stage.style.removeProperty("color-scheme");
-    if (want === "custom") {
-      Object.entries(tokens).forEach(([key, value]) => stage.style.setProperty(key, value));
-      stage.style.setProperty("color-scheme", customColorScheme(custom));
-      stage.removeAttribute("data-theme");
-    } else if (light) stage.setAttribute("data-theme", "light");
-    else stage.removeAttribute("data-theme");
+    if (stage) syncThemeStage(stage, this.settings);
   }
 
   private refreshFeed() {
@@ -750,7 +702,7 @@ class PartsController implements TentacleParts {
   private updateLoading() {
     const loading =
       (this.config.hideWhileLoading ?? true) &&
-      (this.booting || this.viewerBusy || this.importBusy);
+      (this.booting || this.viewerBusy || this.relayImport.busy);
     this.parts.forEach((part) => {
       const stage = part.root.querySelector(".hoststage");
       stage?.classList.toggle("loading", loading);
@@ -764,27 +716,18 @@ class PartsController implements TentacleParts {
     if (value && !pk) throw new Error("tentacle-parts: invalid pubkey");
     this.pubkeyGeneration += 1;
     if (!this.readyDone) this.preReadyPubkey = { set: true, value: pk };
-    if (pk !== this.settings.pubkey) {
-      this.importGeneration++;
-      this.importAbort?.abort();
-      this.importPromise = null;
-      this.setImportBusy(false);
-    }
+    if (pk !== this.settings.pubkey) this.relayImport.cancel();
     this.savePubkey(pk);
     if (pk) this.settings.pubkey = pk;
     else delete this.settings.pubkey;
     this.ensureViewer();
     if (pk) this.viewer?.setAttribute("pubkey", pk);
     else this.viewer?.removeAttribute("pubkey");
-    this.parts.forEach((part) => part.panel?.syncImport());
+    this.parts.forEach((part) => part.relayPanel?.syncImport());
     this.refreshFeed();
     this.updateEmpty();
     this.notify();
-    if (pk && this.pendingImport) {
-      this.pendingImport = false;
-      cancelTimeout(this.importTimer);
-      void this.importRelays();
-    }
+    if (pk) this.relayImport.resumeAfterLogin();
   }
 
   private savePubkey(pubkey: string | null) {
@@ -793,59 +736,6 @@ class PartsController implements TentacleParts {
     } catch (error) {
       console.warn("tentacle-parts: failed to save the pubkey", error);
     }
-  }
-
-  private easyAdd() {
-    if (this.settings.pubkey) {
-      void this.importRelays();
-      return;
-    }
-    this.pendingImport = true;
-    cancelTimeout(this.importTimer);
-    this.importTimer = scheduleTimeout(() => {
-      this.pendingImport = false;
-    }, ARMED_IMPORT_TIMEOUT_MS);
-    this.config.login?.launch();
-  }
-
-  private setImportBusy(busy: boolean) {
-    this.importBusy = busy;
-    this.updateLoading();
-    if (this.viewer) viewerInternal(this.viewer)?.setImportBusy(busy);
-  }
-
-  private importRelays(): Promise<void> {
-    if (this.importPromise) return this.importPromise;
-    if (this.clearing) return Promise.resolve();
-    const pubkey = this.settings.pubkey;
-    if (!pubkey) return Promise.resolve();
-    const generation = ++this.importGeneration;
-    const abort = new AbortController();
-    this.importAbort = abort;
-    this.setImportBusy(true);
-    const run = (async () => {
-      try {
-        const { urls, event } = await fetchReadRelaysFrom(
-          pubkey,
-          onRelays(this.settings),
-          true,
-          abort.signal,
-        );
-        if (generation !== this.importGeneration || this.settings.pubkey !== pubkey) return;
-        if (event && this.viewer) viewerInternal(this.viewer)?.applyRelayList(event);
-        try {
-          this.relayOps.merge(urls);
-        } catch {}
-      } catch {
-        return;
-      } finally {
-        if (generation === this.importGeneration) this.setImportBusy(false);
-        if (this.importPromise === run) this.importPromise = null;
-        if (this.importAbort === abort) this.importAbort = null;
-      }
-    })();
-    this.importPromise = run;
-    return run;
   }
 
   clearLocalData(): Promise<void> {
@@ -867,21 +757,17 @@ class PartsController implements TentacleParts {
       this.clearing = false;
       return;
     }
-    if (this.disposed) {
+    if (this.disposed && activeParts.current && activeParts.current !== this) {
       this.clearing = false;
       return;
     }
-    this.importGeneration++;
-    this.importAbort?.abort();
-    this.importPromise = null;
-    this.setImportBusy(false);
+    this.relayImport.cancel();
     this.clearing = true;
-    this.pendingImport = false;
-    cancelTimeout(this.importTimer);
+    this.relayImport.disarmPending();
     try {
       if (!external) {
         try {
-          this.clearChannel?.postMessage({ type: "clear", official: this.ownsKey });
+          this.clearChannel?.postMessage({ type: "clear", official: this.pageOwnsKey });
         } catch {}
       }
       const pubkey = this.settings.pubkey;
@@ -891,21 +777,22 @@ class PartsController implements TentacleParts {
       } catch (error) {
         console.warn("tentacle-parts: failed to clear saved settings", error);
       }
-      const fresh = emptySettings();
-      this.settings.relays = fresh.relays;
-      this.settings.positions = fresh.positions;
-      this.settings.feed = undefined;
-      this.settings.theme = undefined;
-      this.settings.customTheme = undefined;
-      this.settings.dataSaver = undefined;
+      this.resetSettingsInPlace();
       if (!external || official) {
         try {
           await this.config.onClear?.();
         } catch (error) {
           console.warn("tentacle-parts: onClear failed", error);
         }
-        if (this.ownsKey) this.applyPubkey(null);
-        else if (pubkey && generation === this.pubkeyGeneration) this.settings.pubkey = pubkey;
+        if (this.pageOwnsKey) {
+          if (this.disposed) {
+            delete this.settings.pubkey;
+            // allow-comment
+            // A clear already running must drop the saved key even
+            // after dispose, but never a newer controller's key.
+            if (!activeParts.current || activeParts.current === this) this.savePubkey(null);
+          } else this.applyPubkey(null);
+        } else if (pubkey && generation === this.pubkeyGeneration) this.settings.pubkey = pubkey;
       } else if (pubkey && generation === this.pubkeyGeneration) {
         this.settings.pubkey = pubkey;
       }
@@ -913,22 +800,36 @@ class PartsController implements TentacleParts {
         await this.viewer?.clearCache();
       } catch {}
       if (this.disposed) return;
-      this.applyAll();
-      this.parts.forEach((part) => {
-        part.theme?.resolve();
-        part.theme?.refresh();
-        part.feed?.refresh();
-        part.panel?.renderChips();
-        part.panel?.syncSaverState();
-        part.panel?.syncImport();
-      });
-      this.syncThemeStages();
-      this.updateEmpty();
-      this.notify();
-      if (!this.disposed && !onRelays(this.settings).length) this.openRelaySettings();
+      this.refreshAfterClear();
     } finally {
       this.clearing = false;
     }
+  }
+
+  private resetSettingsInPlace() {
+    const fresh = emptySettings();
+    this.settings.relays = fresh.relays;
+    this.settings.positions = fresh.positions;
+    this.settings.feed = undefined;
+    this.settings.theme = undefined;
+    this.settings.customTheme = undefined;
+    this.settings.dataSaver = undefined;
+  }
+
+  private refreshAfterClear() {
+    this.applyAll();
+    this.parts.forEach((part) => {
+      part.theme?.resolve();
+      part.theme?.refresh();
+      part.feed?.refresh();
+      part.relayPanel?.renderChips();
+      part.relayPanel?.syncSaverState();
+      part.relayPanel?.syncImport();
+    });
+    this.syncThemeStages();
+    this.updateEmpty();
+    this.notify();
+    if (!onRelays(this.settings).length) this.openRelaySettings();
   }
 
   private openRelaySettings() {
@@ -942,11 +843,8 @@ class PartsController implements TentacleParts {
     if (this.disposed) return;
     this.disposed = true;
     if (activeParts.current === this) activeParts.current = null;
-    this.importGeneration++;
-    this.importAbort?.abort();
-    this.setImportBusy(false);
-    this.pendingImport = false;
-    cancelTimeout(this.importTimer);
+    this.relayImport.cancel();
+    this.relayImport.disarmPending();
     cancelTimeout(this.bootTimer);
     this.unwireViewer();
     this.viewerObserver?.disconnect();
@@ -956,7 +854,7 @@ class PartsController implements TentacleParts {
     this.clearChannel?.close();
     this.parts.forEach((part) => {
       part.theme?.stop();
-      part.bomb?.stop();
+      part.clear?.stop();
       part.el.remove();
     });
     this.parts = [];
@@ -964,9 +862,8 @@ class PartsController implements TentacleParts {
 }
 
 // allow-comment
-// This bundle is an auxiliary set of UI parts, not part of the embed
-// surface: the page places the viewer and each part itself, and login
-// and storage choices stay with that page.
+// Login and storage choices must stay with the page: the parts only
+// receive a pubkey and a settings store, never credentials.
 export function createTentacleParts(config: TentaclePartsConfig = {}): TentacleParts {
   return new PartsController(config);
 }
