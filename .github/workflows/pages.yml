@@ -34,11 +34,17 @@ jobs:
           VITE_COMMIT_SHA: ${{ github.sha }}
           VITE_COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
           VITE_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+      - run: npm run build:host
+        env:
+          VITE_COMMIT_SHA: ${{ github.sha }}
+          VITE_COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+          VITE_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
       - name: Assemble the site
         run: |
           mkdir -p site
           cp -r dist/. site/
           cp dist-lib/tentacle-viewer.js site/
+          cp dist-host/tentacle-host.js site/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
