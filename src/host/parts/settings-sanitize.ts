@@ -1,24 +1,5 @@
 import { parsePubkey } from "../../core/text";
-import {
-  emptySettings,
-  parseSettings,
-  serializeSettings,
-  type Settings,
-  type SettingsStore,
-} from "../settings";
-
-export function memorySettingsStore(): SettingsStore {
-  const state: { settings: Settings } = { settings: emptySettings() };
-  return {
-    load: () => state.settings,
-    save: (settings) => {
-      state.settings = settings;
-    },
-    clear: () => {
-      state.settings = emptySettings();
-    },
-  };
-}
+import { parseSettings, serializeSettings, type Settings, type SettingsStore } from "../settings";
 
 export function withoutLegacyPubkey(store: SettingsStore): SettingsStore {
   const strip = (settings: Settings): Settings => {

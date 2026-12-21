@@ -1,7 +1,7 @@
 import type { PopoverPlacement } from "../popover.view";
 import { type Settings } from "../settings";
 import { DEFAULT_CUSTOM_THEME } from "../../viewer/custom-theme";
-import { syncThemeStage } from "./theme-stage";
+import { syncThemeStage } from "../theme-stage";
 import { createThemeControl, themeButtonIcon } from "./theme.view";
 
 interface ThemeDeps {

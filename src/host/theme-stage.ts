@@ -2,8 +2,8 @@ import {
   customColorScheme,
   DEFAULT_CUSTOM_THEME,
   deriveCustomTokens,
-} from "../../viewer/custom-theme";
-import type { Settings } from "../settings";
+} from "../viewer/custom-theme";
+import type { Settings } from "./settings";
 
 export function syncThemeStage(stage: HTMLElement, settings: Settings) {
   const want = settings.theme;

@@ -18,14 +18,15 @@ import { hostCss } from "../host.css";
 import { SettingsPanel } from "../panel/panel";
 import { partBarHtml, partCss, type PartKind } from "./parts.view";
 import { RelayImport } from "../relay-import";
-import { memorySettingsStore, sanitizeSettings, withoutLegacyPubkey } from "./settings-store";
-import { syncThemeStage } from "../theme/theme-stage";
+import { sanitizeSettings, withoutLegacyPubkey } from "./settings-sanitize";
+import { syncThemeStage } from "../theme-stage";
 import { POPOVER_ALIGNS, POPOVER_SIDES, type PopoverPlacement } from "../popover.view";
 import { fetchReadRelays as fetchReadRelaysFrom, type FetchedReadRelays } from "../read-relays";
 import { RelayControl } from "../relays/relays";
 import {
   emptySettings,
   localSettingsStore,
+  memorySettingsStore,
   onRelays,
   type Settings,
   type SettingsStore,
