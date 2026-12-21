@@ -675,6 +675,15 @@ export class TentacleViewer extends HTMLElement {
         this.emitCardsChanged();
         this.updateReactionTargets();
       },
+      onCardClick: (detail) => {
+        this.dispatchEvent(
+          new CustomEvent("tentacle-card-click", {
+            detail,
+            bubbles: true,
+            composed: true,
+          }),
+        );
+      },
       resolveImage: this.runtime.resolveImage,
     });
   }

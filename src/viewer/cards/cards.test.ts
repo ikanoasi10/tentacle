@@ -1992,6 +1992,7 @@ describe("CardStage reactions", () => {
       load: async () => null,
     } as unknown as ProfileStore;
     const aggregator = { drain: () => {} } as unknown as Aggregator;
+    const clicks: unknown[] = [];
     const stage_ = new CardStage({
       root,
       stage,
@@ -2004,13 +2005,14 @@ describe("CardStage reactions", () => {
       markDeliveredBy: () => {},
       pulseNode: () => {},
       onCardsChanged: () => {},
+      onCardClick: (detail) => clicks.push(detail),
       dataSaver: () => dataSaver,
     });
     const show = (id: string, tags: string[][] = []) =>
       stage_.show({
         event: {
           id,
-          pubkey: "pk-author",
+          pubkey: "b".repeat(64),
           created_at: 1700000000,
           kind: 1,
           tags,
@@ -2036,6 +2038,7 @@ describe("CardStage reactions", () => {
       show,
       reaction,
       particles,
+      clicks,
       restore: () => {
         HTMLElement.prototype.getBoundingClientRect = origRect;
       },
@@ -2140,6 +2143,52 @@ describe("CardStage reactions", () => {
     restore();
   });
 
+  it("reports card clicks on every primary tap, but not after a splat", async () => {
+    const { root, stage_, show, clicks, restore } = setup();
+    try {
+      const id = "a".repeat(64);
+      show(id);
+      await sleep(100);
+      const card = root.querySelector(".card")!;
+      card.dispatchEvent(new PointerEvent("pointerdown", { button: 0 }));
+      card.dispatchEvent(new PointerEvent("pointerdown", { button: 2 }));
+      card.dispatchEvent(new PointerEvent("pointerdown", { button: 0 }));
+      expect(clicks).toHaveLength(2);
+      const detail = clicks[0] as { nevent: string; event: { id: string; content: string } };
+      expect(detail.nevent.startsWith("nevent1")).toBe(true);
+      expect(detail.event).toMatchObject({ id, content: "hello" });
+      stage_.splat(id, "b".repeat(64));
+      card.dispatchEvent(new PointerEvent("pointerdown", { button: 0 }));
+      expect(clicks).toHaveLength(2);
+    } finally {
+      restore();
+    }
+  });
+
+  it("reports clicks on content-warning cards, but not while exiting", async () => {
+    const cw = setup();
+    try {
+      cw.show("a".repeat(64), [["content-warning", "spoiler"]]);
+      await sleep(100);
+      cw.root.querySelector(".card")!.dispatchEvent(new PointerEvent("pointerdown", { button: 0 }));
+      expect(cw.clicks).toHaveLength(1);
+      expect((cw.clicks[0] as { event: { content: string } }).event.content).toBe("hello");
+    } finally {
+      cw.restore();
+    }
+    const exiting = setup();
+    try {
+      exiting.show("c".repeat(64));
+      await waitFor(() => exiting.root.querySelector(".card.leaving") !== null);
+      exiting.root
+        .querySelector(".card")!
+        .dispatchEvent(new PointerEvent("pointerdown", { button: 0 }));
+      expect(exiting.clicks).toHaveLength(0);
+    } finally {
+      exiting.restore();
+    }
+  });
+
   it("shows reactions on content-warning cards", async () => {
     const { stage_, show, reaction, particles, restore } = setup();
     show("evt-cw", [["content-warning", "spoiler"]]);
@@ -2164,7 +2213,7 @@ describe("CardStage reactions", () => {
   it("does not burst on splatted cards or under data saver", async () => {
     const a = setup();
     a.show("evt-2");
-    a.stage_.splat("evt-2", "pk-author");
+    a.stage_.splat("evt-2", "b".repeat(64));
     a.stage_.burstReaction("evt-2", a.reaction("r-2", "evt-2"));
     a.stage_.scheduleReactions("evt-2", [a.reaction("r-3", "evt-2")]);
     await sleep(600);
