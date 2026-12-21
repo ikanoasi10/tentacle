@@ -4,36 +4,36 @@ import "@ui-sdk/web/popover";
 import "@ui-sdk/web/segmented-control";
 import "@ui-sdk/web/switch";
 import "@ui-sdk/web/tooltip";
-import { BOOT_FADE_MS, BOOT_MAX_MS, SETTINGS_KEY } from "../constants";
-import { locale, resolveLocale, setLocale } from "../core/i18n";
-import type { RelayStatus } from "../core/pool";
-import { cancelTimeout, scheduleTimeout } from "../core/schedule";
-import { parsePubkey } from "../core/text";
-import { toolbarRelayIcon } from "../viewer/nodes/nodes.view";
-import { embedRuntime } from "../viewer/runtime";
-import { defineViewer, viewerInternal, type TentacleViewer } from "../viewer/viewer";
-import { BombControl } from "./bomb/bomb";
-import { FeedControl } from "./feed/feed";
-import { hostCss } from "./host.css";
-import { SettingsPanel } from "./panel/panel";
-import { partBarHtml, partCss, type PartKind } from "./parts/part.view";
-import { RelayImport } from "./relay-import";
-import { memorySettingsStore, sanitizeSettings, withoutLegacyPubkey } from "./parts/store";
-import { syncThemeStage } from "./theme/theme-stage";
-import { POPOVER_ALIGNS, POPOVER_SIDES, type PopoverPlacement } from "./popover.view";
-import { fetchReadRelays as fetchReadRelaysFrom, type FetchedReadRelays } from "./read-relays";
-import { RelayControl } from "./relays/relays";
+import { BOOT_FADE_MS, BOOT_MAX_MS, SETTINGS_KEY } from "../../constants";
+import { locale, resolveLocale, setLocale } from "../../core/i18n";
+import type { RelayStatus } from "../../core/pool";
+import { cancelTimeout, scheduleTimeout } from "../../core/schedule";
+import { parsePubkey } from "../../core/text";
+import { toolbarRelayIcon } from "../../viewer/nodes/nodes.view";
+import { embedRuntime } from "../../viewer/runtime";
+import { defineViewer, viewerInternal, type TentacleViewer } from "../../viewer/viewer";
+import { BombControl } from "../bomb/bomb";
+import { FeedControl } from "../feed/feed";
+import { hostCss } from "../host.css";
+import { SettingsPanel } from "../panel/panel";
+import { partBarHtml, partCss, type PartKind } from "./parts.view";
+import { RelayImport } from "../relay-import";
+import { memorySettingsStore, sanitizeSettings, withoutLegacyPubkey } from "./settings-store";
+import { syncThemeStage } from "../theme/theme-stage";
+import { POPOVER_ALIGNS, POPOVER_SIDES, type PopoverPlacement } from "../popover.view";
+import { fetchReadRelays as fetchReadRelaysFrom, type FetchedReadRelays } from "../read-relays";
+import { RelayControl } from "../relays/relays";
 import {
   emptySettings,
   localSettingsStore,
   onRelays,
   type Settings,
   type SettingsStore,
-} from "./settings";
-import { ThemeControl } from "./theme/theme";
+} from "../settings";
+import { ThemeControl } from "../theme/theme";
 
-export type { FetchedReadRelays } from "./read-relays";
-export type { RelayEntry, Settings, SettingsStore } from "./settings";
+export type { FetchedReadRelays } from "../read-relays";
+export type { RelayEntry, Settings, SettingsStore } from "../settings";
 
 export interface TentaclePartsState {
   pubkey: string | null;

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { flush } from "../test-helpers";
-import { installJsdomStubs } from "../viewer/test-stubs";
-import { createTentacleParts, type SettingsStore } from "./entry";
-import { emptySettings } from "./settings";
+import { flush } from "../../test-helpers";
+import { installJsdomStubs } from "../../viewer/test-stubs";
+import { createTentacleParts, type SettingsStore } from "./parts";
+import { emptySettings } from "../settings";
 
 installJsdomStubs();
 window.matchMedia = (q: string) =>
@@ -36,7 +36,7 @@ function placeViewer(): HTMLElement {
   return viewer;
 }
 
-describe("auxiliary parts entry", () => {
+describe("auxiliary parts", () => {
   it("returns each corner control as its own element around a separate viewer", async () => {
     const viewer = placeViewer();
     const store: SettingsStore = {
@@ -349,7 +349,7 @@ describe("auxiliary parts entry", () => {
 
   it("throws when the viewer element is already defined by another bundle", async () => {
     vi.resetModules();
-    const fresh = await import("./entry");
+    const fresh = await import("./parts");
     expect(() => fresh.createTentacleParts({ hasStorage: false })).toThrow("already defined");
   });
 });
