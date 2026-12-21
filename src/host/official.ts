@@ -4,6 +4,7 @@ import { locale } from "../core/i18n";
 import { cancelTimeout, scheduleTimeout } from "../core/schedule";
 import { parsePubkey } from "../core/text";
 import { browserRuntime } from "../viewer/runtime";
+import { isAppleWebApp } from "./apple-web-app";
 import { defineHost, hostInternal, type TentacleHost } from "./host";
 import { licenses } from "./licenses.generated";
 import { closeLoginChooser, openLoginChooser } from "./login-chooser";
@@ -150,11 +151,22 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
         discardPendingPubkey();
       },
       login: {
-        launch: () =>
+        launch: () => {
+          const launchNostrLogin = () => void launch("welcome-login").catch(() => {});
+          if (
+            isAppleWebApp({
+              standalone: (navigator as Navigator & { standalone?: boolean }).standalone,
+              userAgent: navigator.userAgent,
+              displayModeStandalone: window.matchMedia("(display-mode: standalone)").matches,
+            })
+          ) {
+            launchNostrLogin();
+            return;
+          }
           openLoginChooser({
             themeSource: () =>
               host()?.shadowRoot?.querySelector(".hoststage") as HTMLElement | null,
-            onNostrLogin: () => void launch("welcome-login").catch(() => {}),
+            onNostrLogin: launchNostrLogin,
             onNosskey: async () => {
               const generation = authState.generation;
               const { pubkey, attempt } = await loginWithNosskey(locale());
@@ -166,7 +178,8 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
               discardPendingPubkey();
               applyPubkey(pubkey);
             },
-          }),
+          });
+        },
         onLogout: () => {
           authState.generation += 1;
           closeLoginChooser();
