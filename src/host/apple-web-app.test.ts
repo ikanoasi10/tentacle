@@ -60,6 +60,15 @@ describe("isAppleWebApp", () => {
     ).toBe(false);
   });
 
+  it("does not treat a version token without a following space as Safari", () => {
+    expect(
+      isAppleWebApp({
+        userAgent: DESKTOP_SAFARI.replace("Version/18.0 ", "Version/18.0X "),
+        displayModeStandalone: true,
+      }),
+    ).toBe(false);
+  });
+
   it("does not treat a lookalike token as Chromium", () => {
     expect(
       isAppleWebApp({
