@@ -257,6 +257,46 @@ describe("official page login choices", () => {
     expect(document.querySelector(".tentacle-login-chooser")).toBeNull();
   });
 
+  it("skips the Nosskey choice in a Home Screen web app", async () => {
+    Object.defineProperty(window.navigator, "standalone", {
+      value: true,
+      configurable: true,
+    });
+    try {
+      await openChooser("tentacle-host-login-home-screen");
+      expect(authMocks.launch).toHaveBeenCalledWith("welcome-login");
+      expect(authMocks.loginWithNosskey).not.toHaveBeenCalled();
+      expect(document.querySelector(".tentacle-login-chooser")).toBeNull();
+    } finally {
+      Reflect.deleteProperty(window.navigator, "standalone");
+    }
+  });
+
+  it("skips the Nosskey choice in a Dock web app", async () => {
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window.navigator, "userAgent", {
+      value:
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+      configurable: true,
+    });
+    window.matchMedia = (q: string) =>
+      ({
+        matches: q === "(display-mode: standalone)",
+        media: q,
+        addEventListener() {},
+        removeEventListener() {},
+      }) as MediaQueryList;
+    try {
+      await openChooser("tentacle-host-login-dock");
+      expect(authMocks.launch).toHaveBeenCalledWith("welcome-login");
+      expect(authMocks.loginWithNosskey).not.toHaveBeenCalled();
+      expect(document.querySelector(".tentacle-login-chooser")).toBeNull();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+      Reflect.deleteProperty(window.navigator, "userAgent");
+    }
+  });
+
   it("saves the public key obtained through Nosskey", async () => {
     const pk = "9".repeat(64);
     authMocks.loginWithNosskey.mockResolvedValueOnce({ pubkey: pk, attempt: 1 });

@@ -12,7 +12,8 @@
     "src/viewer/state.ts",
     "src/viewer/stage.ts",
     "src/viewer/image-block.ts",
-    "src/host/relay-import.ts"
+    "src/host/relay-import.ts",
+    "src/host/apple-web-app.ts"
   ],
   "exclude": ["src/core/i18n.ts"],
   "thresholds": {
