@@ -1,7 +1,18 @@
+export const POPOVER_ALIGNS = ["start", "end"] as const;
+export const POPOVER_SIDES = ["bottom", "top"] as const;
+
+export type PopoverAlign = (typeof POPOVER_ALIGNS)[number];
+export type PopoverSide = (typeof POPOVER_SIDES)[number];
+
+export interface PopoverPlacement {
+  align?: PopoverAlign;
+  side?: PopoverSide;
+}
+
 export function createPopover(
   className: string,
-  align: "start" | "end",
-  side: "bottom" | "top" = "bottom",
+  align: PopoverAlign,
+  side: PopoverSide,
 ): { pop: HTMLElement; trigger: HTMLElement; content: HTMLElement } {
   const pop = document.createElement("ui-popover");
   const trigger = document.createElement("ui-popover-trigger");

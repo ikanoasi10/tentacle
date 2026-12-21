@@ -1,5 +1,5 @@
 import { createToolButton } from "../../ui/tool-button.view";
-import { createPopover } from "../popover.view";
+import { createPopover, type PopoverPlacement } from "../popover.view";
 import { t } from "../../core/i18n";
 import { bombIcon as bombSvg, burstIcon as burstSvg, iconElement } from "../../assets/icons";
 import { withTooltip } from "../../ui/tooltip.view";
@@ -16,13 +16,13 @@ export function bombButtonIcon(): SVGElement {
   return bombIcon(17);
 }
 
-export function createBombControl(): {
+export function createBombControl({ align = "start", side = "top" }: PopoverPlacement = {}): {
   pop: HTMLElement;
   btn: HTMLButtonElement;
   armBtn: HTMLButtonElement;
   armWrap: HTMLElement;
 } {
-  const { pop, trigger, content } = createPopover("bombpanel", "start", "top");
+  const { pop, trigger, content } = createPopover("bombpanel", align, side);
   const { wrap, btn } = createToolButton("bombbtn", t().bomb, bombButtonIcon());
   trigger.appendChild(wrap);
   const armBtn = document.createElement("button");
@@ -35,6 +35,6 @@ export function createBombControl(): {
   const armWrap = document.createElement("ui-button");
   armWrap.appendChild(armBtn);
   content.append(armWrap);
-  pop.append(withTooltip(trigger, t().bomb, "top"), content);
+  pop.append(withTooltip(trigger, t().bomb, side), content);
   return { pop, btn, armBtn, armWrap };
 }

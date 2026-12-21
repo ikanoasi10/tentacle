@@ -1,10 +1,12 @@
 import { CLEAR_DELAY_MS } from "../../constants";
 import { cancelTimeout, scheduleTimeout } from "../../core/schedule";
+import type { PopoverPlacement } from "../popover.view";
 import { bombButtonIcon, createBombControl } from "./bomb.view";
 
 interface BombDeps {
   root: ShadowRoot;
   onClear: () => void;
+  placement?: PopoverPlacement;
 }
 
 export class BombControl {
@@ -21,7 +23,7 @@ export class BombControl {
   wire() {
     const bar = this.deps.root.querySelector(".bombbar");
     if (!bar) return;
-    const { pop, btn, armBtn, armWrap } = createBombControl();
+    const { pop, btn, armBtn, armWrap } = createBombControl(this.deps.placement);
     const disarm = () => {
       cancelTimeout(this.timer);
       this.timer = undefined;

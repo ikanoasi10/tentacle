@@ -18,6 +18,8 @@ jobs:
           restore-keys: ${{ runner.os }}-npm-
       - run: npm ci
       - run: mise run check
+      - name: Build the viewer and parts bundles
+        run: npm run build:lib && npm run build:parts
       - name: Licenses drift check
         if: ${{ !cancelled() }}
         run: node gen-licenses.mjs && git diff --stat --exit-code -- src/viewer/licenses.generated.ts src/host/licenses.generated.ts

@@ -7,7 +7,6 @@ import {
   authorRelaysForLines,
   cacheKeysToPrune,
   isNewerReplaceable,
-  normalizedRelayUrls,
   profileFromEvent,
   relayListFromEvent,
   storedProfileFromRaw,
@@ -223,20 +222,6 @@ describe("isNewerReplaceable same-id tie", () => {
     expect(isNewerReplaceable({ created_at: 2, id: "a" }, { createdAt: 2, eventId: "a" })).toBe(
       false,
     );
-  });
-});
-
-describe("normalizedRelayUrls", () => {
-  it("normalizes, dedupes and drops invalid entries", () => {
-    expect(
-      normalizedRelayUrls([
-        "wss://a.example.com/",
-        "wss://a.example.com",
-        "b.example.com",
-        "http://c.example.com",
-        "",
-      ]),
-    ).toEqual(["wss://a.example.com", "wss://b.example.com"]);
   });
 });
 

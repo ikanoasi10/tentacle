@@ -1,6 +1,6 @@
 import { createToolButton } from "../../ui/tool-button.view";
 import { createSegmented } from "../segmented.view";
-import { createPopover } from "../popover.view";
+import { createPopover, type PopoverPlacement } from "../popover.view";
 import {
   dropletIcon,
   iconElement,
@@ -34,14 +34,14 @@ const SEGMENT_ITEMS = [
   ["custom", "themeCustom", dropletIcon],
 ] as const;
 
-export function createThemeControl(): {
+export function createThemeControl({ align = "end", side = "bottom" }: PopoverPlacement = {}): {
   pop: HTMLElement;
   btn: HTMLButtonElement;
   seg: HTMLElement;
   customBox: HTMLElement;
   inputs: Record<"bg" | "surface" | "accent", HTMLInputElement>;
 } {
-  const { pop, trigger, content } = createPopover("themepanel", "end");
+  const { pop, trigger, content } = createPopover("themepanel", align, side);
   const { wrap, btn } = createToolButton("themebtn", t().theme, themeButtonIcon());
   trigger.appendChild(wrap);
   const seg = createSegmented(t().theme, SEGMENT_ITEMS);
@@ -72,7 +72,7 @@ export function createThemeControl(): {
   });
   content.appendChild(seg);
   content.appendChild(customBox);
-  pop.appendChild(withTooltip(trigger, t().theme, "bottom"));
+  pop.appendChild(withTooltip(trigger, t().theme, side));
   pop.appendChild(content);
   return { pop, btn, seg, customBox, inputs };
 }

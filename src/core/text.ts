@@ -72,6 +72,10 @@ export function normalizeRelayUrl(raw: string): string | null {
   return `${u.protocol}//${u.host}${path}${u.search}`;
 }
 
+export function normalizedRelayUrls(urls: string[]): string[] {
+  return [...new Set(urls.map((u) => normalizeRelayUrl(u)).filter((u): u is string => !!u))];
+}
+
 const IPV4_NON_PUBLIC_RANGES: readonly (readonly [number, number])[] = [
   [0x00000000, 8],
   [0x0a000000, 8],

@@ -8,8 +8,8 @@ import {
   RELAY_LIST_TIMEOUT_MS,
 } from "../constants";
 import { sharedVerified } from "./verified";
-import { isNewerReplaceable, normalizedRelayUrls } from "./stores";
-import { isExpiredAt, isLocalRelayUrl, writeRelaysOf } from "./text";
+import { isNewerReplaceable } from "./stores";
+import { isExpiredAt, isLocalRelayUrl, normalizedRelayUrls, writeRelaysOf } from "./text";
 import { type NostrEvent } from "../types";
 import { cancelTimeout, scheduleTimeout } from "./schedule";
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";

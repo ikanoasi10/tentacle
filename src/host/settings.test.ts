@@ -28,6 +28,7 @@ import { feedMode, isFollowFeed, onRelays, type ViewerState } from "../viewer/st
 import {
   emptySettings,
   localSettingsStore,
+  memorySettingsStore,
   parseSettings,
   serializeSettings,
   type Settings,
@@ -264,6 +265,30 @@ describe("feedMode", () => {
     expect(isFollowFeed(base)).toBe(false);
     expect(isFollowFeed({ ...base, feed: "follow" })).toBe(true);
     expect(isFollowFeed({ ...base, feed: "buzz" })).toBe(false);
+  });
+});
+
+describe("memorySettingsStore", () => {
+  it("starts empty, keeps saved settings, and clears back to empty", () => {
+    const store = memorySettingsStore();
+    expect(store.load()).toEqual({ relays: [], positions: {} });
+    const settings: Settings = {
+      relays: [{ url: "wss://a.example.com", on: true }],
+      positions: {},
+      feed: "buzz",
+    };
+    store.save(settings);
+    expect(store.load()).toBe(settings);
+    void store.clear();
+    expect(store.load()).toEqual({ relays: [], positions: {} });
+    expect(store.load()).not.toBe(settings);
+  });
+
+  it("keeps each store independent", () => {
+    const a = memorySettingsStore();
+    const b = memorySettingsStore();
+    a.save({ relays: [{ url: "wss://a.example.com", on: true }], positions: {} });
+    expect(b.load()).toEqual({ relays: [], positions: {} });
   });
 });
 

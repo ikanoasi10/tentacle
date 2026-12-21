@@ -11,7 +11,8 @@
     "src/viewer/identity.ts",
     "src/viewer/state.ts",
     "src/viewer/stage.ts",
-    "src/viewer/image-block.ts"
+    "src/viewer/image-block.ts",
+    "src/host/relay-import.ts"
   ],
   "exclude": ["src/core/i18n.ts"],
   "thresholds": {
