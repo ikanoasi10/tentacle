@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
 import { finalizeEvent, generateSecretKey, getPublicKey } from "nostr-tools/pure";
-import { npubEncode } from "nostr-tools/nip19";
+import { decode, npubEncode } from "nostr-tools/nip19";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flush, sleep } from "../test-helpers";
 
@@ -3104,6 +3104,45 @@ describe("TentacleViewer key modes and events", () => {
     document.removeEventListener("tentacle-relay-status", onDocumentStatus);
     document.removeEventListener("tentacle-cards-change", onDocumentCards);
     document.removeEventListener("tentacle-relay-move", onDocumentMove);
+    el.remove();
+  }, 20000);
+
+  it("fires tentacle-card-click with the nevent and event on card taps", async () => {
+    const author = makeAuthor();
+    const { el, viewer, sockets } = await mount(1);
+    const clicks: unknown[] = [];
+    const documentClicks: unknown[] = [];
+    const onDocumentClick = (e: Event) => documentClicks.push((e as CustomEvent).detail);
+    document.addEventListener("tentacle-card-click", onDocumentClick);
+    viewer.addEventListener("tentacle-card-click", (e) => clicks.push((e as CustomEvent).detail));
+    const ev = signed(author, 1, "event card", [["t", "tentacle"]]);
+    sockets[0].push(["EVENT", "tentacle-main", ev]);
+    await waitFor(() => cards(el).length === 1);
+    const card = cards(el)[0] as HTMLElement;
+    card.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true }));
+    card.dispatchEvent(new PointerEvent("pointerdown", { button: 2, bubbles: true }));
+    card.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true }));
+    expect(clicks).toHaveLength(2);
+    expect(documentClicks).toHaveLength(2);
+    const detail = clicks[0] as { nevent: string; event: Record<string, unknown> };
+    expect(decode(detail.nevent)).toEqual({
+      type: "nevent",
+      data: {
+        id: ev.id,
+        relays: ["wss://r0.example.com"],
+        author: author.pk,
+        kind: 1,
+      },
+    });
+    expect(detail.event).toEqual({
+      id: ev.id,
+      pubkey: ev.pubkey,
+      created_at: ev.created_at,
+      kind: ev.kind,
+      tags: ev.tags,
+      content: ev.content,
+    });
+    document.removeEventListener("tentacle-card-click", onDocumentClick);
     el.remove();
   }, 20000);
 

@@ -29,6 +29,7 @@ import {
   STAGE_IN_FALLBACK_MS,
 } from "../../constants";
 import { type Aggregator } from "../../core/aggregator";
+import { cardClickDetail } from "../../core/card-click";
 import {
   extendDeadline,
   holdReaction,
@@ -55,7 +56,7 @@ import {
 } from "../../core/text";
 import { t } from "../../core/i18n";
 import { cancelTimeout, scheduleTimeout } from "../../core/schedule";
-import { type EventBody, type ShowItem } from "../../types";
+import { type CardClickDetail, type EventBody, type ShowItem } from "../../types";
 import { emojiImage, imageBlock } from "../image-block";
 import {
   arcPath,
@@ -110,6 +111,7 @@ function isExiting(card: CardState): boolean {
 
 interface CardState {
   id: string;
+  event: EventBody;
   el: HTMLElement;
   deliveredBy: Set<string>;
   pubkey: string;
@@ -140,6 +142,7 @@ interface CardStageDeps {
   markDeliveredBy: (deliveredBy: ReadonlySet<string> | null) => void;
   pulseNode: (url: string) => void;
   onCardsChanged: () => void;
+  onCardClick?: (detail: CardClickDetail) => void;
   resolveImage?: (url: string) => Promise<string>;
   dataSaver?: () => boolean;
 }
@@ -537,6 +540,7 @@ export class CardStage {
     const holdMs = holdMsForLength(readLen);
     const card: CardState = {
       id: item.event.id,
+      event: item.event,
       el,
       deliveredBy: new Set(item.deliveredBy),
       pubkey: item.event.pubkey,
@@ -769,7 +773,7 @@ export class CardStage {
       this.tickCard(card);
     });
     card.el.style.zIndex = String(++this.cardZ);
-    card.el.addEventListener("pointerdown", () => {
+    card.el.addEventListener("pointerdown", (e) => {
       card.el.style.zIndex = String(++this.cardZ);
       this.focusCard = card;
       this.syncMarks();
@@ -782,6 +786,10 @@ export class CardStage {
         card.el.classList.add("extended");
         this.ownTimer(card, () => card.el.classList.remove("extended"), 600);
         this.tickCard(card);
+      }
+      if (e.button === 0 && !card.splatted && !isExiting(card)) {
+        const detail = cardClickDetail(card.event, card.deliveredBy);
+        if (detail) this.deps.onCardClick?.(detail);
       }
     });
     this.tickCard(card);
