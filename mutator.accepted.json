@@ -91,8 +91,8 @@
     "reason": "a nested setRelays that deletes the entry also bumps the generation, so the outer removal loop returns before reaching this line with a missing entry",
     "where": "src/core/pool.ts:458:11 conn?.close() -> conn.close()"
   },
-  "1eqkl569o7x": {
-    "reason": "looking up a boolean key in the notes map finds nothing, so the reaction is skipped exactly as with a null target",
+  "2474ew2s3ml": {
+    "reason": "with a null target the mutant looks null up in the notes map and misses, so the reaction is skipped exactly as with the explicit undefined",
     "where": "src/core/buzz.ts:121:18 targetId -> true"
   },
   "1fdxi6idfqk": {
@@ -335,7 +335,7 @@
     "reason": "falling through after a clear still hits the generation check in the request callback before any memory write, and a null database throws into the catch that resolves the same in-memory value",
     "where": "src/core/stores.ts:390:9 !db || generation !== this.generation -> (!db && generation !== this.generation)"
   },
-  "25xv33x6dmt": {
+  "mv7orooxic": {
     "reason": "connect() resets the flag to false before it is read",
     "where": "src/core/pool.ts:41:24 false -> true"
   },
@@ -407,7 +407,7 @@
     "reason": "every field starts falsy as undefined and is assigned before it can be read, so the empty object behaves identically",
     "where": "src/core/query.ts:89:19 { done: false, timer: 0, auth: false } -> {}"
   },
-  "2dhu6abo8d8": {
+  "19ij3jyb77o": {
     "reason": "connect() runs synchronously after registration, and setStatus(\"connecting\") differs from either initial value, so the initial status is never observed",
     "where": "src/core/pool.ts:37:25 \"closed\" -> \"\""
   },
@@ -475,7 +475,7 @@
     "reason": "an empty cache entry never matches the generation check, so the identical plan is recomputed",
     "where": "src/core/pool.ts:484:30 { generation: this.planGeneration, plan } -> {}"
   },
-  "8w2pg6eo4s": {
+  "8mdxixnm4i": {
     "reason": "onopen resets the flag before any message is handled",
     "where": "src/core/pool.ts:47:15 false -> true"
   },
@@ -631,7 +631,7 @@
     "reason": "the generation is only compared for equality with a value captured before any nested call, so decrementing invalidates the outer call exactly as incrementing does",
     "where": "src/core/pool.ts:450:24 ++this.relaysGeneration -> --this.relaysGeneration"
   },
-  "wlgemoqfvg": {
+  "digohwsf00": {
     "reason": "the timer already fired, so retaining its handle in the set only keeps a dead entry until stop or clearWants",
     "where": "src/napplet/nap-pool.ts:144:13 this.profileSettleTimers.delete(timer); -> ;"
   },
@@ -751,11 +751,11 @@
     "reason": "no pair of hex colors has a contrast ratio of exactly 2.5, so the strict and non-strict comparisons agree",
     "where": "src/viewer/custom-theme.ts:141:21 contrastRatio(cand, bgHex) >= 2.5 -> contrastRatio(cand, bgHex) > 2.5"
   },
-  "24dr0ppf7h6": {
+  "n2xo3zes3u": {
     "reason": "the live plan only distinguishes buzz from non-buzz, and re-applying the public plan rebuilds the same cached plan without scheduling anything",
     "where": "src/core/pool.ts:578:36 \"public\" -> \"\""
   },
-  "1qah1qtsh09": {
+  "q842wmj4rs": {
     "reason": "the live plan only distinguishes buzz from non-buzz, and re-applying the public plan changes no reaction scheduling",
     "where": "src/napplet/nap-pool.ts:53:36 \"public\" -> \"\""
   },
