@@ -35,6 +35,6 @@ export function createBombControl({ align = "start", side = "top" }: PopoverPlac
   const armWrap = document.createElement("ui-button");
   armWrap.appendChild(armBtn);
   content.append(armWrap);
-  pop.append(withTooltip(trigger, t().bomb, side), content);
+  pop.append(withTooltip(trigger, t().bomb, side, "bombtip"), content);
   return { pop, btn, armBtn, armWrap };
 }

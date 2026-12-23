@@ -87,6 +87,29 @@ describe("auxiliary parts", () => {
     viewer.remove();
   });
 
+  it("labels the relay button as close while its popover is open", async () => {
+    const viewer = placeViewer();
+    const parts = createTentacleParts({ viewer: viewer as never, hasStorage: false });
+    const relay = parts.relayControl();
+    document.body.appendChild(relay);
+    await parts.ready;
+    await flush();
+    const btn = relay.shadowRoot?.querySelector(".toolbar .toolbtn") as HTMLElement;
+    const pop = btn.closest("ui-popover") as HTMLElement;
+    const tip = () => relay.shadowRoot?.querySelector(".relaytip")?.textContent;
+    expect(btn.getAttribute("aria-label")).toBe("Relay settings");
+    expect(tip()).toBe("Relay settings");
+    pop.dispatchEvent(new CustomEvent("openchange", { detail: { value: true } }));
+    expect(btn.textContent).toBe("×");
+    expect(btn.getAttribute("aria-label")).toBe("Close Relay settings");
+    expect(tip()).toBe("Close Relay settings");
+    pop.dispatchEvent(new CustomEvent("openchange", { detail: { value: false } }));
+    expect(btn.getAttribute("aria-label")).toBe("Relay settings");
+    expect(tip()).toBe("Relay settings");
+    parts.dispose();
+    viewer.remove();
+  });
+
   it("keeps settings in memory when storage is off", async () => {
     localStorage.removeItem("tentacle-settings");
     const viewer = placeViewer();

@@ -11,7 +11,7 @@ import {
   OWN_RELAY_FETCH_RETRY_MS,
   SETTINGS_KEY,
 } from "../constants";
-import { locale, resolveLocale, setLocale } from "../core/i18n";
+import { locale, resolveLocale, setLocale, t } from "../core/i18n";
 import type { RelayStatus } from "../core/pool";
 import { cancelTimeout, scheduleTimeout } from "../core/schedule";
 import { PixelShiftControl } from "../viewer/pixel-shift";
@@ -30,6 +30,7 @@ import { hostShellHtml, hostStageHtml } from "./shell.view";
 import { ThemeControl } from "./theme/theme";
 import { fetchReadRelays } from "./read-relays";
 import type { EventBody } from "../types";
+import { syncToolButtonLabel } from "../ui/tooltip.view";
 
 export interface HostConfig {
   settingsStore: SettingsStore;
@@ -400,6 +401,12 @@ export class TentacleHost extends HTMLElement {
       const btn = pop.querySelector(".toolbtn") as HTMLElement;
       const open = (e as CustomEvent).detail.value as boolean;
       btn.innerHTML = open ? "×" : toolbarRelayIcon;
+      syncToolButtonLabel(
+        btn,
+        this.config.relayListOnly ? t().relayList : t().relaySettings,
+        open,
+        this.root.querySelector(".relaytip"),
+      );
       this.relayPopOpen = open;
       this.empty?.update();
     });

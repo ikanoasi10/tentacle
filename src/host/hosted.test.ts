@@ -69,9 +69,16 @@ describe("napplet host", () => {
     const viewer = el.shadowRoot?.querySelector("tentacle-viewer") as HTMLElement;
     expect(viewer.shadowRoot?.querySelector(".brand")?.textContent).toBe("Tentacle");
     expect(viewer.shadowRoot?.querySelector(".hint")?.textContent).toBe("");
-    expect(el.shadowRoot?.querySelector(".toolbar .toolbtn")?.getAttribute("aria-label")).toBe(
-      "Relay list",
-    );
+    const relayBtn = el.shadowRoot?.querySelector(".toolbar .toolbtn") as HTMLElement;
+    expect(relayBtn.getAttribute("aria-label")).toBe("Relay list");
+    const relayPop = relayBtn.closest("ui-popover") as HTMLElement;
+    relayPop.dispatchEvent(new CustomEvent("openchange", { detail: { value: true } }));
+    expect(relayBtn.textContent).toBe("×");
+    expect(relayBtn.getAttribute("aria-label")).toBe("Close Relay list");
+    expect(el.shadowRoot?.querySelector(".relaytip")?.textContent).toBe("Close Relay list");
+    relayPop.dispatchEvent(new CustomEvent("openchange", { detail: { value: false } }));
+    expect(relayBtn.getAttribute("aria-label")).toBe("Relay list");
+    expect(el.shadowRoot?.querySelector(".relaytip")?.textContent).toBe("Relay list");
     expect(el.shadowRoot?.querySelector(".bombbtn")).toBeNull();
     expect(el.shadowRoot?.querySelector(".addbox")).toBeNull();
     expect((el.shadowRoot?.querySelector(".import") as HTMLElement | null)?.hidden).toBe(true);

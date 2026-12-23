@@ -9,7 +9,7 @@ import {
   PACKET_MS,
 } from "../../constants";
 import { cancelTimeout, scheduleTimeout } from "../../core/schedule";
-import { withTooltip } from "../../ui/tooltip.view";
+import { syncToolButtonLabel, withTooltip } from "../../ui/tooltip.view";
 import { aboutIcon, createAboutCard, createLicensesPanel } from "./about.view";
 import type { HostLicense } from "../runtime";
 import { createPacket } from "../cards/cards.view";
@@ -64,7 +64,7 @@ export class AboutControl {
     const { wrap, btn } = createToolButton("aboutbtn", t().about, iconElement(aboutIcon));
     btn.setAttribute("aria-expanded", "false");
     wrap.addEventListener("action", () => this.toggle());
-    bar.appendChild(withTooltip(wrap, t().about, "top"));
+    bar.appendChild(withTooltip(wrap, t().about, "top", "abouttip"));
     this.btn = btn;
   }
 
@@ -87,7 +87,10 @@ export class AboutControl {
       if (!this.closing) this.onAvatarTap();
     });
     this.root.addEventListener("pointerdown", this.onOutside);
-    if (this.btn) this.btn.textContent = "×";
+    if (this.btn) {
+      this.btn.textContent = "×";
+      syncToolButtonLabel(this.btn, t().about, true);
+    }
     this.btn?.setAttribute("aria-expanded", "true");
     this.showLine();
     requestAnimationFrame(() => card.classList.add("in", "reveal"));
@@ -198,7 +201,10 @@ export class AboutControl {
   private finishClose(card: HTMLElement, line: SVGPathElement | null) {
     line?.remove();
     card.remove();
-    if (this.btn) this.btn.replaceChildren(iconElement(aboutIcon));
+    if (this.btn) {
+      this.btn.replaceChildren(iconElement(aboutIcon));
+      syncToolButtonLabel(this.btn, t().about, false);
+    }
     if (this.card === card) {
       this.card = null;
       this.line = null;

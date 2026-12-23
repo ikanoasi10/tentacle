@@ -16,7 +16,7 @@ export function relayToolbarHtml(
                 <ui-button><button class="toolbtn" aria-label="${label}">${toolbarRelayIcon}</button></ui-button>
               </ui-popover-trigger>
             </ui-tooltip-trigger>
-            <ui-tooltip-content class="tip" side="${side}" container=".portal-anchor">${label}</ui-tooltip-content>
+            <ui-tooltip-content class="tip relaytip" side="${side}" container=".portal-anchor">${label}</ui-tooltip-content>
           </ui-tooltip>
           <ui-popover-content class="bar" side="${side}" align="${align}" side-offset="8" container=".portal-anchor">
             ${panelContentHtml()}
