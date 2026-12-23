@@ -39,7 +39,7 @@ Nostr のテキスト投稿（text note）を購読して雰囲気を楽しむ W
 
 - `tentacle-relay-status` — `detail.url` と `detail.status`（`connecting` / `open` / `closed` / `error`）。
 - `tentacle-relay-move` — ドラッグ終了時。`detail.positions` に全ノード位置が `{ [url]: { x, y } }` 形式で入ります（ステージの大きさに対する割合）。
-- `tentacle-cards-change` — `detail.nevents` に表示中のカードの nevent が配列で入ります。内容警告のカードは含み、墨塗りされたカードと退場中のカードは除きます。
+- `tentacle-cards-change` — `detail.nevents` に表示中のカードの nevent が配列で入ります。CWのカードは含み、墨塗りされたカードと退場中のカードは除きます。
 - `tentacle-card-click` — カードを押したとき。`detail.nevent` と、署名を含まない `detail.event` が入ります。
 
 ### メソッド
