@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   bunker: vi.fn(async () => "b".repeat(64)),
   connectCancel: vi.fn(),
   connectPromise: null as Promise<string> | null,
+  connectUri: "nostrconnect://abc?relay=wss%3A%2F%2Frelay.example.com",
+  connectThrows: false,
 }));
 
 vi.mock("./login", () => {
@@ -27,11 +29,14 @@ vi.mock("./login", () => {
       if (/^[0-9a-f]{64}$/.test(value.trim())) return value.trim();
       throw new LoginError("invalid");
     },
-    startNostrConnect: () => ({
-      uri: "nostrconnect://abc?relay=wss%3A%2F%2Frelay.example.com&secret=xyz",
-      promise: mocks.connectPromise ?? new Promise<string>(() => {}),
-      cancel: mocks.connectCancel,
-    }),
+    startNostrConnect: () => {
+      if (mocks.connectThrows) throw new Error("no crypto");
+      return {
+        uri: mocks.connectUri,
+        promise: mocks.connectPromise ?? new Promise<string>(() => {}),
+        cancel: mocks.connectCancel,
+      };
+    },
   };
 });
 
@@ -53,6 +58,8 @@ beforeEach(() => {
   mocks.bunker.mockClear();
   mocks.connectCancel.mockClear();
   mocks.connectPromise = null;
+  mocks.connectUri = "nostrconnect://abc?relay=wss%3A%2F%2Frelay.example.com";
+  mocks.connectThrows = false;
 });
 
 afterEach(() => {
@@ -72,16 +79,30 @@ describe("login dialog", () => {
       "ログイン方法を選んでください。",
     );
     expect(
-      [...document.querySelectorAll(".tentacle-login-choice-group")].map((group) => [
-        group.querySelector("button")?.textContent,
-        group.querySelector(".tentacle-login-note")?.textContent,
+      [...document.querySelectorAll(".tentacle-login-method button")].map((el) => [
+        el.querySelector(".tentacle-login-method-label")?.textContent,
+        el.getAttribute("aria-label"),
+        el.querySelector(".tentacle-login-method-icon svg") !== null,
       ]),
     ).toEqual([
-      ["拡張機能でログイン", "ブラウザ拡張機能を使います"],
-      ["Connectでログイン", "署名アプリでQRコードを読み取るか、bunker URLを入力します"],
-      ["公開鍵を入力", "npubやnprofile、公開鍵を直接入力します"],
-      ["Nosskeyでログイン", "Nosskeyでパスキーを使ってログインします"],
+      ["with Pubkey", "with Pubkey (公開鍵を入力)", true],
+      ["Extension", "Extension (拡張機能でログイン)", true],
+      ["Connect", "Connect (Connectでログイン)", true],
+      ["Nosskey", "Nosskey (Nosskeyでログイン)", true],
     ]);
+    expect(
+      [...document.querySelectorAll(".tentacle-login-method button")].map(
+        (el) => document.getElementById(el.getAttribute("aria-describedby") ?? "")?.textContent,
+      ),
+    ).toEqual([
+      "npubやnprofile、公開鍵を直接入力します",
+      "ブラウザ拡張機能を使います",
+      "署名アプリでQRコードを読み取るか、bunker URLを入力します",
+      "Nosskeyでパスキーを使ってログインします",
+    ]);
+    const icons = [...document.querySelectorAll(".tentacle-login-method-icon svg")];
+    expect(new Set(icons.map((el) => el.innerHTML)).size).toBe(4);
+    expect(icons.every((el) => el.getAttribute("aria-hidden") === "true")).toBe(true);
     expect(document.body.textContent).not.toContain("nsec");
   });
 
@@ -89,10 +110,8 @@ describe("login dialog", () => {
     open({ showNosskey: false });
     expect(document.querySelector(".tentacle-login-nosskey")).toBeNull();
     expect(
-      [...document.querySelectorAll(".tentacle-login-choice-group button")].map(
-        (el) => el.textContent,
-      ),
-    ).not.toContain("Nosskeyでログイン");
+      [...document.querySelectorAll(".tentacle-login-method button")].map((el) => el.textContent),
+    ).not.toContain("Nosskey");
   });
 
   it("returns the public key from the extension and closes", async () => {
@@ -110,13 +129,68 @@ describe("login dialog", () => {
     button(".tentacle-login-connect").click();
     await tick();
     expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("Connectでログイン");
-    expect(document.querySelector(".tentacle-login-qr svg")).not.toBeNull();
+    const qr = document.querySelector(".tentacle-login-qr svg") as SVGSVGElement;
+    expect(qr).not.toBeNull();
+    expect(qr.getAttribute("width")).toBe("220");
+    expect(qr.getAttribute("height")).toBe("220");
+    expect((document.querySelector(".tentacle-login-qr") as HTMLElement).hidden).toBe(false);
+    const style = document.querySelector("style[data-tentacle-login-dialog]")?.textContent;
+    expect(style).toContain(
+      ".tentacle-login-qr { align-self:center; width:min(220px,100%); aspect-ratio:1;",
+    );
+    expect(style).toContain(
+      ".tentacle-login-qr svg { display:block; width:100%; height:100%; aspect-ratio:1; }",
+    );
     expect(document.querySelector(".tentacle-login-status")?.textContent).toBe(
       "接続を待っています",
     );
     button(".tentacle-login-connect-back").click();
     expect(mocks.connectCancel).toHaveBeenCalled();
     expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("ログイン");
+  });
+
+  it("shows an error and retry when Connect cannot start, then recovers", async () => {
+    mocks.connectThrows = true;
+    open();
+    button(".tentacle-login-connect").click();
+    await tick();
+    expect(document.querySelector(".tentacle-login-status")?.textContent).toBe(
+      "ログインできませんでした",
+    );
+    expect((document.querySelector(".tentacle-login-qr") as HTMLElement).hidden).toBe(true);
+    expect(button(".tentacle-login-copy-uri").parentElement?.hasAttribute("hidden")).toBe(true);
+    expect(button(".tentacle-login-connect-retry").parentElement?.hasAttribute("hidden")).toBe(
+      false,
+    );
+    mocks.connectThrows = false;
+    button(".tentacle-login-connect-retry").click();
+    await tick();
+    expect(document.querySelector(".tentacle-login-qr svg")).not.toBeNull();
+    expect(button(".tentacle-login-copy-uri").parentElement?.hasAttribute("hidden")).toBe(false);
+  });
+
+  it("cancels Connect when the QR code cannot be drawn", async () => {
+    mocks.connectUri = `nostrconnect://${"a".repeat(4000)}`;
+    open();
+    button(".tentacle-login-connect").click();
+    await tick();
+    expect(mocks.connectCancel).toHaveBeenCalled();
+    expect(document.querySelector(".tentacle-login-status")?.textContent).toBe(
+      "ログインできませんでした",
+    );
+    expect((document.querySelector(".tentacle-login-qr") as HTMLElement).hidden).toBe(true);
+  });
+
+  it("hides the QR code and copy button when Connect fails", async () => {
+    mocks.connectPromise = Promise.reject(new Error("aborted"));
+    open();
+    button(".tentacle-login-connect").click();
+    await tick();
+    expect((document.querySelector(".tentacle-login-qr") as HTMLElement).hidden).toBe(true);
+    expect(button(".tentacle-login-copy-uri").parentElement?.hasAttribute("hidden")).toBe(true);
+    expect(button(".tentacle-login-connect-retry").parentElement?.hasAttribute("hidden")).toBe(
+      false,
+    );
   });
 
   it("returns the public key from a bunker URL", async () => {
@@ -261,10 +335,13 @@ describe("login dialog", () => {
   it("shows English choices when the locale is English", () => {
     setLocale("en");
     open();
-    expect(button(".tentacle-login-extension").textContent).toBe("Log in with an extension");
-    expect(button(".tentacle-login-connect").textContent).toBe("Log in with Connect");
-    expect(button(".tentacle-login-pubkey").textContent).toBe("Enter a public key");
-    expect(button(".tentacle-login-nosskey").textContent).toBe("Log in with Nosskey");
+    expect(button(".tentacle-login-extension").textContent).toBe("Extension");
+    expect(button(".tentacle-login-connect").textContent).toBe("Connect");
+    expect(button(".tentacle-login-pubkey").textContent).toBe("with Pubkey");
+    expect(button(".tentacle-login-nosskey").textContent).toBe("Nosskey");
+    expect(button(".tentacle-login-extension").getAttribute("aria-label")).toBe(
+      "Extension (Log in with an extension)",
+    );
     expect(document.querySelector(".tentacle-login-description")?.textContent).toBe(
       "Choose how to log in.",
     );

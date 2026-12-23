@@ -92,7 +92,9 @@ export function startNostrConnect(onAuth?: (url: string) => void): NostrConnectL
   const uri = createNostrConnectURI({
     clientPubkey: getPublicKey(secretKey),
     relays: CONNECT_RELAYS,
-    secret: crypto.randomUUID().replaceAll("-", "").slice(0, 16),
+    secret: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join(""),
     perms: ["get_public_key"],
     ...CLIENT_METADATA,
   });

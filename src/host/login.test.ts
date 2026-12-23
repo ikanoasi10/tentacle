@@ -89,8 +89,18 @@ describe("login boundary", () => {
   });
 
   it("asks Connect only for the public key and can cancel", async () => {
-    const connect = startNostrConnect();
+    vi.stubGlobal("crypto", {
+      getRandomValues: (bytes: Uint8Array) => bytes.fill(0xab),
+    });
+    const connect = (() => {
+      try {
+        return startNostrConnect();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    })();
     expect(mocks.connectParams?.perms).toEqual(["get_public_key"]);
+    expect(mocks.connectParams?.secret).toBe("ab".repeat(16));
     connect.cancel();
     await expect(connect.promise).rejects.toMatchObject({ kind: "failed" });
   });

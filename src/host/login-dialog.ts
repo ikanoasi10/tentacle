@@ -4,6 +4,13 @@ import "@ui-sdk/web/field";
 import "@ui-sdk/web/input";
 import type { UiDialogElement } from "@ui-sdk/web/dialog";
 import qrcode from "qrcode-generator";
+import {
+  iconElement,
+  loginConnectIcon,
+  loginExtensionIcon,
+  loginNosskeyIcon,
+  loginPubkeyIcon,
+} from "../assets/icons";
 import { locale } from "../core/i18n";
 import {
   loginErrorKind,
@@ -41,7 +48,7 @@ const STRINGS = {
     pubkeyAction: "ログインする",
     authLink: "署名アプリで承認する",
     qrLabel: "Connect接続用QRコード",
-    retry: "QRコードを出し直す",
+    retry: "もう一度試す",
     unavailable: "拡張機能が見つかりませんでした",
     rejected: "拒否されました",
     invalid: "公開鍵として読み取れませんでした",
@@ -82,7 +89,7 @@ const STRINGS = {
     pubkeyAction: "Log in",
     authLink: "Approve in your signer app",
     qrLabel: "QR code for Connect",
-    retry: "Show a new QR code",
+    retry: "Try again",
     unavailable: "No extension was found",
     rejected: "The request was declined",
     invalid: "That could not be read as a public key",
@@ -168,17 +175,24 @@ function ensureStyle(): void {
 .tentacle-login-close:disabled { opacity:.4; cursor:default; }
 .tentacle-login-screen { display:flex; flex-direction:column; gap:14px; }
 .tentacle-login-screen[hidden] { display:none; }
-.tentacle-login-choice-group { display:flex; flex-direction:column; gap:4px; }
-.tentacle-login-choice button, .tentacle-login-action button { width:100%; min-height:44px; box-sizing:border-box; padding:11px 14px; line-height:1.4; border:1px solid var(--t-border-strong,#33507f); border-radius:10px; background:var(--t-btn-bg,#22345a); color:var(--t-btn-text,#dbe7fa); font:inherit; font-size:14px; cursor:pointer; }
-.tentacle-login-choice button:hover:not(:disabled), .tentacle-login-action button:hover:not(:disabled) { background:color-mix(in srgb, var(--t-btn-bg,#22345a) 82%, black); }
-.tentacle-login-choice button:disabled, .tentacle-login-action button:disabled { opacity:.55; cursor:default; }
+.tentacle-login-choices { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); align-items:start; gap:8px; }
+.tentacle-login-method button { min-width:0; width:100%; display:flex; flex-direction:column; align-items:center; gap:8px; padding:0; border:0; background:transparent; color:var(--t-text,#e6edf3); font:inherit; cursor:pointer; }
+.tentacle-login-method-icon { width:min(64px,100%); aspect-ratio:1; box-sizing:border-box; display:grid; place-items:center; border:1px solid var(--t-border-strong,#33507f); border-radius:50%; background:var(--t-btn-bg,#22345a); color:var(--t-btn-text,#dbe7fa); }
+.tentacle-login-method button:hover:not(:disabled) .tentacle-login-method-icon { background:color-mix(in srgb, var(--t-btn-bg,#22345a) 82%, black); }
+.tentacle-login-method button:disabled { opacity:.55; cursor:default; }
+.tentacle-login-method-label { width:calc(100% + 6px); margin-inline:-3px; font-size:11px; line-height:1.25; text-align:center; overflow-wrap:anywhere; }
+.tentacle-login-sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.tentacle-login-action button { width:100%; min-height:44px; box-sizing:border-box; padding:11px 14px; line-height:1.4; border:1px solid var(--t-border-strong,#33507f); border-radius:10px; background:var(--t-btn-bg,#22345a); color:var(--t-btn-text,#dbe7fa); font:inherit; font-size:14px; cursor:pointer; }
+.tentacle-login-action button:hover:not(:disabled) { background:color-mix(in srgb, var(--t-btn-bg,#22345a) 82%, black); }
+.tentacle-login-action button:disabled { opacity:.55; cursor:default; }
 .tentacle-login-note { margin:0 2px; color:var(--t-muted,#8fa6c4); font-size:12px; line-height:1.5; text-wrap:balance; }
 .tentacle-login-status { margin:6px 0 0; padding:8px 10px; border:1px solid var(--t-border,#26314a); border-radius:8px; background:var(--t-panel-bg,#0b101d); color:var(--t-text,#e6edf3); font-size:12px; line-height:1.5; }
 .tentacle-login-status:empty { height:0; margin:0; padding-top:0; padding-bottom:0; border-width:0; overflow:hidden; }
 .tentacle-login-status a { color:var(--t-accent-text,#a9c6f5); }
 .tentacle-login-back { align-self:flex-start; padding:4px 2px; border:0; background:transparent; color:var(--t-accent-text,#a9c6f5); font:inherit; font-size:13px; cursor:pointer; }
-.tentacle-login-qr { align-self:center; width:min(220px,100%); padding:12px; box-sizing:border-box; border-radius:12px; background:#fff; }
-.tentacle-login-qr svg { display:block; width:100%; height:auto; }
+.tentacle-login-qr { align-self:center; width:min(220px,100%); aspect-ratio:1; padding:12px; box-sizing:border-box; border-radius:12px; background:#fff; }
+.tentacle-login-qr[hidden] { display:none; }
+.tentacle-login-qr svg { display:block; width:100%; height:100%; aspect-ratio:1; }
 .tentacle-login-field { display:flex; flex-direction:column; gap:6px; font-size:13px; }
 .tentacle-login-field input { width:100%; min-height:44px; box-sizing:border-box; padding:10px 12px; border:1px solid var(--t-border-strong,#33507f); border-radius:10px; background:var(--t-panel-bg,#0b101d); color:var(--t-text,#e6edf3); font:inherit; font-size:13px; }
 .tentacle-login-card:focus { outline:none; }
@@ -189,7 +203,7 @@ function ensureStyle(): void {
 
 function button(label: string, className: string): HTMLButtonElement {
   const wrap = document.createElement("ui-button");
-  wrap.className = "tentacle-login-choice";
+  wrap.className = "tentacle-login-action";
   const el = document.createElement("button");
   el.type = "button";
   el.className = className;
@@ -198,19 +212,33 @@ function button(label: string, className: string): HTMLButtonElement {
   return el;
 }
 
-function choiceGroup(choiceButton: HTMLButtonElement, ...rest: HTMLElement[]): HTMLElement {
-  const group = document.createElement("div");
-  group.className = "tentacle-login-choice-group";
-  group.append(choiceButton.parentElement as HTMLElement, ...rest);
-  return group;
-}
-
-function noteElement(id: string, text: string): HTMLElement {
-  const note = document.createElement("p");
-  note.id = id;
-  note.className = "tentacle-login-note";
-  note.textContent = text;
-  return note;
+function methodButton(
+  icon: string,
+  label: string,
+  className: string,
+  fullLabel: string,
+  note: string,
+): HTMLButtonElement {
+  const wrap = document.createElement("ui-button");
+  wrap.className = "tentacle-login-method";
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = className;
+  el.setAttribute("aria-label", `${label} (${fullLabel})`);
+  const noteEl = document.createElement("span");
+  noteEl.id = `${className}-note`;
+  noteEl.className = "tentacle-login-sr-only";
+  noteEl.textContent = note;
+  el.setAttribute("aria-describedby", noteEl.id);
+  const circle = document.createElement("span");
+  circle.className = "tentacle-login-method-icon";
+  circle.appendChild(iconElement(icon, 38));
+  const text = document.createElement("span");
+  text.className = "tentacle-login-method-label";
+  text.textContent = label;
+  el.append(circle, text);
+  wrap.append(el, noteEl);
+  return el;
 }
 
 function qrSvg(uri: string, label: string): SVGSVGElement {
@@ -225,6 +253,8 @@ function qrSvg(uri: string, label: string): SVGSVGElement {
   ).join("");
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", `0 0 ${count} ${count}`);
+  svg.setAttribute("width", "220");
+  svg.setAttribute("height", "220");
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", label);
   const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
@@ -398,6 +428,7 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   Object.values(screens).forEach((screen) => {
     screen.className = "tentacle-login-screen";
   });
+  screens.choices.classList.add("tentacle-login-choices");
   const show = (name: keyof typeof screens) => {
     Object.entries(screens).forEach(([key, screen]) => {
       screen.hidden = key !== name;
@@ -428,18 +459,34 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
     return wrap;
   };
 
-  const extensionButton = button(strings.extension, "tentacle-login-extension");
-  const extensionNote = noteElement("tentacle-login-extension-note", strings.extensionNote);
-  extensionButton.setAttribute("aria-describedby", extensionNote.id);
-  const connectButton = button(strings.connect, "tentacle-login-connect");
-  const connectNote = noteElement("tentacle-login-connect-note", strings.connectNote);
-  connectButton.setAttribute("aria-describedby", connectNote.id);
-  const pubkeyButton = button(strings.pubkey, "tentacle-login-pubkey");
-  const pubkeyNote = noteElement("tentacle-login-pubkey-note", strings.pubkeyNote);
-  pubkeyButton.setAttribute("aria-describedby", pubkeyNote.id);
-  const nosskeyButton = button(strings.nosskey, "tentacle-login-nosskey");
-  const nosskeyNote = noteElement("tentacle-login-nosskey-note", strings.nosskeyNote);
-  nosskeyButton.setAttribute("aria-describedby", nosskeyNote.id);
+  const pubkeyButton = methodButton(
+    loginPubkeyIcon,
+    "with Pubkey",
+    "tentacle-login-pubkey",
+    strings.pubkey,
+    strings.pubkeyNote,
+  );
+  const extensionButton = methodButton(
+    loginExtensionIcon,
+    "Extension",
+    "tentacle-login-extension",
+    strings.extension,
+    strings.extensionNote,
+  );
+  const connectButton = methodButton(
+    loginConnectIcon,
+    "Connect",
+    "tentacle-login-connect",
+    strings.connect,
+    strings.connectNote,
+  );
+  const nosskeyButton = methodButton(
+    loginNosskeyIcon,
+    "Nosskey",
+    "tentacle-login-nosskey",
+    strings.nosskey,
+    strings.nosskeyNote,
+  );
   allButtons.push(extensionButton, connectButton, pubkeyButton, nosskeyButton);
 
   extensionButton.addEventListener("click", () => {
@@ -479,9 +526,33 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
 
   const startConnect = () => {
     const attempt = (view.attempt += 1);
-    const connect = startNostrConnect(showAuthLink(attempt));
+    const started = ((): { connect: NostrConnectLogin; qr: SVGSVGElement } | null => {
+      try {
+        const connect = startNostrConnect(showAuthLink(attempt));
+        try {
+          return { connect, qr: qrSvg(connect.uri, strings.qrLabel) };
+        } catch {
+          connect.cancel();
+          return null;
+        }
+      } catch {
+        return null;
+      }
+    })();
+    if (!started) {
+      view.connect = null;
+      qrBox.replaceChildren();
+      qrBox.hidden = true;
+      copyButton.parentElement?.setAttribute("hidden", "");
+      status.textContent = strings.failed;
+      retryButton.parentElement?.removeAttribute("hidden");
+      return;
+    }
+    const { connect, qr } = started;
     view.connect = connect;
-    qrBox.replaceChildren(qrSvg(connect.uri, strings.qrLabel));
+    qrBox.replaceChildren(qr);
+    qrBox.hidden = false;
+    copyButton.parentElement?.removeAttribute("hidden");
     status.textContent = strings.waiting;
     retryButton.parentElement?.setAttribute("hidden", "");
     void connect.promise
@@ -489,7 +560,10 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
       .catch((error: unknown) => {
         if (view.closed || attempt !== view.attempt) return;
         status.textContent = errorText(strings, error, strings.failed);
+        view.connect = null;
         qrBox.replaceChildren();
+        qrBox.hidden = true;
+        copyButton.parentElement?.setAttribute("hidden", "");
         retryButton.parentElement?.removeAttribute("hidden");
       });
   };
@@ -612,10 +686,10 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   });
 
   screens.choices.append(
-    choiceGroup(extensionButton, extensionNote),
-    choiceGroup(connectButton, connectNote),
-    choiceGroup(pubkeyButton, pubkeyNote),
-    ...(deps.showNosskey ? [choiceGroup(nosskeyButton, nosskeyNote)] : []),
+    pubkeyButton.parentElement as HTMLElement,
+    extensionButton.parentElement as HTMLElement,
+    connectButton.parentElement as HTMLElement,
+    ...(deps.showNosskey ? [nosskeyButton.parentElement as HTMLElement] : []),
   );
   const connectGuide = document.createElement("p");
   connectGuide.className = "tentacle-login-note";
