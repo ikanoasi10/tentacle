@@ -25,11 +25,10 @@ import { nosskeyErrorKind } from "./nosskey";
 const STRINGS = {
   ja: {
     title: "ログイン",
-    description: "ログイン方法を選んでください。",
     cancel: "閉じる",
     back: "戻る",
     extension: "拡張機能でログイン",
-    extensionChoice: "拡張機能",
+    extensionChoice: "ブラウザ拡張",
     extensionNote: "ブラウザ拡張機能を使います",
     connect: "Connectでログイン",
     connectChoice: "Connect",
@@ -44,9 +43,9 @@ const STRINGS = {
     copied: "コピーしました",
     bunkerLabel: "bunker URL",
     bunkerAction: "接続する",
-    pubkeyNote: "npubやnprofile、公開鍵を直接入力します",
-    pubkeyLabel: "公開鍵",
+    pubkeyLabel: "ユーザーの公開鍵",
     pubkeyAction: "ログインする",
+    checking: "確認しています",
     authLink: "署名アプリで承認する",
     qrLabel: "Connect接続用QRコード",
     retry: "もう一度試す",
@@ -67,11 +66,10 @@ const STRINGS = {
   },
   en: {
     title: "Login",
-    description: "Choose how to log in.",
     cancel: "Close",
     back: "Back",
     extension: "Log in with an extension",
-    extensionChoice: "Extension",
+    extensionChoice: "Browser extension",
     extensionNote: "Use a browser extension",
     connect: "Log in with Connect",
     connectChoice: "Connect",
@@ -86,9 +84,9 @@ const STRINGS = {
     copied: "Copied",
     bunkerLabel: "bunker URL",
     bunkerAction: "Connect",
-    pubkeyNote: "Enter an npub, nprofile, or public key directly",
-    pubkeyLabel: "Public key",
+    pubkeyLabel: "User's public key",
     pubkeyAction: "Log in",
+    checking: "Checking",
     authLink: "Approve in your signer app",
     qrLabel: "QR code for Connect",
     retry: "Try again",
@@ -172,7 +170,6 @@ function ensureStyle(): void {
 .tentacle-login-card { position:fixed; z-index:9999; left:50%; top:50%; translate:-50% -50%; margin:0; width:min(360px,calc(100vw - max(32px,env(safe-area-inset-left) + env(safe-area-inset-right)))); max-height:calc(100dvh - max(32px,env(safe-area-inset-top) + env(safe-area-inset-bottom))); overflow:auto; box-sizing:border-box; display:flex; flex-direction:column; gap:18px; padding:20px; border:1px solid var(--t-border,#26314a); border-radius:16px; background:var(--t-panel-bg,#0b101d); box-shadow:0 18px 48px var(--t-shadow,rgba(0,0,0,.5)); color:var(--t-text,#e6edf3); font-family:system-ui,-apple-system,"Hiragino Sans",sans-serif; }
 .tentacle-login-intro { display:flex; flex-direction:column; gap:6px; }
 .tentacle-login-header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.tentacle-login-description { margin:0; color:var(--t-text,#e6edf3); font-size:13px; line-height:1.5; }
 .tentacle-login-title { margin:0; font-size:17px; font-weight:650; }
 .tentacle-login-close { flex:none; width:40px; height:40px; margin-right:-10px; padding:0; border:0; border-radius:50%; background:transparent; color:var(--t-accent-text,#a9c6f5); font:inherit; font-size:20px; line-height:1; cursor:pointer; }
 .tentacle-login-close:disabled { opacity:.4; cursor:default; }
@@ -361,12 +358,9 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   closePart.appendChild(closeWrap);
   header.append(title, closePart);
 
-  const description = document.createElement("ui-dialog-description");
-  description.className = "tentacle-login-description";
-  description.textContent = strings.description;
   const intro = document.createElement("div");
   intro.className = "tentacle-login-intro";
-  intro.append(header, description);
+  intro.append(header);
 
   const status = document.createElement("p");
   status.className = "tentacle-login-status";
@@ -448,7 +442,6 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
       screen.hidden = key !== name;
     });
     title.textContent = name === "connect" ? strings.connectTitle : strings.title;
-    description.hidden = name !== "choices";
   };
   const backButton = (className: string) => {
     const wrap = document.createElement("ui-button");
@@ -621,36 +614,41 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   const pubkeyInputWrap = document.createElement("ui-input");
   const pubkeyInput = document.createElement("input");
   pubkeyInput.className = "tentacle-login-pubkey-input";
-  pubkeyInput.placeholder = "npub1...";
+  pubkeyInput.placeholder = "npub or name@domain";
   pubkeyInput.autocomplete = "off";
   pubkeyInput.setAttribute("aria-label", strings.pubkeyLabel);
   pubkeyInputWrap.appendChild(pubkeyInput);
   lockInputs.push(pubkeyInput);
-  const pubkeyAction = button(strings.pubkeyAction, "tentacle-login-pubkey-action");
+  const pubkeyAction = button("→", "tentacle-login-pubkey-action");
+  pubkeyAction.setAttribute("aria-label", strings.pubkeyAction);
   const pubkeyGroup = document.createElement("ui-input-group");
   pubkeyGroup.className = "tentacle-login-pubkey-group";
   pubkeyGroup.append(pubkeyInputWrap, pubkeyAction.parentElement as HTMLElement);
-  const pubkeyNote = document.createElement("ui-field-description");
-  pubkeyNote.className = "tentacle-login-note";
-  pubkeyNote.textContent = strings.pubkeyNote;
-  pubkeyField.append(pubkeyLabel, pubkeyGroup, pubkeyNote);
+  pubkeyField.append(pubkeyLabel, pubkeyGroup);
   allButtons.push(pubkeyAction);
   const submitPubkey = () => {
     if (view.pending) return;
     const value = pubkeyInput.value.trim();
-    if (/^nsec1/i.test(value) || /^ncryptsec1/i.test(value)) {
+    if (!value.includes("@") && (/^nsec1/i.test(value) || /^ncryptsec1/i.test(value))) {
       status.textContent = strings.secretKey;
       pubkeyInput.setAttribute("aria-invalid", "true");
       pubkeyInput.focus();
       return;
     }
-    try {
-      succeed(view.attempt, loginWithPubkeyInput(value));
-    } catch (error) {
-      status.textContent = errorText(strings, error, strings.invalid);
-      pubkeyInput.setAttribute("aria-invalid", "true");
-      pubkeyInput.focus();
-    }
+    const attempt = (view.attempt += 1);
+    setPending(true);
+    pubkeyInput.setAttribute("aria-busy", "true");
+    status.textContent = strings.checking;
+    void loginWithPubkeyInput(value)
+      .then((pubkey) => succeed(attempt, pubkey))
+      .catch((error: unknown) => {
+        if (view.closed || attempt !== view.attempt) return;
+        setPending(false);
+        pubkeyInput.removeAttribute("aria-busy");
+        status.textContent = errorText(strings, error, strings.invalid);
+        pubkeyInput.setAttribute("aria-invalid", "true");
+        pubkeyInput.focus();
+      });
   };
   pubkeyAction.addEventListener("click", submitPubkey);
   pubkeyInput.addEventListener("input", () => pubkeyInput.removeAttribute("aria-invalid"));

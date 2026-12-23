@@ -53,12 +53,56 @@ describe("login boundary", () => {
     await expect(loginWithExtension()).rejects.toMatchObject({ kind: "unavailable" });
   });
 
-  it("accepts npub input and refuses other input", () => {
+  it("accepts npub input and refuses other input", async () => {
     const pk = "b".repeat(64);
-    expect(loginWithPubkeyInput(npubEncode(pk))).toBe(pk);
-    expect(() => loginWithPubkeyInput("nsec1qqqq")).toThrowError(
-      expect.objectContaining({ kind: "invalid" }),
+    await expect(loginWithPubkeyInput(npubEncode(pk))).resolves.toBe(pk);
+    await expect(loginWithPubkeyInput("nsec1qqqq")).rejects.toMatchObject({ kind: "invalid" });
+  });
+
+  it("resolves name@domain through NIP-05", async () => {
+    const pk = "b".repeat(64);
+    const fetchMock = vi.fn(async () => ({
+      status: 200,
+      json: async () => ({ names: { alice: pk } }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await expect(loginWithPubkeyInput("Alice@Example.com")).resolves.toBe(pk);
+      expect(fetchMock).toHaveBeenCalledWith(
+        "https://example.com/.well-known/nostr.json?name=alice",
+        expect.objectContaining({ headers: { Accept: "application/json" }, redirect: "manual" }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("refuses name@domain that NIP-05 cannot resolve", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ status: 200, json: async () => ({ names: {} }) })),
     );
+    try {
+      await expect(loginWithPubkeyInput("alice@example.com")).rejects.toMatchObject({
+        kind: "invalid",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("reports NIP-05 communication failure separately", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ status: 302, json: async () => ({}) })),
+    );
+    try {
+      await expect(loginWithPubkeyInput("alice@example.com")).rejects.toMatchObject({
+        kind: "failed",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("connects to a bunker, reads the public key, and logs out", async () => {

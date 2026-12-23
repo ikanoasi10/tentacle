@@ -1,5 +1,6 @@
 import { BunkerSigner, createNostrConnectURI, parseBunkerInput } from "nostr-tools/nip46";
 import { generateSecretKey, getPublicKey } from "nostr-tools/pure";
+import { NIP05_TIMEOUT_MS } from "../constants";
 import { scheduleTimeout } from "../core/schedule";
 import { parsePubkey } from "../core/text";
 
@@ -39,8 +40,37 @@ export async function loginWithExtension(): Promise<string> {
   }
 }
 
-export function loginWithPubkeyInput(value: string): string {
-  const pubkey = parsePubkey(value);
+const NIP05_RE = /^([a-z0-9-_.]+)@((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})$/;
+
+async function pubkeyFromNip05(value: string): Promise<string | null> {
+  const match = NIP05_RE.exec(value.trim().toLowerCase());
+  if (!match) return null;
+  const [, name, domain] = match;
+  try {
+    const res = await fetch(
+      `https://${domain}/.well-known/nostr.json?name=${encodeURIComponent(name)}`,
+      {
+        headers: { Accept: "application/json" },
+        redirect: "manual",
+        signal: AbortSignal.timeout(NIP05_TIMEOUT_MS),
+      },
+    );
+    if (res.status !== 200) throw new LoginError("failed");
+    const doc = (await res.json().catch(() => null)) as {
+      names?: Record<string, unknown>;
+    } | null;
+    const pubkey = doc?.names?.[name];
+    return typeof pubkey === "string" && /^[0-9a-f]{64}$/i.test(pubkey)
+      ? pubkey.toLowerCase()
+      : null;
+  } catch (error) {
+    if (error instanceof LoginError) throw error;
+    throw new LoginError(loginErrorKind(error) === "timeout" ? "timeout" : "failed");
+  }
+}
+
+export async function loginWithPubkeyInput(value: string): Promise<string> {
+  const pubkey = parsePubkey(value) ?? (await pubkeyFromNip05(value));
   if (!pubkey) throw new LoginError("invalid");
   return pubkey;
 }
