@@ -1,6 +1,7 @@
 import { t } from "../../core/i18n";
 import { type RelayStatus } from "../../core/pool";
 import { easyAddIcon, leafIcon } from "../../assets/icons";
+import { withTooltip } from "../../ui/tooltip.view";
 
 export function panelContentHtml(): string {
   return `<div class="chips"></div>
@@ -33,11 +34,12 @@ export function createChip(
   const removeLabel = `${t().removeRelay}: ${url.replace("wss://", "")}`;
   const removeBtn = chip.querySelector("button") as HTMLButtonElement;
   removeBtn.setAttribute("aria-label", removeLabel);
-  removeBtn.title = removeLabel;
+  const removeWrap = chip.querySelector("ui-button") as HTMLElement;
+  chip.appendChild(withTooltip(removeWrap, removeLabel, "bottom"));
   chip.dataset.url = url;
   chip.classList.toggle("down", status === "closed" || status === "error");
   (chip.querySelector("[data-dot]") as HTMLElement).className = `dot ${status}`;
-  return { el: chip, removeButton: chip.querySelector("ui-button") as HTMLElement };
+  return { el: chip, removeButton: removeWrap };
 }
 
 export function createAddBox(): {

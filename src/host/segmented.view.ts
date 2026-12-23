@@ -1,5 +1,6 @@
 import { iconElement } from "../assets/icons";
 import { t, type Strings } from "../core/i18n";
+import { withTooltip } from "../ui/tooltip.view";
 
 export function createSegmented(
   label: string,
@@ -12,8 +13,10 @@ export function createSegmented(
     const item = document.createElement("ui-segmented-control-item");
     item.setAttribute("value", value);
     item.setAttribute("aria-label", itemLabel);
-    item.title = itemLabel;
-    item.appendChild(iconElement(d, 15));
+    const icon = document.createElement("span");
+    icon.setAttribute("aria-label", itemLabel);
+    icon.appendChild(iconElement(d, 15));
+    item.appendChild(withTooltip(icon, itemLabel, "bottom"));
     seg.appendChild(item);
   });
   return seg as unknown as HTMLElement;

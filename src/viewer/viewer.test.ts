@@ -1197,7 +1197,9 @@ describe("icon accessibility states", () => {
     const root = el.shadowRoot as ShadowRoot;
     const btn = root.querySelector(".chip button") as HTMLButtonElement;
     expect(btn.getAttribute("aria-label")).toBe("リレーを削除: r0.example.com");
-    expect(btn.title).toBe("リレーを削除: r0.example.com");
+    expect(btn.hasAttribute("title")).toBe(false);
+    const tips = [...root.querySelectorAll("ui-tooltip-content")].map((t) => t.textContent);
+    expect(tips).toContain("リレーを削除: r0.example.com");
   });
 
   it("syncs aria-expanded on the relay popover button", async () => {
@@ -1259,6 +1261,27 @@ describe("icon button tooltips", () => {
       expect(btn.getAttribute("aria-label")).toBeTruthy();
       expect(btn.hasAttribute("title")).toBe(false);
     }
+  });
+
+  it("segmented items and color rows carry ui-tooltips and no title remains", async () => {
+    const { el } = await mount(1);
+    const root = el.shadowRoot!;
+    const tips = [...root.querySelectorAll("ui-tooltip-content")].map((t) => t.textContent);
+    expect(tips).toEqual(
+      expect.arrayContaining([
+        "パブリック",
+        "フォロー",
+        "急上昇",
+        "ライト",
+        "ダーク",
+        "デフォルト",
+        "カスタム",
+        "アクセント",
+        "カード",
+        "背景",
+      ]),
+    );
+    expect(root.querySelector("[title]")).toBeNull();
   });
 
   it("tips stay hidden even when another rule sets display on them", async () => {

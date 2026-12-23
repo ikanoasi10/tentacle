@@ -20,13 +20,16 @@ tentacle-viewer { position:absolute; inset:0; display:block; background:transpar
     border:var(--bw-1) solid var(--t-border); border-radius:var(--r-pill); padding:var(--sp-2);
     --ui-border:var(--t-border); --ui-muted:var(--t-input-bg); --ui-muted-foreground:var(--t-muted);
     --ui-foreground:var(--t-text); --ui-background:var(--t-card-bg); --ui-input:var(--t-border);
-    --ui-radius:var(--r-pill); --ui-font-size:var(--fs-13); }
-  ui-segmented-control-item { padding:var(--sp-4) var(--sp-12); font-size:var(--fs-13); color:var(--t-muted);
+    --ui-radius:var(--r-pill); --ui-font-size:var(--fs-13);
+    ui-tooltip, ui-tooltip-trigger { display:flex; }
+    ui-tooltip-trigger { padding:var(--sp-4) var(--sp-12); } }
+  ui-segmented-control-item { font-size:var(--fs-13); color:var(--t-muted);
     border-radius:var(--r-pill); cursor:pointer; user-select:none; white-space:nowrap;
     svg { display:block; }
     &[data-checked], &[aria-checked="true"] { background:var(--t-accent-bg); color:var(--t-on-accent); } } }
 .customtheme { margin-top:var(--sp-8); display:grid; gap:var(--sp-6);
-  &[hidden] { display:none; } }
+  &[hidden] { display:none; }
+  ui-tooltip, ui-tooltip-trigger { display:block; } }
 .customrow { display:flex; align-items:center; justify-content:space-between; gap:var(--sp-12);
   font-size:var(--fs-13); color:var(--t-muted);
   span { display:flex; align-items:center; }
@@ -85,6 +88,7 @@ tentacle-viewer { position:absolute; inset:0; display:block; background:transpar
     &.open { background:var(--t-accent); }
     &.connecting { background:var(--t-faint); }
     &.error, &.closed { background:var(--t-dot-dead); } }
+  ui-tooltip-trigger { display:flex; }
   button { background:none; border:none; color:var(--t-chip-btn); cursor:pointer; font-size:var(--fs-13); padding:0; } }
 .addbox { display:inline-flex; align-items:center; flex-basis:100%;
   ui-input-group { display:inline-flex; }
