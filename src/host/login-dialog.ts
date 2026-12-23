@@ -29,12 +29,16 @@ const STRINGS = {
     cancel: "閉じる",
     back: "戻る",
     extension: "拡張機能でログイン",
+    extensionChoice: "拡張機能",
     extensionNote: "ブラウザ拡張機能を使います",
     connect: "Connectでログイン",
+    connectChoice: "Connect",
     connectNote: "署名アプリでQRコードを読み取るか、bunker URLを入力します",
     pubkey: "公開鍵を入力",
+    pubkeyChoice: "公開鍵",
     pubkeyNote: "npubやnprofile、公開鍵を直接入力します",
     nosskey: "Nosskeyでログイン",
+    nosskeyChoice: "Nosskey",
     nosskeyNote: "Nosskeyでパスキーを使ってログインします",
     connectTitle: "Connectでログイン",
     connectGuide: "署名アプリでQRコードを読み取ってください。",
@@ -70,12 +74,16 @@ const STRINGS = {
     cancel: "Close",
     back: "Back",
     extension: "Log in with an extension",
+    extensionChoice: "Extension",
     extensionNote: "Use a browser extension",
     connect: "Log in with Connect",
+    connectChoice: "Connect",
     connectNote: "Scan the QR code with a signer app, or enter a bunker URL",
     pubkey: "Enter a public key",
+    pubkeyChoice: "Public key",
     pubkeyNote: "Enter an npub, nprofile, or public key directly",
     nosskey: "Log in with Nosskey",
+    nosskeyChoice: "Nosskey",
     nosskeyNote: "Use a passkey with Nosskey to log in",
     connectTitle: "Log in with Connect",
     connectGuide: "Scan the QR code with your signer app.",
@@ -124,6 +132,7 @@ const THEME_TOKENS = [
   "--t-border-strong",
   "--t-btn-bg",
   "--t-btn-text",
+  "--t-toolbtn-bg",
   "--t-muted",
   "--t-accent",
 ] as const;
@@ -177,10 +186,10 @@ function ensureStyle(): void {
 .tentacle-login-screen[hidden] { display:none; }
 .tentacle-login-choices { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); align-items:start; gap:8px; }
 .tentacle-login-method button { min-width:0; width:100%; display:flex; flex-direction:column; align-items:center; gap:8px; padding:0; border:0; background:transparent; color:var(--t-text,#e6edf3); font:inherit; cursor:pointer; }
-.tentacle-login-method-icon { width:min(64px,100%); aspect-ratio:1; box-sizing:border-box; display:grid; place-items:center; border:1px solid var(--t-border-strong,#33507f); border-radius:50%; background:var(--t-btn-bg,#22345a); color:var(--t-btn-text,#dbe7fa); }
-.tentacle-login-method button:hover:not(:disabled) .tentacle-login-method-icon { background:color-mix(in srgb, var(--t-btn-bg,#22345a) 82%, black); }
+.tentacle-login-method-icon { width:min(56px,100%); aspect-ratio:1; box-sizing:border-box; display:grid; place-items:center; border:1px solid var(--t-border,#26314a); border-radius:50%; background:var(--t-toolbtn-bg,#0f1521); color:var(--t-accent-text,#a9c6f5); }
+.tentacle-login-method button:hover:not(:disabled) .tentacle-login-method-icon { border-color:var(--t-accent-text,#a9c6f5); }
 .tentacle-login-method button:disabled { opacity:.55; cursor:default; }
-.tentacle-login-method-label { width:calc(100% + 6px); margin-inline:-3px; font-size:11px; line-height:1.25; text-align:center; overflow-wrap:anywhere; }
+.tentacle-login-method-label { width:calc(100% + 6px); margin-inline:-3px; font-size:12px; line-height:1.25; text-align:center; overflow-wrap:anywhere; }
 .tentacle-login-sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .tentacle-login-action button { width:100%; min-height:44px; box-sizing:border-box; padding:11px 14px; line-height:1.4; border:1px solid var(--t-border-strong,#33507f); border-radius:10px; background:var(--t-btn-bg,#22345a); color:var(--t-btn-text,#dbe7fa); font:inherit; font-size:14px; cursor:pointer; }
 .tentacle-login-action button:hover:not(:disabled) { background:color-mix(in srgb, var(--t-btn-bg,#22345a) 82%, black); }
@@ -224,7 +233,7 @@ function methodButton(
   const el = document.createElement("button");
   el.type = "button";
   el.className = className;
-  el.setAttribute("aria-label", `${label} (${fullLabel})`);
+  el.setAttribute("aria-label", fullLabel);
   const noteEl = document.createElement("span");
   noteEl.id = `${className}-note`;
   noteEl.className = "tentacle-login-sr-only";
@@ -232,7 +241,7 @@ function methodButton(
   el.setAttribute("aria-describedby", noteEl.id);
   const circle = document.createElement("span");
   circle.className = "tentacle-login-method-icon";
-  circle.appendChild(iconElement(icon, 38));
+  circle.appendChild(iconElement(icon, 24));
   const text = document.createElement("span");
   text.className = "tentacle-login-method-label";
   text.textContent = label;
@@ -461,28 +470,28 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
 
   const pubkeyButton = methodButton(
     loginPubkeyIcon,
-    "with Pubkey",
+    strings.pubkeyChoice,
     "tentacle-login-pubkey",
     strings.pubkey,
     strings.pubkeyNote,
   );
   const extensionButton = methodButton(
     loginExtensionIcon,
-    "Extension",
+    strings.extensionChoice,
     "tentacle-login-extension",
     strings.extension,
     strings.extensionNote,
   );
   const connectButton = methodButton(
     loginConnectIcon,
-    "Connect",
+    strings.connectChoice,
     "tentacle-login-connect",
     strings.connect,
     strings.connectNote,
   );
   const nosskeyButton = methodButton(
     loginNosskeyIcon,
-    "Nosskey",
+    strings.nosskeyChoice,
     "tentacle-login-nosskey",
     strings.nosskey,
     strings.nosskeyNote,

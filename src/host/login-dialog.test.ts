@@ -85,10 +85,10 @@ describe("login dialog", () => {
         el.querySelector(".tentacle-login-method-icon svg") !== null,
       ]),
     ).toEqual([
-      ["with Pubkey", "with Pubkey (公開鍵を入力)", true],
-      ["Extension", "Extension (拡張機能でログイン)", true],
-      ["Connect", "Connect (Connectでログイン)", true],
-      ["Nosskey", "Nosskey (Nosskeyでログイン)", true],
+      ["公開鍵", "公開鍵を入力", true],
+      ["拡張機能", "拡張機能でログイン", true],
+      ["Connect", "Connectでログイン", true],
+      ["Nosskey", "Nosskeyでログイン", true],
     ]);
     expect(
       [...document.querySelectorAll(".tentacle-login-method button")].map(
@@ -134,6 +134,13 @@ describe("login dialog", () => {
         "round",
         false,
       ]),
+    );
+    expect(icons.map((el) => [el.getAttribute("width"), el.getAttribute("height")])).toEqual(
+      Array.from({ length: 4 }, () => ["24", "24"]),
+    );
+    const style = document.querySelector("style[data-tentacle-login-dialog]")?.textContent;
+    expect(style).toContain(
+      ".tentacle-login-method-icon { width:min(56px,100%); aspect-ratio:1; box-sizing:border-box; display:grid; place-items:center; border:1px solid var(--t-border,#26314a); border-radius:50%; background:var(--t-toolbtn-bg,#0f1521); color:var(--t-accent-text,#a9c6f5); }",
     );
     expect(document.body.textContent).not.toContain("nsec");
   });
@@ -334,6 +341,7 @@ describe("login dialog", () => {
       "--t-border-strong": "#8fa9b8",
       "--t-btn-bg": "#0d6fc4",
       "--t-btn-text": "#ffffff",
+      "--t-toolbtn-bg": "#e8eef0",
       "--t-muted": "#536471",
       "--t-accent": "#0d6fc4",
     };
@@ -369,10 +377,10 @@ describe("login dialog", () => {
     open();
     expect(button(".tentacle-login-extension").textContent).toBe("Extension");
     expect(button(".tentacle-login-connect").textContent).toBe("Connect");
-    expect(button(".tentacle-login-pubkey").textContent).toBe("with Pubkey");
+    expect(button(".tentacle-login-pubkey").textContent).toBe("Public key");
     expect(button(".tentacle-login-nosskey").textContent).toBe("Nosskey");
     expect(button(".tentacle-login-extension").getAttribute("aria-label")).toBe(
-      "Extension (Log in with an extension)",
+      "Log in with an extension",
     );
     expect(document.querySelector(".tentacle-login-description")?.textContent).toBe(
       "Choose how to log in.",
