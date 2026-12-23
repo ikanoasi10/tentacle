@@ -154,6 +154,7 @@ export class TentacleViewer extends HTMLElement {
   private bootDoneNotified = false;
   private relaysInternal = false;
   private hooks: ViewerHooks = {};
+  private lastCardsNevents: string[] | null = null;
   private appliedTokens: string[] = [];
   private mq: MediaQueryList | null = null;
   private onMqChange = () => this.resolveTheme();
@@ -352,9 +353,13 @@ export class TentacleViewer extends HTMLElement {
 
   private emitCardsChanged() {
     this.updateEmpty();
+    const nevents = this.wired?.cardStage.displayedNevents() ?? [];
+    const last = this.lastCardsNevents;
+    if (last && last.length === nevents.length && last.every((n, i) => n === nevents[i])) return;
+    this.lastCardsNevents = [...nevents];
     this.dispatchEvent(
       new CustomEvent("tentacle-cards-change", {
-        detail: { count: this.wired?.cardStage.totalCount() ?? 0 },
+        detail: { nevents },
         bubbles: true,
         composed: true,
       }),
@@ -555,6 +560,7 @@ export class TentacleViewer extends HTMLElement {
   }
 
   private teardown(clearActive: boolean) {
+    this.lastCardsNevents = null;
     this.connectGeneration++;
     document.removeEventListener("pointerdown", this.onOutsidePointerDown);
     if (clearActive && activeViewer.current === this) activeViewer.current = null;

@@ -4,7 +4,7 @@ import { type Aggregator } from "../../core/aggregator";
 import { type ProfileStore } from "../../core/stores";
 import { EDGE_DRAW_MS, PACKET_MS } from "../../constants";
 import { type ShowItem } from "../../types";
-import { noteEncode } from "nostr-tools/nip19";
+import { decode, noteEncode } from "nostr-tools/nip19";
 
 import { CardStage } from "./cards";
 import { imageBlock } from "../image-block";
@@ -1993,6 +1993,7 @@ describe("CardStage reactions", () => {
     } as unknown as ProfileStore;
     const aggregator = { drain: () => {} } as unknown as Aggregator;
     const clicks: unknown[] = [];
+    let changes = 0;
     const stage_ = new CardStage({
       root,
       stage,
@@ -2004,7 +2005,7 @@ describe("CardStage reactions", () => {
       nodeCenter: () => ({ x: 100, y: 100 }),
       markDeliveredBy: () => {},
       pulseNode: () => {},
-      onCardsChanged: () => {},
+      onCardsChanged: () => changes++,
       onCardClick: (detail) => clicks.push(detail),
       dataSaver: () => dataSaver,
     });
@@ -2039,6 +2040,7 @@ describe("CardStage reactions", () => {
       reaction,
       particles,
       clicks,
+      changes: () => changes,
       restore: () => {
         HTMLElement.prototype.getBoundingClientRect = origRect;
       },
@@ -2186,6 +2188,45 @@ describe("CardStage reactions", () => {
       expect(exiting.clicks).toHaveLength(0);
     } finally {
       exiting.restore();
+    }
+  });
+
+  it("lists displayed nevents including content-warning, excluding splatted and exiting", async () => {
+    const { root, stage_, show, changes, restore } = setup();
+    try {
+      const cwId = "a".repeat(64);
+      const plainId = "c".repeat(64);
+      show(cwId, [["content-warning", "spoiler"]]);
+      show(plainId);
+      await sleep(100);
+      const ids = () =>
+        stage_.displayedNevents().map((nevent) => (decode(nevent).data as { id: string }).id);
+      expect(ids()).toEqual([cwId, plainId]);
+      expect(changes()).toBe(2);
+      stage_.extraCopy(plainId, "wss://other.example.com");
+      expect(changes()).toBe(3);
+      const plain = stage_
+        .displayedNevents()
+        .map((nevent) => decode(nevent).data as { id: string; relays?: string[] })
+        .find((data) => data.id === plainId);
+      expect(plain?.relays).toEqual(["wss://relay.example.com", "wss://other.example.com"]);
+      stage_.removeRelay("wss://relay.example.com");
+      expect(changes()).toBe(4);
+      expect(stage_.totalCount()).toBe(2);
+      expect(root.querySelector(".card.leaving")).not.toBeNull();
+      expect(ids()).toEqual([plainId]);
+      const afterRemove = stage_
+        .displayedNevents()
+        .map((nevent) => decode(nevent).data as { id: string; relays?: string[] })
+        .find((data) => data.id === plainId);
+      expect(afterRemove?.relays).toEqual(["wss://other.example.com"]);
+      stage_.splat(plainId, "b".repeat(64));
+      expect(changes()).toBe(5);
+      expect(ids()).toEqual([]);
+      stage_.extraCopy(plainId, "wss://third.example.com");
+      expect(changes()).toBe(5);
+    } finally {
+      restore();
     }
   });
 

@@ -39,7 +39,7 @@ Events bubble to `document`. Relay URLs in `detail` are normalized:
 
 - `tentacle-relay-status` — `detail.url`, `detail.status` (`connecting` / `open` / `closed` / `error`).
 - `tentacle-relay-move` — drag ended; `detail.positions` holds every node position as `{ [url]: { x, y } }`, as fractions of the stage size.
-- `tentacle-cards-change` — `detail.count` is the number of cards.
+- `tentacle-cards-change` — `detail.nevents` holds the nevents of the cards shown, including content-warning cards and excluding splatted or leaving ones.
 - `tentacle-card-click` — a card was pressed; `detail.nevent` and `detail.event` without its signature.
 
 ### Method

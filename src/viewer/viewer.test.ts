@@ -1304,7 +1304,7 @@ describe("removal during the initial events", () => {
     el.setAttribute("relays", "wss://r0.example.com");
     const counts: number[] = [];
     el.addEventListener("tentacle-cards-change", (e) =>
-      counts.push((e as CustomEvent<{ count: number }>).detail.count),
+      counts.push((e as CustomEvent<{ nevents: string[] }>).detail.nevents.length),
     );
     const onReady = vi.fn();
     viewerInternal(el as unknown as TentacleViewer)?.setHooks({ onReady });
@@ -1353,7 +1353,7 @@ describe("removal during the initial events", () => {
     el.setAttribute("relays", "wss://r0.example.com");
     const counts: number[] = [];
     el.addEventListener("tentacle-cards-change", (e) =>
-      counts.push((e as CustomEvent<{ count: number }>).detail.count),
+      counts.push((e as CustomEvent<{ nevents: string[] }>).detail.nevents.length),
     );
     const onReady = vi.fn();
     viewerInternal(el as unknown as TentacleViewer)?.setHooks({ onReady });
@@ -1396,7 +1396,7 @@ describe("removal during the initial events", () => {
     const el = await mountViewer({ relays: "wss://r0.example.com" });
     const counts: number[] = [];
     el.addEventListener("tentacle-cards-change", (e) =>
-      counts.push((e as CustomEvent<{ count: number }>).detail.count),
+      counts.push((e as CustomEvent<{ nevents: string[] }>).detail.nevents.length),
     );
     el.addEventListener("tentacle-relay-status", () => el.remove(), { once: true });
     el.setAttribute("relays", "wss://r1.example.com");
@@ -1417,7 +1417,7 @@ describe("removal during the initial events", () => {
     const el = await mountViewer({ relays: "wss://r0.example.com" });
     const counts: number[] = [];
     el.addEventListener("tentacle-cards-change", (e) =>
-      counts.push((e as CustomEvent<{ count: number }>).detail.count),
+      counts.push((e as CustomEvent<{ nevents: string[] }>).detail.nevents.length),
     );
     const onReady = vi.fn();
     viewerInternal(el as unknown as TentacleViewer)?.setHooks({ onReady });
@@ -3053,11 +3053,11 @@ describe("TentacleViewer key modes and events", () => {
     const moves: unknown[] = [];
     const eggs: unknown[] = [];
     const documentStatuses: unknown[] = [];
-    const documentCounts: number[] = [];
+    const documentCounts: string[][] = [];
     const documentMoves: unknown[] = [];
     const onDocumentStatus = (e: Event) => documentStatuses.push((e as CustomEvent).detail);
     const onDocumentCards = (e: Event) =>
-      documentCounts.push((e as CustomEvent<{ count: number }>).detail.count);
+      documentCounts.push((e as CustomEvent<{ nevents: string[] }>).detail.nevents);
     const onDocumentMove = (e: Event) => documentMoves.push((e as CustomEvent).detail);
     document.addEventListener("tentacle-relay-status", onDocumentStatus);
     document.addEventListener("tentacle-cards-change", onDocumentCards);
@@ -3066,7 +3066,7 @@ describe("TentacleViewer key modes and events", () => {
       statuses.push((e as CustomEvent).detail),
     );
     viewer.addEventListener("tentacle-cards-change", (e) =>
-      counts.push((e as CustomEvent<{ count: number }>).detail.count),
+      counts.push((e as CustomEvent<{ nevents: string[] }>).detail.nevents.length),
     );
     viewer.addEventListener("tentacle-relay-move", (e) => moves.push((e as CustomEvent).detail));
     for (const name of [
@@ -3076,9 +3076,16 @@ describe("TentacleViewer key modes and events", () => {
       "tentacle-busy-change",
     ])
       viewer.addEventListener(name, (e) => eggs.push((e as CustomEvent).detail));
-    sockets[0].push(["EVENT", "tentacle-main", signed(author, 1, "event card")]);
+    const ev = signed(author, 1, "event card");
+    sockets[0].push(["EVENT", "tentacle-main", ev]);
     await waitFor(() => cards(el).length === 1);
     expect(counts).toContain(1);
+    const shown = documentCounts.find((nevents) => nevents.length === 1);
+    expect(shown).toHaveLength(1);
+    expect(decode(shown![0])).toEqual({
+      type: "nevent",
+      data: { id: ev.id, relays: ["wss://r0.example.com"], author: author.pk, kind: 1 },
+    });
     const node = el.shadowRoot?.querySelector(".node") as HTMLElement;
     node.dispatchEvent(
       new PointerEvent("pointerdown", { pointerId: 1, clientX: 0, clientY: 0, bubbles: true }),
@@ -3099,7 +3106,13 @@ describe("TentacleViewer key modes and events", () => {
     removeRelayViaPanel(el, "wss://r0.example.com");
     expect(statuses).toContainEqual({ url: "wss://r0.example.com", status: "closed" });
     expect(documentStatuses).toContainEqual({ url: "wss://r0.example.com", status: "closed" });
-    expect(documentCounts).toContain(1);
+    expect(documentCounts.some((nevents) => nevents.length === 1)).toBe(true);
+    expect(
+      documentCounts.every(
+        (nevents, i) =>
+          i === 0 || JSON.stringify(nevents) !== JSON.stringify(documentCounts[i - 1]),
+      ),
+    ).toBe(true);
     expect(documentMoves).toEqual(moves);
     document.removeEventListener("tentacle-relay-status", onDocumentStatus);
     document.removeEventListener("tentacle-cards-change", onDocumentCards);

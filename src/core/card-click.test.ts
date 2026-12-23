@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decode } from "nostr-tools/nip19";
-import { cardClickDetail } from "./card-click";
+import { cardClickDetail, cardNevent } from "./card-click";
 import { type EventBody } from "../types";
 
 const event: EventBody = {
@@ -42,6 +42,14 @@ describe("cardClickDetail", () => {
     expect(detail?.event.tags[0]).not.toBe(signed.tags[0]);
     detail!.event.tags[0][1] = "changed";
     expect(signed.tags[0][1]).toBe("tentacle");
+  });
+
+  it("encodes a bare nevent and returns null when it cannot be encoded", () => {
+    expect(decode(cardNevent(event, ["wss://relay.example.com/"])!)).toEqual({
+      type: "nevent",
+      data: { id: event.id, relays: ["wss://relay.example.com"], author: event.pubkey, kind: 1 },
+    });
+    expect(cardNevent({ ...event, id: "evt-1" }, [])).toBeNull();
   });
 
   it("returns null when the event cannot be encoded as a nevent", () => {
