@@ -15,11 +15,13 @@ export function panelContentHtml(): string {
                 </div>
               </div>
               <div class="saverbox">
-                <div class="row saverrow">
-                  <span class="saverlabel">${leafIcon}${t().dataSaver}</span>
-                  <ui-switch class="saverbtn"><ui-switch-thumb class="knob"></ui-switch-thumb></ui-switch>
-                </div>
-                <div class="note savernote">${t().dataSaverNote}</div>
+                <ui-field>
+                  <div class="row saverrow">
+                    <ui-field-label class="saverlabel">${leafIcon}${t().dataSaver}</ui-field-label>
+                    <ui-switch class="saverbtn"><ui-switch-thumb class="knob"></ui-switch-thumb></ui-switch>
+                  </div>
+                  <ui-field-description class="note savernote">${t().dataSaverNote}</ui-field-description>
+                </ui-field>
               </div>`;
 }
 
@@ -49,7 +51,7 @@ export function createAddBox(): {
 } {
   const add = document.createElement("span");
   add.className = "addbox";
-  add.innerHTML = `<ui-input-group><ui-input><input placeholder="wss://relay.example.com" /></ui-input><ui-button><button aria-label="${t().addRelay}">＋</button></ui-button></ui-input-group>`;
+  add.innerHTML = `<ui-input-group><ui-input><input placeholder="wss://relay.example.com" aria-label="${t().addRelay}" /></ui-input><ui-button><button aria-label="${t().addRelay}">＋</button></ui-button></ui-input-group>`;
   return {
     el: add,
     input: add.querySelector("input") as HTMLInputElement,
