@@ -223,7 +223,7 @@ describe("official page login choices", () => {
     for (const selector of [
       ".tentacle-login-extension",
       ".tentacle-login-connect",
-      ".tentacle-login-pubkey",
+      ".tentacle-login-pubkey-input",
       ".tentacle-login-nosskey",
     ])
       expect(document.querySelector(selector)).not.toBeNull();

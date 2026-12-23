@@ -2,6 +2,7 @@ import "@ui-sdk/web/button";
 import "@ui-sdk/web/dialog";
 import "@ui-sdk/web/field";
 import "@ui-sdk/web/input";
+import "@ui-sdk/web/separator";
 import type { UiDialogElement } from "@ui-sdk/web/dialog";
 import qrcode from "qrcode-generator";
 import {
@@ -9,7 +10,6 @@ import {
   loginConnectIcon,
   loginExtensionIcon,
   loginNosskeyIcon,
-  loginPubkeyIcon,
 } from "../assets/icons";
 import { locale } from "../core/i18n";
 import {
@@ -34,9 +34,6 @@ const STRINGS = {
     connect: "Connectでログイン",
     connectChoice: "Connect",
     connectNote: "署名アプリでQRコードを読み取るか、bunker URLを入力します",
-    pubkey: "公開鍵を入力",
-    pubkeyChoice: "公開鍵",
-    pubkeyNote: "npubやnprofile、公開鍵を直接入力します",
     nosskey: "Nosskeyでログイン",
     nosskeyChoice: "Nosskey",
     nosskeyNote: "Nosskeyでパスキーを使ってログインします",
@@ -47,7 +44,7 @@ const STRINGS = {
     copied: "コピーしました",
     bunkerLabel: "bunker URL",
     bunkerAction: "接続する",
-    pubkeyTitle: "公開鍵を入力",
+    pubkeyNote: "npubやnprofile、公開鍵を直接入力します",
     pubkeyLabel: "公開鍵",
     pubkeyAction: "ログインする",
     authLink: "署名アプリで承認する",
@@ -79,9 +76,6 @@ const STRINGS = {
     connect: "Log in with Connect",
     connectChoice: "Connect",
     connectNote: "Scan the QR code with a signer app, or enter a bunker URL",
-    pubkey: "Enter a public key",
-    pubkeyChoice: "Public key",
-    pubkeyNote: "Enter an npub, nprofile, or public key directly",
     nosskey: "Log in with Nosskey",
     nosskeyChoice: "Nosskey",
     nosskeyNote: "Use a passkey with Nosskey to log in",
@@ -92,7 +86,7 @@ const STRINGS = {
     copied: "Copied",
     bunkerLabel: "bunker URL",
     bunkerAction: "Connect",
-    pubkeyTitle: "Enter a public key",
+    pubkeyNote: "Enter an npub, nprofile, or public key directly",
     pubkeyLabel: "Public key",
     pubkeyAction: "Log in",
     authLink: "Approve in your signer app",
@@ -184,7 +178,14 @@ function ensureStyle(): void {
 .tentacle-login-close:disabled { opacity:.4; cursor:default; }
 .tentacle-login-screen { display:flex; flex-direction:column; gap:14px; }
 .tentacle-login-screen[hidden] { display:none; }
-.tentacle-login-choices { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); align-items:start; gap:8px; }
+.tentacle-login-methods { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); align-items:start; gap:8px; }
+.tentacle-login-separator { display:block; height:1px; background:var(--t-border,#26314a); }
+.tentacle-login-pubkey-group { display:flex; align-items:stretch; }
+.tentacle-login-pubkey-group ui-input { flex:1; min-width:0; display:flex; }
+.tentacle-login-field .tentacle-login-pubkey-group input { border-radius:10px 0 0 10px; }
+.tentacle-login-pubkey-group .tentacle-login-action { display:flex; }
+.tentacle-login-pubkey-group .tentacle-login-action button { width:auto; white-space:nowrap; border-left:0; border-radius:0 10px 10px 0; }
+.tentacle-login-pubkey-group input:focus-visible { position:relative; z-index:1; }
 .tentacle-login-method button { min-width:0; width:100%; display:flex; flex-direction:column; align-items:center; gap:8px; padding:0; border:0; background:transparent; color:var(--t-text,#e6edf3); font:inherit; cursor:pointer; }
 .tentacle-login-method-icon { width:min(56px,100%); aspect-ratio:1; box-sizing:border-box; display:grid; place-items:center; border:1px solid var(--t-border,#26314a); border-radius:50%; background:var(--t-toolbtn-bg,#0f1521); color:var(--t-accent-text,#a9c6f5); }
 .tentacle-login-method button:hover:not(:disabled) .tentacle-login-method-icon { border-color:var(--t-accent-text,#a9c6f5); }
@@ -199,9 +200,9 @@ function ensureStyle(): void {
 .tentacle-login-status:empty { height:0; margin:0; padding-top:0; padding-bottom:0; border-width:0; overflow:hidden; }
 .tentacle-login-status a { color:var(--t-accent-text,#a9c6f5); }
 .tentacle-login-back { align-self:flex-start; padding:4px 2px; border:0; background:transparent; color:var(--t-accent-text,#a9c6f5); font:inherit; font-size:13px; cursor:pointer; }
-.tentacle-login-qr { align-self:center; width:min(220px,100%); aspect-ratio:1; padding:12px; box-sizing:border-box; border-radius:12px; background:#fff; }
+.tentacle-login-qr { align-self:center; width:min(220px,100%); aspect-ratio:1; box-sizing:border-box; overflow:hidden; border-radius:12px; background:#fff; }
 .tentacle-login-qr[hidden] { display:none; }
-.tentacle-login-qr svg { display:block; width:100%; height:100%; aspect-ratio:1; }
+.tentacle-login-qr svg { display:block; width:100%; height:auto; aspect-ratio:1; }
 .tentacle-login-field { display:flex; flex-direction:column; gap:6px; font-size:13px; }
 .tentacle-login-field input { width:100%; min-height:44px; box-sizing:border-box; padding:10px 12px; border:1px solid var(--t-border-strong,#33507f); border-radius:10px; background:var(--t-panel-bg,#0b101d); color:var(--t-text,#e6edf3); font:inherit; font-size:13px; }
 .tentacle-login-card:focus { outline:none; }
@@ -241,7 +242,7 @@ function methodButton(
   el.setAttribute("aria-describedby", noteEl.id);
   const circle = document.createElement("span");
   circle.className = "tentacle-login-method-icon";
-  circle.appendChild(iconElement(icon, 24));
+  circle.appendChild(iconElement(icon, 28));
   const text = document.createElement("span");
   text.className = "tentacle-login-method-label";
   text.textContent = label;
@@ -261,14 +262,16 @@ function qrSvg(uri: string, label: string): SVGSVGElement {
     ).join(""),
   ).join("");
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", `0 0 ${count} ${count}`);
+  svg.setAttribute("viewBox", `-4 -4 ${count + 8} ${count + 8}`);
   svg.setAttribute("width", "220");
   svg.setAttribute("height", "220");
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", label);
   const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-  rect.setAttribute("width", String(count));
-  rect.setAttribute("height", String(count));
+  rect.setAttribute("x", "-4");
+  rect.setAttribute("y", "-4");
+  rect.setAttribute("width", String(count + 8));
+  rect.setAttribute("height", String(count + 8));
   rect.setAttribute("fill", "#fff");
   const shape = document.createElementNS("http://www.w3.org/2000/svg", "path");
   shape.setAttribute("d", path);
@@ -377,6 +380,7 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   };
   const allButtons: HTMLButtonElement[] = [];
   const lockButtons: HTMLButtonElement[] = [closeButton];
+  const lockInputs: HTMLInputElement[] = [];
   const setPending = (pending: boolean, lock = false) => {
     view.pending = pending;
     if (pending && lock) dialog.setAttribute("dismissible", "false");
@@ -386,6 +390,9 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
     });
     lockButtons.forEach((el) => {
       el.disabled = pending && lock;
+    });
+    lockInputs.forEach((el) => {
+      el.disabled = pending;
     });
     if (pending && lock) card.focus();
   };
@@ -432,22 +439,15 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   const screens = {
     choices: document.createElement("div"),
     connect: document.createElement("div"),
-    pubkey: document.createElement("div"),
   };
   Object.values(screens).forEach((screen) => {
     screen.className = "tentacle-login-screen";
   });
-  screens.choices.classList.add("tentacle-login-choices");
   const show = (name: keyof typeof screens) => {
     Object.entries(screens).forEach(([key, screen]) => {
       screen.hidden = key !== name;
     });
-    title.textContent =
-      name === "connect"
-        ? strings.connectTitle
-        : name === "pubkey"
-          ? strings.pubkeyTitle
-          : strings.title;
+    title.textContent = name === "connect" ? strings.connectTitle : strings.title;
     description.hidden = name !== "choices";
   };
   const backButton = (className: string) => {
@@ -468,13 +468,6 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
     return wrap;
   };
 
-  const pubkeyButton = methodButton(
-    loginPubkeyIcon,
-    strings.pubkeyChoice,
-    "tentacle-login-pubkey",
-    strings.pubkey,
-    strings.pubkeyNote,
-  );
   const extensionButton = methodButton(
     loginExtensionIcon,
     strings.extensionChoice,
@@ -496,7 +489,7 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
     strings.nosskey,
     strings.nosskeyNote,
   );
-  allButtons.push(extensionButton, connectButton, pubkeyButton, nosskeyButton);
+  allButtons.push(extensionButton, connectButton, nosskeyButton);
 
   extensionButton.addEventListener("click", () => {
     if (view.pending) return;
@@ -529,6 +522,7 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   bunkerInput.autocomplete = "off";
   bunkerInput.setAttribute("aria-label", strings.bunkerLabel);
   bunkerInputWrap.appendChild(bunkerInput);
+  lockInputs.push(bunkerInput);
   bunkerField.append(bunkerLabel, bunkerInputWrap);
   const bunkerButton = button(strings.bunkerAction, "tentacle-login-bunker-action");
   allButtons.push(copyButton, retryButton, bunkerButton);
@@ -631,29 +625,35 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   pubkeyInput.autocomplete = "off";
   pubkeyInput.setAttribute("aria-label", strings.pubkeyLabel);
   pubkeyInputWrap.appendChild(pubkeyInput);
-  pubkeyField.append(pubkeyLabel, pubkeyInputWrap);
+  lockInputs.push(pubkeyInput);
   const pubkeyAction = button(strings.pubkeyAction, "tentacle-login-pubkey-action");
+  const pubkeyGroup = document.createElement("ui-input-group");
+  pubkeyGroup.className = "tentacle-login-pubkey-group";
+  pubkeyGroup.append(pubkeyInputWrap, pubkeyAction.parentElement as HTMLElement);
+  const pubkeyNote = document.createElement("ui-field-description");
+  pubkeyNote.className = "tentacle-login-note";
+  pubkeyNote.textContent = strings.pubkeyNote;
+  pubkeyField.append(pubkeyLabel, pubkeyGroup, pubkeyNote);
   allButtons.push(pubkeyAction);
-  pubkeyButton.addEventListener("click", () => {
-    if (view.pending) return;
-    status.textContent = "";
-    show("pubkey");
-    pubkeyInput.focus();
-  });
   const submitPubkey = () => {
     if (view.pending) return;
     const value = pubkeyInput.value.trim();
     if (/^nsec1/i.test(value) || /^ncryptsec1/i.test(value)) {
       status.textContent = strings.secretKey;
+      pubkeyInput.setAttribute("aria-invalid", "true");
+      pubkeyInput.focus();
       return;
     }
     try {
       succeed(view.attempt, loginWithPubkeyInput(value));
     } catch (error) {
       status.textContent = errorText(strings, error, strings.invalid);
+      pubkeyInput.setAttribute("aria-invalid", "true");
+      pubkeyInput.focus();
     }
   };
   pubkeyAction.addEventListener("click", submitPubkey);
+  pubkeyInput.addEventListener("input", () => pubkeyInput.removeAttribute("aria-invalid"));
   pubkeyInput.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.isComposing) submitPubkey();
   });
@@ -694,12 +694,16 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
       });
   });
 
-  screens.choices.append(
-    pubkeyButton.parentElement as HTMLElement,
+  const separator = document.createElement("ui-separator");
+  separator.className = "tentacle-login-separator";
+  const methods = document.createElement("div");
+  methods.className = "tentacle-login-methods";
+  methods.append(
     extensionButton.parentElement as HTMLElement,
     connectButton.parentElement as HTMLElement,
     ...(deps.showNosskey ? [nosskeyButton.parentElement as HTMLElement] : []),
   );
+  screens.choices.append(pubkeyField, separator, methods);
   const connectGuide = document.createElement("p");
   connectGuide.className = "tentacle-login-note";
   connectGuide.textContent = strings.connectGuide;
@@ -712,13 +716,8 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
     bunkerField,
     bunkerButton.parentElement as HTMLElement,
   );
-  screens.pubkey.append(
-    backButton("tentacle-login-pubkey-back"),
-    pubkeyField,
-    pubkeyAction.parentElement as HTMLElement,
-  );
   show("choices");
-  card.append(intro, screens.choices, screens.connect, screens.pubkey, status);
+  card.append(intro, screens.choices, screens.connect, status);
   dialog.append(backdrop, card);
   document.body.appendChild(dialog);
   dialog.open = true;

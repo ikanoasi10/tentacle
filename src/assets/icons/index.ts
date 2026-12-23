@@ -14,7 +14,6 @@ import leafIcon from "./leaf.svg?raw";
 import loginConnectIcon from "./login-connect.svg?raw";
 import loginExtensionIcon from "./login-extension.svg?raw";
 import loginNosskeyIcon from "./login-nosskey.svg?raw";
-import loginPubkeyIcon from "./login-pubkey.svg?raw";
 import monitorIcon from "./monitor.svg?raw";
 import moonIcon from "./moon.svg?raw";
 import paletteIcon from "./palette.svg?raw";
@@ -41,7 +40,6 @@ export {
   loginConnectIcon,
   loginExtensionIcon,
   loginNosskeyIcon,
-  loginPubkeyIcon,
   monitorIcon,
   moonIcon,
   paletteIcon,
