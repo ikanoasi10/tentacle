@@ -70,6 +70,7 @@ tentacle-viewer { position:absolute; inset:0; display:block; background:transpar
 .saverbox { flex-basis:100%; border-top:var(--bw-1) solid var(--t-border); padding-top:var(--sp-8);
   display:flex; flex-direction:column; gap:var(--sp-6);
   .note { font-size:var(--fs-11); color:var(--t-muted); } }
+.saverbox ui-field { display:contents; }
 .saverrow { display:flex; align-items:center; gap:var(--sp-8); }
 .saverlabel, .loginlabel { display:inline-flex; align-items:center; gap:var(--sp-6); font-size:var(--fs-13); color:var(--t-text);
   svg { color:var(--t-accent-text); } }

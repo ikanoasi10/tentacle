@@ -1200,6 +1200,26 @@ describe("icon accessibility states", () => {
     expect(btn.title).toBe("リレーを削除: r0.example.com");
   });
 
+  it("names the data saver switch and relay input", async () => {
+    const { el } = await mount(1);
+    const root = el.shadowRoot as ShadowRoot;
+    const saver = root.querySelector(".saverbtn") as HTMLElement & { checked?: boolean };
+    const labelId = saver.getAttribute("aria-labelledby");
+    expect(labelId).toBeTruthy();
+    expect(root.querySelector(`#${labelId}`)?.textContent).toContain("データセーバー");
+    const noteId = saver.getAttribute("aria-describedby");
+    expect(noteId).toBeTruthy();
+    expect(root.querySelector(`#${noteId}`)?.textContent).toContain(
+      "有効にすると、画像とリアクションを省略します",
+    );
+    const before = !!saver.checked;
+    (root.querySelector(".saverlabel") as HTMLElement).click();
+    await flush();
+    expect(!!saver.checked).toBe(!before);
+    const input = root.querySelector(".addbox input") as HTMLInputElement;
+    expect(input.getAttribute("aria-label")).toBe("リレーを追加");
+  });
+
   it("syncs aria-expanded on the relay popover button", async () => {
     const { el } = await mount(0);
     const root = el.shadowRoot as ShadowRoot;
