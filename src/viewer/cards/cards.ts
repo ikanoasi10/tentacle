@@ -29,7 +29,7 @@ import {
   STAGE_IN_FALLBACK_MS,
 } from "../../constants";
 import { type Aggregator } from "../../core/aggregator";
-import { cardClickDetail } from "../../core/card-click";
+import { cardClickDetail, cardNevent } from "../../core/card-click";
 import {
   extendDeadline,
   holdReaction,
@@ -156,6 +156,8 @@ export class CardStage {
   private focusCard: CardState | null = null;
   private rafLoop = 0;
   private generation = 0;
+  private notifyDepth = 0;
+  private notifyPending = false;
   private stageTimers = new Set<number>();
   private particles = new Set<HTMLElement>();
   private root: ShadowRoot;
@@ -219,10 +221,35 @@ export class CardStage {
     this.aggregator = deps.aggregator;
   }
 
+  private notifyCardsChanged() {
+    if (this.notifyDepth > 0) {
+      this.notifyPending = true;
+      return;
+    }
+    this.deps.onCardsChanged();
+  }
+
+  private batchCardsChanged(fn: () => void): boolean {
+    this.notifyDepth++;
+    try {
+      fn();
+    } finally {
+      this.notifyDepth--;
+    }
+    if (this.notifyDepth === 0 && this.notifyPending) {
+      this.notifyPending = false;
+      this.deps.onCardsChanged();
+      return true;
+    }
+    return false;
+  }
+
   retainAuthors(authors: Set<string> | null) {
     if (authors === null) return;
-    [...this.cards.values()].forEach((card) => {
-      if (!isExiting(card) && !authors.has(card.pubkey)) void this.exitCard(card);
+    this.batchCardsChanged(() => {
+      [...this.cards.values()].forEach((card) => {
+        if (!isExiting(card) && !authors.has(card.pubkey)) void this.exitCard(card);
+      });
     });
   }
 
@@ -236,6 +263,13 @@ export class CardStage {
 
   displayedIds(): string[] {
     return [...this.cards.values()].map((c) => c.id);
+  }
+
+  displayedNevents(): string[] {
+    return [...this.cards.values()]
+      .filter((card) => !card.splatted && !isExiting(card))
+      .map((card) => cardNevent(card.event, card.deliveredBy))
+      .filter((nevent): nevent is string => nevent !== null);
   }
 
   scheduleReactions(id: string, evs: EventBody[]) {
@@ -457,6 +491,7 @@ export class CardStage {
       if (this.focusCard === card) this.syncMarks();
       const f = footerSpan(card);
       if (f) f.textContent = foundText(card.deliveredBy);
+      if (!card.splatted) this.notifyCardsChanged();
     }
   }
 
@@ -467,15 +502,27 @@ export class CardStage {
     card.reactionTimers.forEach((timer) => cancelTimeout(timer));
     card.reactionTimers = [];
     const body = card.el.querySelector(".body") as HTMLElement | null;
-    if (!body) return;
+    if (!body) {
+      this.notifyCardsChanged();
+      return;
+    }
     const row = card.el.querySelector(".bodyrow");
     if (row) row.replaceWith(body);
     body.replaceChildren();
     body.classList.add("cw", "splat");
     body.append(createSplatIcon(), document.createTextNode(t().splattedByAuthor));
+    this.notifyCardsChanged();
   }
 
   removeRelay(url: string) {
+    const changed = [...this.cards.values()].some(
+      (card) => !card.splatted && !isExiting(card) && card.deliveredBy.has(url),
+    );
+    const notified = this.batchCardsChanged(() => this.removeRelayFromCards(url));
+    if (changed && !notified) this.notifyCardsChanged();
+  }
+
+  private removeRelayFromCards(url: string) {
     this.cards.forEach((card) => {
       this.dropDeclared(card, url);
       if (!card.deliveredBy.delete(url)) return;
@@ -565,7 +612,7 @@ export class CardStage {
       this.reactionBuffer.delete(card.id);
       this.scheduleReactions(card.id, held);
     }
-    this.deps.onCardsChanged();
+    this.notifyCardsChanged();
     this.armImageWait(card, imageWait);
     const prof = this.profiles.get(item.event.pubkey);
     if (prof) this.applyAuthor(card, prof.name, prof.picture);
@@ -847,7 +894,9 @@ export class CardStage {
 
   private async exitCard(card: CardState) {
     const generation = this.generation;
+    const wasDisplayed = !card.splatted && !isExiting(card);
     card.phase = "out";
+    if (wasDisplayed) this.notifyCardsChanged();
     const sleep = (ms: number) => new Promise<void>((r) => scheduleTimeout(() => r(), ms));
     card.el.classList.add("leaving");
     await sleep(EXIT_FADE_MS);
@@ -1005,7 +1054,7 @@ export class CardStage {
       this.focusCard = null;
       this.syncMarks();
     }
-    this.deps.onCardsChanged();
+    this.notifyCardsChanged();
     this.aggregator.drain();
   }
 
