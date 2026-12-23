@@ -103,6 +103,38 @@ describe("login dialog", () => {
     const icons = [...document.querySelectorAll(".tentacle-login-method-icon svg")];
     expect(new Set(icons.map((el) => el.innerHTML)).size).toBe(4);
     expect(icons.every((el) => el.getAttribute("aria-hidden") === "true")).toBe(true);
+    expect(
+      icons.map((el) => [
+        el.getAttribute("viewBox"),
+        el.hasAttribute("style") || el.hasAttribute("color"),
+        el.getAttribute("fill"),
+        el.getAttribute("stroke"),
+        el.getAttribute("stroke-width"),
+        el.getAttribute("stroke-linecap"),
+        el.getAttribute("stroke-linejoin"),
+        [...el.querySelectorAll("*")].some(
+          (child) =>
+            child.hasAttribute("fill") ||
+            child.hasAttribute("stroke") ||
+            child.hasAttribute("stroke-width") ||
+            child.hasAttribute("stroke-linecap") ||
+            child.hasAttribute("stroke-linejoin") ||
+            child.hasAttribute("style") ||
+            child.hasAttribute("color"),
+        ),
+      ]),
+    ).toEqual(
+      Array.from({ length: 4 }, () => [
+        "0 0 24 24",
+        false,
+        "none",
+        "currentColor",
+        "1.8",
+        "round",
+        "round",
+        false,
+      ]),
+    );
     expect(document.body.textContent).not.toContain("nsec");
   });
 
