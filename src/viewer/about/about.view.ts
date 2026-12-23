@@ -93,10 +93,15 @@ export function createAboutCard(
 }
 
 export function createLicensesPanel(licenses: HostLicense[]): HTMLElement {
-  const panel = document.createElement("div");
+  const dialog = document.createElement("ui-dialog");
+  dialog.setAttribute("modal", "false");
+  const panel = document.createElement("ui-dialog-content");
   panel.className = "licpanel";
+  panel.setAttribute("inline", "");
+  panel.setAttribute("keep-mounted", "");
+  panel.setAttribute("initial-focus", "content");
   panel.hidden = true;
-  const title = document.createElement("div");
+  const title = document.createElement("ui-dialog-title");
   title.className = "lictitle";
   title.textContent = ABOUT_LICENSES_LABEL;
   panel.appendChild(title);
@@ -118,5 +123,6 @@ export function createLicensesPanel(licenses: HostLicense[]): HTMLElement {
     list.appendChild(item);
   });
   panel.appendChild(list);
-  return panel;
+  dialog.appendChild(panel);
+  return dialog;
 }

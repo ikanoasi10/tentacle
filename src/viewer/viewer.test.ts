@@ -335,10 +335,17 @@ describe("TentacleViewer card lifecycle (characterization)", () => {
     expect(row).not.toBeNull();
     expect(el.shadowRoot?.querySelector(".licpanel")).toBeNull();
     row?.click();
+    await flush();
     const panel = el.shadowRoot?.querySelector(".licpanel") as HTMLElement | null;
     expect(panel).not.toBeNull();
     expect(panel?.hidden).toBe(false);
     expect(panel?.textContent).toContain("nostr-tools");
+    row?.click();
+    await flush();
+    expect(panel?.hidden).toBe(true);
+    row?.click();
+    await flush();
+    expect(panel?.hidden).toBe(false);
     btn?.click();
     expect(el.shadowRoot?.querySelector(".card.about.leaving")).not.toBeNull();
     row?.click();

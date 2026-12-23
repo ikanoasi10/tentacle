@@ -62,7 +62,10 @@ describe("about card", () => {
         text: "Permission is hereby granted",
       },
     ]);
-    expect(panel.hidden).toBe(true);
+    expect(panel.tagName).toBe("UI-DIALOG");
+    expect(panel.getAttribute("modal")).toBe("false");
+    expect((panel.querySelector(".licpanel") as HTMLElement).hidden).toBe(true);
+    expect(panel.querySelector(".lictitle")?.tagName).toBe("UI-DIALOG-TITLE");
     expect(panel.querySelector(".lictitle")?.textContent).toBe("3rd-party licenses");
     expect(panel.querySelectorAll("ui-accordion-item").length).toBe(1);
     expect(panel.textContent).toContain("some-lib 1.2.3 (MIT)");

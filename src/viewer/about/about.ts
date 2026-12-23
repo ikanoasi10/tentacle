@@ -142,7 +142,8 @@ export class AboutControl {
       this.licPanel = createLicensesPanel(this.licenses);
       stage.appendChild(this.licPanel);
     }
-    this.licPanel.hidden = !this.licPanel.hidden;
+    const dialog = this.licPanel as HTMLElement & { open: boolean };
+    dialog.open = !dialog.open;
   }
 
   close() {

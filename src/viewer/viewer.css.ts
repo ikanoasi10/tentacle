@@ -81,7 +81,7 @@ svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:
   color:var(--t-text); background:var(--t-panel-bg); border:var(--bw-1) solid var(--t-border); border-radius:var(--r-12);
   padding:var(--sp-12) var(--sp-16); box-shadow:0 10px 30px var(--t-shadow); pointer-events:auto;
   &[hidden] { display:none; }
-  .lictitle { font-size:var(--fs-14); font-weight:700; margin-bottom:var(--sp-8); }
+  .lictitle { display:block; font-size:var(--fs-14); font-weight:700; margin-bottom:var(--sp-8); }
   ui-accordion-item { border-top:var(--bw-1) solid var(--t-border); }
   ui-accordion-trigger button { background:none; border:none; width:100%; text-align:left;
     padding:var(--sp-8) 0; color:var(--t-text); font:inherit; font-size:var(--fs-12); cursor:pointer; }
