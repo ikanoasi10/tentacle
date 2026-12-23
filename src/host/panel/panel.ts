@@ -103,7 +103,7 @@ export class SettingsPanel {
     if (this.deps.readOnly?.()) {
       onRelays(this.settings).forEach((url) => {
         const chip = createChip(url, this.statusOf(url));
-        chip.removeButton.remove();
+        (chip.removeButton.closest("ui-tooltip") ?? chip.removeButton).remove();
         box.appendChild(chip.el);
       });
       return;

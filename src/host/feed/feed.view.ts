@@ -51,7 +51,7 @@ export function createFeedControl(
   accountWrap.appendChild(accountBtn);
   account.append(accountName, accountWrap);
   content.append(seg, account);
-  pop.appendChild(withTooltip(trigger, t().feed, side, "feedtip"));
+  pop.appendChild(withTooltip(trigger, t().feed, side, { tipClass: "feedtip" }));
   pop.appendChild(content);
   return {
     pop,

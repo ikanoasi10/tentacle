@@ -59,7 +59,7 @@ export function createThemeControl({ align = "end", side = "bottom" }: PopoverPl
     const label = t()[labelKey];
     const row = document.createElement("label");
     row.className = "customrow";
-    row.title = label;
+    row.setAttribute("aria-label", label);
     const span = document.createElement("span");
     span.appendChild(layerIcon(count));
     const input = document.createElement("input");
@@ -68,11 +68,11 @@ export function createThemeControl({ align = "end", side = "bottom" }: PopoverPl
     inputs[key] = input;
     row.appendChild(span);
     row.appendChild(input);
-    customBox.appendChild(row);
+    customBox.appendChild(withTooltip(row, label, "bottom", { container: null }));
   });
   content.appendChild(seg);
   content.appendChild(customBox);
-  pop.appendChild(withTooltip(trigger, t().theme, side, "themetip"));
+  pop.appendChild(withTooltip(trigger, t().theme, side, { tipClass: "themetip" }));
   pop.appendChild(content);
   return { pop, btn, seg, customBox, inputs };
 }

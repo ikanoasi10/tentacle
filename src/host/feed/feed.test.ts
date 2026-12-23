@@ -62,6 +62,9 @@ describe("createFeedControl", () => {
       item.getAttribute("aria-label"),
     );
     expect(labels).toEqual(["パブリック", "フォロー", "急上昇"]);
+    const tips = [...seg.querySelectorAll("ui-tooltip-content")].map((tip) => tip.textContent);
+    expect(tips).toEqual(["パブリック", "フォロー", "急上昇"]);
+    expect(seg.querySelector("[title]")).toBeNull();
   });
 
   it("hides buzz when it is not enabled", () => {

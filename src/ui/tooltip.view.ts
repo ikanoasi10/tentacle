@@ -6,15 +6,16 @@ export function withTooltip(
   inner: HTMLElement,
   label: string,
   side: string,
-  tipClass?: string,
+  options: { tipClass?: string; container?: string | null } = {},
 ): HTMLElement {
   const tip = document.createElement("ui-tooltip");
   const tipTrigger = document.createElement("ui-tooltip-trigger");
   tipTrigger.appendChild(inner);
   const content = document.createElement("ui-tooltip-content");
-  content.className = tipClass ? `tip ${tipClass}` : "tip";
+  content.className = options.tipClass ? `tip ${options.tipClass}` : "tip";
   content.setAttribute("side", side);
-  content.setAttribute("container", ".portal-anchor");
+  const container = options.container === undefined ? ".portal-anchor" : options.container;
+  if (container) content.setAttribute("container", container);
   content.textContent = label;
   tip.append(tipTrigger, content);
   tipContents.set(tip, content);
