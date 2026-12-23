@@ -11,7 +11,7 @@ import {
 const mocks = vi.hoisted(() => ({
   connectParams: null as Record<string, unknown> | null,
   signer: {
-    connect: vi.fn(async () => {}),
+    sendRequest: vi.fn(async () => "ack"),
     getPublicKey: vi.fn(async () => "d".repeat(64)),
     logout: vi.fn(async () => {}),
     close: vi.fn(async () => {}),
@@ -65,9 +65,27 @@ describe("login boundary", () => {
     await expect(loginWithBunker("bunker://abc?relay=wss://relay.example.com")).resolves.toBe(
       "d".repeat(64),
     );
-    expect(mocks.signer.connect).toHaveBeenCalledWith({ name: "Tentacle" });
+    expect(mocks.signer.sendRequest).toHaveBeenCalledWith("connect", [
+      "e".repeat(64),
+      "",
+      "get_public_key",
+      JSON.stringify({ name: "Tentacle" }),
+    ]);
     expect(mocks.signer.logout).toHaveBeenCalled();
     await expect(loginWithBunker("not a bunker")).rejects.toMatchObject({ kind: "invalid" });
+  });
+
+  it("does not wait long for a signer that never answers logout", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.signer.logout.mockImplementationOnce(() => new Promise<void>(() => {}));
+      const promise = loginWithBunker("bunker://abc?relay=wss://relay.example.com");
+      await vi.advanceTimersByTimeAsync(2000);
+      await expect(promise).resolves.toBe("d".repeat(64));
+      expect(mocks.signer.close).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("asks Connect only for the public key and can cancel", async () => {

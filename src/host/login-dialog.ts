@@ -40,6 +40,8 @@ const STRINGS = {
     pubkeyLabel: "公開鍵",
     pubkeyAction: "ログインする",
     authLink: "署名アプリで承認する",
+    qrLabel: "Connect接続用QRコード",
+    retry: "QRコードを出し直す",
     unavailable: "拡張機能が見つかりませんでした",
     rejected: "拒否されました",
     invalid: "公開鍵として読み取れませんでした",
@@ -79,6 +81,8 @@ const STRINGS = {
     pubkeyLabel: "Public key",
     pubkeyAction: "Log in",
     authLink: "Approve in your signer app",
+    qrLabel: "QR code for Connect",
+    retry: "Show a new QR code",
     unavailable: "No extension was found",
     rejected: "The request was declined",
     invalid: "That could not be read as a public key",
@@ -209,7 +213,7 @@ function noteElement(id: string, text: string): HTMLElement {
   return note;
 }
 
-function qrSvg(uri: string): SVGSVGElement {
+function qrSvg(uri: string, label: string): SVGSVGElement {
   const qr = qrcode(0, "M");
   qr.addData(uri);
   qr.make();
@@ -222,7 +226,7 @@ function qrSvg(uri: string): SVGSVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", `0 0 ${count} ${count}`);
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", uri);
+  svg.setAttribute("aria-label", label);
   const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
   rect.setAttribute("width", String(count));
   rect.setAttribute("height", String(count));
@@ -377,6 +381,7 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   };
   const showAuthLink = (attempt: number) => (url: string) => {
     if (view.closed || attempt !== view.attempt) return;
+    if (!url.startsWith("https://")) return;
     const link = document.createElement("a");
     link.href = url;
     link.target = "_blank";
@@ -455,6 +460,8 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   const qrBox = document.createElement("div");
   qrBox.className = "tentacle-login-qr";
   const copyButton = button(strings.copyUri, "tentacle-login-copy-uri");
+  const retryButton = button(strings.retry, "tentacle-login-connect-retry");
+  retryButton.parentElement?.setAttribute("hidden", "");
   const bunkerField = document.createElement("ui-field");
   bunkerField.className = "tentacle-login-field";
   const bunkerLabel = document.createElement("ui-field-label");
@@ -468,25 +475,32 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   bunkerInputWrap.appendChild(bunkerInput);
   bunkerField.append(bunkerLabel, bunkerInputWrap);
   const bunkerButton = button(strings.bunkerAction, "tentacle-login-bunker-action");
-  allButtons.push(copyButton, bunkerButton);
+  allButtons.push(copyButton, retryButton, bunkerButton);
 
   const startConnect = () => {
     const attempt = (view.attempt += 1);
     const connect = startNostrConnect(showAuthLink(attempt));
     view.connect = connect;
-    qrBox.replaceChildren(qrSvg(connect.uri));
+    qrBox.replaceChildren(qrSvg(connect.uri, strings.qrLabel));
     status.textContent = strings.waiting;
+    retryButton.parentElement?.setAttribute("hidden", "");
     void connect.promise
       .then((pubkey) => succeed(attempt, pubkey))
       .catch((error: unknown) => {
         if (view.closed || attempt !== view.attempt) return;
         status.textContent = errorText(strings, error, strings.failed);
+        qrBox.replaceChildren();
+        retryButton.parentElement?.removeAttribute("hidden");
       });
   };
   connectButton.addEventListener("click", () => {
     if (view.pending) return;
     status.textContent = "";
     show("connect");
+    startConnect();
+  });
+  retryButton.addEventListener("click", () => {
+    if (view.pending) return;
     startConnect();
   });
   copyButton.addEventListener("click", () => {
@@ -516,8 +530,9 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
       .then((pubkey) => succeed(attempt, pubkey))
       .catch((error: unknown) => {
         if (view.closed || attempt !== view.attempt) return;
-        status.textContent = errorText(strings, error, strings.invalidBunker);
         setPending(false);
+        startConnect();
+        status.textContent = errorText(strings, error, strings.invalidBunker);
         bunkerButton.focus();
       });
   });
@@ -610,6 +625,7 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
     connectGuide,
     qrBox,
     copyButton.parentElement as HTMLElement,
+    retryButton.parentElement as HTMLElement,
     bunkerField,
     bunkerButton.parentElement as HTMLElement,
   );

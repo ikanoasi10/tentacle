@@ -1,5 +1,6 @@
 import { BunkerSigner, createNostrConnectURI, parseBunkerInput } from "nostr-tools/nip46";
 import { generateSecretKey, getPublicKey } from "nostr-tools/pure";
+import { scheduleTimeout } from "../core/schedule";
 import { parsePubkey } from "../core/text";
 
 export type LoginErrorKind = "unavailable" | "rejected" | "invalid" | "timeout" | "failed";
@@ -48,22 +49,31 @@ const CONNECT_RELAYS = ["wss://relay.nsec.app", "wss://ephemeral.snowflare.cc"];
 const CLIENT_METADATA = { name: "Tentacle" };
 
 async function pubkeyFromSigner(signer: BunkerSigner): Promise<string> {
-  try {
-    return validPubkey(await signer.getPublicKey());
-  } finally {
-    await signer.logout().catch(() => signer.close().catch(() => {}));
-  }
+  const pubkey = validPubkey(await signer.getPublicKey());
+  await Promise.race([
+    signer.logout().catch(() => {}),
+    new Promise<void>((resolve) => scheduleTimeout(resolve, 2000)),
+  ]);
+  await signer.close().catch(() => {});
+  return pubkey;
 }
 
 export async function loginWithBunker(
   input: string,
   onAuth?: (url: string) => void,
 ): Promise<string> {
-  const pointer = await parseBunkerInput(input.trim()).catch(() => null);
+  const value = input.trim();
+  if (!value.startsWith("bunker://")) throw new LoginError("invalid");
+  const pointer = await parseBunkerInput(value).catch(() => null);
   if (!pointer) throw new LoginError("invalid");
   const signer = BunkerSigner.fromBunker(generateSecretKey(), pointer, { onauth: onAuth });
   try {
-    await signer.connect(CLIENT_METADATA);
+    await signer.sendRequest("connect", [
+      pointer.pubkey,
+      pointer.secret ?? "",
+      "get_public_key",
+      JSON.stringify(CLIENT_METADATA),
+    ]);
   } catch (error) {
     await signer.close().catch(() => {});
     throw new LoginError(loginErrorKind(error));

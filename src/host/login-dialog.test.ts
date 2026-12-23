@@ -19,7 +19,8 @@ vi.mock("./login", () => {
   }
   return {
     LoginError,
-    loginErrorKind: (error: unknown) => (error instanceof LoginError ? error.kind : "failed"),
+    loginErrorKind: (error: unknown) =>
+      error instanceof LoginError ? error.kind : ((error as { kind?: string })?.kind ?? "failed"),
     loginWithExtension: mocks.extension,
     loginWithBunker: mocks.bunker,
     loginWithPubkeyInput: (value: string) => {
@@ -132,6 +133,28 @@ describe("login dialog", () => {
     );
     expect(onPubkey).toHaveBeenCalledWith("b".repeat(64));
     expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
+  });
+
+  it("only links to https auth pages and restarts the QR code after a bunker failure", async () => {
+    mocks.bunker.mockImplementationOnce(async (_input: string, onAuth?: (url: string) => void) => {
+      onAuth?.("javascript:alert(1)");
+      expect(document.querySelector(".tentacle-login-status a")).toBeNull();
+      onAuth?.("https://signer.example.com/auth");
+      expect((document.querySelector(".tentacle-login-status a") as HTMLAnchorElement).href).toBe(
+        "https://signer.example.com/auth",
+      );
+      throw Object.assign(new Error("invalid"), { kind: "invalid" });
+    });
+    open();
+    button(".tentacle-login-connect").click();
+    const input = document.querySelector(".tentacle-login-bunker-input") as HTMLInputElement;
+    input.value = "bunker://abc";
+    button(".tentacle-login-bunker-action").click();
+    await tick();
+    expect(document.querySelector(".tentacle-login-status")?.textContent).toContain(
+      "bunker URLとして読み取れませんでした",
+    );
+    expect(document.querySelector(".tentacle-login-qr svg")).not.toBeNull();
   });
 
   it("accepts a public key and refuses a secret key", async () => {
