@@ -1,6 +1,8 @@
+import { t } from "../../core/i18n";
+import { syncToolButtonLabel } from "../../ui/tooltip.view";
+import { DEFAULT_CUSTOM_THEME } from "../../viewer/custom-theme";
 import type { PopoverPlacement } from "../popover.view";
 import { type Settings } from "../settings";
-import { DEFAULT_CUSTOM_THEME } from "../../viewer/custom-theme";
 import { syncThemeStage } from "../theme-stage";
 import { createThemeControl, themeButtonIcon } from "./theme.view";
 
@@ -98,6 +100,7 @@ export class ThemeControl {
       const open = (e as CustomEvent).detail.value as boolean;
       if (open) btn.textContent = "×";
       else btn.replaceChildren(themeButtonIcon());
+      syncToolButtonLabel(btn, t().theme, open);
     });
     seg.addEventListener("change", sync);
     seg.addEventListener("input", sync);

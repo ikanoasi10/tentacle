@@ -1,5 +1,7 @@
 import { CLEAR_DELAY_MS } from "../../constants";
+import { t } from "../../core/i18n";
 import { cancelTimeout, scheduleTimeout } from "../../core/schedule";
+import { syncToolButtonLabel } from "../../ui/tooltip.view";
 import type { PopoverPlacement } from "../popover.view";
 import { bombButtonIcon, createBombControl } from "./bomb.view";
 
@@ -44,6 +46,7 @@ export class BombControl {
         btn.replaceChildren(bombButtonIcon());
         disarm();
       }
+      syncToolButtonLabel(btn, t().bomb, this.open);
     });
     armWrap.addEventListener("action", () => {
       if (armBtn.disabled) throw new Error("tentacle-viewer: clear is not armed yet");

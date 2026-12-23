@@ -72,7 +72,7 @@ export function createThemeControl({ align = "end", side = "bottom" }: PopoverPl
   });
   content.appendChild(seg);
   content.appendChild(customBox);
-  pop.appendChild(withTooltip(trigger, t().theme, side));
+  pop.appendChild(withTooltip(trigger, t().theme, side, "themetip"));
   pop.appendChild(content);
   return { pop, btn, seg, customBox, inputs };
 }

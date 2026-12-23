@@ -314,10 +314,16 @@ describe("TentacleViewer card lifecycle (characterization)", () => {
     expect(about?.querySelector(".body")?.textContent).not.toContain("Version:");
     expect(el.shadowRoot?.querySelector("svg.edges path.aboutlink")).not.toBeNull();
     expect(btn?.textContent).toBe("×");
+    expect(btn?.getAttribute("aria-label")).toBe("Tentacle についてを閉じる");
+    expect(el.shadowRoot?.querySelector(".abouttip")?.textContent).toBe(
+      "Tentacle についてを閉じる",
+    );
     btn?.click();
     await waitFor(() => el.shadowRoot?.querySelector(".card.about") === null);
     expect(btn?.querySelector("svg")).not.toBeNull();
     expect(btn?.textContent).not.toContain("×");
+    expect(btn?.getAttribute("aria-label")).toBe("Tentacle について");
+    expect(el.shadowRoot?.querySelector(".abouttip")?.textContent).toBe("Tentacle について");
     expect(el.shadowRoot?.querySelector("svg.edges path.aboutlink")).toBeNull();
   }, 20000);
 
@@ -876,6 +882,12 @@ describe("TentacleViewer toolbar close glyphs", () => {
     return new CustomEvent("openchange", { detail: { value } });
   }
 
+  function expectLabel(btn: HTMLElement, label: string, tipClass: string) {
+    expect(btn.getAttribute("aria-label")).toBe(label);
+    const root = btn.getRootNode() as ShadowRoot;
+    expect(root.querySelector(`.${tipClass}`)?.textContent).toBe(label);
+  }
+
   it("shows × on the relay button only while its popover is open", async () => {
     const { el } = await mount(0);
     const root = el.shadowRoot as ShadowRoot;
@@ -883,11 +895,14 @@ describe("TentacleViewer toolbar close glyphs", () => {
     const btn = pop.querySelector(".toolbtn") as HTMLElement;
     expect(btn.querySelector("svg")).not.toBeNull();
     expect(btn.textContent).not.toContain("×");
+    expectLabel(btn, "リレー設定", "relaytip");
     pop.dispatchEvent(openchange(true));
     expect(btn.textContent).toBe("×");
+    expectLabel(btn, "リレー設定を閉じる", "relaytip");
     pop.dispatchEvent(openchange(false));
     expect(btn.querySelector("svg")).not.toBeNull();
     expect(btn.textContent).not.toContain("×");
+    expectLabel(btn, "リレー設定", "relaytip");
   });
 
   it("shows × on the theme button only while its popover is open", async () => {
@@ -897,11 +912,34 @@ describe("TentacleViewer toolbar close glyphs", () => {
     const pop = btn.closest("ui-popover") as HTMLElement;
     expect(btn.querySelector("svg")).not.toBeNull();
     expect(btn.textContent).not.toContain("×");
+    expectLabel(btn, "テーマ", "themetip");
     pop.dispatchEvent(openchange(true));
     expect(btn.textContent).toBe("×");
+    expectLabel(btn, "テーマを閉じる", "themetip");
     pop.dispatchEvent(openchange(false));
     expect(btn.querySelector("svg")).not.toBeNull();
     expect(btn.textContent).not.toContain("×");
+    expectLabel(btn, "テーマ", "themetip");
+  });
+
+  it("labels the feed and clear buttons as close while their popovers are open", async () => {
+    const { el } = await mount(0);
+    const root = el.shadowRoot as ShadowRoot;
+    for (const [selector, label, tipClass] of [
+      [".feedbtn", "フィード", "feedtip"],
+      [".bombbtn", "キャッシュ消去", "bombtip"],
+    ] as const) {
+      const btn = root.querySelector(selector) as HTMLElement;
+      const pop = btn.closest("ui-popover") as HTMLElement;
+      expectLabel(btn, label, tipClass);
+      pop.dispatchEvent(openchange(true));
+      expect(btn.textContent).toBe("×");
+      expectLabel(btn, `${label}を閉じる`, tipClass);
+      pop.dispatchEvent(openchange(false));
+      expect(btn.querySelector("svg")).not.toBeNull();
+      expect(btn.textContent).not.toContain("×");
+      expectLabel(btn, label, tipClass);
+    }
   });
 });
 
@@ -1463,6 +1501,30 @@ describe("ui language", () => {
     );
     expect(root.querySelector(".bombbtn")?.getAttribute("aria-label")).toBe("Clear cache");
     expect(innerViewer(el).getAttribute("lang")).toBe("en");
+  });
+
+  it("labels open panels as close in English", async () => {
+    const el = await mountLang("en");
+    const root = el.shadowRoot as ShadowRoot;
+    for (const [selector, label, tipClass] of [
+      [".toolbar .toolbtn", "Close Relay settings", "relaytip"],
+      [".feedbtn", "Close Feed", "feedtip"],
+      [".themebtn", "Close Theme", "themetip"],
+      [".bombbtn", "Close Clear cache", "bombtip"],
+    ] as const) {
+      const btn = root.querySelector(selector) as HTMLElement;
+      btn
+        .closest("ui-popover")
+        ?.dispatchEvent(new CustomEvent("openchange", { detail: { value: true } }));
+      expect(btn.textContent).toBe("×");
+      expect(btn.getAttribute("aria-label")).toBe(label);
+      expect(root.querySelector(`.${tipClass}`)?.textContent).toBe(label);
+    }
+    const aboutBtn = root.querySelector(".aboutbtn") as HTMLElement;
+    aboutBtn.click();
+    expect(aboutBtn.textContent).toBe("×");
+    expect(aboutBtn.getAttribute("aria-label")).toBe("Close About Tentacle");
+    expect(root.querySelector(".abouttip")?.textContent).toBe("Close About Tentacle");
   });
 
   it("follows the page lang when the element has none", async () => {

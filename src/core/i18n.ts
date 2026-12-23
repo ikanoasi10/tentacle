@@ -35,6 +35,7 @@ export interface Strings {
   bomb: string;
   bombButton: string;
   about: string;
+  closePanel: string;
   splattedByAuthor: string;
   quote: string;
   pubkeyFetching: string;
@@ -74,6 +75,7 @@ const ja: Strings = {
   bomb: "キャッシュ消去",
   bombButton: "設定とキャッシュを消す",
   about: "Tentacle について",
+  closePanel: "{label}を閉じる",
   splattedByAuthor: "本人が墨塗りしました",
   quote: "引用あり",
   pubkeyFetching: "取得中です…",
@@ -120,6 +122,7 @@ const en: Strings = {
   bomb: "Clear cache",
   bombButton: "Delete settings and cache",
   about: "About Tentacle",
+  closePanel: "Close {label}",
   splattedByAuthor: "Splatted by the author",
   quote: "has a quote",
   pubkeyFetching: "Loading…",
@@ -147,6 +150,10 @@ export function locale(): Locale {
 
 export function t(): Strings {
   return TABLE[state.current];
+}
+
+export function closePanelLabel(label: string): string {
+  return t().closePanel.replace("{label}", label);
 }
 
 export function localeForTag(tag: string | null | undefined): Locale {

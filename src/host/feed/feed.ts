@@ -2,6 +2,7 @@ import { t } from "../../core/i18n";
 import { pubkeyColor } from "../../core/pubkey-color";
 import type { PopoverPlacement } from "../popover.view";
 import type { Settings } from "../settings";
+import { syncToolButtonLabel } from "../../ui/tooltip.view";
 import { createFeedControl, feedButtonIcon } from "./feed.view";
 
 interface FeedDeps {
@@ -114,6 +115,7 @@ export class FeedControl {
       this.open = (e as CustomEvent).detail.value as boolean;
       this.refresh();
       if (this.open) btn.textContent = "×";
+      syncToolButtonLabel(btn, t().feed, this.open);
     });
     seg.addEventListener("change", sync);
     seg.addEventListener("input", sync);

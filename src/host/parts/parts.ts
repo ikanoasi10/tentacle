@@ -5,7 +5,7 @@ import "@ui-sdk/web/segmented-control";
 import "@ui-sdk/web/switch";
 import "@ui-sdk/web/tooltip";
 import { BOOT_FADE_MS, BOOT_MAX_MS, SETTINGS_KEY } from "../../constants";
-import { locale, resolveLocale, setLocale } from "../../core/i18n";
+import { locale, resolveLocale, setLocale, t } from "../../core/i18n";
 import type { RelayStatus } from "../../core/pool";
 import { cancelTimeout, scheduleTimeout } from "../../core/schedule";
 import { parsePubkey } from "../../core/text";
@@ -32,6 +32,7 @@ import {
   type SettingsStore,
 } from "../settings";
 import { ThemeControl } from "../theme/theme";
+import { syncToolButtonLabel } from "../../ui/tooltip.view";
 
 export type { FetchedReadRelays } from "../read-relays";
 export type { RelayEntry, Settings, SettingsStore } from "../settings";
@@ -473,6 +474,7 @@ class PartsController implements TentacleParts {
       const btn = pop.querySelector(".toolbtn") as HTMLElement;
       const open = (e as CustomEvent).detail.value as boolean;
       btn.innerHTML = open ? "×" : toolbarRelayIcon;
+      syncToolButtonLabel(btn, t().relaySettings, open, part.root.querySelector(".relaytip"));
       part.relayPopOpen = open;
       this.updateEmpty();
     });
