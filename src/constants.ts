@@ -35,6 +35,7 @@ export const PROFILE_TIMEOUT_MS = 8000;
 export const PROFILE_SETTLED_TIMEOUT_MS = 8000;
 export const RELAY_INFO_TIMEOUT_MS = 5000;
 export const NIP05_TIMEOUT_MS = 5000;
+export const EXTENSION_POLL_MS = 250;
 export const OUTBOX_TOP_RELAYS = 30;
 export const AGGREGATION_WINDOW_MS = 400;
 export const RELEASED_CAP = 500;

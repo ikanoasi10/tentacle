@@ -11,8 +11,11 @@ import {
   loginExtensionIcon,
   loginNosskeyIcon,
 } from "../assets/icons";
+import { EXTENSION_POLL_MS } from "../constants";
 import { locale } from "../core/i18n";
+import { cancelInterval, scheduleInterval } from "../core/schedule";
 import {
+  hasNip07Extension,
   loginErrorKind,
   loginWithBunker,
   loginWithExtension,
@@ -44,6 +47,7 @@ const STRINGS = {
     bunkerLabel: "bunker URL",
     bunkerAction: "接続する",
     pubkeyLabel: "ユーザーの公開鍵",
+    otherMethods: "ほかの方法でログイン",
     pubkeyAction: "ログインする",
     checking: "確認しています",
     authLink: "署名アプリで承認する",
@@ -85,6 +89,7 @@ const STRINGS = {
     bunkerLabel: "bunker URL",
     bunkerAction: "Connect",
     pubkeyLabel: "User's public key",
+    otherMethods: "Other ways to log in",
     pubkeyAction: "Log in",
     checking: "Checking",
     authLink: "Approve in your signer app",
@@ -175,7 +180,10 @@ function ensureStyle(): void {
 .tentacle-login-close:disabled { opacity:.4; cursor:default; }
 .tentacle-login-screen { display:flex; flex-direction:column; gap:14px; }
 .tentacle-login-screen[hidden] { display:none; }
-.tentacle-login-methods { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); align-items:start; gap:8px; }
+.tentacle-login-methods-group { display:flex; flex-direction:column; gap:10px; }
+.tentacle-login-methods-heading { margin:0; color:var(--t-muted,#8fa6c4); font-size:12px; line-height:1.5; text-align:center; }
+.tentacle-login-methods { display:flex; justify-content:center; align-items:start; gap:8px; }
+.tentacle-login-method { flex:1 1 0; max-width:96px; min-width:0; }
 .tentacle-login-separator { display:block; height:1px; background:var(--t-border,#26314a); }
 .tentacle-login-pubkey-group { display:flex; align-items:stretch; }
 .tentacle-login-pubkey-group ui-input { flex:1; min-width:0; display:flex; }
@@ -371,6 +379,7 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
     closed: false,
     attempt: 0,
     connect: null as NostrConnectLogin | null,
+    extensionWatch: null as number | null,
   };
   const allButtons: HTMLButtonElement[] = [];
   const lockButtons: HTMLButtonElement[] = [closeButton];
@@ -396,6 +405,8 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
     view.attempt += 1;
     view.connect?.cancel();
     view.connect = null;
+    cancelInterval(view.extensionWatch);
+    view.extensionWatch = null;
     themeObserver.disconnect();
     dialog.remove();
     if (state.dialog === dialog) {
@@ -694,14 +705,38 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
 
   const separator = document.createElement("ui-separator");
   separator.className = "tentacle-login-separator";
+  const methodsHeading = document.createElement("p");
+  methodsHeading.className = "tentacle-login-methods-heading";
+  methodsHeading.id = "tentacle-login-methods-heading";
+  methodsHeading.textContent = strings.otherMethods;
   const methods = document.createElement("div");
   methods.className = "tentacle-login-methods";
   methods.append(
-    extensionButton.parentElement as HTMLElement,
     connectButton.parentElement as HTMLElement,
     ...(deps.showNosskey ? [nosskeyButton.parentElement as HTMLElement] : []),
   );
-  screens.choices.append(pubkeyField, separator, methods);
+  // allow-comment
+  // Gate on the injected provider, not the platform name: extensions can
+  // appear after the dialog opens, so keep watching while it is open and
+  // add the choice in place instead of guessing from the environment.
+  const syncExtensionChoice = () => {
+    if (view.closed || !hasNip07Extension()) return;
+    if (extensionButton.parentElement?.parentElement !== methods) {
+      extensionButton.disabled = view.pending;
+      methods.prepend(extensionButton.parentElement as HTMLElement);
+    }
+    cancelInterval(view.extensionWatch);
+    view.extensionWatch = null;
+  };
+  syncExtensionChoice();
+  if (extensionButton.parentElement?.parentElement !== methods)
+    view.extensionWatch = scheduleInterval(syncExtensionChoice, EXTENSION_POLL_MS);
+  const methodsGroup = document.createElement("div");
+  methodsGroup.className = "tentacle-login-methods-group";
+  methodsGroup.setAttribute("role", "group");
+  methodsGroup.setAttribute("aria-labelledby", methodsHeading.id);
+  methodsGroup.append(separator, methodsHeading, methods);
+  screens.choices.append(pubkeyField, methodsGroup);
   const connectGuide = document.createElement("p");
   connectGuide.className = "tentacle-login-note";
   connectGuide.textContent = strings.connectGuide;

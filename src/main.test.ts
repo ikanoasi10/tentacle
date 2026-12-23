@@ -245,7 +245,8 @@ describe("official page login choices", () => {
       await openChooser("tentacle-host-login-home-screen");
       expect(document.querySelector(".tentacle-login-dialog")).not.toBeNull();
       expect(document.querySelector(".tentacle-login-nosskey")).toBeNull();
-      expect(document.querySelector(".tentacle-login-extension")).not.toBeNull();
+      expect(document.querySelector(".tentacle-login-extension")).toBeNull();
+      expect(document.querySelector(".tentacle-login-connect")).not.toBeNull();
       expect(authMocks.loginWithNosskey).not.toHaveBeenCalled();
     } finally {
       Reflect.deleteProperty(window.navigator, "standalone");
@@ -266,6 +267,9 @@ describe("official page login choices", () => {
         addEventListener() {},
         removeEventListener() {},
       }) as MediaQueryList;
+    (window as unknown as { nostr: unknown }).nostr = {
+      getPublicKey: () => Promise.resolve("a".repeat(64)),
+    };
     try {
       await openChooser("tentacle-host-login-dock");
       expect(document.querySelector(".tentacle-login-dialog")).not.toBeNull();

@@ -5,6 +5,8 @@ import { setLocale } from "../core/i18n";
 import { closeLoginDialog, openLoginDialog } from "./login-dialog";
 
 const mocks = vi.hoisted(() => ({
+  extensionPresent: true,
+  hasExtension: vi.fn(() => mocks.extensionPresent),
   extension: vi.fn(async () => "a".repeat(64)),
   bunker: vi.fn(async () => "b".repeat(64)),
   connectCancel: vi.fn(),
@@ -23,6 +25,7 @@ vi.mock("./login", () => {
     LoginError,
     loginErrorKind: (error: unknown) =>
       error instanceof LoginError ? error.kind : ((error as { kind?: string })?.kind ?? "failed"),
+    hasNip07Extension: mocks.hasExtension,
     loginWithExtension: mocks.extension,
     loginWithBunker: mocks.bunker,
     loginWithPubkeyInput: async (value: string) => {
@@ -54,6 +57,8 @@ beforeEach(() => {
   setLocale("ja");
   document.head.innerHTML = "";
   document.body.innerHTML = "";
+  mocks.extensionPresent = true;
+  mocks.hasExtension.mockClear();
   mocks.extension.mockClear();
   mocks.bunker.mockClear();
   mocks.connectCancel.mockClear();
@@ -160,6 +165,21 @@ describe("login dialog", () => {
       separator.compareDocumentPosition(button(".tentacle-login-extension")) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    const heading = document.querySelector(".tentacle-login-methods-heading") as HTMLElement;
+    expect(heading.textContent).toBe("ほかの方法でログイン");
+    expect(heading.parentElement?.getAttribute("role")).toBe("group");
+    expect(heading.parentElement?.getAttribute("aria-labelledby")).toBe(heading.id);
+    expect(
+      separator.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      heading.compareDocumentPosition(button(".tentacle-login-extension")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(style).toContain(
+      ".tentacle-login-methods { display:flex; justify-content:center; align-items:start; gap:8px; }",
+    );
+    expect(style).toContain(".tentacle-login-method { flex:1 1 0; max-width:96px; min-width:0; }");
     expect(document.body.textContent).not.toContain("nsec");
   });
 
@@ -169,6 +189,82 @@ describe("login dialog", () => {
     expect(
       [...document.querySelectorAll(".tentacle-login-method button")].map((el) => el.textContent),
     ).not.toContain("Nosskey");
+  });
+
+  it("hides the extension choice when no provider is injected", () => {
+    mocks.extensionPresent = false;
+    open();
+    expect(document.querySelector(".tentacle-login-extension")).toBeNull();
+    expect(
+      [...document.querySelectorAll(".tentacle-login-method button")].map((el) => el.textContent),
+    ).toEqual(["Connect", "Nosskey"]);
+    expect(document.querySelector(".tentacle-login-methods-heading")?.textContent).toBe(
+      "ほかの方法でログイン",
+    );
+  });
+
+  it("centers Connect alone when extension and Nosskey are both absent", () => {
+    mocks.extensionPresent = false;
+    open({ showNosskey: false });
+    expect(
+      [...document.querySelectorAll(".tentacle-login-method button")].map((el) => el.textContent),
+    ).toEqual(["Connect"]);
+    const style = document.querySelector("style[data-tentacle-login-dialog]")?.textContent;
+    expect(style).toContain("justify-content:center");
+  });
+
+  it("adds the extension choice when the provider is injected late", async () => {
+    mocks.extensionPresent = false;
+    open();
+    expect(document.querySelector(".tentacle-login-extension")).toBeNull();
+    mocks.extensionPresent = true;
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    expect(
+      [...document.querySelectorAll(".tentacle-login-method button")].map((el) => el.textContent),
+    ).toEqual(["ブラウザ拡張", "Connect", "Nosskey"]);
+    const calls = mocks.hasExtension.mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    expect(mocks.hasExtension.mock.calls.length).toBe(calls);
+  });
+
+  it("stops watching for an extension after the dialog closes", async () => {
+    mocks.extensionPresent = false;
+    const setSpy = vi.spyOn(globalThis, "setInterval");
+    const clearSpy = vi.spyOn(globalThis, "clearInterval");
+    try {
+      open();
+      const watchId = setSpy.mock.results.at(-1)?.value;
+      expect(watchId).toBeDefined();
+      closeLoginDialog();
+      expect(clearSpy).toHaveBeenCalledWith(watchId);
+      const calls = mocks.hasExtension.mock.calls.length;
+      mocks.extensionPresent = true;
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      expect(mocks.hasExtension.mock.calls.length).toBe(calls);
+      expect(document.querySelector(".tentacle-login-extension")).toBeNull();
+    } finally {
+      setSpy.mockRestore();
+      clearSpy.mockRestore();
+    }
+  });
+
+  it("inserts a late extension disabled while another login is pending", async () => {
+    mocks.extensionPresent = false;
+    let resolveNosskey = () => {};
+    const onNosskey = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveNosskey = resolve;
+        }),
+    );
+    open({ onNosskey });
+    button(".tentacle-login-nosskey").click();
+    mocks.extensionPresent = true;
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    expect(button(".tentacle-login-extension").disabled).toBe(true);
+    resolveNosskey();
+    await tick();
+    expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
   });
 
   it("returns the public key from the extension and closes", async () => {
@@ -421,6 +517,9 @@ describe("login dialog", () => {
       "Log in with an extension",
     );
     expect(document.querySelector(".tentacle-login-description")).toBeNull();
+    expect(document.querySelector(".tentacle-login-methods-heading")?.textContent).toBe(
+      "Other ways to log in",
+    );
   });
 
   it("moves focus to the card on open and back on close", async () => {

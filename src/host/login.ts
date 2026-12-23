@@ -29,9 +29,22 @@ interface Nip07 {
   getPublicKey(): Promise<string>;
 }
 
+function nip07(): Nip07 | null {
+  try {
+    const nostr = (window as unknown as { nostr?: Partial<Nip07> }).nostr;
+    return typeof nostr?.getPublicKey === "function" ? (nostr as Nip07) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function hasNip07Extension(): boolean {
+  return nip07() !== null;
+}
+
 export async function loginWithExtension(): Promise<string> {
-  const nostr = (window as unknown as { nostr?: Nip07 }).nostr;
-  if (!nostr?.getPublicKey) throw new LoginError("unavailable");
+  const nostr = nip07();
+  if (!nostr) throw new LoginError("unavailable");
   try {
     return validPubkey(await nostr.getPublicKey());
   } catch (error) {

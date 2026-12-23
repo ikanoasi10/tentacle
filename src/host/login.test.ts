@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { npubEncode } from "nostr-tools/nip19";
 import {
+  hasNip07Extension,
   loginWithBunker,
   loginWithExtension,
   loginWithPubkeyInput,
@@ -51,6 +52,18 @@ describe("login boundary", () => {
 
   it("reports a missing extension", async () => {
     await expect(loginWithExtension()).rejects.toMatchObject({ kind: "unavailable" });
+  });
+
+  it("detects an extension only when getPublicKey is callable", () => {
+    expect(hasNip07Extension()).toBe(false);
+    (window as unknown as { nostr: unknown }).nostr = {};
+    expect(hasNip07Extension()).toBe(false);
+    (window as unknown as { nostr: unknown }).nostr = { getPublicKey: "yes" };
+    expect(hasNip07Extension()).toBe(false);
+    (window as unknown as { nostr: unknown }).nostr = {
+      getPublicKey: async () => "a".repeat(64),
+    };
+    expect(hasNip07Extension()).toBe(true);
   });
 
   it("accepts npub input and refuses other input", async () => {
