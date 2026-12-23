@@ -16,7 +16,7 @@ export function createSegmented(
     const icon = document.createElement("span");
     icon.setAttribute("aria-label", itemLabel);
     icon.appendChild(iconElement(d, 15));
-    item.appendChild(withTooltip(icon, itemLabel, "bottom"));
+    item.appendChild(withTooltip(icon, itemLabel, "bottom", { container: null }));
     seg.appendChild(item);
   });
   return seg as unknown as HTMLElement;

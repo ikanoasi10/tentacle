@@ -68,11 +68,11 @@ export function createThemeControl({ align = "end", side = "bottom" }: PopoverPl
     inputs[key] = input;
     row.appendChild(span);
     row.appendChild(input);
-    customBox.appendChild(withTooltip(row, label, "bottom"));
+    customBox.appendChild(withTooltip(row, label, "bottom", { container: null }));
   });
   content.appendChild(seg);
   content.appendChild(customBox);
-  pop.appendChild(withTooltip(trigger, t().theme, side, "themetip"));
+  pop.appendChild(withTooltip(trigger, t().theme, side, { tipClass: "themetip" }));
   pop.appendChild(content);
   return { pop, btn, seg, customBox, inputs };
 }

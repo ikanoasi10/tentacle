@@ -64,7 +64,7 @@ export class AboutControl {
     const { wrap, btn } = createToolButton("aboutbtn", t().about, iconElement(aboutIcon));
     btn.setAttribute("aria-expanded", "false");
     wrap.addEventListener("action", () => this.toggle());
-    bar.appendChild(withTooltip(wrap, t().about, "top", "abouttip"));
+    bar.appendChild(withTooltip(wrap, t().about, "top", { tipClass: "abouttip" }));
     this.btn = btn;
   }
 

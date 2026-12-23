@@ -35,7 +35,7 @@ export function createChip(
   const removeBtn = chip.querySelector("button") as HTMLButtonElement;
   removeBtn.setAttribute("aria-label", removeLabel);
   const removeWrap = chip.querySelector("ui-button") as HTMLElement;
-  chip.appendChild(withTooltip(removeWrap, removeLabel, "bottom"));
+  chip.appendChild(withTooltip(removeWrap, removeLabel, "bottom", { container: null }));
   chip.dataset.url = url;
   chip.classList.toggle("down", status === "closed" || status === "error");
   (chip.querySelector("[data-dot]") as HTMLElement).className = `dot ${status}`;
