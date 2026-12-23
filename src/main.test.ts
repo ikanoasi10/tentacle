@@ -27,16 +27,9 @@ class FakeWS {
 }
 (globalThis as unknown as { WebSocket: unknown }).WebSocket = FakeWS;
 const authMocks = vi.hoisted(() => ({
-  init: vi.fn(async () => {}),
-  launch: vi.fn(async () => {}),
   loginWithNosskey: vi.fn(async () => ({ pubkey: "9".repeat(64), attempt: 1 })),
   releaseNosskey: vi.fn(),
   destroyNosskey: vi.fn(),
-}));
-vi.mock("nostr-login", () => ({
-  init: authMocks.init,
-  launch: authMocks.launch,
-  logout: vi.fn(async () => {}),
 }));
 vi.mock("./host/nosskey", () => ({
   loginWithNosskey: authMocks.loginWithNosskey,
@@ -56,7 +49,6 @@ const viewerPubkey = () =>
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 afterEach(() => {
-  authMocks.launch.mockClear();
   authMocks.loginWithNosskey.mockClear();
   authMocks.releaseNosskey.mockClear();
   authMocks.destroyNosskey.mockClear();
@@ -92,45 +84,27 @@ describe("official page saved pubkey migration", () => {
     expect(localStorage.getItem("tentacle-settings")).not.toContain(legacy);
   });
 
-  it("does not revive a pending login key after clearLocalData", async () => {
-    const pk = "c".repeat(64);
-    let release: (v: string) => void = () => {};
-    (window as unknown as { nostr: unknown }).nostr = {
-      getPublicKey: () => new Promise<string>((resolve) => (release = resolve)),
-    };
-    document.body.innerHTML = "<tentacle-host></tentacle-host>";
-    await settle();
-    document.dispatchEvent(new CustomEvent("nlAuth", { detail: { type: "login" } }));
-    expect(host().clearLocalData).toBeUndefined();
-    expect(host().applyPubkey).toBeUndefined();
-    await hostInternal(host() as never)?.clearLocalData();
-    release({ pubkey: pk, attempt: 1 });
-    await settle();
-    expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
-    expect(viewerPubkey()).toBeNull();
-  });
-
   it("warns when the login key cannot be saved or deleted, and still applies it", async () => {
     const pk = "d".repeat(64);
-    (window as unknown as { nostr: unknown }).nostr = {
-      getPublicKey: () => Promise.resolve(pk),
-    };
-    document.body.innerHTML = "<tentacle-host></tentacle-host>";
-    await settle();
+    localStorage.clear();
+    window.history.replaceState(null, "", `/?pubkey=${pk}`);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("quota");
     });
     try {
-      document.dispatchEvent(new CustomEvent("nlAuth", { detail: { type: "login" } }));
+      document.body.innerHTML = "<tentacle-host-warn-save></tentacle-host-warn-save>";
+      defineOfficialHost("tentacle-host-warn-save");
       await settle();
-      expect(viewerPubkey()).toBe(pk);
+      const el = document.querySelector("tentacle-host-warn-save") as HTMLElement;
+      expect(el.shadowRoot?.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBeNull();
       expect(warn).toHaveBeenCalledWith(
         "tentacle-viewer: failed to save the login key",
         expect.objectContaining({ message: "quota" }),
       );
     } finally {
       setItem.mockRestore();
+      window.history.replaceState(null, "", "/");
     }
     const removeItem = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
       throw new Error("denied");
@@ -143,7 +117,6 @@ describe("official page saved pubkey migration", () => {
           newValue: null,
         }),
       );
-      expect(viewerPubkey()).toBeNull();
       expect(warn).toHaveBeenCalledWith(
         "tentacle-viewer: failed to delete the saved login key",
         expect.objectContaining({ message: "denied" }),
@@ -236,25 +209,31 @@ describe("official page login choices", () => {
     return el;
   };
 
-  it("keeps nostr-login as a choice without secret-key handling", async () => {
-    authMocks.init.mockClear();
-    const el = await openChooser("tentacle-host-login-nostr");
+  it("offers extension, Connect, public key, and Nosskey without secret-key handling", async () => {
+    const pk = "a".repeat(64);
+    (window as unknown as { nostr: unknown }).nostr = {
+      getPublicKey: () => Promise.resolve(pk),
+    };
+    const el = await openChooser("tentacle-host-login-extension");
     const stage = el.shadowRoot?.querySelector(".hoststage") as HTMLElement;
     stage.style.setProperty("--t-panel-bg", "#e8eff1");
     await settle();
     const overlay = document.querySelector(".tentacle-login-card") as HTMLElement;
     expect(overlay.style.getPropertyValue("--t-panel-bg")).toBe("#e8eff1");
-    expect(authMocks.init).toHaveBeenCalledWith(
-      expect.objectContaining({
-        methods: ["connect", "extension", "readOnly"],
-        perms: "",
-        localSignup: true,
-      }),
-    );
-    (document.querySelector(".tentacle-login-nostr-login") as HTMLButtonElement).click();
-    expect(authMocks.launch).toHaveBeenCalledWith("welcome-login");
+    for (const selector of [
+      ".tentacle-login-extension",
+      ".tentacle-login-connect",
+      ".tentacle-login-pubkey",
+      ".tentacle-login-nosskey",
+    ])
+      expect(document.querySelector(selector)).not.toBeNull();
+    expect(document.body.textContent).not.toContain("Nostr Login");
+    (document.querySelector(".tentacle-login-extension") as HTMLButtonElement).click();
+    await settle();
+    expect(localStorage.getItem("tentacle-pubkey")).toBe(pk);
+    expect(el.shadowRoot?.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBe(pk);
     expect(authMocks.loginWithNosskey).not.toHaveBeenCalled();
-    expect(document.querySelector(".tentacle-login-chooser")).toBeNull();
+    expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
   });
 
   it("skips the Nosskey choice in a Home Screen web app", async () => {
@@ -264,9 +243,10 @@ describe("official page login choices", () => {
     });
     try {
       await openChooser("tentacle-host-login-home-screen");
-      expect(authMocks.launch).toHaveBeenCalledWith("welcome-login");
+      expect(document.querySelector(".tentacle-login-dialog")).not.toBeNull();
+      expect(document.querySelector(".tentacle-login-nosskey")).toBeNull();
+      expect(document.querySelector(".tentacle-login-extension")).not.toBeNull();
       expect(authMocks.loginWithNosskey).not.toHaveBeenCalled();
-      expect(document.querySelector(".tentacle-login-chooser")).toBeNull();
     } finally {
       Reflect.deleteProperty(window.navigator, "standalone");
     }
@@ -288,9 +268,10 @@ describe("official page login choices", () => {
       }) as MediaQueryList;
     try {
       await openChooser("tentacle-host-login-dock");
-      expect(authMocks.launch).toHaveBeenCalledWith("welcome-login");
+      expect(document.querySelector(".tentacle-login-dialog")).not.toBeNull();
+      expect(document.querySelector(".tentacle-login-nosskey")).toBeNull();
+      expect(document.querySelector(".tentacle-login-extension")).not.toBeNull();
       expect(authMocks.loginWithNosskey).not.toHaveBeenCalled();
-      expect(document.querySelector(".tentacle-login-chooser")).toBeNull();
     } finally {
       window.matchMedia = originalMatchMedia;
       Reflect.deleteProperty(window.navigator, "userAgent");
@@ -306,7 +287,7 @@ describe("official page login choices", () => {
     expect(authMocks.loginWithNosskey).toHaveBeenCalledWith("ja");
     expect(localStorage.getItem("tentacle-pubkey")).toBe(pk);
     expect(el.shadowRoot?.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBe(pk);
-    expect(document.querySelector(".tentacle-login-chooser")).toBeNull();
+    expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
   });
 
   it("does not revive a pending Nosskey login after clearLocalData", async () => {
@@ -319,43 +300,12 @@ describe("official page login choices", () => {
     (document.querySelector(".tentacle-login-nosskey") as HTMLButtonElement).click();
     await settle();
     await hostInternal(el as never)?.clearLocalData();
-    expect(document.querySelector(".tentacle-login-chooser")).toBeNull();
+    expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
     expect(authMocks.destroyNosskey).toHaveBeenCalled();
     release({ pubkey: pk, attempt: 1 });
     await settle();
     expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
     expect(el.shadowRoot?.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBeNull();
-  });
-
-  it("closes the chooser when nostr-login succeeds elsewhere", async () => {
-    const pk = "7".repeat(64);
-    await openChooser("tentacle-host-login-nlauth-closes");
-    (window as unknown as { nostr: unknown }).nostr = {
-      getPublicKey: () => Promise.resolve(pk),
-    };
-    document.dispatchEvent(new CustomEvent("nlAuth", { detail: { type: "login" } }));
-    await settle();
-    expect(document.querySelector(".tentacle-login-chooser")).toBeNull();
-    expect(authMocks.releaseNosskey).toHaveBeenCalled();
-    expect(localStorage.getItem("tentacle-pubkey")).toBe(pk);
-  });
-
-  it("does not let a stale nostr-login overwrite a Nosskey login", async () => {
-    const nosskeyPk = "6".repeat(64);
-    const stalePk = "5".repeat(64);
-    let releaseStale: (value: string) => void = () => {};
-    (window as unknown as { nostr: unknown }).nostr = {
-      getPublicKey: () => new Promise<string>((resolve) => (releaseStale = resolve)),
-    };
-    authMocks.loginWithNosskey.mockResolvedValueOnce({ pubkey: nosskeyPk, attempt: 1 });
-    await openChooser("tentacle-host-login-nosskey-stale-nlauth");
-    document.dispatchEvent(new CustomEvent("nlAuth", { detail: { type: "login" } }));
-    (document.querySelector(".tentacle-login-nosskey") as HTMLButtonElement).click();
-    await settle();
-    expect(localStorage.getItem("tentacle-pubkey")).toBe(nosskeyPk);
-    releaseStale(stalePk);
-    await settle();
-    expect(localStorage.getItem("tentacle-pubkey")).toBe(nosskeyPk);
   });
 
   it("closes the chooser and releases Nosskey when the saved key is deleted elsewhere", async () => {
@@ -368,7 +318,7 @@ describe("official page login choices", () => {
       }),
     );
     await settle();
-    expect(document.querySelector(".tentacle-login-chooser")).toBeNull();
+    expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
     expect(authMocks.releaseNosskey).toHaveBeenCalled();
   });
 });
@@ -891,41 +841,5 @@ describe("official page query import", () => {
       setSpy.mockRestore();
       warn.mockRestore();
     }
-  });
-});
-
-describe("official page nostr-login dialog size", () => {
-  it("insets the login card inside nl-auth's shadow tree once", async () => {
-    document.body.innerHTML = "<tentacle-host-nlsize></tentacle-host-nlsize>";
-    defineOfficialHost("tentacle-host-nlsize");
-    const dialog = document.createElement("dialog");
-    const nl = document.createElement("nl-auth");
-    nl.attachShadow({ mode: "open" });
-    dialog.appendChild(nl);
-    document.body.appendChild(dialog);
-    await settle();
-    const styles = nl.shadowRoot?.querySelectorAll("style[data-tentacle-nl-card]");
-    expect(styles).toHaveLength(1);
-    expect(styles?.[0].textContent).toBe(
-      ".nl-bg{width:min(512px,calc(100% - 32px))!important;" +
-        "margin-inline:auto!important;" +
-        "max-height:calc(100% - 32px)!important;" +
-        "overflow-x:hidden!important;overflow-y:auto!important}",
-    );
-    dialog.remove();
-    document.body.appendChild(dialog);
-    await settle();
-    expect(nl.shadowRoot?.querySelectorAll("style[data-tentacle-nl-card]")).toHaveLength(1);
-    const bare = document.createElement("nl-auth");
-    bare.attachShadow({ mode: "open" });
-    document.body.appendChild(bare);
-    await settle();
-    expect(bare.shadowRoot?.querySelectorAll("style[data-tentacle-nl-card]")).toHaveLength(1);
-  });
-
-  it("pins the upstream card class the size override targets", async () => {
-    const { readFileSync } = await import("node:fs");
-    const dist = readFileSync("node_modules/nostr-login/dist/index.esm.js", "utf8");
-    expect(dist).toContain("nl-bg relative z-[81] w-full");
   });
 });

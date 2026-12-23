@@ -1,0 +1,96 @@
+import { BunkerSigner, createNostrConnectURI, parseBunkerInput } from "nostr-tools/nip46";
+import { generateSecretKey, getPublicKey } from "nostr-tools/pure";
+import { parsePubkey } from "../core/text";
+
+export type LoginErrorKind = "unavailable" | "rejected" | "invalid" | "timeout" | "failed";
+
+export class LoginError extends Error {
+  constructor(readonly kind: LoginErrorKind) {
+    super(kind);
+  }
+}
+
+export function loginErrorKind(error: unknown): LoginErrorKind {
+  if (error instanceof LoginError) return error.kind;
+  if (error instanceof Error && /timed out|timeout/i.test(error.message)) return "timeout";
+  if (error instanceof Error && /reject|denied|cancel/i.test(error.message)) return "rejected";
+  return "failed";
+}
+
+function validPubkey(value: unknown): string {
+  const pubkey = typeof value === "string" ? parsePubkey(value) : null;
+  if (!pubkey) throw new LoginError("failed");
+  return pubkey;
+}
+
+interface Nip07 {
+  getPublicKey(): Promise<string>;
+}
+
+export async function loginWithExtension(): Promise<string> {
+  const nostr = (window as unknown as { nostr?: Nip07 }).nostr;
+  if (!nostr?.getPublicKey) throw new LoginError("unavailable");
+  try {
+    return validPubkey(await nostr.getPublicKey());
+  } catch (error) {
+    if (error instanceof LoginError) throw error;
+    throw new LoginError(loginErrorKind(error) === "failed" ? "rejected" : loginErrorKind(error));
+  }
+}
+
+export function loginWithPubkeyInput(value: string): string {
+  const pubkey = parsePubkey(value);
+  if (!pubkey) throw new LoginError("invalid");
+  return pubkey;
+}
+
+const CONNECT_RELAYS = ["wss://relay.nsec.app", "wss://ephemeral.snowflare.cc"];
+const CLIENT_METADATA = { name: "Tentacle" };
+
+async function pubkeyFromSigner(signer: BunkerSigner): Promise<string> {
+  try {
+    return validPubkey(await signer.getPublicKey());
+  } finally {
+    await signer.logout().catch(() => signer.close().catch(() => {}));
+  }
+}
+
+export async function loginWithBunker(
+  input: string,
+  onAuth?: (url: string) => void,
+): Promise<string> {
+  const pointer = await parseBunkerInput(input.trim()).catch(() => null);
+  if (!pointer) throw new LoginError("invalid");
+  const signer = BunkerSigner.fromBunker(generateSecretKey(), pointer, { onauth: onAuth });
+  try {
+    await signer.connect(CLIENT_METADATA);
+  } catch (error) {
+    await signer.close().catch(() => {});
+    throw new LoginError(loginErrorKind(error));
+  }
+  return pubkeyFromSigner(signer);
+}
+
+export interface NostrConnectLogin {
+  uri: string;
+  promise: Promise<string>;
+  cancel: () => void;
+}
+
+export function startNostrConnect(onAuth?: (url: string) => void): NostrConnectLogin {
+  const secretKey = generateSecretKey();
+  const uri = createNostrConnectURI({
+    clientPubkey: getPublicKey(secretKey),
+    relays: CONNECT_RELAYS,
+    secret: crypto.randomUUID().replaceAll("-", "").slice(0, 16),
+    perms: ["get_public_key"],
+    ...CLIENT_METADATA,
+  });
+  const abort = new AbortController();
+  const promise = BunkerSigner.fromURI(secretKey, uri, { onauth: onAuth }, abort.signal)
+    .then(pubkeyFromSigner)
+    .catch((error: unknown) => {
+      throw new LoginError(loginErrorKind(error));
+    });
+  return { uri, promise, cancel: () => abort.abort() };
+}

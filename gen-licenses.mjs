@@ -56,7 +56,7 @@ const outPaths = [
   writeLicenses(
     join(root, "src/host/licenses.generated.ts"),
     "../viewer/runtime",
-    collect([...viewerSeeds, "nostr-login", "nosskey-iframe"]),
+    collect([...viewerSeeds, "qrcode-generator", "nosskey-iframe"]),
   ),
 ];
 const vp = join(root, "node_modules", ".bin", "vp");

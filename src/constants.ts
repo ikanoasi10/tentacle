@@ -100,8 +100,6 @@ export const BOOT_MESSAGE_DELAY_MS = 1500;
 export const BOOT_ROTATE_MS = 1400;
 export const BOOT_SWAP_MS = 240;
 export const BOOT_FADE_MS = 350;
-export const BOOT_AUTH_WAIT_MS = 2000;
-export const DISPOSABLE_LOGOUT_EXPIRY_MS = 5000;
 
 export const ABOUT_NAME = "Tentacle";
 export const ABOUT_VERSION_LABEL = "Version";

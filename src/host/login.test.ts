@@ -1,0 +1,79 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { npubEncode } from "nostr-tools/nip19";
+import {
+  loginWithBunker,
+  loginWithExtension,
+  loginWithPubkeyInput,
+  startNostrConnect,
+} from "./login";
+
+const mocks = vi.hoisted(() => ({
+  connectParams: null as Record<string, unknown> | null,
+  signer: {
+    connect: vi.fn(async () => {}),
+    getPublicKey: vi.fn(async () => "d".repeat(64)),
+    logout: vi.fn(async () => {}),
+    close: vi.fn(async () => {}),
+  },
+}));
+
+vi.mock("nostr-tools/nip46", () => ({
+  parseBunkerInput: async (input: string) =>
+    input.startsWith("bunker://")
+      ? { relays: ["wss://relay.example.com"], pubkey: "e".repeat(64), secret: null }
+      : null,
+  createNostrConnectURI: (params: Record<string, unknown>) => {
+    mocks.connectParams = params;
+    return "nostrconnect://client?relay=wss%3A%2F%2Frelay.example.com";
+  },
+  BunkerSigner: {
+    fromBunker: () => mocks.signer,
+    fromURI: (_secret: unknown, _uri: string, _params: unknown, signal: AbortSignal) =>
+      new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("aborted")));
+      }),
+  },
+}));
+
+afterEach(() => {
+  delete (window as unknown as { nostr?: unknown }).nostr;
+  vi.clearAllMocks();
+});
+
+describe("login boundary", () => {
+  it("returns only the public key from an extension", async () => {
+    (window as unknown as { nostr: unknown }).nostr = {
+      getPublicKey: async () => "a".repeat(64),
+    };
+    await expect(loginWithExtension()).resolves.toBe("a".repeat(64));
+  });
+
+  it("reports a missing extension", async () => {
+    await expect(loginWithExtension()).rejects.toMatchObject({ kind: "unavailable" });
+  });
+
+  it("accepts npub input and refuses other input", () => {
+    const pk = "b".repeat(64);
+    expect(loginWithPubkeyInput(npubEncode(pk))).toBe(pk);
+    expect(() => loginWithPubkeyInput("nsec1qqqq")).toThrowError(
+      expect.objectContaining({ kind: "invalid" }),
+    );
+  });
+
+  it("connects to a bunker, reads the public key, and logs out", async () => {
+    await expect(loginWithBunker("bunker://abc?relay=wss://relay.example.com")).resolves.toBe(
+      "d".repeat(64),
+    );
+    expect(mocks.signer.connect).toHaveBeenCalledWith({ name: "Tentacle" });
+    expect(mocks.signer.logout).toHaveBeenCalled();
+    await expect(loginWithBunker("not a bunker")).rejects.toMatchObject({ kind: "invalid" });
+  });
+
+  it("asks Connect only for the public key and can cancel", async () => {
+    const connect = startNostrConnect();
+    expect(mocks.connectParams?.perms).toEqual(["get_public_key"]);
+    connect.cancel();
+    await expect(connect.promise).rejects.toMatchObject({ kind: "failed" });
+  });
+});
