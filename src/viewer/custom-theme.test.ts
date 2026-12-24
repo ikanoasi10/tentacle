@@ -195,6 +195,12 @@ describe("custom theme exact values", () => {
     );
   });
 
+  it("treats a surface at the luminance threshold as light", () => {
+    const t = deriveCustomTokens({ bg: "#101214", surface: "#a0a0a0", accent: "#3a7bd5" });
+    expect(t["--t-text"]).toBe("#110f09");
+    expect(t["--t-cw"]).toBe("#432c08");
+  });
+
   it("walks to exact contrast fixes", () => {
     expect(ensureContrast("#777777", ["#07090f"], 4.5)).toBe("#7e7e7e");
     expect(ensureContrast("#888888", ["#e9eff1"], 4.5)).toBe("#666666");
