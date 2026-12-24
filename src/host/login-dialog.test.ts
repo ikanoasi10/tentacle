@@ -166,9 +166,11 @@ describe("login dialog", () => {
     );
     const pubkeyInput = document.querySelector(".tentacle-login-pubkey-input") as HTMLInputElement;
     expect(pubkeyInput.placeholder).toBe("npub or name@domain");
-    expect(pubkeyInput.getAttribute("aria-label")).toBe("ユーザーの公開鍵を入力");
+    expect(pubkeyInput.getAttribute("aria-label")).toBe(
+      "ユーザー情報（公開鍵またはユーザー@ドメイン）",
+    );
     expect(document.querySelector(".tentacle-login-field")?.textContent).toBe(
-      "ユーザーの公開鍵を入力→",
+      "ユーザー情報（公開鍵またはユーザー@ドメイン）→",
     );
     expect(
       [...document.querySelectorAll(".tentacle-login-method-icon svg path")].map((el) =>
@@ -842,7 +844,7 @@ describe("login dialog", () => {
     expect(button(".tentacle-login-pubkey-action").textContent).toBe("→");
     expect(button(".tentacle-login-pubkey-action").getAttribute("aria-label")).toBe("Log in");
     expect(document.querySelector(".tentacle-login-pubkey-input")?.getAttribute("aria-label")).toBe(
-      "Enter the user's public key",
+      "User info (public key or user@domain)",
     );
     expect(button(".tentacle-login-nosskey").textContent).toBe("Nosskey");
     expect(button(".tentacle-login-extension").getAttribute("aria-label")).toBe(
