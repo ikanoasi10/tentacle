@@ -1,0 +1,57 @@
+name: licenses
+
+on:
+  pull_request:
+    paths:
+      - package.json
+      - package-lock.json
+
+permissions: {}
+
+concurrency:
+  group: licenses-${{ github.event.pull_request.head.ref }}
+  cancel-in-progress: false
+
+jobs:
+  regenerate:
+    if: >-
+      github.event.pull_request.user.login == 'renovate[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5
+      - uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
+          restore-keys: ${{ runner.os }}-npm-
+      # License generation only reads package metadata, so install scripts
+      # of the updated dependencies must not run with a write token present.
+      - run: npm ci --ignore-scripts
+      - name: Regenerate licenses and push if changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          node gen-licenses.mjs
+          if git diff --quiet -- src/viewer/licenses.generated.ts src/host/licenses.generated.ts; then
+            echo "licenses: no drift"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/viewer/licenses.generated.ts src/host/licenses.generated.ts
+          git commit -m "chore(deps): regenerate licenses"
+          git push origin "HEAD:$HEAD_REF"
+          # A push made with GITHUB_TOKEN does not trigger workflows, so the
+          # required checks for the new head are dispatched explicitly.
+          gh workflow run ci.yml --ref "$HEAD_REF"
+          gh workflow run mutation.yml --ref "$HEAD_REF"
+          gh workflow run pr-title.yml --ref "$HEAD_REF" -f title="$PR_TITLE"

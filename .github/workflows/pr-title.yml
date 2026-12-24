@@ -3,6 +3,12 @@ name: pr-title
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
+  workflow_dispatch:
+    inputs:
+      title:
+        description: Pull request title to validate
+        required: true
+        type: string
 
 permissions: {}
 
@@ -13,7 +19,7 @@ jobs:
       # No checkout: keep this pattern in sync with mise-tasks/commit-msg.
       - name: Validate the pull request title
         env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_TITLE: ${{ github.event.pull_request.title || inputs.title }}
         run: |
           len="$(printf %s "$PR_TITLE" | LC_ALL=C.UTF-8 wc -m | tr -d ' ')"
           if [ "$len" -gt 72 ]; then
