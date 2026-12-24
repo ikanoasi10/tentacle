@@ -22,7 +22,7 @@
     "jsdom": "^31.0.1",
     "nosskey-iframe": "0.2.1",
     "nostr-tools": "^2.17.2",
-    "qrcode-generator": "^1.4.4",
+    "qrcode-generator": "^2.0.0",
     "vite-plus": "1.12.0"
   },
   "engines": {
