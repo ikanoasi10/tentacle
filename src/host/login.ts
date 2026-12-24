@@ -111,12 +111,7 @@ export async function loginWithBunker(
   if (!pointer) throw new LoginError("invalid");
   const signer = BunkerSigner.fromBunker(generateSecretKey(), pointer, { onauth: onAuth });
   try {
-    await signer.sendRequest("connect", [
-      pointer.pubkey,
-      pointer.secret ?? "",
-      "get_public_key",
-      JSON.stringify(CLIENT_METADATA),
-    ]);
+    await signer.connect(CLIENT_METADATA, ["get_public_key"]);
   } catch (error) {
     await signer.close().catch(() => {});
     throw new LoginError(loginErrorKind(error));

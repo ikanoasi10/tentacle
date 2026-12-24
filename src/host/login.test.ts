@@ -12,7 +12,7 @@ import {
 const mocks = vi.hoisted(() => ({
   connectParams: null as Record<string, unknown> | null,
   signer: {
-    sendRequest: vi.fn(async () => "ack"),
+    connect: vi.fn(async () => {}),
     getPublicKey: vi.fn(async () => "d".repeat(64)),
     logout: vi.fn(async () => {}),
     close: vi.fn(async () => {}),
@@ -122,12 +122,7 @@ describe("login boundary", () => {
     await expect(loginWithBunker("bunker://abc?relay=wss://relay.example.com")).resolves.toBe(
       "d".repeat(64),
     );
-    expect(mocks.signer.sendRequest).toHaveBeenCalledWith("connect", [
-      "e".repeat(64),
-      "",
-      "get_public_key",
-      JSON.stringify({ name: "Tentacle" }),
-    ]);
+    expect(mocks.signer.connect).toHaveBeenCalledWith({ name: "Tentacle" }, ["get_public_key"]);
     expect(mocks.signer.logout).toHaveBeenCalled();
     await expect(loginWithBunker("not a bunker")).rejects.toMatchObject({ kind: "invalid" });
   });
