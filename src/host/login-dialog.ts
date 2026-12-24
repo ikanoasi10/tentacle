@@ -475,6 +475,12 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
         : name === "confirm"
           ? strings.confirmTitle
           : strings.title;
+    if (name === "confirm")
+      card.setAttribute(
+        "aria-describedby",
+        "tentacle-login-confirm-guide tentacle-login-confirm-npub",
+      );
+    else card.removeAttribute("aria-describedby");
   };
   const backButton = (className: string) => {
     const wrap = document.createElement("ui-button");
@@ -609,16 +615,17 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   copyButton.addEventListener("click", () => {
     const uri = view.connect?.uri;
     if (!uri) return;
+    const attempt = view.attempt;
     if (!navigator.clipboard) {
       status.textContent = uri;
       return;
     }
     void navigator.clipboard.writeText(uri).then(
       () => {
-        status.textContent = strings.copied;
+        if (!view.closed && attempt === view.attempt) status.textContent = strings.copied;
       },
       () => {
-        status.textContent = uri;
+        if (!view.closed && attempt === view.attempt) status.textContent = uri;
       },
     );
   });
@@ -727,6 +734,7 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   });
 
   const confirmGuide = document.createElement("p");
+  confirmGuide.id = "tentacle-login-confirm-guide";
   confirmGuide.className = "tentacle-login-note";
   confirmGuide.textContent = strings.confirmGuide;
   const confirmIdentity = document.createElement("div");
@@ -735,6 +743,7 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   confirmKey.className = "tentacle-login-confirm-key";
   confirmKey.appendChild(iconElement(keyIcon, 28));
   const confirmNpub = document.createElement("span");
+  confirmNpub.id = "tentacle-login-confirm-npub";
   confirmNpub.className = "tentacle-login-confirm-npub";
   confirmIdentity.append(confirmKey, confirmNpub);
   const confirmCancel = button(strings.confirmCancel, "tentacle-login-confirm-cancel");
@@ -748,9 +757,14 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   );
   screens.confirm.append(confirmGuide, confirmIdentity, confirmActions);
   function showConfirmation(pubkey: string): void {
+    view.attempt += 1;
     view.pendingPubkey = pubkey;
     setPending(false);
     status.textContent = "";
+    qrBox.replaceChildren();
+    qrBox.hidden = true;
+    bunkerInput.value = "";
+    pubkeyInput.value = "";
     pubkeyInput.removeAttribute("aria-busy");
     pubkeyInput.removeAttribute("aria-invalid");
     confirmKey.style.color = pubkeyColor(pubkey);

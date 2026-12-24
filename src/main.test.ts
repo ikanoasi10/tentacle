@@ -321,6 +321,28 @@ describe("official page login choices", () => {
     expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
   });
 
+  it("does not confirm a Nosskey login after the host disconnects", async () => {
+    const pk = "7".repeat(64);
+    let release: (value: { pubkey: string; attempt: number }) => void = () => {};
+    authMocks.loginWithNosskey.mockImplementationOnce(
+      () => new Promise<{ pubkey: string; attempt: number }>((resolve) => (release = resolve)),
+    );
+    const el = await openChooser("tentacle-host-login-nosskey-disconnect");
+    (document.querySelector(".tentacle-login-nosskey") as HTMLButtonElement).click();
+    await settle();
+    el.remove();
+    release({ pubkey: pk, attempt: 1 });
+    await settle();
+    expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
+    expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("ログイン");
+    expect(document.querySelector(".tentacle-login-status")?.textContent).toContain(
+      "Nosskeyでログインできませんでした",
+    );
+    (document.querySelector(".tentacle-login-close") as HTMLButtonElement).click();
+    await settle();
+    expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
+  });
+
   it("does not revive a pending Nosskey login after clearLocalData", async () => {
     const pk = "8".repeat(64);
     let release: (value: { pubkey: string; attempt: number }) => void = () => {};

@@ -296,7 +296,13 @@ describe("login dialog", () => {
     expect(button(".tentacle-login-confirm-cancel").textContent).toBe("キャンセル");
     expect(button(".tentacle-login-confirm-action").textContent).toBe("ログインする");
     expect(document.activeElement).toBe(button(".tentacle-login-confirm-cancel"));
-    button(".tentacle-login-confirm-action").click();
+    expect(document.querySelector(".tentacle-login-card")?.getAttribute("aria-describedby")).toBe(
+      "tentacle-login-confirm-guide tentacle-login-confirm-npub",
+    );
+    const confirmAction = button(".tentacle-login-confirm-action");
+    confirmAction.click();
+    confirmAction.click();
+    expect(onPubkey).toHaveBeenCalledTimes(1);
     expect(onPubkey).toHaveBeenCalledWith("a".repeat(64));
     expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
   });
@@ -307,6 +313,16 @@ describe("login dialog", () => {
     button(".tentacle-login-extension").click();
     await tick();
     button(".tentacle-login-confirm-cancel").click();
+    expect(onPubkey).not.toHaveBeenCalled();
+    expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
+  });
+
+  it("discards the public key when the confirmation is closed externally", async () => {
+    const onPubkey = vi.fn();
+    open({ onPubkey });
+    button(".tentacle-login-extension").click();
+    await tick();
+    closeLoginDialog();
     expect(onPubkey).not.toHaveBeenCalled();
     expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
   });
@@ -501,6 +517,21 @@ describe("login dialog", () => {
     );
     button(".tentacle-login-confirm-action").click();
     expect(onPubkey).toHaveBeenCalledWith("d".repeat(64));
+    expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
+  });
+
+  it("lets Escape discard a Nosskey confirmation without saving", async () => {
+    const onPubkey = vi.fn();
+    open({ onPubkey });
+    await tick();
+    button(".tentacle-login-nosskey").click();
+    await tick();
+    expect(
+      document.querySelector(".tentacle-login-dialog")?.getAttribute("dismissible"),
+    ).toBeNull();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await tick();
+    expect(onPubkey).not.toHaveBeenCalled();
     expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
   });
 
