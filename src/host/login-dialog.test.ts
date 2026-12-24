@@ -537,6 +537,7 @@ describe("login dialog", () => {
       "Nosskeyの画面で許可してください",
     );
     button(".tentacle-login-close").click();
+    (document.querySelector(".tentacle-login-backdrop") as HTMLElement).click();
     await tick();
     expect(document.querySelector(".tentacle-login-dialog")).not.toBeNull();
     resolveLogin("d".repeat(64));
@@ -915,13 +916,20 @@ describe("login dialog", () => {
     open();
     await tick();
     const backdrop = document.querySelector(".tentacle-login-backdrop") as HTMLElement;
-    backdrop.dispatchEvent(
+    expect(getComputedStyle(backdrop).cursor).not.toBe("pointer");
+    backdrop.click();
+    await tick();
+    expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
+    open();
+    await tick();
+    const backdrop2 = document.querySelector(".tentacle-login-backdrop") as HTMLElement;
+    backdrop2.dispatchEvent(
       new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, clientX: 5, clientY: 5 }),
     );
-    backdrop.dispatchEvent(
+    backdrop2.dispatchEvent(
       new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: 5, clientY: 5 }),
     );
-    backdrop.click();
+    backdrop2.click();
     await tick();
     expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
     open();

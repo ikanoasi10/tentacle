@@ -368,6 +368,15 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   const backdrop = document.createElement("ui-dialog-backdrop");
   backdrop.className = "tentacle-login-backdrop";
   backdrop.hidden = true;
+  // allow-comment
+  // The backdrop carries its own click listener so iOS Safari
+  // synthesizes a click for a tap on it: the SDK dismisses touch
+  // outside presses on click, and a plain backdrop element never
+  // produces one there. Do not replace this with cursor:pointer,
+  // which would invite a click where a cursor is visible.
+  backdrop.addEventListener("click", () => {
+    if (dialog.getAttribute("dismissible") !== "false") dialog.api.close();
+  });
   const card = document.createElement("ui-dialog-content");
   card.className = "tentacle-login-card";
   card.hidden = true;
