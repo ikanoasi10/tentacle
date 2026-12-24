@@ -294,10 +294,10 @@ describe("login dialog", () => {
       "14",
     );
     expect(document.querySelector(".tentacle-login-confirm-guide")?.textContent).toBe(
-      "このユーザーとしてログインします",
+      "このユーザーの公開鍵でログインします",
     );
     expect(document.querySelector(".tentacle-login-confirm-scope")?.textContent).toBe(
-      "このページは読み取り専用で動作します。フォローしているユーザーや読み取りリレーの一覧は読み取れますが、投稿したりプロフィールを変更したりはできません。",
+      "このページは公開鍵のみを利用し、読み取り専用で動作します。ユーザーがフォローしている人や接続リレーを読み取るだけで、ユーザーとして投稿やリアクション、プロフィール編集などの書き込みはできません。",
     );
     expect(button(".tentacle-login-confirm-cancel").textContent).toBe("キャンセル");
     expect(button(".tentacle-login-confirm-action").textContent).toBe("ログインする");
@@ -624,9 +624,9 @@ describe("login dialog", () => {
     button(".tentacle-login-extension").click();
     await tick();
     expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("Confirm login");
-    expect(document.body.textContent).toContain("You will log in as this user");
+    expect(document.body.textContent).toContain("You will log in with this user's public key");
     expect(document.body.textContent).toContain(
-      "This page works in read-only mode. It can read the list of followed users and the read-relay list, but it cannot post as this user or change their profile.",
+      "This page uses only the public key and works in read-only mode. It only reads who the user follows and their connected relays; it cannot write as the user, such as posting, reacting, or editing their profile.",
     );
     expect(button(".tentacle-login-confirm-cancel").textContent).toBe("Cancel");
     expect(button(".tentacle-login-confirm-action").textContent).toBe("Log in");

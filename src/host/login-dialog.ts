@@ -52,9 +52,9 @@ const STRINGS = {
     pubkeyLabel: "ユーザーの公開鍵を入力する",
     toolMethods: "ツールからログインする",
     confirmTitle: "ログイン確認",
-    confirmGuide: "このユーザーとしてログインします",
+    confirmGuide: "このユーザーの公開鍵でログインします",
     confirmScope:
-      "このページは読み取り専用で動作します。フォローしているユーザーや読み取りリレーの一覧は読み取れますが、投稿したりプロフィールを変更したりはできません。",
+      "このページは公開鍵のみを利用し、読み取り専用で動作します。ユーザーがフォローしている人や接続リレーを読み取るだけで、ユーザーとして投稿やリアクション、プロフィール編集などの書き込みはできません。",
     confirmCancel: "キャンセル",
     pubkeyAction: "ログインする",
     checking: "確認しています",
@@ -99,9 +99,9 @@ const STRINGS = {
     pubkeyLabel: "Enter the user's public key",
     toolMethods: "Log in with a tool",
     confirmTitle: "Confirm login",
-    confirmGuide: "You will log in as this user",
+    confirmGuide: "You will log in with this user's public key",
     confirmScope:
-      "This page works in read-only mode. It can read the list of followed users and the read-relay list, but it cannot post as this user or change their profile.",
+      "This page uses only the public key and works in read-only mode. It only reads who the user follows and their connected relays; it cannot write as the user, such as posting, reacting, or editing their profile.",
     confirmCancel: "Cancel",
     pubkeyAction: "Log in",
     checking: "Checking",
