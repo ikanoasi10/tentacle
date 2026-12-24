@@ -73,7 +73,7 @@ describe("custom theme derivation", () => {
   it("derives a light scheme from a light palette", () => {
     const t = deriveCustomTokens(LIGHT);
     expect(customColorScheme(LIGHT)).toBe("light");
-    expect(contrastRatio(t["--t-cw"], LIGHT.bg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(t["--t-cw"], t["--t-card-bg"])).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(t["--t-cw"], LIGHT.surface)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(t["--t-accent"], LIGHT.bg)).toBeGreaterThanOrEqual(2.5);
     expect(t["--t-label-shadow"]).toBe("#0000008c");
@@ -99,6 +99,27 @@ describe("custom theme derivation", () => {
     const opposed: CustomTheme = { bg: "#dae3e6", surface: "#0e1626", accent: "#1d9bf0" };
     expect(deriveCustomTokens(opposed)["--t-label-shadow"]).toBe("#0000008c");
     expect(deriveCustomTokens(DEFAULT_CUSTOM_THEME)["--t-label-shadow"]).toBe("#ffffff8c");
+  });
+
+  it("keeps panel and card foregrounds readable when bg and surface oppose", () => {
+    const opposed: CustomTheme[] = [
+      { bg: "#5a0f14", surface: "#fff5e6", accent: "#2e7d4f" },
+      { bg: "#14261c", surface: "#f7ead1", accent: "#c9a227" },
+      { bg: "#1d4a32", surface: "#e8f3e6", accent: "#d64545" },
+      { bg: "#a41623", surface: "#ffffff", accent: "#1d4a32" },
+      { bg: "#0f1f3d", surface: "#eaf2ff", accent: "#e0b84f" },
+      { bg: "#dae3e6", surface: "#0e1626", accent: "#1d9bf0" },
+    ];
+    for (const palette of opposed) {
+      const t = deriveCustomTokens(palette);
+      expect(contrastRatio(t["--t-muted"], t["--t-input-bg"]), palette.bg).toBeGreaterThanOrEqual(
+        4.5,
+      );
+      for (const key of ["--t-panel-bg", "--t-card-bg", "--t-input-bg"] as const) {
+        expect(contrastRatio(t["--t-text"], t[key]), palette.bg + key).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(contrastRatio(t["--t-hint"], palette.bg), palette.bg).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("tints the drop shadows with the background hue", () => {
@@ -225,9 +246,9 @@ describe("custom theme exact values", () => {
 
   it("ramps hue the short way around the wheel in both directions", () => {
     const up: CustomTheme = { bg: "#0000ff", surface: "#ff0000", accent: "#57a7ff" };
-    expect(deriveCustomTokens(up)["--t-btn2-bg"]).toBe("#cf00a7");
+    expect(deriveCustomTokens(up)["--t-btn2-bg"]).toBe("#ef006b");
     const down: CustomTheme = { bg: "#ff0000", surface: "#0000ff", accent: "#57a7ff" };
-    expect(deriveCustomTokens(down)["--t-btn2-bg"]).toBe("#a300d9");
+    expect(deriveCustomTokens(down)["--t-btn2-bg"]).toBe("#6b00fa");
   });
 
   it("lightens an accent that matches its background from the first step", () => {
@@ -258,36 +279,36 @@ describe("custom theme exact values", () => {
       "--t-bg": "radial-gradient(1200px 700px at 50% 42%, #181a1c 0%, #101214 60%)",
       "--t-text": "#e2e9f0",
       "--t-panel-bg": "#191c1f",
-      "--t-border": "#4c4d50",
-      "--t-border-strong": "#4a4e51",
-      "--t-toolbtn-bg": "#171a1c",
-      "--t-chip-bg": "#181b1e",
+      "--t-border": "#494d50",
+      "--t-border-strong": "#52575b",
+      "--t-toolbtn-bg": "#191b1e",
+      "--t-chip-bg": "#191c1f",
       "--t-chip-text": "#e2e9f0",
       "--t-card-bg": "#1a1c1f",
       "--t-btn-bg": "#3775ca",
       "--t-btn-text": "#ffffff",
-      "--t-btn2-bg": "#16191b",
-      "--t-btn2-border": "#4f5154",
+      "--t-btn2-bg": "#181b1e",
+      "--t-btn2-border": "#4c5054",
       "--t-accent": "#3a7bd5",
       "--t-accent-bg": "#3775ca",
       "--t-accent-fade": "#3a7bd566",
       "--t-accent-clear": "#3a7bd500",
       "--t-accent-text": "#63a5ff",
-      "--t-muted": "#898e93",
+      "--t-muted": "#8f949a",
       "--t-badge-bg": "rgba(0,0,0,.55)",
       "--t-badge-text": "#fff",
-      "--t-faint": "#85898c",
-      "--t-chip-btn": "#818589",
-      "--t-dot-off": "#5a5e62",
-      "--t-dot-dead": "#464a4d",
-      "--t-input-bg": "#15171a",
+      "--t-faint": "#84888d",
+      "--t-chip-btn": "#80858a",
+      "--t-dot-off": "#62676b",
+      "--t-dot-dead": "#4f5357",
+      "--t-input-bg": "#181b1e",
       "--t-node-bg": "#1a1d20",
       "--t-node-border": "#3a7bd5",
       "--t-node-icon": "#63a5ff",
       "--t-cw": "#c9a35f",
-      "--t-slash": "#65696d",
+      "--t-slash": "#6c7175",
       "--t-brand": "#21456c",
-      "--t-hint": "#818589",
+      "--t-hint": "#7c7e81",
       "--t-shadow": "#010204ab",
       "--t-shadow-sm": "#01020499",
       "--t-label-shadow": "#ffffff8c",
@@ -302,38 +323,38 @@ describe("custom theme exact values", () => {
     const p: CustomTheme = { bg: "#ffd9a0", surface: "#ffe7c4", accent: "#ff5722" };
     expect(deriveCustomTokens(p)).toEqual({
       "--t-bg": "radial-gradient(1200px 700px at 50% 42%, #ffe5ab 0%, #ffd9a0 60%)",
-      "--t-text": "#170e02",
+      "--t-text": "#170d02",
       "--t-panel-bg": "#ffe6c2",
-      "--t-border": "#b5996f",
-      "--t-border-strong": "#ac9066",
-      "--t-toolbtn-bg": "#ffe3b9",
-      "--t-chip-bg": "#ffe4bd",
-      "--t-chip-text": "#170e02",
+      "--t-border": "#aa9980",
+      "--t-border-strong": "#ad997d",
+      "--t-toolbtn-bg": "#ffe5bf",
+      "--t-chip-bg": "#ffe5c0",
+      "--t-chip-text": "#170d02",
       "--t-card-bg": "#ffe6c2",
       "--t-btn-bg": "#cf410e",
       "--t-btn-text": "#ffffff",
-      "--t-btn2-bg": "#ffe1b6",
-      "--t-btn2-border": "#b69a6e",
+      "--t-btn2-bg": "#ffe4bd",
+      "--t-btn2-border": "#ae9b80",
       "--t-accent": "#f44c11",
       "--t-accent-bg": "#cf410e",
       "--t-accent-fade": "#f44c1166",
       "--t-accent-clear": "#f44c1100",
       "--t-accent-text": "#ac0000",
-      "--t-muted": "#655234",
+      "--t-muted": "#655640",
       "--t-badge-bg": "rgba(0,0,0,.55)",
       "--t-badge-text": "#fff",
-      "--t-faint": "#745f41",
-      "--t-chip-btn": "#6f5b3d",
-      "--t-dot-off": "#997f58",
-      "--t-dot-dead": "#b1956a",
-      "--t-input-bg": "#ffe0b2",
+      "--t-faint": "#74654f",
+      "--t-chip-btn": "#75654e",
+      "--t-dot-off": "#99866c",
+      "--t-dot-dead": "#b29d81",
+      "--t-input-bg": "#ffe5bf",
       "--t-node-bg": "#ffe7c4",
       "--t-node-border": "#dc440f",
       "--t-node-icon": "#ac0000",
-      "--t-cw": "#865810",
-      "--t-slash": "#8d7550",
+      "--t-cw": "#8f5e11",
+      "--t-slash": "#8d7b62",
       "--t-brand": "#fc9b4d",
-      "--t-hint": "#6f5b3d",
+      "--t-hint": "#7e5d25",
       "--t-shadow": "#392b1626",
       "--t-shadow-sm": "#392b161f",
       "--t-label-shadow": "#0000008c",
@@ -358,16 +379,16 @@ describe("custom theme auxiliary contrast", () => {
     ];
     for (const palette of palettes) {
       const t = deriveCustomTokens(palette);
-      for (const key of ["--t-muted", "--t-faint", "--t-hint", "--t-chip-btn", "--t-cw"] as const) {
-        expect(contrastRatio(t[key], palette.bg), key).toBeGreaterThanOrEqual(4.5);
+      for (const key of ["--t-muted", "--t-faint", "--t-chip-btn", "--t-cw"] as const) {
         expect(contrastRatio(t[key], palette.surface), key).toBeGreaterThanOrEqual(4.5);
       }
+      expect(contrastRatio(t["--t-hint"], palette.bg)).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(t["--t-on-accent"], t["--t-accent-bg"])).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(t["--t-node-icon"], t["--t-node-bg"])).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(t["--t-node-border"], palette.bg)).toBeGreaterThanOrEqual(3);
       expect(contrastRatio(t["--t-border"], palette.bg)).toBeGreaterThanOrEqual(2);
       expect(contrastRatio(t["--t-border-strong"], palette.bg)).toBeGreaterThanOrEqual(2);
-      expect(contrastRatio(t["--t-slash"], palette.bg)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(t["--t-slash"], palette.surface)).toBeGreaterThanOrEqual(3);
       expect(contrastRatio(t["--t-btn-text"], t["--t-btn-bg"])).toBeGreaterThanOrEqual(4.5);
       if (customColorScheme(palette) === "dark") {
         expect(t["--t-statusbar-bg"]).toBe("transparent");

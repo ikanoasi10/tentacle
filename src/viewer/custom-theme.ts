@@ -152,17 +152,27 @@ export function isValidCustomTheme(v: unknown): v is CustomTheme {
 
 export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
   const dark = customColorScheme(c) === "dark";
+  const surfaceDark = luminance(c.surface) < 0.35;
   const bgO = hexToOklch(c.bg);
   const sfO = hexToOklch(c.surface);
   const accent = accentWithFloor(c.accent, c.bg);
   const accentO = hexToOklch(accent);
+  const panelBg = mix(c.bg, c.surface, 94);
+  const cardBg = mix(c.bg, c.surface, 95);
+  const chipBg = mix(c.bg, c.surface, 88);
+  const toolbtnBg = mix(c.bg, c.surface, 85);
+  const inputBg = oklchToHex(ramp(sfO, bgO, 0.15));
+  const btn2Bg = oklchToHex(ramp(sfO, bgO, 0.2));
+  // allow-comment
+  // Card and panel foregrounds follow the surface, not the background, so an
+  // opposed pair cannot strand them at a mid gray.
   const text = ensureContrast(
     oklchToHex({
-      l: dark ? 0.93 : 0.17,
-      c: Math.min(Math.max(bgO.c, 0.012), 0.03),
-      h: bgO.h,
+      l: surfaceDark ? 0.93 : 0.17,
+      c: Math.min(Math.max(sfO.c, 0.012), 0.03),
+      h: sfO.h,
     }),
-    [c.bg, c.surface],
+    [panelBg, cardBg, chipBg, toolbtnBg, inputBg, btn2Bg],
     4.5,
   );
   const shadow = oklchToHex({
@@ -171,7 +181,12 @@ export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
     h: bgO.h,
   });
   const textO = hexToOklch(text);
-  const rampHex = (t: number) => oklchToHex(ramp(bgO, textO, t));
+  const rampHex = (t: number) => oklchToHex(ramp(sfO, textO, t));
+  const hint = ensureContrast(
+    oklchToHex(ramp(bgO, { l: dark ? 0.93 : 0.17, c: bgO.c, h: bgO.h }, 0.55)),
+    [c.bg],
+    4.5,
+  );
   const accentText = ensureContrast(
     oklchToHex({
       l: dark ? Math.max(accentO.l, 0.72) : Math.min(accentO.l, 0.45),
@@ -184,37 +199,37 @@ export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
   return {
     "--t-bg": `radial-gradient(1200px 700px at 50% 42%, ${oklchToHex({ ...bgO, l: Math.min(1, bgO.l + 0.035) })} 0%, ${c.bg} 60%)`,
     "--t-text": text,
-    "--t-panel-bg": mix(c.bg, c.surface, 94),
-    "--t-border": ensureContrast(rampHex(0.16), [c.bg, c.surface], 2),
-    "--t-border-strong": ensureContrast(rampHex(0.32), [c.bg, c.surface], 2),
-    "--t-toolbtn-bg": mix(c.bg, c.surface, 70),
-    "--t-chip-bg": mix(c.bg, c.surface, 80),
+    "--t-panel-bg": panelBg,
+    "--t-border": ensureContrast(rampHex(0.16), [c.bg, panelBg, inputBg], 2),
+    "--t-border-strong": ensureContrast(rampHex(0.32), [c.bg, cardBg], 2),
+    "--t-toolbtn-bg": toolbtnBg,
+    "--t-chip-bg": chipBg,
     "--t-chip-text": text,
-    "--t-card-bg": mix(c.bg, c.surface, 95),
+    "--t-card-bg": cardBg,
     "--t-btn-bg": ensureContrast(accent, ["#ffffff"], 4.5),
     "--t-btn-text": "#ffffff",
-    "--t-btn2-bg": oklchToHex(ramp(sfO, bgO, 0.4)),
-    "--t-btn2-border": ensureContrast(rampHex(0.24), [c.bg, c.surface], 2),
+    "--t-btn2-bg": btn2Bg,
+    "--t-btn2-border": ensureContrast(rampHex(0.24), [panelBg, btn2Bg], 2),
     "--t-accent": accent,
     "--t-accent-bg": ensureContrast(accent, ["#ffffff"], 4.5),
     "--t-accent-fade": alpha(accent, 0.4),
     "--t-accent-clear": alpha(accent, 0),
     "--t-accent-text": accentText,
-    "--t-muted": ensureContrast(rampHex(0.62), [c.bg, c.surface], 4.5),
+    "--t-muted": ensureContrast(rampHex(0.62), [panelBg, cardBg, chipBg, inputBg], 4.5),
     "--t-badge-bg": "rgba(0,0,0,.55)",
     "--t-badge-text": "#fff",
-    "--t-faint": ensureContrast(rampHex(0.5), [c.bg, c.surface], 4.5),
-    "--t-chip-btn": ensureContrast(rampHex(0.55), [c.bg, c.surface], 4.5),
+    "--t-faint": ensureContrast(rampHex(0.5), [cardBg, panelBg], 4.5),
+    "--t-chip-btn": ensureContrast(rampHex(0.55), [chipBg], 4.5),
     "--t-dot-off": rampHex(0.4),
     "--t-dot-dead": rampHex(0.3),
-    "--t-input-bg": oklchToHex(ramp(sfO, bgO, 0.5)),
+    "--t-input-bg": inputBg,
     "--t-node-bg": c.surface,
     "--t-node-border": ensureContrast(accent, [c.bg, c.surface], 3),
     "--t-node-icon": accentText,
-    "--t-cw": ensureContrast(dark ? "#c9a35f" : "#a86e14", [c.bg, c.surface], 4.5),
-    "--t-slash": ensureContrast(rampHex(0.45), [c.bg, c.surface], 3),
+    "--t-cw": ensureContrast(surfaceDark ? "#c9a35f" : "#a86e14", [cardBg], 4.5),
+    "--t-slash": ensureContrast(rampHex(0.45), [c.surface], 3),
     "--t-brand": oklchToHex(ramp(bgO, accentO, 0.5)),
-    "--t-hint": ensureContrast(rampHex(0.55), [c.bg, c.surface], 4.5),
+    "--t-hint": hint,
     "--t-shadow": alpha(shadow, dark ? 0.67 : 0.15),
     "--t-shadow-sm": alpha(shadow, dark ? 0.6 : 0.12),
     "--t-label-shadow": luminance(accentText) < luminance(c.bg) ? "#0000008c" : "#ffffff8c",
