@@ -2,6 +2,7 @@
 import { npubEncode } from "nostr-tools/nip19";
 import { NosskeyIframeError } from "nosskey-iframe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { COPY_CHECK_MS } from "../constants";
 import { setLocale } from "../core/i18n";
 import { shortNpub } from "../core/text";
 import { closeLoginDialog, openLoginDialog } from "./login-dialog";
@@ -663,13 +664,25 @@ describe("login dialog", () => {
     expect(style).toContain(
       ".tentacle-login-copy-fallback { position:fixed; left:0; top:0; width:1px; height:1px; opacity:0; pointer-events:none; }",
     );
+    vi.useFakeTimers();
     copy.click();
-    await tick();
+    await Promise.resolve();
+    await Promise.resolve();
     const npub = npubEncode("a".repeat(64));
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText).toHaveBeenCalledWith(npub);
     expect(npub).toHaveLength(63);
-    expect(document.querySelector(".tentacle-login-status")?.textContent).toBe("コピーしました");
+    expect(document.querySelector(".tentacle-login-status")?.textContent).toBe("");
+    expect(copy.getAttribute("aria-label")).toBe("コピーしました");
+    expect(
+      [...(copy.querySelector("svg") as SVGSVGElement).children].map((el) => el.tagName),
+    ).toEqual(["path"]);
+    vi.advanceTimersByTime(COPY_CHECK_MS);
+    vi.useRealTimers();
+    expect(copy.getAttribute("aria-label")).toBe("公開鍵をコピー");
+    expect(
+      [...(copy.querySelector("svg") as SVGSVGElement).children].map((el) => el.tagName),
+    ).toEqual(["rect", "path"]);
     expect(document.body.textContent).not.toContain(npub);
     expect(onPubkey).not.toHaveBeenCalled();
     expect(document.querySelector(".tentacle-login-dialog")).not.toBeNull();
@@ -720,7 +733,8 @@ describe("login dialog", () => {
       "tentacle-login-card",
     ]);
     expect(document.querySelector("textarea")).toBeNull();
-    expect(document.querySelector(".tentacle-login-status")?.textContent).toBe("コピーしました");
+    expect(document.querySelector(".tentacle-login-status")?.textContent).toBe("");
+    expect(copy.getAttribute("aria-label")).toBe("コピーしました");
     expect(document.activeElement).toBe(copy);
   });
 
@@ -866,10 +880,12 @@ describe("login dialog", () => {
     const copy = button(".tentacle-login-confirm-copy");
     copy.click();
     await tick();
-    expect(document.querySelector(".tentacle-login-status")?.textContent).toBe("Copied");
+    expect(document.querySelector(".tentacle-login-status")?.textContent).toBe("");
+    expect(copy.getAttribute("aria-label")).toBe("Copied");
     copy.click();
     await tick();
     expect(document.querySelector(".tentacle-login-status")?.textContent).toBe("Could not copy");
+    expect(copy.getAttribute("aria-label")).toBe("Copy the public key");
     button(".tentacle-login-confirm-cancel").click();
   });
 

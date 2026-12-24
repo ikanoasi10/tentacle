@@ -3,6 +3,7 @@ import avatarIcon from "./avatar.svg?raw";
 import bombIcon from "./bomb.svg?raw";
 import burstIcon from "./burst.svg?raw";
 import buzzIcon from "./buzz.svg?raw";
+import checkIcon from "./check.svg?raw";
 import copyIcon from "./copy.svg?raw";
 import dropletIcon from "./droplet.svg?raw";
 import easyAddIcon from "./easy-add.svg?raw";
@@ -30,6 +31,7 @@ export {
   bombIcon,
   burstIcon,
   buzzIcon,
+  checkIcon,
   copyIcon,
   dropletIcon,
   easyAddIcon,

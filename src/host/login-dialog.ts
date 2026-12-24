@@ -7,6 +7,7 @@ import type { UiDialogElement } from "@ui-sdk/web/dialog";
 import { npubEncode } from "nostr-tools/nip19";
 import qrcode from "qrcode-generator";
 import {
+  checkIcon,
   copyIcon,
   iconElement,
   keyIcon,
@@ -14,11 +15,11 @@ import {
   loginExtensionIcon,
   loginNosskeyIcon,
 } from "../assets/icons";
-import { EXTENSION_POLL_MS } from "../constants";
+import { COPY_CHECK_MS, EXTENSION_POLL_MS } from "../constants";
 import { locale } from "../core/i18n";
 import { pubkeyColor } from "../core/pubkey-color";
 import { shortNpub } from "../core/text";
-import { cancelInterval, scheduleInterval } from "../core/schedule";
+import { cancelInterval, cancelTimeout, scheduleInterval, scheduleTimeout } from "../core/schedule";
 import {
   hasNip07Extension,
   loginErrorKind,
@@ -429,6 +430,7 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
     connect: null as NostrConnectLogin | null,
     extensionWatch: null as number | null,
     pendingPubkey: null as string | null,
+    copyCheckTimer: null as number | null,
   };
   const allButtons: HTMLButtonElement[] = [];
   const lockButtons: HTMLButtonElement[] = [closeButton];
@@ -456,6 +458,8 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
     view.connect = null;
     cancelInterval(view.extensionWatch);
     view.extensionWatch = null;
+    cancelTimeout(view.copyCheckTimer);
+    view.copyCheckTimer = null;
     themeObserver.disconnect();
     dialog.remove();
     if (state.dialog === dialog) {
@@ -780,6 +784,15 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   confirmCopy.appendChild(iconElement(copyIcon, 16));
   confirmCopyWrap.appendChild(confirmCopy);
   confirmIdentity.append(confirmKey, confirmNpub, confirmCopyWrap);
+  const setConfirmCopyIcon = (copied: boolean) => {
+    confirmCopy.replaceChildren(iconElement(copied ? checkIcon : copyIcon, 16));
+    confirmCopy.setAttribute("aria-label", copied ? strings.copied : strings.copyNpub);
+  };
+  const resetConfirmCopy = () => {
+    cancelTimeout(view.copyCheckTimer);
+    view.copyCheckTimer = null;
+    setConfirmCopyIcon(false);
+  };
   const confirmScope = document.createElement("p");
   confirmScope.id = "tentacle-login-confirm-scope";
   confirmScope.className = "tentacle-login-confirm-scope";
@@ -810,6 +823,7 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
     pubkeyInput.removeAttribute("aria-invalid");
     confirmKey.style.color = pubkeyColor(pubkey);
     confirmNpub.textContent = shortNpub(pubkey);
+    resetConfirmCopy();
     show("confirm");
     confirmCancel.focus();
   }
@@ -818,8 +832,19 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
     if (!pubkey || view.closed) return;
     const attempt = view.attempt;
     const report = (ok: boolean) => {
-      if (!view.closed && attempt === view.attempt)
-        status.textContent = ok ? strings.copied : strings.copyFailed;
+      if (view.closed || attempt !== view.attempt) return;
+      if (!ok) {
+        resetConfirmCopy();
+        status.textContent = strings.copyFailed;
+        return;
+      }
+      status.textContent = "";
+      cancelTimeout(view.copyCheckTimer);
+      setConfirmCopyIcon(true);
+      view.copyCheckTimer = scheduleTimeout(() => {
+        view.copyCheckTimer = null;
+        if (!view.closed && attempt === view.attempt) setConfirmCopyIcon(false);
+      }, COPY_CHECK_MS);
     };
     const fallback = (npub: string) => {
       if (view.closed || attempt !== view.attempt) return;
