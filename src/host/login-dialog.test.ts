@@ -162,7 +162,7 @@ describe("login dialog", () => {
     );
     const style = document.querySelector("style[data-tentacle-login-dialog]")?.textContent;
     expect(style).toContain(
-      ".tentacle-login-method-icon { width:min(56px,100%); aspect-ratio:1; box-sizing:border-box; display:grid; place-items:center; border:1px solid var(--t-border,#26314a); border-radius:50%; background:var(--t-toolbtn-bg,#0f1521); color:var(--t-accent-text,#a9c6f5); }",
+      ".tentacle-login-method-icon { width:min(56px,100cqw); aspect-ratio:1; box-sizing:border-box; display:grid; place-items:center; border:1px solid var(--t-border,#26314a); border-radius:50%; background:var(--t-toolbtn-bg,#0f1521); color:var(--t-accent-text,#a9c6f5); }",
     );
     const pubkeyInput = document.querySelector(".tentacle-login-pubkey-input") as HTMLInputElement;
     expect(pubkeyInput.placeholder).toBe("npub or name@domain");
@@ -200,7 +200,13 @@ describe("login dialog", () => {
     expect(style).toContain(
       ".tentacle-login-methods { display:flex; justify-content:center; align-items:start; gap:8px; }",
     );
-    expect(style).toContain(".tentacle-login-method { flex:1 1 0; max-width:96px; min-width:0; }");
+    expect(style).toContain(
+      ".tentacle-login-method { flex:1 1 0; max-width:96px; min-width:0; display:flex; justify-content:center; container-type:inline-size; }",
+    );
+    expect(style).toContain(
+      ".tentacle-login-method button { min-width:0; width:fit-content; max-width:calc(100cqw + 6px);",
+    );
+    expect(style).toContain(".tentacle-login-method-label { max-width:calc(100cqw + 6px);");
     expect(document.body.textContent).not.toContain("nsec");
   });
 

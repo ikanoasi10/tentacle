@@ -215,7 +215,7 @@ function ensureStyle(): void {
 .tentacle-login-confirm-actions button.tentacle-login-confirm-cancel { background:transparent; color:var(--t-text,#e6edf3); }
 .tentacle-login-confirm-actions button.tentacle-login-confirm-cancel:hover:not(:disabled) { background:var(--t-toolbtn-bg,#0f1521); }
 .tentacle-login-methods { display:flex; justify-content:center; align-items:start; gap:8px; }
-.tentacle-login-method { flex:1 1 0; max-width:96px; min-width:0; }
+.tentacle-login-method { flex:1 1 0; max-width:96px; min-width:0; display:flex; justify-content:center; container-type:inline-size; }
 .tentacle-login-separator { display:block; height:1px; background:var(--t-border,#26314a); }
 .tentacle-login-pubkey-group { display:flex; align-items:stretch; }
 .tentacle-login-pubkey-group ui-input { flex:1; min-width:0; display:flex; }
@@ -223,11 +223,11 @@ function ensureStyle(): void {
 .tentacle-login-pubkey-group .tentacle-login-action { display:flex; }
 .tentacle-login-pubkey-group .tentacle-login-action button { width:auto; white-space:nowrap; border-left:0; border-radius:0 10px 10px 0; }
 .tentacle-login-pubkey-group input:focus-visible { position:relative; z-index:1; }
-.tentacle-login-method button { min-width:0; width:100%; display:flex; flex-direction:column; align-items:center; gap:8px; padding:0; border:0; background:transparent; color:var(--t-text,#e6edf3); font:inherit; cursor:pointer; }
-.tentacle-login-method-icon { width:min(56px,100%); aspect-ratio:1; box-sizing:border-box; display:grid; place-items:center; border:1px solid var(--t-border,#26314a); border-radius:50%; background:var(--t-toolbtn-bg,#0f1521); color:var(--t-accent-text,#a9c6f5); }
+.tentacle-login-method button { min-width:0; width:fit-content; max-width:calc(100cqw + 6px); display:flex; flex-direction:column; align-items:center; gap:8px; padding:0; border:0; background:transparent; color:var(--t-text,#e6edf3); font:inherit; cursor:pointer; }
+.tentacle-login-method-icon { width:min(56px,100cqw); aspect-ratio:1; box-sizing:border-box; display:grid; place-items:center; border:1px solid var(--t-border,#26314a); border-radius:50%; background:var(--t-toolbtn-bg,#0f1521); color:var(--t-accent-text,#a9c6f5); }
 .tentacle-login-method button:hover:not(:disabled) .tentacle-login-method-icon { border-color:var(--t-accent-text,#a9c6f5); }
 .tentacle-login-method button:disabled { opacity:.55; cursor:default; }
-.tentacle-login-method-label { width:calc(100% + 6px); margin-inline:-3px; font-size:12px; line-height:1.25; text-align:center; overflow-wrap:anywhere; }
+.tentacle-login-method-label { max-width:calc(100cqw + 6px); font-size:12px; line-height:1.25; text-align:center; overflow-wrap:anywhere; }
 .tentacle-login-sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .tentacle-login-action button { width:100%; min-height:44px; box-sizing:border-box; padding:11px 14px; line-height:1.4; border:1px solid var(--t-border-strong,#33507f); border-radius:10px; background:var(--t-btn-bg,#22345a); color:var(--t-btn-text,#dbe7fa); font:inherit; font-size:14px; cursor:pointer; }
 .tentacle-login-action button:hover:not(:disabled) { background:color-mix(in srgb, var(--t-btn-bg,#22345a) 82%, black); }
