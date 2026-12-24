@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { npubEncode } from "nostr-tools/nip19";
 import { NosskeyIframeError } from "nosskey-iframe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../core/i18n";
@@ -71,7 +72,24 @@ beforeEach(() => {
 afterEach(() => {
   closeLoginDialog();
   document.body.innerHTML = "";
+  Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+  Reflect.deleteProperty(document, "execCommand");
 });
+
+const setClipboard = (writeText: unknown) =>
+  Object.defineProperty(navigator, "clipboard", {
+    value: writeText === undefined ? undefined : { writeText },
+    configurable: true,
+  });
+const setExecCommand = (impl: unknown) =>
+  Object.defineProperty(document, "execCommand", { value: impl, configurable: true });
+const confirmFromExtension = async (
+  overrides: Partial<Parameters<typeof openLoginDialog>[0]> = {},
+) => {
+  open(overrides);
+  button(".tentacle-login-extension").click();
+  await tick();
+};
 
 describe("login dialog", () => {
   it("shows the public key input and three choices without a secret-key entry", async () => {
@@ -147,9 +165,9 @@ describe("login dialog", () => {
     );
     const pubkeyInput = document.querySelector(".tentacle-login-pubkey-input") as HTMLInputElement;
     expect(pubkeyInput.placeholder).toBe("npub or name@domain");
-    expect(pubkeyInput.getAttribute("aria-label")).toBe("ユーザーの公開鍵を入力する");
+    expect(pubkeyInput.getAttribute("aria-label")).toBe("ユーザーの公開鍵を入力");
     expect(document.querySelector(".tentacle-login-field")?.textContent).toBe(
-      "ユーザーの公開鍵を入力する→",
+      "ユーザーの公開鍵を入力→",
     );
     expect(
       [...document.querySelectorAll(".tentacle-login-method-icon svg path")].map((el) =>
@@ -170,7 +188,7 @@ describe("login dialog", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     const heading = document.querySelector(".tentacle-login-methods-heading") as HTMLElement;
-    expect(heading.textContent).toBe("または、ツールでログインする");
+    expect(heading.textContent).toBe("または、ツールでログイン");
     expect(heading.parentElement?.getAttribute("role")).toBe("group");
     expect(heading.parentElement?.getAttribute("aria-labelledby")).toBe(heading.id);
     expect(
@@ -203,7 +221,7 @@ describe("login dialog", () => {
       [...document.querySelectorAll(".tentacle-login-method button")].map((el) => el.textContent),
     ).toEqual(["Connect", "Nosskey"]);
     expect(document.querySelector(".tentacle-login-methods-heading")?.textContent).toBe(
-      "または、ツールでログインする",
+      "または、ツールでログイン",
     );
   });
 
@@ -503,6 +521,7 @@ describe("login dialog", () => {
     button(".tentacle-login-nosskey").click();
     expect(button(".tentacle-login-extension").disabled).toBe(true);
     expect(button(".tentacle-login-nosskey").disabled).toBe(true);
+    expect(button(".tentacle-login-confirm-copy").disabled).toBe(true);
     expect(
       (document.querySelector(".tentacle-login-pubkey-input") as HTMLInputElement).disabled,
     ).toBe(true);
@@ -522,6 +541,7 @@ describe("login dialog", () => {
     expect(document.querySelector(".tentacle-login-confirm-npub")?.textContent).toBe(
       shortNpub("d".repeat(64)),
     );
+    expect(button(".tentacle-login-confirm-copy").disabled).toBe(false);
     button(".tentacle-login-confirm-action").click();
     expect(onPubkey).toHaveBeenCalledWith("d".repeat(64));
     expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
@@ -604,6 +624,202 @@ describe("login dialog", () => {
     expect(overlay.style.getPropertyValue("--t-panel-bg")).toBe("#abcdef");
   });
 
+  it("copies the full npub from the confirmation without consuming it", async () => {
+    const onPubkey = vi.fn();
+    const writeText = vi.fn(async () => {});
+    setClipboard(writeText);
+    await confirmFromExtension({ onPubkey });
+    const copy = button(".tentacle-login-confirm-copy");
+    expect(copy.getAttribute("aria-label")).toBe("公開鍵をコピー");
+    expect(copy.type).toBe("button");
+    expect(copy.parentElement?.tagName).toBe("UI-BUTTON");
+    const identity = document.querySelector(".tentacle-login-confirm-identity") as HTMLElement;
+    expect([...identity.children].map((el) => el.className || el.tagName)).toEqual([
+      "tentacle-login-confirm-key",
+      "tentacle-login-confirm-npub",
+      "UI-BUTTON",
+    ]);
+    const icon = copy.querySelector("svg") as SVGSVGElement;
+    expect(icon.getAttribute("width")).toBe("16");
+    expect(icon.getAttribute("height")).toBe("16");
+    expect(icon.getAttribute("viewBox")).toBe("0 0 24 24");
+    expect(icon.getAttribute("aria-hidden")).toBe("true");
+    expect(icon.getAttribute("fill")).toBe("none");
+    expect(icon.getAttribute("stroke")).toBe("currentColor");
+    expect(icon.getAttribute("stroke-width")).toBe("1.8");
+    expect(icon.getAttribute("stroke-linecap")).toBe("round");
+    expect(icon.getAttribute("stroke-linejoin")).toBe("round");
+    expect([...icon.children].map((el) => el.tagName)).toEqual(["rect", "path"]);
+    const style = document.querySelector("style[data-tentacle-login-dialog]")?.textContent;
+    expect(style).toContain(
+      ".tentacle-login-confirm-copy { flex:none; width:32px; height:32px; margin:-6px 0 -6px -3px;",
+    );
+    expect(style).toContain(
+      ".tentacle-login-confirm-copy:hover:not(:disabled) { background:var(--t-toolbtn-bg,#0f1521); }",
+    );
+    expect(style).toContain(
+      ".tentacle-login-confirm-copy:disabled { opacity:.55; cursor:default; }",
+    );
+    expect(style).toContain(
+      ".tentacle-login-copy-fallback { position:fixed; left:0; top:0; width:1px; height:1px; opacity:0; pointer-events:none; }",
+    );
+    copy.click();
+    await tick();
+    const npub = npubEncode("a".repeat(64));
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText).toHaveBeenCalledWith(npub);
+    expect(npub).toHaveLength(63);
+    expect(document.querySelector(".tentacle-login-status")?.textContent).toBe("コピーしました");
+    expect(document.body.textContent).not.toContain(npub);
+    expect(onPubkey).not.toHaveBeenCalled();
+    expect(document.querySelector(".tentacle-login-dialog")).not.toBeNull();
+    button(".tentacle-login-confirm-action").click();
+    expect(onPubkey).toHaveBeenCalledWith("a".repeat(64));
+  });
+
+  it("does not copy before a public key is pending", async () => {
+    const writeText = vi.fn(async () => {});
+    setClipboard(writeText);
+    open();
+    button(".tentacle-login-confirm-copy").click();
+    await tick();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(document.querySelector(".tentacle-login-status")?.textContent).toBe("");
+  });
+
+  it("falls back to execCommand when the clipboard API is unavailable", async () => {
+    const seen: unknown[] = [];
+    setClipboard(undefined);
+    setExecCommand(
+      vi.fn((command: string) => {
+        const area = document.querySelector("textarea") as HTMLTextAreaElement;
+        seen.push(
+          command,
+          area.value,
+          area.className,
+          area.hasAttribute("readonly"),
+          area.selectionStart,
+          area.selectionEnd,
+          area.parentElement?.className,
+        );
+        return true;
+      }),
+    );
+    await confirmFromExtension();
+    const copy = button(".tentacle-login-confirm-copy");
+    copy.click();
+    await tick();
+    const npub = npubEncode("a".repeat(64));
+    expect(seen).toEqual([
+      "copy",
+      npub,
+      "tentacle-login-copy-fallback",
+      true,
+      0,
+      npub.length,
+      "tentacle-login-card",
+    ]);
+    expect(document.querySelector("textarea")).toBeNull();
+    expect(document.querySelector(".tentacle-login-status")?.textContent).toBe("コピーしました");
+    expect(document.activeElement).toBe(copy);
+  });
+
+  it("falls back when writeText is missing and reports failure without the npub", async () => {
+    const onPubkey = vi.fn();
+    setClipboard("not-a-function");
+    setExecCommand(vi.fn(() => false));
+    await confirmFromExtension({ onPubkey });
+    button(".tentacle-login-confirm-copy").click();
+    await tick();
+    const status = document.querySelector(".tentacle-login-status")?.textContent;
+    expect(status).toBe("コピーできませんでした");
+    expect(status).not.toContain(npubEncode("a".repeat(64)));
+    expect(document.querySelector("textarea")).toBeNull();
+    expect(document.querySelector(".tentacle-login-dialog")).not.toBeNull();
+    button(".tentacle-login-confirm-action").click();
+    expect(onPubkey).toHaveBeenCalledWith("a".repeat(64));
+  });
+
+  it("reports failure when the clipboard rejects and the fallback throws", async () => {
+    setClipboard(
+      vi.fn(async () => {
+        throw new Error("denied");
+      }),
+    );
+    setExecCommand(
+      vi.fn(() => {
+        throw new Error("unsupported");
+      }),
+    );
+    await confirmFromExtension();
+    const copy = button(".tentacle-login-confirm-copy");
+    copy.click();
+    await tick();
+    expect(document.querySelector(".tentacle-login-status")?.textContent).toBe(
+      "コピーできませんでした",
+    );
+    expect(document.querySelector("textarea")).toBeNull();
+    expect(document.activeElement).toBe(copy);
+    expect(document.querySelector(".tentacle-login-dialog")).not.toBeNull();
+  });
+
+  it("reports failure instead of copying an unencodable public key", async () => {
+    const writeText = vi.fn(async () => {});
+    setClipboard(writeText);
+    mocks.extension.mockResolvedValueOnce("not-hex");
+    await confirmFromExtension();
+    button(".tentacle-login-confirm-copy").click();
+    await tick();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(document.querySelector(".tentacle-login-status")?.textContent).toBe(
+      "コピーできませんでした",
+    );
+    button(".tentacle-login-confirm-cancel").click();
+  });
+
+  it("does not report a copy that finishes after the confirmation is cancelled", async () => {
+    let resolveCopy: () => void = () => {};
+    setClipboard(
+      vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveCopy = resolve;
+          }),
+      ),
+    );
+    await confirmFromExtension();
+    const status = document.querySelector(".tentacle-login-status") as HTMLElement;
+    button(".tentacle-login-confirm-copy").click();
+    button(".tentacle-login-confirm-cancel").click();
+    resolveCopy();
+    await tick();
+    expect(status.textContent).toBe("");
+    expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
+  });
+
+  it("does not fall back after the confirmation is cancelled", async () => {
+    let rejectCopy: (error: Error) => void = () => {};
+    const execCommand = vi.fn(() => true);
+    setClipboard(
+      vi.fn(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectCopy = reject;
+          }),
+      ),
+    );
+    setExecCommand(execCommand);
+    await confirmFromExtension();
+    const status = document.querySelector(".tentacle-login-status") as HTMLElement;
+    button(".tentacle-login-confirm-copy").click();
+    button(".tentacle-login-confirm-cancel").click();
+    rejectCopy(new Error("denied"));
+    await tick();
+    expect(execCommand).not.toHaveBeenCalled();
+    expect(status.textContent).toBe("");
+    expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
+  });
+
   it("shows English choices when the locale is English", async () => {
     setLocale("en");
     open();
@@ -620,7 +836,7 @@ describe("login dialog", () => {
     );
     expect(document.querySelector(".tentacle-login-description")).toBeNull();
     expect(document.querySelector(".tentacle-login-methods-heading")?.textContent).toBe(
-      "Log in with a tool",
+      "Or log in with a tool",
     );
     button(".tentacle-login-extension").click();
     await tick();
@@ -631,8 +847,30 @@ describe("login dialog", () => {
     );
     expect(button(".tentacle-login-confirm-cancel").textContent).toBe("Cancel");
     expect(button(".tentacle-login-confirm-action").textContent).toBe("Log in");
+    expect(button(".tentacle-login-confirm-copy").getAttribute("aria-label")).toBe(
+      "Copy the public key",
+    );
     button(".tentacle-login-confirm-cancel").click();
     expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
+  });
+
+  it("reports copy results in English", async () => {
+    setLocale("en");
+    const writeText = vi
+      .fn<() => Promise<void>>()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("denied"));
+    setClipboard(writeText);
+    setExecCommand(vi.fn(() => false));
+    await confirmFromExtension();
+    const copy = button(".tentacle-login-confirm-copy");
+    copy.click();
+    await tick();
+    expect(document.querySelector(".tentacle-login-status")?.textContent).toBe("Copied");
+    copy.click();
+    await tick();
+    expect(document.querySelector(".tentacle-login-status")?.textContent).toBe("Could not copy");
+    button(".tentacle-login-confirm-cancel").click();
   });
 
   it("moves focus to the card on open and back on close", async () => {

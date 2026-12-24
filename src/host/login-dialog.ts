@@ -4,8 +4,10 @@ import "@ui-sdk/web/field";
 import "@ui-sdk/web/input";
 import "@ui-sdk/web/separator";
 import type { UiDialogElement } from "@ui-sdk/web/dialog";
+import { npubEncode } from "nostr-tools/nip19";
 import qrcode from "qrcode-generator";
 import {
+  copyIcon,
   iconElement,
   keyIcon,
   loginConnectIcon,
@@ -47,11 +49,13 @@ const STRINGS = {
     waiting: "接続を待っています",
     copyUri: "接続URLをコピー",
     copied: "コピーしました",
+    copyFailed: "コピーできませんでした",
     bunkerLabel: "bunker URL",
     bunkerAction: "接続する",
-    pubkeyLabel: "ユーザーの公開鍵を入力する",
-    toolMethods: "または、ツールでログインする",
+    pubkeyLabel: "ユーザーの公開鍵を入力",
+    toolMethods: "または、ツールでログイン",
     confirmGuide: "このユーザーの公開鍵でログインします",
+    copyNpub: "公開鍵をコピー",
     confirmScope:
       "このページは公開鍵のみを利用し、読み取り専用で動作します。ユーザーがフォローしている人や接続リレーを読み取るだけで、ユーザーとして投稿やリアクション、プロフィール編集などの書き込みはできません。",
     confirmCancel: "キャンセル",
@@ -93,11 +97,13 @@ const STRINGS = {
     waiting: "Waiting for a connection",
     copyUri: "Copy the connection URL",
     copied: "Copied",
+    copyFailed: "Could not copy",
     bunkerLabel: "bunker URL",
     bunkerAction: "Connect",
     pubkeyLabel: "Enter the user's public key",
-    toolMethods: "Log in with a tool",
+    toolMethods: "Or log in with a tool",
     confirmGuide: "You will log in with this user's public key",
+    copyNpub: "Copy the public key",
     confirmScope:
       "This page uses only the public key and works in read-only mode. It only reads who the user follows and their connected relays; it cannot write as the user, such as posting, reacting, or editing their profile.",
     confirmCancel: "Cancel",
@@ -199,6 +205,10 @@ function ensureStyle(): void {
 .tentacle-login-confirm-scope { margin:0 2px; color:var(--t-muted,#8fa6c4); font-size:12px; line-height:1.6; }
 .tentacle-login-confirm-key { display:grid; place-items:center; flex:none; }
 .tentacle-login-confirm-npub { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; overflow-wrap:anywhere; }
+.tentacle-login-confirm-copy { flex:none; width:32px; height:32px; margin:-6px 0 -6px -3px; padding:0; border:0; border-radius:50%; background:transparent; color:var(--t-accent-text,#a9c6f5); display:grid; place-items:center; cursor:pointer; }
+.tentacle-login-confirm-copy:hover:not(:disabled) { background:var(--t-toolbtn-bg,#0f1521); }
+.tentacle-login-confirm-copy:disabled { opacity:.55; cursor:default; }
+.tentacle-login-copy-fallback { position:fixed; left:0; top:0; width:1px; height:1px; opacity:0; pointer-events:none; }
 .tentacle-login-confirm-actions { display:flex; gap:10px; }
 .tentacle-login-confirm-actions .tentacle-login-action { flex:1 1 0; min-width:0; }
 .tentacle-login-confirm-actions button.tentacle-login-confirm-cancel { background:transparent; color:var(--t-text,#e6edf3); }
@@ -275,6 +285,23 @@ function methodButton(
   el.append(circle, text);
   wrap.append(el, noteEl);
   return el;
+}
+
+function copyTextFallback(text: string, container: HTMLElement): boolean {
+  const area = document.createElement("textarea");
+  area.className = "tentacle-login-copy-fallback";
+  area.value = text;
+  area.setAttribute("readonly", "");
+  try {
+    container.appendChild(area);
+    area.select();
+    area.setSelectionRange(0, text.length);
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+  }
 }
 
 function qrSvg(uri: string, label: string): SVGSVGElement {
@@ -745,14 +772,21 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   const confirmNpub = document.createElement("span");
   confirmNpub.id = "tentacle-login-confirm-npub";
   confirmNpub.className = "tentacle-login-confirm-npub";
-  confirmIdentity.append(confirmKey, confirmNpub);
+  const confirmCopyWrap = document.createElement("ui-button");
+  const confirmCopy = document.createElement("button");
+  confirmCopy.type = "button";
+  confirmCopy.className = "tentacle-login-confirm-copy";
+  confirmCopy.setAttribute("aria-label", strings.copyNpub);
+  confirmCopy.appendChild(iconElement(copyIcon, 16));
+  confirmCopyWrap.appendChild(confirmCopy);
+  confirmIdentity.append(confirmKey, confirmNpub, confirmCopyWrap);
   const confirmScope = document.createElement("p");
   confirmScope.id = "tentacle-login-confirm-scope";
   confirmScope.className = "tentacle-login-confirm-scope";
   confirmScope.textContent = strings.confirmScope;
   const confirmCancel = button(strings.confirmCancel, "tentacle-login-confirm-cancel");
   const confirmAction = button(strings.pubkeyAction, "tentacle-login-confirm-action");
-  allButtons.push(confirmCancel, confirmAction);
+  allButtons.push(confirmCopy, confirmCancel, confirmAction);
   const confirmActions = document.createElement("div");
   confirmActions.className = "tentacle-login-confirm-actions";
   confirmActions.append(
@@ -779,6 +813,40 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
     show("confirm");
     confirmCancel.focus();
   }
+  confirmCopy.addEventListener("click", () => {
+    const pubkey = view.pendingPubkey;
+    if (!pubkey || view.closed) return;
+    const attempt = view.attempt;
+    const report = (ok: boolean) => {
+      if (!view.closed && attempt === view.attempt)
+        status.textContent = ok ? strings.copied : strings.copyFailed;
+    };
+    const fallback = (npub: string) => {
+      if (view.closed || attempt !== view.attempt) return;
+      const ok = copyTextFallback(npub, card);
+      confirmCopy.focus();
+      report(ok);
+    };
+    const npub = ((): string | null => {
+      try {
+        return npubEncode(pubkey);
+      } catch {
+        return null;
+      }
+    })();
+    if (!npub) {
+      report(false);
+      return;
+    }
+    if (typeof navigator.clipboard?.writeText !== "function") {
+      fallback(npub);
+      return;
+    }
+    void navigator.clipboard.writeText(npub).then(
+      () => report(true),
+      () => fallback(npub),
+    );
+  });
   confirmCancel.addEventListener("click", () => {
     view.pendingPubkey = null;
     close();
