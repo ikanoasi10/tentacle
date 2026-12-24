@@ -197,7 +197,7 @@ export function deriveCustomTokens(c: CustomTheme): Record<string, string> {
     4.5,
   );
   return {
-    "--t-bg": `radial-gradient(1200px 700px at 50% 42%, ${oklchToHex({ ...bgO, l: Math.min(1, bgO.l + 0.035) })} 0%, ${c.bg} 60%)`,
+    "--t-bg": `radial-gradient(1200px 700px at 50% 42%, ${oklchToHex({ ...bgO, l: Math.min(1, bgO.l + 0.069) })} 0%, ${c.bg} 60%)`,
     "--t-text": text,
     "--t-panel-bg": panelBg,
     "--t-border": ensureContrast(rampHex(0.16), [c.bg, panelBg, inputBg], 2),
