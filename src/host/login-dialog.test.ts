@@ -170,7 +170,7 @@ describe("login dialog", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     const heading = document.querySelector(".tentacle-login-methods-heading") as HTMLElement;
-    expect(heading.textContent).toBe("ツールからログインする");
+    expect(heading.textContent).toBe("または、ツールでログインする");
     expect(heading.parentElement?.getAttribute("role")).toBe("group");
     expect(heading.parentElement?.getAttribute("aria-labelledby")).toBe(heading.id);
     expect(
@@ -203,7 +203,7 @@ describe("login dialog", () => {
       [...document.querySelectorAll(".tentacle-login-method button")].map((el) => el.textContent),
     ).toEqual(["Connect", "Nosskey"]);
     expect(document.querySelector(".tentacle-login-methods-heading")?.textContent).toBe(
-      "ツールからログインする",
+      "または、ツールでログインする",
     );
   });
 
@@ -269,7 +269,7 @@ describe("login dialog", () => {
     resolveNosskey("d".repeat(64));
     await tick();
     expect(document.querySelector(".tentacle-login-dialog")).not.toBeNull();
-    expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("ログイン確認");
+    expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("ログイン");
     button(".tentacle-login-confirm-cancel").click();
     expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
   });
@@ -283,7 +283,7 @@ describe("login dialog", () => {
     button(".tentacle-login-extension").click();
     await tick();
     expect(onPubkey).not.toHaveBeenCalled();
-    expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("ログイン確認");
+    expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("ログイン");
     expect(document.querySelector(".tentacle-login-confirm-npub")?.textContent).toBe(
       shortNpub("a".repeat(64)),
     );
@@ -378,6 +378,7 @@ describe("login dialog", () => {
     expect(style).not.toContain(
       ".tentacle-login-qr { align-self:center; width:min(220px,100%); aspect-ratio:1; padding:",
     );
+    expect(style).toContain(".tentacle-login-status { overflow-wrap:anywhere;");
     expect(document.querySelector(".tentacle-login-status")?.textContent).toBe(
       "接続を待っています",
     );
@@ -557,7 +558,7 @@ describe("login dialog", () => {
     await tick();
     expect(onNosskey).toHaveBeenCalledTimes(2);
     expect(document.querySelector(".tentacle-login-dialog")).not.toBeNull();
-    expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("ログイン確認");
+    expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("ログイン");
     button(".tentacle-login-confirm-cancel").click();
     expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
   });
@@ -623,7 +624,7 @@ describe("login dialog", () => {
     );
     button(".tentacle-login-extension").click();
     await tick();
-    expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("Confirm login");
+    expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("Login");
     expect(document.body.textContent).toContain("You will log in with this user's public key");
     expect(document.body.textContent).toContain(
       "This page uses only the public key and works in read-only mode. It only reads who the user follows and their connected relays; it cannot write as the user, such as posting, reacting, or editing their profile.",

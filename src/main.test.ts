@@ -232,7 +232,7 @@ describe("official page login choices", () => {
     await settle();
     expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
     expect(el.shadowRoot?.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBeNull();
-    expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("ログイン確認");
+    expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("ログイン");
     (document.querySelector(".tentacle-login-confirm-action") as HTMLButtonElement).click();
     await settle();
     expect(localStorage.getItem("tentacle-pubkey")).toBe(pk);
@@ -313,7 +313,7 @@ describe("official page login choices", () => {
     expect(authMocks.loginWithNosskey).toHaveBeenCalledWith("ja");
     expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
     expect(el.shadowRoot?.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBeNull();
-    expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("ログイン確認");
+    expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("ログイン");
     (document.querySelector(".tentacle-login-confirm-action") as HTMLButtonElement).click();
     await settle();
     expect(localStorage.getItem("tentacle-pubkey")).toBe(pk);

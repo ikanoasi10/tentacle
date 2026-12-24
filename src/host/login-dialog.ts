@@ -50,8 +50,7 @@ const STRINGS = {
     bunkerLabel: "bunker URL",
     bunkerAction: "接続する",
     pubkeyLabel: "ユーザーの公開鍵を入力する",
-    toolMethods: "ツールからログインする",
-    confirmTitle: "ログイン確認",
+    toolMethods: "または、ツールでログインする",
     confirmGuide: "このユーザーの公開鍵でログインします",
     confirmScope:
       "このページは公開鍵のみを利用し、読み取り専用で動作します。ユーザーがフォローしている人や接続リレーを読み取るだけで、ユーザーとして投稿やリアクション、プロフィール編集などの書き込みはできません。",
@@ -98,7 +97,6 @@ const STRINGS = {
     bunkerAction: "Connect",
     pubkeyLabel: "Enter the user's public key",
     toolMethods: "Log in with a tool",
-    confirmTitle: "Confirm login",
     confirmGuide: "You will log in with this user's public key",
     confirmScope:
       "This page uses only the public key and works in read-only mode. It only reads who the user follows and their connected relays; it cannot write as the user, such as posting, reacting, or editing their profile.",
@@ -224,7 +222,7 @@ function ensureStyle(): void {
 .tentacle-login-action button:hover:not(:disabled) { background:color-mix(in srgb, var(--t-btn-bg,#22345a) 82%, black); }
 .tentacle-login-action button:disabled { opacity:.55; cursor:default; }
 .tentacle-login-note { margin:0 2px; color:var(--t-muted,#8fa6c4); font-size:12px; line-height:1.5; text-wrap:balance; }
-.tentacle-login-status { margin:6px 0 0; padding:8px 10px; border:1px solid var(--t-border,#26314a); border-radius:8px; background:var(--t-panel-bg,#0b101d); color:var(--t-text,#e6edf3); font-size:12px; line-height:1.5; }
+.tentacle-login-status { overflow-wrap:anywhere; margin:6px 0 0; padding:8px 10px; border:1px solid var(--t-border,#26314a); border-radius:8px; background:var(--t-panel-bg,#0b101d); color:var(--t-text,#e6edf3); font-size:12px; line-height:1.5; }
 .tentacle-login-status:empty { height:0; margin:0; padding-top:0; padding-bottom:0; border-width:0; overflow:hidden; }
 .tentacle-login-status a { color:var(--t-accent-text,#a9c6f5); }
 .tentacle-login-back { align-self:flex-start; padding:4px 2px; border:0; background:transparent; color:var(--t-accent-text,#a9c6f5); font:inherit; font-size:13px; cursor:pointer; }
@@ -476,12 +474,7 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
     Object.entries(screens).forEach(([key, screen]) => {
       screen.hidden = key !== name;
     });
-    title.textContent =
-      name === "connect"
-        ? strings.connectTitle
-        : name === "confirm"
-          ? strings.confirmTitle
-          : strings.title;
+    title.textContent = name === "connect" ? strings.connectTitle : strings.title;
     if (name === "confirm")
       card.setAttribute(
         "aria-describedby",
