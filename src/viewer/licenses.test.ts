@@ -19,9 +19,12 @@ describe("bundled licenses", () => {
     expect(licenses.map((l) => l.name)).toContain("nostr-tools");
   });
 
-  it("keeps the login library out of the viewer and in the official host", () => {
-    expect(licenses.map((l) => l.name)).not.toContain("nostr-login");
-    expect(hostLicenses.map((l) => l.name)).toContain("nostr-login");
+  it("keeps the login libraries out of the viewer and in the official host", () => {
+    expect(licenses.map((l) => l.name)).not.toContain("qrcode-generator");
+    expect(licenses.map((l) => l.name)).not.toContain("nosskey-iframe");
+    expect(hostLicenses.map((l) => l.name)).toContain("qrcode-generator");
+    expect(hostLicenses.map((l) => l.name)).toContain("nosskey-iframe");
+    expect(hostLicenses.map((l) => l.name)).not.toContain("nostr-login");
     expect(hostLicenses.map((l) => l.name)).toContain("nostr-tools");
   });
 });
