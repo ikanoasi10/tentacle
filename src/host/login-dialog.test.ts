@@ -146,7 +146,10 @@ describe("login dialog", () => {
     );
     const pubkeyInput = document.querySelector(".tentacle-login-pubkey-input") as HTMLInputElement;
     expect(pubkeyInput.placeholder).toBe("npub or name@domain");
-    expect(document.querySelector(".tentacle-login-field")?.textContent).toBe("ユーザーの公開鍵→");
+    expect(pubkeyInput.getAttribute("aria-label")).toBe("ユーザーの公開鍵を入力する");
+    expect(document.querySelector(".tentacle-login-field")?.textContent).toBe(
+      "ユーザーの公開鍵を入力する→",
+    );
     expect(
       [...document.querySelectorAll(".tentacle-login-method-icon svg path")].map((el) =>
         el.getAttribute("d"),
@@ -166,7 +169,7 @@ describe("login dialog", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     const heading = document.querySelector(".tentacle-login-methods-heading") as HTMLElement;
-    expect(heading.textContent).toBe("ほかの方法でログイン");
+    expect(heading.textContent).toBe("ツールからログインする");
     expect(heading.parentElement?.getAttribute("role")).toBe("group");
     expect(heading.parentElement?.getAttribute("aria-labelledby")).toBe(heading.id);
     expect(
@@ -199,7 +202,7 @@ describe("login dialog", () => {
       [...document.querySelectorAll(".tentacle-login-method button")].map((el) => el.textContent),
     ).toEqual(["Connect", "Nosskey"]);
     expect(document.querySelector(".tentacle-login-methods-heading")?.textContent).toBe(
-      "ほかの方法でログイン",
+      "ツールからログインする",
     );
   });
 
@@ -510,7 +513,7 @@ describe("login dialog", () => {
     expect(button(".tentacle-login-pubkey-action").textContent).toBe("→");
     expect(button(".tentacle-login-pubkey-action").getAttribute("aria-label")).toBe("Log in");
     expect(document.querySelector(".tentacle-login-pubkey-input")?.getAttribute("aria-label")).toBe(
-      "User's public key",
+      "Enter the user's public key",
     );
     expect(button(".tentacle-login-nosskey").textContent).toBe("Nosskey");
     expect(button(".tentacle-login-extension").getAttribute("aria-label")).toBe(
@@ -518,7 +521,7 @@ describe("login dialog", () => {
     );
     expect(document.querySelector(".tentacle-login-description")).toBeNull();
     expect(document.querySelector(".tentacle-login-methods-heading")?.textContent).toBe(
-      "Other ways to log in",
+      "Log in with a tool",
     );
   });
 

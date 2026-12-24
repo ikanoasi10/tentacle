@@ -46,8 +46,8 @@ const STRINGS = {
     copied: "コピーしました",
     bunkerLabel: "bunker URL",
     bunkerAction: "接続する",
-    pubkeyLabel: "ユーザーの公開鍵",
-    otherMethods: "ほかの方法でログイン",
+    pubkeyLabel: "ユーザーの公開鍵を入力する",
+    toolMethods: "ツールからログインする",
     pubkeyAction: "ログインする",
     checking: "確認しています",
     authLink: "署名アプリで承認する",
@@ -88,8 +88,8 @@ const STRINGS = {
     copied: "Copied",
     bunkerLabel: "bunker URL",
     bunkerAction: "Connect",
-    pubkeyLabel: "User's public key",
-    otherMethods: "Other ways to log in",
+    pubkeyLabel: "Enter the user's public key",
+    toolMethods: "Log in with a tool",
     pubkeyAction: "Log in",
     checking: "Checking",
     authLink: "Approve in your signer app",
@@ -708,7 +708,7 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   const methodsHeading = document.createElement("p");
   methodsHeading.className = "tentacle-login-methods-heading";
   methodsHeading.id = "tentacle-login-methods-heading";
-  methodsHeading.textContent = strings.otherMethods;
+  methodsHeading.textContent = strings.toolMethods;
   const methods = document.createElement("div");
   methods.className = "tentacle-login-methods";
   methods.append(
