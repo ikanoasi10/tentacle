@@ -7,12 +7,15 @@ import type { UiDialogElement } from "@ui-sdk/web/dialog";
 import qrcode from "qrcode-generator";
 import {
   iconElement,
+  keyIcon,
   loginConnectIcon,
   loginExtensionIcon,
   loginNosskeyIcon,
 } from "../assets/icons";
 import { EXTENSION_POLL_MS } from "../constants";
 import { locale } from "../core/i18n";
+import { pubkeyColor } from "../core/pubkey-color";
+import { shortNpub } from "../core/text";
 import { cancelInterval, scheduleInterval } from "../core/schedule";
 import {
   hasNip07Extension,
@@ -48,6 +51,9 @@ const STRINGS = {
     bunkerAction: "接続する",
     pubkeyLabel: "ユーザーの公開鍵を入力する",
     toolMethods: "ツールからログインする",
+    confirmTitle: "ログイン確認",
+    confirmGuide: "このユーザーでログインしますか？",
+    confirmCancel: "キャンセル",
     pubkeyAction: "ログインする",
     checking: "確認しています",
     authLink: "署名アプリで承認する",
@@ -90,6 +96,9 @@ const STRINGS = {
     bunkerAction: "Connect",
     pubkeyLabel: "Enter the user's public key",
     toolMethods: "Log in with a tool",
+    confirmTitle: "Confirm login",
+    confirmGuide: "Log in as this user?",
+    confirmCancel: "Cancel",
     pubkeyAction: "Log in",
     checking: "Checking",
     authLink: "Approve in your signer app",
@@ -115,7 +124,7 @@ type Strings = (typeof STRINGS)["ja"] | (typeof STRINGS)["en"];
 
 export interface LoginDialogDeps {
   onPubkey: (pubkey: string) => void;
-  onNosskey: () => Promise<void>;
+  onNosskey: () => Promise<string>;
   showNosskey: boolean;
   themeSource?: () => HTMLElement | null;
 }
@@ -182,6 +191,13 @@ function ensureStyle(): void {
 .tentacle-login-screen[hidden] { display:none; }
 .tentacle-login-methods-group { display:flex; flex-direction:column; gap:10px; }
 .tentacle-login-methods-heading { margin:0; color:var(--t-muted,#8fa6c4); font-size:12px; line-height:1.5; text-align:center; }
+.tentacle-login-confirm-identity { display:flex; align-items:center; justify-content:center; gap:10px; padding:14px; border:1px solid var(--t-border,#26314a); border-radius:12px; background:var(--t-toolbtn-bg,#0f1521); }
+.tentacle-login-confirm-key { display:grid; place-items:center; flex:none; }
+.tentacle-login-confirm-npub { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:14px; overflow-wrap:anywhere; }
+.tentacle-login-confirm-actions { display:flex; gap:10px; }
+.tentacle-login-confirm-actions .tentacle-login-action { flex:1 1 0; min-width:0; }
+.tentacle-login-confirm-actions button.tentacle-login-confirm-cancel { background:transparent; color:var(--t-text,#e6edf3); }
+.tentacle-login-confirm-actions button.tentacle-login-confirm-cancel:hover:not(:disabled) { background:var(--t-toolbtn-bg,#0f1521); }
 .tentacle-login-methods { display:flex; justify-content:center; align-items:start; gap:8px; }
 .tentacle-login-method { flex:1 1 0; max-width:96px; min-width:0; }
 .tentacle-login-separator { display:block; height:1px; background:var(--t-border,#26314a); }
@@ -380,6 +396,7 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
     attempt: 0,
     connect: null as NostrConnectLogin | null,
     extensionWatch: null as number | null,
+    pendingPubkey: null as string | null,
   };
   const allButtons: HTMLButtonElement[] = [];
   const lockButtons: HTMLButtonElement[] = [closeButton];
@@ -427,8 +444,7 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
 
   const succeed = (attempt: number, pubkey: string) => {
     if (view.closed || attempt !== view.attempt) return;
-    close();
-    deps.onPubkey(pubkey);
+    showConfirmation(pubkey);
   };
   const showAuthLink = (attempt: number) => (url: string) => {
     if (view.closed || attempt !== view.attempt) return;
@@ -444,6 +460,7 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
   const screens = {
     choices: document.createElement("div"),
     connect: document.createElement("div"),
+    confirm: document.createElement("div"),
   };
   Object.values(screens).forEach((screen) => {
     screen.className = "tentacle-login-screen";
@@ -452,7 +469,12 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
     Object.entries(screens).forEach(([key, screen]) => {
       screen.hidden = key !== name;
     });
-    title.textContent = name === "connect" ? strings.connectTitle : strings.title;
+    title.textContent =
+      name === "connect"
+        ? strings.connectTitle
+        : name === "confirm"
+          ? strings.confirmTitle
+          : strings.title;
   };
   const backButton = (className: string) => {
     const wrap = document.createElement("ui-button");
@@ -672,13 +694,14 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
 
   nosskeyButton.addEventListener("click", () => {
     if (view.pending) return;
+    const attempt = (view.attempt += 1);
     setPending(true, true);
     status.textContent = strings.nosskeyWaiting;
     void deps
       .onNosskey()
-      .then(() => close())
+      .then((pubkey) => succeed(attempt, pubkey))
       .catch((error: unknown) => {
-        if (view.closed) return;
+        if (view.closed || attempt !== view.attempt) return;
         const kind = nosskeyErrorKind(error);
         status.textContent =
           kind === "no-key"
@@ -701,6 +724,50 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
         setPending(false);
         nosskeyButton.focus();
       });
+  });
+
+  const confirmGuide = document.createElement("p");
+  confirmGuide.className = "tentacle-login-note";
+  confirmGuide.textContent = strings.confirmGuide;
+  const confirmIdentity = document.createElement("div");
+  confirmIdentity.className = "tentacle-login-confirm-identity";
+  const confirmKey = document.createElement("span");
+  confirmKey.className = "tentacle-login-confirm-key";
+  confirmKey.appendChild(iconElement(keyIcon, 28));
+  const confirmNpub = document.createElement("span");
+  confirmNpub.className = "tentacle-login-confirm-npub";
+  confirmIdentity.append(confirmKey, confirmNpub);
+  const confirmCancel = button(strings.confirmCancel, "tentacle-login-confirm-cancel");
+  const confirmAction = button(strings.pubkeyAction, "tentacle-login-confirm-action");
+  allButtons.push(confirmCancel, confirmAction);
+  const confirmActions = document.createElement("div");
+  confirmActions.className = "tentacle-login-confirm-actions";
+  confirmActions.append(
+    confirmCancel.parentElement as HTMLElement,
+    confirmAction.parentElement as HTMLElement,
+  );
+  screens.confirm.append(confirmGuide, confirmIdentity, confirmActions);
+  function showConfirmation(pubkey: string): void {
+    view.pendingPubkey = pubkey;
+    setPending(false);
+    status.textContent = "";
+    pubkeyInput.removeAttribute("aria-busy");
+    pubkeyInput.removeAttribute("aria-invalid");
+    confirmKey.style.color = pubkeyColor(pubkey);
+    confirmNpub.textContent = shortNpub(pubkey);
+    show("confirm");
+    confirmCancel.focus();
+  }
+  confirmCancel.addEventListener("click", () => {
+    view.pendingPubkey = null;
+    close();
+  });
+  confirmAction.addEventListener("click", () => {
+    const pubkey = view.pendingPubkey;
+    if (!pubkey || view.closed) return;
+    view.pendingPubkey = null;
+    close();
+    deps.onPubkey(pubkey);
   });
 
   const separator = document.createElement("ui-separator");
@@ -750,7 +817,7 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
     bunkerButton.parentElement as HTMLElement,
   );
   show("choices");
-  card.append(intro, screens.choices, screens.connect, status);
+  card.append(intro, screens.choices, screens.connect, screens.confirm, status);
   dialog.append(backdrop, card);
   document.body.appendChild(dialog);
   dialog.open = true;

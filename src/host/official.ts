@@ -143,13 +143,10 @@ export function defineOfficialHost(tag = "tentacle-host"): void {
             onNosskey: async () => {
               const generation = authState.generation;
               const { pubkey, attempt } = await loginWithNosskey(locale());
-              if (generation !== authState.generation || !host()?.isConnected) {
-                releaseNosskey(attempt);
-                return;
-              }
-              authState.generation += 1;
-              discardPendingPubkey();
-              applyPubkey(pubkey);
+              releaseNosskey(attempt);
+              if (generation !== authState.generation || !host()?.isConnected)
+                throw new Error("Nosskey login was discarded");
+              return pubkey;
             },
           });
         },

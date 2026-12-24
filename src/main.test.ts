@@ -230,9 +230,31 @@ describe("official page login choices", () => {
     expect(document.body.textContent).not.toContain("Nostr Login");
     (document.querySelector(".tentacle-login-extension") as HTMLButtonElement).click();
     await settle();
+    expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
+    expect(el.shadowRoot?.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBeNull();
+    expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("ログイン確認");
+    (document.querySelector(".tentacle-login-confirm-action") as HTMLButtonElement).click();
+    await settle();
     expect(localStorage.getItem("tentacle-pubkey")).toBe(pk);
     expect(el.shadowRoot?.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBe(pk);
     expect(authMocks.loginWithNosskey).not.toHaveBeenCalled();
+    expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
+  });
+
+  it("does not save a public key when login confirmation is cancelled", async () => {
+    const saved = "b".repeat(64);
+    const pk = "a".repeat(64);
+    (window as unknown as { nostr: unknown }).nostr = {
+      getPublicKey: () => Promise.resolve(pk),
+    };
+    const el = await openChooser("tentacle-host-login-confirm-cancel");
+    localStorage.setItem("tentacle-pubkey", saved);
+    (document.querySelector(".tentacle-login-extension") as HTMLButtonElement).click();
+    await settle();
+    (document.querySelector(".tentacle-login-confirm-cancel") as HTMLButtonElement).click();
+    await settle();
+    expect(localStorage.getItem("tentacle-pubkey")).toBe(saved);
+    expect(el.shadowRoot?.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBeNull();
     expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
   });
 
@@ -289,6 +311,11 @@ describe("official page login choices", () => {
     (document.querySelector(".tentacle-login-nosskey") as HTMLButtonElement).click();
     await settle();
     expect(authMocks.loginWithNosskey).toHaveBeenCalledWith("ja");
+    expect(localStorage.getItem("tentacle-pubkey")).toBeNull();
+    expect(el.shadowRoot?.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBeNull();
+    expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("ログイン確認");
+    (document.querySelector(".tentacle-login-confirm-action") as HTMLButtonElement).click();
+    await settle();
     expect(localStorage.getItem("tentacle-pubkey")).toBe(pk);
     expect(el.shadowRoot?.querySelector("tentacle-viewer")?.getAttribute("pubkey")).toBe(pk);
     expect(document.querySelector(".tentacle-login-dialog")).toBeNull();

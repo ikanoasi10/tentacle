@@ -2,6 +2,7 @@
 import { NosskeyIframeError } from "nosskey-iframe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../core/i18n";
+import { shortNpub } from "../core/text";
 import { closeLoginDialog, openLoginDialog } from "./login-dialog";
 
 const mocks = vi.hoisted(() => ({
@@ -48,7 +49,7 @@ const button = (selector: string) => document.querySelector(selector) as HTMLBut
 const open = (overrides: Partial<Parameters<typeof openLoginDialog>[0]> = {}) =>
   openLoginDialog({
     onPubkey: vi.fn(),
-    onNosskey: vi.fn(async () => {}),
+    onNosskey: vi.fn(async () => "d".repeat(64)),
     showNosskey: true,
     ...overrides,
   });
@@ -253,10 +254,10 @@ describe("login dialog", () => {
 
   it("inserts a late extension disabled while another login is pending", async () => {
     mocks.extensionPresent = false;
-    let resolveNosskey = () => {};
+    let resolveNosskey: (pubkey: string) => void = () => {};
     const onNosskey = vi.fn(
       () =>
-        new Promise<void>((resolve) => {
+        new Promise<string>((resolve) => {
           resolveNosskey = resolve;
         }),
     );
@@ -265,19 +266,64 @@ describe("login dialog", () => {
     mocks.extensionPresent = true;
     await new Promise((resolve) => setTimeout(resolve, 350));
     expect(button(".tentacle-login-extension").disabled).toBe(true);
-    resolveNosskey();
+    resolveNosskey("d".repeat(64));
     await tick();
+    expect(document.querySelector(".tentacle-login-dialog")).not.toBeNull();
+    expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("ログイン確認");
+    button(".tentacle-login-confirm-cancel").click();
     expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
   });
 
-  it("returns the public key from the extension and closes", async () => {
+  it("confirms the public key from the extension before returning it", async () => {
     const onPubkey = vi.fn(() => {
       expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
     });
     open({ onPubkey });
+    await tick();
     button(".tentacle-login-extension").click();
     await tick();
+    expect(onPubkey).not.toHaveBeenCalled();
+    expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("ログイン確認");
+    expect(document.querySelector(".tentacle-login-confirm-npub")?.textContent).toBe(
+      shortNpub("a".repeat(64)),
+    );
+    expect((document.querySelector(".tentacle-login-confirm-key") as HTMLElement).style.color).toBe(
+      "rgb(170, 170, 170)",
+    );
+    expect(document.querySelector(".tentacle-login-confirm-key svg")?.getAttribute("width")).toBe(
+      "28",
+    );
+    expect(button(".tentacle-login-confirm-cancel").textContent).toBe("キャンセル");
+    expect(button(".tentacle-login-confirm-action").textContent).toBe("ログインする");
+    expect(document.activeElement).toBe(button(".tentacle-login-confirm-cancel"));
+    button(".tentacle-login-confirm-action").click();
     expect(onPubkey).toHaveBeenCalledWith("a".repeat(64));
+    expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
+  });
+
+  it("discards the public key when confirmation is cancelled", async () => {
+    const onPubkey = vi.fn();
+    open({ onPubkey });
+    button(".tentacle-login-extension").click();
+    await tick();
+    button(".tentacle-login-confirm-cancel").click();
+    expect(onPubkey).not.toHaveBeenCalled();
+    expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
+  });
+
+  it("confirms the public key from Connect before returning it", async () => {
+    const onPubkey = vi.fn();
+    mocks.connectPromise = Promise.resolve("e".repeat(64));
+    open({ onPubkey });
+    button(".tentacle-login-connect").click();
+    await tick();
+    expect(onPubkey).not.toHaveBeenCalled();
+    expect(document.querySelector(".tentacle-login-confirm-npub")?.textContent).toBe(
+      shortNpub("e".repeat(64)),
+    );
+    button(".tentacle-login-confirm-action").click();
+    expect(onPubkey).toHaveBeenCalledWith("e".repeat(64));
+    expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
   });
 
   it("shows the Connect QR code and cancels on back", async () => {
@@ -374,6 +420,8 @@ describe("login dialog", () => {
       "bunker://abc?relay=wss://relay.example.com",
       expect.any(Function),
     );
+    expect(onPubkey).not.toHaveBeenCalled();
+    button(".tentacle-login-confirm-action").click();
     expect(onPubkey).toHaveBeenCalledWith("b".repeat(64));
     expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
   });
@@ -413,19 +461,22 @@ describe("login dialog", () => {
     input.value = "c".repeat(64);
     button(".tentacle-login-pubkey-action").click();
     await tick();
+    expect(onPubkey).not.toHaveBeenCalled();
+    button(".tentacle-login-confirm-action").click();
     expect(onPubkey).toHaveBeenCalledWith("c".repeat(64));
     expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
   });
 
-  it("disables choices while Nosskey is pending and closes on success", async () => {
-    let resolveLogin: () => void = () => {};
+  it("disables choices while Nosskey is pending and confirms on success", async () => {
+    let resolveLogin: (pubkey: string) => void = () => {};
+    const onPubkey = vi.fn();
     const onNosskey = vi.fn(
       () =>
-        new Promise<void>((resolve) => {
+        new Promise<string>((resolve) => {
           resolveLogin = resolve;
         }),
     );
-    open({ onNosskey });
+    open({ onPubkey, onNosskey });
     button(".tentacle-login-nosskey").click();
     expect(button(".tentacle-login-extension").disabled).toBe(true);
     expect(button(".tentacle-login-nosskey").disabled).toBe(true);
@@ -441,16 +492,23 @@ describe("login dialog", () => {
     button(".tentacle-login-close").click();
     await tick();
     expect(document.querySelector(".tentacle-login-dialog")).not.toBeNull();
-    resolveLogin();
+    resolveLogin("d".repeat(64));
     await tick();
+    expect(onPubkey).not.toHaveBeenCalled();
+    expect(document.querySelector(".tentacle-login-dialog")).not.toBeNull();
+    expect(document.querySelector(".tentacle-login-confirm-npub")?.textContent).toBe(
+      shortNpub("d".repeat(64)),
+    );
+    button(".tentacle-login-confirm-action").click();
+    expect(onPubkey).toHaveBeenCalledWith("d".repeat(64));
     expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
   });
 
   it("shows a nosskey.app link for NO_KEY and lets the user retry", async () => {
     const onNosskey = vi
-      .fn<() => Promise<void>>()
+      .fn<() => Promise<string>>()
       .mockRejectedValueOnce(new NosskeyIframeError("NO_KEY", "no key"))
-      .mockResolvedValueOnce(undefined);
+      .mockResolvedValueOnce("d".repeat(64));
     open({ onNosskey });
     button(".tentacle-login-nosskey").click();
     await tick();
@@ -461,6 +519,9 @@ describe("login dialog", () => {
     button(".tentacle-login-nosskey").click();
     await tick();
     expect(onNosskey).toHaveBeenCalledTimes(2);
+    expect(document.querySelector(".tentacle-login-dialog")).not.toBeNull();
+    expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("ログイン確認");
+    button(".tentacle-login-confirm-cancel").click();
     expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
   });
 
@@ -505,7 +566,7 @@ describe("login dialog", () => {
     expect(overlay.style.getPropertyValue("--t-panel-bg")).toBe("#abcdef");
   });
 
-  it("shows English choices when the locale is English", () => {
+  it("shows English choices when the locale is English", async () => {
     setLocale("en");
     open();
     expect(button(".tentacle-login-extension").textContent).toBe("Browser extension");
@@ -523,6 +584,14 @@ describe("login dialog", () => {
     expect(document.querySelector(".tentacle-login-methods-heading")?.textContent).toBe(
       "Log in with a tool",
     );
+    button(".tentacle-login-extension").click();
+    await tick();
+    expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("Confirm login");
+    expect(document.body.textContent).toContain("Log in as this user?");
+    expect(button(".tentacle-login-confirm-cancel").textContent).toBe("Cancel");
+    expect(button(".tentacle-login-confirm-action").textContent).toBe("Log in");
+    button(".tentacle-login-confirm-cancel").click();
+    expect(document.querySelector(".tentacle-login-dialog")).toBeNull();
   });
 
   it("moves focus to the card on open and back on close", async () => {
