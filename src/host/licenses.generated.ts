@@ -63,7 +63,7 @@ export const licenses: HostLicense[] = [
   },
   {
     name: "qrcode-generator",
-    version: "1.4.4",
+    version: "2.0.4",
     license: "MIT",
     text: "MIT",
   },
