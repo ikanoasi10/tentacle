@@ -11,6 +11,7 @@ import {
 
 const mocks = vi.hoisted(() => ({
   connectParams: null as Record<string, unknown> | null,
+  fromBunker: vi.fn(),
   signer: {
     connect: vi.fn(async () => {}),
     getPublicKey: vi.fn(async () => "d".repeat(64)),
@@ -22,14 +23,17 @@ const mocks = vi.hoisted(() => ({
 vi.mock("nostr-tools/nip46", () => ({
   parseBunkerInput: async (input: string) =>
     input.startsWith("bunker://")
-      ? { relays: ["wss://relay.example.com"], pubkey: "e".repeat(64), secret: null }
+      ? { relays: ["wss://relay.example.com"], pubkey: "e".repeat(64), secret: "secret-value" }
       : null,
   createNostrConnectURI: (params: Record<string, unknown>) => {
     mocks.connectParams = params;
     return "nostrconnect://client?relay=wss%3A%2F%2Frelay.example.com";
   },
   BunkerSigner: {
-    fromBunker: () => mocks.signer,
+    fromBunker: (...args: unknown[]) => {
+      mocks.fromBunker(...args);
+      return mocks.signer;
+    },
     fromURI: (_secret: unknown, _uri: string, _params: unknown, signal: AbortSignal) =>
       new Promise((_resolve, reject) => {
         signal.addEventListener("abort", () => reject(new Error("aborted")));
@@ -121,6 +125,15 @@ describe("login boundary", () => {
   it("connects to a bunker, reads the public key, and logs out", async () => {
     await expect(loginWithBunker("bunker://abc?relay=wss://relay.example.com")).resolves.toBe(
       "d".repeat(64),
+    );
+    expect(mocks.fromBunker).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        relays: ["wss://relay.example.com"],
+        pubkey: "e".repeat(64),
+        secret: "secret-value",
+      },
+      { onauth: undefined },
     );
     expect(mocks.signer.connect).toHaveBeenCalledWith({ name: "Tentacle" }, ["get_public_key"]);
     expect(mocks.signer.logout).toHaveBeenCalled();
