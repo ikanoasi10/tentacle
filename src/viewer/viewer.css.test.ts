@@ -3,7 +3,7 @@ import { css } from "./viewer.css";
 import { hostCss } from "../host/host.css";
 import { sharedCss } from "./shared.css";
 import { IMAGE_FRAME_MAX_H_PX, IMAGE_FRAME_MAX_W_PX } from "../constants";
-import { contrastRatio } from "./custom-theme";
+import { contrastRatio, hexToOklch } from "./custom-theme";
 
 const sheets = { viewer: css, host: hostCss, shared: sharedCss };
 
@@ -329,5 +329,16 @@ describe("built-in theme contrast", () => {
         contrastRatio(t.get("--t-node-border") ?? "", bgStops[0] ?? ""),
       ).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it("keeps the background gradient lightness step equal in both built-in themes", () => {
+    const step = (block: string) => {
+      const stops = [...(tokens(block).get("--t-bg") ?? "").matchAll(/#[0-9a-f]{6}/gi)].map(
+        (m) => m[0],
+      );
+      return hexToOklch(stops[0]).l - hexToOklch(stops[1]).l;
+    };
+    expect(step(darkBlock)).toBeCloseTo(0.069, 3);
+    expect(step(lightBlock)).toBeCloseTo(step(darkBlock), 3);
   });
 });

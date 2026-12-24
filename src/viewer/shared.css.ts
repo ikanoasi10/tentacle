@@ -42,7 +42,7 @@ export const sharedCss = `
   --t-statusbar-bg:transparent;
 }
 :host([data-theme="light"]), .themeroot[data-theme="light"], .hoststage[data-theme="light"] {
-  --t-bg:radial-gradient(1200px 700px at 50% 42%, #e9eff2 0%, #dae3e6 60%);
+  --t-bg:radial-gradient(1200px 700px at 50% 42%, #f3f9fd 0%, #dae3e6 60%);
   --t-text:#14171a;
   --t-panel-bg:#e8eff1;
   --t-border:#b9cbd4;

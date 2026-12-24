@@ -282,7 +282,7 @@ describe("custom theme exact values", () => {
   it("derives the exact token map for a dark low-chroma palette", () => {
     const p: CustomTheme = { bg: "#101214", surface: "#1a1d20", accent: "#3a7bd5" };
     expect(deriveCustomTokens(p)).toEqual({
-      "--t-bg": "radial-gradient(1200px 700px at 50% 42%, #181a1c 0%, #101214 60%)",
+      "--t-bg": "radial-gradient(1200px 700px at 50% 42%, #202224 0%, #101214 60%)",
       "--t-text": "#e2e9f0",
       "--t-panel-bg": "#191c1f",
       "--t-border": "#494d50",
@@ -328,7 +328,7 @@ describe("custom theme exact values", () => {
   it("derives the exact token map for a light high-chroma palette", () => {
     const p: CustomTheme = { bg: "#ffd9a0", surface: "#ffe7c4", accent: "#ff5722" };
     expect(deriveCustomTokens(p)).toEqual({
-      "--t-bg": "radial-gradient(1200px 700px at 50% 42%, #ffe5ab 0%, #ffd9a0 60%)",
+      "--t-bg": "radial-gradient(1200px 700px at 50% 42%, #fff0b6 0%, #ffd9a0 60%)",
       "--t-text": "#170d02",
       "--t-panel-bg": "#ffe6c2",
       "--t-border": "#aa9980",
