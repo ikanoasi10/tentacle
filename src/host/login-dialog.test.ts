@@ -291,13 +291,19 @@ describe("login dialog", () => {
       "rgb(170, 170, 170)",
     );
     expect(document.querySelector(".tentacle-login-confirm-key svg")?.getAttribute("width")).toBe(
-      "28",
+      "14",
+    );
+    expect(document.querySelector(".tentacle-login-confirm-guide")?.textContent).toBe(
+      "このユーザーとしてログインします",
+    );
+    expect(document.querySelector(".tentacle-login-confirm-scope")?.textContent).toBe(
+      "このページは読み取り専用で動作します。フォローしているユーザーや読み取りリレーの一覧は読み取れますが、投稿したりプロフィールを変更したりはできません。",
     );
     expect(button(".tentacle-login-confirm-cancel").textContent).toBe("キャンセル");
     expect(button(".tentacle-login-confirm-action").textContent).toBe("ログインする");
     expect(document.activeElement).toBe(button(".tentacle-login-confirm-cancel"));
     expect(document.querySelector(".tentacle-login-card")?.getAttribute("aria-describedby")).toBe(
-      "tentacle-login-confirm-guide tentacle-login-confirm-npub",
+      "tentacle-login-confirm-guide tentacle-login-confirm-npub tentacle-login-confirm-scope",
     );
     const confirmAction = button(".tentacle-login-confirm-action");
     confirmAction.click();
@@ -618,7 +624,10 @@ describe("login dialog", () => {
     button(".tentacle-login-extension").click();
     await tick();
     expect(document.querySelector(".tentacle-login-title")?.textContent).toBe("Confirm login");
-    expect(document.body.textContent).toContain("Log in as this user?");
+    expect(document.body.textContent).toContain("You will log in as this user");
+    expect(document.body.textContent).toContain(
+      "This page works in read-only mode. It can read the list of followed users and the read-relay list, but it cannot post as this user or change their profile.",
+    );
     expect(button(".tentacle-login-confirm-cancel").textContent).toBe("Cancel");
     expect(button(".tentacle-login-confirm-action").textContent).toBe("Log in");
     button(".tentacle-login-confirm-cancel").click();

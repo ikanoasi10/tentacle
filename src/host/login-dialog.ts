@@ -52,7 +52,9 @@ const STRINGS = {
     pubkeyLabel: "ユーザーの公開鍵を入力する",
     toolMethods: "ツールからログインする",
     confirmTitle: "ログイン確認",
-    confirmGuide: "このユーザーでログインしますか？",
+    confirmGuide: "このユーザーとしてログインします",
+    confirmScope:
+      "このページは読み取り専用で動作します。フォローしているユーザーや読み取りリレーの一覧は読み取れますが、投稿したりプロフィールを変更したりはできません。",
     confirmCancel: "キャンセル",
     pubkeyAction: "ログインする",
     checking: "確認しています",
@@ -97,7 +99,9 @@ const STRINGS = {
     pubkeyLabel: "Enter the user's public key",
     toolMethods: "Log in with a tool",
     confirmTitle: "Confirm login",
-    confirmGuide: "Log in as this user?",
+    confirmGuide: "You will log in as this user",
+    confirmScope:
+      "This page works in read-only mode. It can read the list of followed users and the read-relay list, but it cannot post as this user or change their profile.",
     confirmCancel: "Cancel",
     pubkeyAction: "Log in",
     checking: "Checking",
@@ -191,9 +195,12 @@ function ensureStyle(): void {
 .tentacle-login-screen[hidden] { display:none; }
 .tentacle-login-methods-group { display:flex; flex-direction:column; gap:10px; }
 .tentacle-login-methods-heading { margin:0; color:var(--t-muted,#8fa6c4); font-size:12px; line-height:1.5; text-align:center; }
-.tentacle-login-confirm-identity { display:flex; align-items:center; justify-content:center; gap:10px; padding:14px; border:1px solid var(--t-border,#26314a); border-radius:12px; background:var(--t-toolbtn-bg,#0f1521); }
+.tentacle-login-confirm-identity { display:flex; align-items:center; gap:7px; margin:0 2px; }
+.tentacle-login-confirm-head { display:flex; flex-direction:column; gap:6px; }
+.tentacle-login-confirm-guide { margin:0 2px; font-size:13px; line-height:1.5; }
+.tentacle-login-confirm-scope { margin:0 2px; color:var(--t-muted,#8fa6c4); font-size:12px; line-height:1.6; }
 .tentacle-login-confirm-key { display:grid; place-items:center; flex:none; }
-.tentacle-login-confirm-npub { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:14px; overflow-wrap:anywhere; }
+.tentacle-login-confirm-npub { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; overflow-wrap:anywhere; }
 .tentacle-login-confirm-actions { display:flex; gap:10px; }
 .tentacle-login-confirm-actions .tentacle-login-action { flex:1 1 0; min-width:0; }
 .tentacle-login-confirm-actions button.tentacle-login-confirm-cancel { background:transparent; color:var(--t-text,#e6edf3); }
@@ -478,7 +485,7 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
     if (name === "confirm")
       card.setAttribute(
         "aria-describedby",
-        "tentacle-login-confirm-guide tentacle-login-confirm-npub",
+        "tentacle-login-confirm-guide tentacle-login-confirm-npub tentacle-login-confirm-scope",
       );
     else card.removeAttribute("aria-describedby");
   };
@@ -735,17 +742,21 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
 
   const confirmGuide = document.createElement("p");
   confirmGuide.id = "tentacle-login-confirm-guide";
-  confirmGuide.className = "tentacle-login-note";
+  confirmGuide.className = "tentacle-login-confirm-guide";
   confirmGuide.textContent = strings.confirmGuide;
   const confirmIdentity = document.createElement("div");
   confirmIdentity.className = "tentacle-login-confirm-identity";
   const confirmKey = document.createElement("span");
   confirmKey.className = "tentacle-login-confirm-key";
-  confirmKey.appendChild(iconElement(keyIcon, 28));
+  confirmKey.appendChild(iconElement(keyIcon, 14));
   const confirmNpub = document.createElement("span");
   confirmNpub.id = "tentacle-login-confirm-npub";
   confirmNpub.className = "tentacle-login-confirm-npub";
   confirmIdentity.append(confirmKey, confirmNpub);
+  const confirmScope = document.createElement("p");
+  confirmScope.id = "tentacle-login-confirm-scope";
+  confirmScope.className = "tentacle-login-confirm-scope";
+  confirmScope.textContent = strings.confirmScope;
   const confirmCancel = button(strings.confirmCancel, "tentacle-login-confirm-cancel");
   const confirmAction = button(strings.pubkeyAction, "tentacle-login-confirm-action");
   allButtons.push(confirmCancel, confirmAction);
@@ -755,7 +766,10 @@ export function openLoginDialog(deps: LoginDialogDeps): void {
     confirmCancel.parentElement as HTMLElement,
     confirmAction.parentElement as HTMLElement,
   );
-  screens.confirm.append(confirmGuide, confirmIdentity, confirmActions);
+  const confirmHead = document.createElement("div");
+  confirmHead.className = "tentacle-login-confirm-head";
+  confirmHead.append(confirmGuide, confirmIdentity);
+  screens.confirm.append(confirmHead, confirmScope, confirmActions);
   function showConfirmation(pubkey: string): void {
     view.attempt += 1;
     view.pendingPubkey = pubkey;
