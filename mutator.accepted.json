@@ -759,10 +759,6 @@
     "reason": "the live plan only distinguishes buzz from non-buzz, and re-applying the public plan changes no reaction scheduling",
     "where": "src/napplet/nap-pool.ts:53:36 \"public\" -> \"\""
   },
-  "10lswvns4wy": {
-    "reason": "ensureContrast candidates include white, black and mixes between them, so the best minimum contrast is always above 1 and accentText never has the background luminance",
-    "where": "src/viewer/custom-theme.ts:220:25 luminance(accentText) < luminance(c.bg) -> luminance(accentText) <= luminance(c.bg)"
-  },
   "191760p4bsw": {
     "reason": "falling out of the catch returns undefined implicitly, the same value the explicit return gives",
     "where": "src/core/relay-info.ts:52:5 { return undefined; } -> {}"
@@ -786,5 +782,13 @@
   "1lc8wxcup0a": {
     "reason": "the catch block is last in the try, so falling through ends the function the same way",
     "where": "src/host/relay-import.ts:99:9 { return; } -> {}"
+  },
+  "ntjeouwpxl": {
+    "reason": "no hex color has luminance exactly 0.35, so the strict and non-strict comparisons agree on every palette",
+    "where": "src/viewer/custom-theme.ts:155:23 luminance(c.surface) < 0.35 -> luminance(c.surface) <= 0.35"
+  },
+  "wmp27ylko0": {
+    "reason": "ensureContrast candidates include white, black and mixes between them, so the best minimum contrast is always above 1 and accentText never has the background luminance",
+    "where": "src/viewer/custom-theme.ts:235:25 luminance(accentText) < luminance(c.bg) -> luminance(accentText) <= luminance(c.bg)"
   }
 }
